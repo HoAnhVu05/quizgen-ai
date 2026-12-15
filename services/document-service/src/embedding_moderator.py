@@ -85,6 +85,8 @@ NEGATIVE_CATEGORY_PROTOTYPES: Dict[str, List[str]] = {
         "Resume or Curriculum Vitae (CV) career overview: work experience, business analyst, education master of science, street address, phone number, professional skills summary.",
         "Hóa đơn giá trị gia tăng điện tử tiền điện nước, sao kê tài khoản ngân hàng, số dư khả dụng chuyển tiền phòng trọ ví Momo và đơn xin nghỉ phép.",
         "Hợp đồng thuê phòng trọ cá nhân, giấy tờ tùy thân CCCD, vé máy bay và chứng từ giao dịch cá nhân.",
+        "Lý lịch tự khai, sơ yếu lý lịch cá nhân, bản khai nhân thân tuyển dụng chứa họ và tên khai sinh, số CCCD, hộ khẩu thường trú, quan hệ gia đình, xác nhận của UBND xã phường và văn bản lưu hành nội bộ.",
+        "Hồ sơ hành chính cá nhân bảo mật nội bộ chứa căn cước công dân gia đình, dân tộc tôn giáo, quá trình học tập công tác cá nhân và lịch sử bản thân.",
     ],
     "lifestyle_junk": [
         "Mẹo bếp núc gia đình: cách nấu bún bò Huế ngon tại nhà, hầm xương với sả đập dập và mắm ruốc phi thơm cho nước dùng đậm đà.",

@@ -178,6 +178,7 @@ export const sanitizeMessageForServer = (msg: QGroupMessage): QGroupMessage => {
     uploadStage: _us,
     deliveryError: _de,
     _clientSentAt: _cs,
+    roomId: _rmId,
     ...rest
   } = msg;
   return {
@@ -200,6 +201,12 @@ export const sanitizeGroupForStorage = (group: QGroup): QGroup => ({
   })),
 });
 
+/** Lưu metadata phòng vào localStorage, không ôm mảng messages[] để tránh rò/trộn tin cũ. */
+export const sanitizeGroupMetadataForStorage = (group: QGroup): QGroup => ({
+  ...group,
+  messages: [],
+});
+
 const isDirectRoomLike = (g?: Pick<QGroup, 'id' | 'isDirect' | 'type'> | null): boolean => {
   if (!g) return false;
   const gid = String(g.id || '').trim().toLowerCase();
@@ -216,16 +223,17 @@ export const isSameQGroup = (
     const key = bOrId.trim();
     if (!key) return false;
     const aid = String(a.id || '').trim();
-    const acode = String(a.code || '').trim();
-    return Boolean((aid && aid === key) || (acode && acode === key));
+    return Boolean(aid && aid === key);
   }
   const aid = String(a.id || '').trim();
   const bid = String(bOrId.id || '').trim();
-  if (aid && bid && aid === bid) return true;
+  if (aid && bid) {
+    return aid === bid;
+  }
   const acode = String(a.code || '').trim().toUpperCase();
   const bcode = String(bOrId.code || '').trim().toUpperCase();
   if (acode && bcode && acode === bcode) {
-    return isDirectRoomLike(a) === isDirectRoomLike(bOrId);
+    return !isDirectRoomLike(a) && !isDirectRoomLike(bOrId);
   }
   return false;
 };
@@ -256,11 +264,15 @@ export const upsertMessageInGroups = (
 export const mergeServerAndLocalMessages = (
   remoteMsgs: QGroupMessage[],
   localMsgs: QGroupMessage[] = [],
-  nowMs = Date.now()
+  nowMs = Date.now(),
+  targetGroupId?: string
 ): QGroupMessage[] => {
   const localById = new Map<string, QGroupMessage>();
   for (const lm of localMsgs) {
-    if (lm?.id) localById.set(lm.id, lm);
+    if (!lm?.id) continue;
+    const msgRoom = String(lm.roomId || lm.groupId || '').trim();
+    if (targetGroupId && msgRoom && msgRoom !== targetGroupId) continue;
+    localById.set(lm.id, lm);
   }
 
   const mergedRemote = remoteMsgs.map((rm) => {
@@ -285,6 +297,8 @@ export const mergeServerAndLocalMessages = (
   const remoteIds = new Set(mergedRemote.map((m) => m.id).filter(Boolean));
   const pendingLocal = localMsgs.filter((lm) => {
     if (!lm?.id || remoteIds.has(lm.id)) return false;
+    const msgRoom = String(lm.roomId || lm.groupId || '').trim();
+    if (targetGroupId && msgRoom && msgRoom !== targetGroupId) return false;
     if (
       lm.deliveryStatus === 'preparing' ||
       lm.deliveryStatus === 'uploading' ||

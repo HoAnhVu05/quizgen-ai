@@ -304,6 +304,111 @@ class TestQGroupPersistenceAndMembership(unittest.TestCase):
             self.assertEqual([m["id"] for m in saved["dm-a-b"]["messages"]], ["dm-ok-1", "dm-ok-2", "dm-sys-ok"])
             self.assertEqual([m["id"] for m in saved["qg-nhom-b"]["messages"]], ["msg-b-ok"])
 
+    def test_post_qgroups_rejects_client_messages_and_add_message_enforces_exact_id_and_membership(self):
+        qgroups_mod = _load_qgroups_module()
+        store = [
+            {
+                "id": "qg-room-1",
+                "code": "CODE-SHARED",
+                "name": "Nhóm 1",
+                "ownerEmail": "a@uth.edu.vn",
+                "members": ["a@uth.edu.vn", "b@uth.edu.vn"],
+                "messages": [
+                    {"id": "srv-1", "groupId": "qg-room-1", "senderEmail": "a@uth.edu.vn", "text": "Tin gốc server"}
+                ],
+                "updatedAt": 1000,
+            },
+            {
+                "id": "dm-a-b",
+                "code": "DM-AB",
+                "name": "Chat 1-1",
+                "isDirect": True,
+                "ownerEmail": "a@uth.edu.vn",
+                "directPartnerEmail": "b@uth.edu.vn",
+                "members": ["a@uth.edu.vn", "b@uth.edu.vn"],
+                "messages": [],
+                "updatedAt": 1000,
+            },
+        ]
+
+        def _fake_load():
+            return copy.deepcopy(store)
+
+        def _fake_save(groups, **kwargs):
+            store[:] = copy.deepcopy(groups)
+
+        with (
+            mock.patch.object(qgroups_mod, "load_server_qgroups", side_effect=_fake_load),
+            mock.patch.object(qgroups_mod, "save_server_qgroups", side_effect=_fake_save),
+            mock.patch.object(qgroups_mod, "get_system_avatar_map", return_value={}),
+        ):
+            # 1. Client sync POST /documents/qgroups mang messages[] lạ/cũ trên phòng đã tồn tại -> BẮT BUỘC bỏ qua messages[]
+            asyncio.run(
+                qgroups_mod.save_qgroups_endpoint(
+                    _FakeRequest(
+                        {
+                            "groups": [
+                                {
+                                    "id": "qg-room-1",
+                                    "code": "CODE-SHARED",
+                                    "name": "Nhóm 1 cập nhật",
+                                    "ownerEmail": "a@uth.edu.vn",
+                                    "members": ["a@uth.edu.vn", "b@uth.edu.vn"],
+                                    "pinnedBy": ["b@uth.edu.vn"],
+                                    "messages": [
+                                        {"id": "rogue-leak", "senderEmail": "c@uth.edu.vn", "text": "Tin trộn từ cache"}
+                                    ],
+                                    "updatedAt": 2000,
+                                }
+                            ]
+                        }
+                    )
+                )
+            )
+            self.assertEqual([m["id"] for m in store[0]["messages"]], ["srv-1"])
+            self.assertEqual(store[0]["pinnedBy"], ["b@uth.edu.vn"])
+
+            # 2. add_qgroup_message KHÔNG được fallback sang code (tránh đụng nhầm phòng khác)
+            with self.assertRaises(qgroups_mod.HTTPException) as code_ctx:
+                asyncio.run(
+                    qgroups_mod.add_qgroup_message(
+                        "CODE-SHARED",
+                        _FakeRequest({"id": "m-code", "senderEmail": "a@uth.edu.vn", "text": "Gửi qua code"}),
+                    )
+                )
+            self.assertEqual(code_ctx.exception.status_code, 404)
+
+            # 3. Cấm người thứ 3 gửi vào phòng DM 1-1
+            with self.assertRaises(qgroups_mod.HTTPException) as dm_ctx:
+                asyncio.run(
+                    qgroups_mod.add_qgroup_message(
+                        "dm-a-b",
+                        _FakeRequest({"id": "m-3rd", "senderEmail": "outsider@uth.edu.vn", "text": "Xen ngang 1-1"}),
+                    )
+                )
+            self.assertEqual(dm_ctx.exception.status_code, 403)
+
+            # 4. Cấm người không phải thành viên tự ý gửi (và tự ghi tên vào members) của Nhóm
+            with self.assertRaises(qgroups_mod.HTTPException) as grp_ctx:
+                asyncio.run(
+                    qgroups_mod.add_qgroup_message(
+                        "qg-room-1",
+                        _FakeRequest({"id": "m-out", "senderEmail": "outsider@uth.edu.vn", "text": "Xen ngang nhóm"}),
+                    )
+                )
+            self.assertEqual(grp_ctx.exception.status_code, 403)
+            self.assertNotIn("outsider@uth.edu.vn", store[0]["members"])
+
+            # 5. Tin nhắn hợp lệ được gắn cứng groupId chuẩn của phòng
+            ok_res = asyncio.run(
+                qgroups_mod.add_qgroup_message(
+                    "dm-a-b",
+                    _FakeRequest({"id": "m-dm-ok", "senderEmail": "b@uth.edu.vn", "text": "Chào A"}),
+                )
+            )
+            self.assertEqual(ok_res["message"]["groupId"], "dm-a-b")
+            self.assertEqual(store[1]["messages"][0]["groupId"], "dm-a-b")
+
 
 if __name__ == "__main__":
     unittest.main()

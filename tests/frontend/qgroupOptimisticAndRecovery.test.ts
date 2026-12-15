@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   isSameQGroup,
   mergeServerAndLocalMessages,
+  sanitizeGroupMetadataForStorage,
   sanitizeMessageForServer,
   upsertMessageInGroups,
 } from '../../src/components/qgroup/qgroupHelpers';
@@ -454,5 +455,50 @@ describe('Q-Group optimistic merge & Quanta recovery guard', () => {
     ]);
     expect(rooms[0].messages.map((m) => m.id)).toEqual(['shared-1']);
     expect(rooms[1].messages.map((m) => m.id)).toEqual(['ok-2']);
+  });
+
+  it('enforces exact id matching, roomId pending isolation, and metadata-only localStorage sanitization', () => {
+    const groupA: QGroup = {
+      id: 'qg-room-a',
+      code: 'SHARED-CODE',
+      name: 'Phòng A',
+      department: 'CNTT',
+      description: '',
+      ownerEmail: 'a@uth.edu.vn',
+      ownerName: 'A',
+      joinPolicy: 'open',
+      memberCount: 1,
+      members: ['a@uth.edu.vn'],
+      pendingRequests: [],
+      messages: [
+        {
+          id: 'pending-a',
+          groupId: 'qg-room-a',
+          roomId: 'qg-room-a',
+          senderEmail: 'a@uth.edu.vn',
+          senderName: 'A',
+          text: 'Đang gửi ở phòng A',
+          timestamp: '10:00',
+          deliveryStatus: 'sending',
+          _clientSentAt: 1_000_000,
+        },
+      ],
+    };
+
+    // Không bao giờ match chuỗi string qua code để tránh đụng nhầm phòng khi cùng code hoặc code rỗng
+    expect(isSameQGroup(groupA, 'SHARED-CODE')).toBe(false);
+    expect(isSameQGroup(groupA, 'qg-room-a')).toBe(true);
+
+    // Tin optimistic gắn roomId='qg-room-a' tuyệt đối không được trộn vào phòng B
+    const mergedForB = mergeServerAndLocalMessages([], groupA.messages, 1_001_000, 'qg-room-b');
+    expect(mergedForB).toHaveLength(0);
+
+    const mergedForA = mergeServerAndLocalMessages([], groupA.messages, 1_001_000, 'qg-room-a');
+    expect(mergedForA.map((m) => m.id)).toEqual(['pending-a']);
+
+    // Metadata lưu localStorage không mang theo mảng messages[] khổng lồ
+    const metaOnly = sanitizeGroupMetadataForStorage(groupA);
+    expect(metaOnly.id).toBe('qg-room-a');
+    expect(metaOnly.messages).toEqual([]);
   });
 });

@@ -285,22 +285,39 @@ def _is_direct_group(g: Dict[str, Any]) -> bool:
     return bool(g.get("isDirect") or g.get("type") == "direct" or gid.startswith("dm-"))
 
 
+def _dm_pair_key(g: Dict[str, Any]) -> str:
+    if not _is_direct_group(g):
+        return ""
+    owner = str(g.get("ownerEmail") or "").strip().lower()
+    partner = str(g.get("directPartnerEmail") or "").strip().lower()
+    pair = _normalize_members([], owner, partner)
+    if len(pair) < 2:
+        pair = _normalize_members(g.get("members"), owner, partner)[:2]
+    if not pair:
+        return ""
+    return "dm::" + "::".join(sorted(pair))
+
+
 def _merge_group_non_destructive(existing: Dict[str, Any], incoming: Dict[str, Any]) -> Dict[str, Any]:
-    """Hợp nhất dữ liệu nhóm an toàn khi client sync: giữ nguyên tin nhắn, thành viên mới & pendingRequests; cấm trộn DM với Nhóm."""
+    """Hợp nhất metadata nhóm khi client sync: TUYỆT ĐỐI KHÔNG nhận/merge `messages` từ client trên phòng đã tồn tại."""
     if _is_direct_group(existing) != _is_direct_group(incoming):
         return enforce_group_kind_invariants(dict(existing))
-    merged = {**existing, **incoming}
-    owner_email = str(incoming.get("ownerEmail") or existing.get("ownerEmail") or "").strip().lower()
-    partner_email = str(incoming.get("directPartnerEmail") or existing.get("directPartnerEmail") or "").strip().lower()
+    safe_incoming = {k: v for k, v in incoming.items() if k not in ("messages", "id", "isDirect", "type")}
+    merged = {**existing, **safe_incoming}
+    merged["id"] = existing.get("id")
+    owner_email = str(safe_incoming.get("ownerEmail") or existing.get("ownerEmail") or "").strip().lower()
+    partner_email = str(safe_incoming.get("directPartnerEmail") or existing.get("directPartnerEmail") or "").strip().lower()
     if not _is_direct_group(merged):
-        merged_members = _normalize_members(existing.get("members"), *(incoming.get("members") or []), owner_email)
+        merged_members = _normalize_members(existing.get("members"), *(safe_incoming.get("members") or []), owner_email)
     else:
-        merged_members = _normalize_members(existing.get("members"), *(incoming.get("members") or []), owner_email, partner_email)
+        merged_members = _normalize_members(existing.get("members"), *(safe_incoming.get("members") or []), owner_email, partner_email)
     merged["members"] = merged_members
     merged["memberCount"] = len(merged_members)
-    merged["messages"] = _merge_messages_preserve(existing.get("messages"), incoming.get("messages"))
+    if "pinnedBy" in safe_incoming:
+        merged["pinnedBy"] = _normalize_members(safe_incoming.get("pinnedBy"))
+    merged["messages"] = list(existing.get("messages") or [])
     existing_reqs = existing.get("pendingRequests") or []
-    incoming_reqs = incoming.get("pendingRequests") or []
+    incoming_reqs = safe_incoming.get("pendingRequests") or []
     if existing_reqs or incoming_reqs:
         req_map: Dict[str, Dict[str, Any]] = {}
         for r in [*existing_reqs, *incoming_reqs]:
@@ -309,20 +326,24 @@ def _merge_group_non_destructive(existing: Dict[str, Any], incoming: Dict[str, A
                 if rkey:
                     req_map[rkey] = r
         merged["pendingRequests"] = list(req_map.values())
-    merged["updatedAt"] = max(int(existing.get("updatedAt") or 0), int(incoming.get("updatedAt") or 0), int(time.time() * 1000))
+    merged["updatedAt"] = max(int(existing.get("updatedAt") or 0), int(safe_incoming.get("updatedAt") or 0), int(time.time() * 1000))
     return enforce_group_kind_invariants(merged)
 
 
-def _find_group(groups: list, group_id: str) -> Optional[Dict[str, Any]]:
+def _find_group(groups: list, group_id: str, *, allow_code_fallback: bool = False) -> Optional[Dict[str, Any]]:
     raw_key = str(group_id or "").strip()
     if not raw_key:
         return None
     by_id = next((g for g in groups if str(g.get("id") or "").strip() == raw_key), None)
-    if by_id is not None:
+    if by_id is not None or not allow_code_fallback:
         return by_id
     upper_key = raw_key.upper()
     return next(
-        (g for g in groups if str(g.get("code") or "").strip().upper() == upper_key),
+        (
+            g
+            for g in groups
+            if not _is_direct_group(g) and str(g.get("code") or "").strip().upper() == upper_key
+        ),
         None,
     )
 
@@ -381,16 +402,28 @@ async def save_qgroups_endpoint(request: Request):
     payload = await request.json()
     with QGROUP_LOCK:
         current = load_server_qgroups()
-        current_by_id = {str(g.get("id") or ""): i for i, g in enumerate(current) if g.get("id")}
-        current_by_code = {str(g.get("code") or "").strip().upper(): i for i, g in enumerate(current) if g.get("code")}
+        current_by_id = {str(g.get("id") or "").strip(): i for i, g in enumerate(current) if g.get("id")}
+        current_by_dm = {_dm_pair_key(g): i for i, g in enumerate(current) if _dm_pair_key(g)}
+        current_by_code = {
+            str(g.get("code") or "").strip().upper(): i
+            for i, g in enumerate(current)
+            if not _is_direct_group(g) and str(g.get("code") or "").strip()
+        }
 
         def _upsert_one(item: Dict[str, Any]) -> Dict[str, Any]:
             gid = str(item.get("id") or "").strip()
             gcode = str(item.get("code") or "").strip().upper()
+            item_is_direct = _is_direct_group(item)
             match_idx = current_by_id.get(gid) if gid else None
-            if match_idx is None and gcode:
+            if match_idx is not None and _is_direct_group(current[match_idx]) != item_is_direct:
+                match_idx = None
+            if match_idx is None and item_is_direct:
+                dm_key = _dm_pair_key(item)
+                if dm_key:
+                    match_idx = current_by_dm.get(dm_key)
+            if match_idx is None and (not item_is_direct) and gcode:
                 cand_idx = current_by_code.get(gcode)
-                if cand_idx is not None and _is_direct_group(current[cand_idx]) == _is_direct_group(item):
+                if cand_idx is not None and not _is_direct_group(current[cand_idx]):
                     match_idx = cand_idx
             if match_idx is not None:
                 merged = _merge_group_non_destructive(current[match_idx], item)
@@ -399,13 +432,27 @@ async def save_qgroups_endpoint(request: Request):
             else:
                 owner = str(item.get("ownerEmail") or "").strip().lower()
                 item_copy = dict(item)
-                if not item_copy.get("isDirect"):
+                if not item_is_direct:
                     item_copy["members"] = _normalize_members(item_copy.get("members"), owner)
                     item_copy["memberCount"] = len(item_copy["members"])
+                # Phòng mới tạo chỉ giữ lại tin nhắn hệ thống khởi tạo (không cho phép bơm tin nhắn chat qua POST /documents/qgroups)
+                raw_msgs = item_copy.get("messages") if isinstance(item_copy.get("messages"), list) else []
+                item_gid = gid or f"qg-{int(time.time() * 1000)}"
+                item_copy["id"] = item_gid
+                item_copy["messages"] = [
+                    {**m, "groupId": item_gid}
+                    for m in raw_msgs
+                    if isinstance(m, dict) and bool(m.get("isSystem"))
+                ]
                 cleaned_item = enforce_group_kind_invariants(item_copy)
-                current.insert(0, cleaned_item)
-                if gid:
-                    current_by_id[gid] = 0
+                new_idx = len(current)
+                current.append(cleaned_item)
+                current_by_id[str(cleaned_item.get("id") or "").strip()] = new_idx
+                new_dm_key = _dm_pair_key(cleaned_item)
+                if new_dm_key:
+                    current_by_dm[new_dm_key] = new_idx
+                elif (not _is_direct_group(cleaned_item)) and str(cleaned_item.get("code") or "").strip():
+                    current_by_code[str(cleaned_item.get("code") or "").strip().upper()] = new_idx
                 return cleaned_item
 
         if isinstance(payload, list):
@@ -464,29 +511,43 @@ async def add_qgroup_message(group_id: str, request: Request):
     with QGROUP_LOCK:
         groups = load_server_qgroups()
         now_ms = int(time.time() * 1000)
-        g = _find_group(groups, group_id)
+        g = _find_group(groups, group_id, allow_code_fallback=False)
         if g:
             is_admin = str(msg.get("senderRole") or request.headers.get("x-user-role") or "").strip().upper() == "ADMIN"
             if g.get("isLocked") and not is_admin:
                 raise HTTPException(status_code=403, detail="Nhóm này đang bị Quản trị viên tạm khóa nhắn tin.")
+            s_em = str(msg.get("senderEmail") or "").strip().lower()
+            is_sys = bool(msg.get("isSystem"))
+            if s_em == "system" and not is_sys:
+                raise HTTPException(status_code=403, detail="Không được giả mạo tin nhắn hệ thống.")
+            if not (is_sys and s_em == "system"):
+                if _is_direct_group(g):
+                    owner_em = str(g.get("ownerEmail") or "").strip().lower()
+                    partner_em = str(g.get("directPartnerEmail") or "").strip().lower()
+                    dm_pair = set(_normalize_members([], owner_em, partner_em))
+                    if len(dm_pair) < 2:
+                        dm_pair = set(_normalize_members(g.get("members"), owner_em, partner_em)[:2])
+                    if not s_em or s_em not in dm_pair:
+                        raise HTTPException(status_code=403, detail="Chỉ 2 người trong cuộc trò chuyện 1-1 mới được phép gửi tin nhắn.")
+                else:
+                    allowed_members = set(_normalize_members(g.get("members"), g.get("ownerEmail")))
+                    if not is_admin and (not s_em or s_em not in allowed_members):
+                        raise HTTPException(status_code=403, detail="Bạn không phải thành viên của nhóm này.")
             if "messages" not in g or not isinstance(g["messages"], list):
                 g["messages"] = []
             # Chống trùng lặp tin nhắn nếu msg_id đã tồn tại
             if msg_id and any(str(m.get("id")) == msg_id for m in g["messages"]):
                 return {"status": "success", "message": msg, "duplicate": True}
-            # Đảm bảo người gửi thuộc kênh học tập không bị lọt khỏi danh sách nhận realtime
-            s_em = str(msg.get("senderEmail") or "").strip().lower()
-            if s_em and s_em != "system" and s_em not in [str(m).strip().lower() for m in (g.get("members") or [])]:
-                if not g.get("isDirect"):
-                    g["members"] = _normalize_members(g.get("members"), g.get("ownerEmail"), s_em)
-                    g["memberCount"] = len(g["members"])
+            canonical_gid = str(g.get("id") or group_id).strip()
+            msg.pop("roomId", None)
+            msg["groupId"] = canonical_gid
             g["messages"].append(msg)
             g["updatedAt"] = now_ms
             save_server_qgroups(
                 groups,
                 event_type="qgroup.message",
                 event_payload={
-                    "groupId": g.get("id") or group_id,
+                    "groupId": canonical_gid,
                     "groupName": g.get("name") or "",
                     "isDirect": bool(g.get("isDirect")),
                     "message": msg,
@@ -743,7 +804,7 @@ async def join_qgroup_by_code(group_id: str, request: Request):
 
     with QGROUP_LOCK:
         groups = load_server_qgroups()
-        target = _find_group(groups, group_id)
+        target = _find_group(groups, group_id, allow_code_fallback=True)
         if not target:
             raise HTTPException(status_code=404, detail="Không tìm thấy nhóm tương ứng")
 
@@ -917,7 +978,8 @@ async def add_qgroup_member(group_id: str, request: Request):
         groups = load_server_qgroups()
         target = _find_group(groups, group_id)
         if not target and client_group and isinstance(client_group, dict):
-            target = dict(client_group)
+            target = {k: v for k, v in client_group.items() if k != "messages"}
+            target["messages"] = []
             groups.insert(0, target)
 
         if not target:
@@ -958,7 +1020,8 @@ async def patch_qgroup(group_id: str, request: Request):
         groups = load_server_qgroups()
         target = _find_group(groups, group_id)
         if not target and payload.get("group") and isinstance(payload.get("group"), dict):
-            target = dict(payload.get("group"))
+            target = {k: v for k, v in payload.get("group").items() if k != "messages"}
+            target["messages"] = []
             groups.insert(0, target)
 
         if not target:
@@ -967,6 +1030,8 @@ async def patch_qgroup(group_id: str, request: Request):
         for key, value in payload.items():
             if key in ("members", "memberCount", "name", "description", "department", "joinPolicy", "muted", "pinned"):
                 target[key] = value
+            elif key == "pinnedBy" and isinstance(value, list):
+                target["pinnedBy"] = _normalize_members(value)
 
         now_ms = int(time.time() * 1000)
         target["updatedAt"] = now_ms

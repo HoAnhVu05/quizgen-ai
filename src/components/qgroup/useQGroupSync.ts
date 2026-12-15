@@ -12,6 +12,7 @@ import {
   isSameQGroup,
   mergeServerAndLocalMessages,
   sanitizeGroupForStorage,
+  sanitizeGroupMetadataForStorage,
 } from './qgroupHelpers';
 import { isGroupMuted, isConversationPinned } from '../../utils/notificationPrefs';
 import { saveUserAvatarSync } from '../../utils/avatarHelper';
@@ -121,9 +122,10 @@ export function useQGroupSync({
 
   const syncGroupsToBackend = useCallback(async (groups: QGroup[]) => {
     try {
+      // Chỉ gửi metadata phòng lên POST /documents/qgroups, TUYỆT ĐỐI không đẩy mảng messages[]
       const cleaned = groups.map((g) => {
-        const { _localCreatedAt: _lc, ...rest } = sanitizeGroupForStorage(g) as any;
-        return rest;
+        const { _localCreatedAt: _lc, messages: _msgs, ...metaOnly } = sanitizeGroupForStorage(g) as any;
+        return metaOnly;
       });
       const res = await apiClient.fetch(`${API_BASE}/documents/qgroups`, {
         method: 'POST',
@@ -138,7 +140,11 @@ export function useQGroupSync({
 
   const syncSingleGroupToBackend = useCallback(
     async (group: QGroup): Promise<{ ok: boolean; group?: QGroup; error?: string }> => {
-      const { _localCreatedAt: _lc, ...cleanPayload } = sanitizeGroupForStorage(group) as any;
+      const { _localCreatedAt: _lc, ...rest } = sanitizeGroupForStorage(group) as any;
+      const cleanPayload = {
+        ...rest,
+        messages: Array.isArray(rest.messages) ? rest.messages.filter((m: any) => Boolean(m?.isSystem)) : [],
+      };
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
           const res = await apiClient.fetch(`${API_BASE}/documents/qgroups`, {
@@ -176,7 +182,7 @@ export function useQGroupSync({
         const storageKey = myEmail ? `quizgen_qgroups_${myEmail}` : 'quizgen_qgroups';
         localStorage.setItem(
           storageKey,
-          JSON.stringify(cleanList.map(sanitizeGroupForStorage))
+          JSON.stringify(cleanList.map(sanitizeGroupMetadataForStorage))
         );
       } catch {}
       return cleanList;
@@ -357,12 +363,13 @@ export function useQGroupSync({
       updateGroups((prevGroups) => {
         const nowMs = Date.now();
         const nextList = deduped.map((rg) => {
-          const localMatch = prevGroups.find((lg) => isSameQGroup(lg, rg));
+          const localMatch = prevGroups.find((lg) => isSameQGroup(lg, rg.id));
           if (!localMatch) return rg;
           const mergedMsgs = mergeServerAndLocalMessages(
             rg.messages || [],
             localMatch.messages || [],
-            nowMs
+            nowMs,
+            rg.id
           );
           return {
             ...rg,

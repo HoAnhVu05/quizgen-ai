@@ -333,6 +333,8 @@ export type QGroupMessageDeliveryStatus =
 
 export interface QGroupMessage {
   id: string;
+  groupId?: string;
+  roomId?: string;
   senderEmail: string;
   senderName: string;
   senderTitle?: string;
