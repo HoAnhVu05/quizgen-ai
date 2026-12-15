@@ -536,7 +536,9 @@ def scan_full_text_and_image_profile(
         _FILENAME_COMIC_FICTION_RE.search(filename or "") or _FILENAME_COMIC_FICTION_RE.search(norm_filename)
     )
 
-    if ext_l != "pdf" or fitz is None:
+    if ext_l != "pdf" or fitz is None or not hasattr(fitz, "open") or (
+        parsed_pages_override is not None and not getattr(fitz, "__file__", None)
+    ):
         blocks: List[str] = []
         if parsed_pages_override is not None:
             blocks = [str(p or "").strip() for p in parsed_pages_override if str(p or "").strip()]
