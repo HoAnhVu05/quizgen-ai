@@ -232,11 +232,13 @@ def deduplicate_qgroups(groups: list) -> list:
 
         # Xử lý gộp Tin nhắn trực tiếp 1-1: Mỗi cặp người dùng chỉ có duy nhất 1 phòng DM
         if not is_explicit_channel and (bool(g.get("isDirect")) or gid.startswith("dm-")):
-            raw_members = g.get("members") or [g.get("ownerEmail"), g.get("directPartnerEmail")]
-            clean_members = sorted(list(set(str(m).strip().lower() for m in raw_members if m)))
+            raw_members = [g.get("ownerEmail"), g.get("directPartnerEmail")]
+            clean_members = sorted(list(set(str(m).strip().lower() for m in raw_members if m and str(m).strip().lower() != "system")))
+            if len(clean_members) < 2:
+                clean_members = sorted(list(set(str(m).strip().lower() for m in (g.get("members") or []) if m and str(m).strip().lower() != "system")))[:2]
             if not clean_members:
                 continue
-            pair_key = "<->".join(clean_members)
+            pair_key = "dm::" + "::".join(clean_members)
             if pair_key in dm_map:
                 # Merge messages và cập nhật timestamp mới nhất
                 target = dm_map[pair_key]

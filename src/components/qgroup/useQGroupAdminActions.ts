@@ -194,12 +194,18 @@ export function useQGroupAdminActions({
         const editedGroup = { ...group, name, department: dept, description: desc, joinPolicy };
         const updated = qgroups.map((g) => (g.id === group.id ? editedGroup : g));
         applyGroups(updated);
-        void syncGroupsToBackend([editedGroup]);
+        void apiClient
+          .fetch(`${API_BASE}/documents/qgroups/${encodeURIComponent(group.id)}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name, department: dept, description: desc, joinPolicy }),
+          })
+          .catch(() => {});
         onShowToast('success', 'Đã lưu cài đặt nhóm', name);
         setIsChannelDetailsOpen(false);
       }
     },
-    [myName, qgroups, applyGroups, syncGroupsToBackend, setIsChannelDetailsOpen, onShowToast]
+    [myName, qgroups, applyGroups, setIsChannelDetailsOpen, onShowToast]
   );
 
   const handleToggleMute = useCallback(

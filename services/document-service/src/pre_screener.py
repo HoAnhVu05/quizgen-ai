@@ -130,19 +130,37 @@ _CV_SECTION_RE = re.compile(
     r"\bOBJECTIVE\s+Dedicated\b|\bPROFILE\s+(?:Dedicated|Experienced)\b|\bexperience\s+education\s+skills\b|\bHƯỚNG\s+DẪN\s+KHAI\s+LÝ\s+LỊCH\b)",
     re.IGNORECASE,
 )
+_VN_IDENTITY_PII_RE = re.compile(
+    r"(?:Số\s*CCCD\s*[:\-]|CCCD\s*[:\-]?\s*\d{9,12}|Cục\s+Cảnh\s+sát\s+QLHC\s+về\s+TTXH|"
+    r"(?:Nơi\s+đăng\s+ký\s+)?[Hh]ộ\s+khẩu\s+thường\s+trú\s*(?:\(\d+\))?\s*:|HKTT\s*(?:\(\d+\))?\s*:|"
+    r"Họ\s+và\s+tên\s+khai\s+sinh\s*(?:\(\d+\))?\s*:|Nơi\s+ở\s+hiện\s+nay\s*(?:\(\d+\))?\s*:|"
+    r"Ngày\s+vào\s+(?:Đoàn\s+TNCS|Đảng\s+Cộng\s+sản)\s*(?:\(\d+\))?\s*:)",
+    re.IGNORECASE,
+)
+_VN_PERSONAL_FORM_RE = re.compile(
+    r"(?:LÝ\s+LỊCH\s+TỰ\s+KHAI|SƠ\s+YẾU\s+LÝ\s+LỊCH|SƠ\s+LƯỢC\s+LÝ\s+LỊCH|"
+    r"QUAN\s+HỆ\s+GIA\s+ĐÌNH|LỊCH\s+SỬ\s+BẢN\s+THÂN|CAM\s+ĐOAN\s+VỀ\s+LÝ\s+LỊCH|"
+    r"LƯU\s+HÀNH\s+NỘI\s+BỘ|XÁC\s+NHẬN\s+CỦA\s+UBND\s+XÃ)",
+    re.IGNORECASE,
+)
 
 
 def _looks_like_resume_or_pii(text_blocks: List[str], academic_hits: int) -> bool:
-    """Phát hiện hồ sơ xin việc (CV/Resume) có thông tin liên hệ cá nhân, kể cả CV ngành CNTT."""
+    """Phát hiện hồ sơ xin việc (CV/Resume) hoặc bản khai lý lịch cá nhân/CCCD lưu hành nội bộ."""
     if academic_hits >= 2:
         return False
-    head = "\n".join(str(b or "") for b in (text_blocks or [])[:6])[:4000]
-    if not head.strip():
+    combined = "\n".join(str(b or "") for b in (text_blocks or [])[:12])[:9000]
+    head = combined[:4000]
+    if not combined.strip():
         return False
     has_pii = bool(_PII_CONTACT_RE.search(head))
     has_cv = bool(_CV_SECTION_RE.search(head))
     has_exp_role = bool(re.search(r"\b\d+\+?\s+years?\s+(?:of\s+)?experience\b", head, re.IGNORECASE))
-    return (has_pii and has_cv) or (has_pii and has_exp_role and bool(re.search(r"\b(?:OBJECTIVE|PROFILE|SUMMARY|EDUCATION)\b", head, re.IGNORECASE)))
+    if (has_pii and has_cv) or (has_pii and has_exp_role and bool(re.search(r"\b(?:OBJECTIVE|PROFILE|SUMMARY|EDUCATION)\b", head, re.IGNORECASE))):
+        return True
+    has_vn_id = bool(_VN_IDENTITY_PII_RE.search(combined))
+    vn_form_hits = len(_VN_PERSONAL_FORM_RE.findall(combined))
+    return (has_vn_id and vn_form_hits >= 1) or vn_form_hits >= 3
 
 
 def _looks_like_gibberish_or_spam_chaos(text_blocks: List[str], academic_hits: int) -> bool:
@@ -700,6 +718,7 @@ def scan_full_text_and_image_profile(
                 suspicious_pages.append((sus_score, idx))
 
         raw_tech_junk = _looks_like_raw_technical_junk(page_texts, total_academic_hits)
+        resume_pii_junk = _looks_like_resume_or_pii(page_texts, total_academic_hits)
         raw_gibberish_junk = _looks_like_gibberish_or_spam_chaos(page_texts, total_academic_hits)
         pdf_segments = _build_granular_embedding_segments(page_texts, page_texts)
         if run_embedding:
@@ -809,6 +828,7 @@ def scan_full_text_and_image_profile(
             "fn_nsfw": fn_nsfw,
             "fn_comic_fiction": fn_comic_fiction,
             "raw_tech_junk": raw_tech_junk,
+            "resume_pii_junk": resume_pii_junk,
             "raw_gibberish_junk": raw_gibberish_junk,
             "has_any_images": any_images,
             "nsfw_hits": total_nsfw_hits + (2 if fn_nsfw else 0),

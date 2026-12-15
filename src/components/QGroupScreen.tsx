@@ -26,7 +26,7 @@ import { TextbookPickerModal } from './qgroup/TextbookPickerModal';
 import { ChatMessageStream } from './qgroup/ChatMessageStream';
 import { TransferOwnerModal } from './qgroup/TransferOwnerModal';
 import { getGroupHideTokens, isExcludedAdminAccount, resolveChatDisplayInfo } from './qgroup/chatUtils';
-import { initials, isSameQGroup, upsertMessageInGroups } from './qgroup/qgroupHelpers';
+import { initials, isSameQGroup, upsertMessageInGroups, sanitizeGroupMetadataForStorage } from './qgroup/qgroupHelpers';
 import { deliverOptimisticQGroupMessage, getPendingRawFile } from './qgroup/qgroupDelivery';
 import { openUserProfile } from '../utils/userProfileModalHelper';
 import { downloadFileSafely } from '../utils/fileDownloadHelper';
@@ -265,72 +265,11 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
     [currentUser, onShowToast]
   );
 
-  const ensureStudyGroupChatChannel = useCallback(
-    (sg: StudyGroupItem & StudentStudyGroupItem) => {
-      if (!sg?.id || !myEmail) return;
-      const existing = qgroups.find((g) => g.id === sg.id || (sg.joinCode && g.code === sg.joinCode));
-      const lecturerEm = (sg.lecturerEmail || '').trim().toLowerCase();
-      const baseMembers = Array.from(
-        new Set([
-          ...(existing?.members || []).map((m) => String(m).trim().toLowerCase()),
-          myEmail.toLowerCase(),
-          ...(lecturerEm ? [lecturerEm] : []),
-        ].filter(Boolean))
-      );
-
-      if (existing && baseMembers.length === (existing.members || []).length) {
-        return;
-      }
-
-      if (existing) {
-        // Chỉ bổ sung thành viên thiếu ở client và kéo lại từ server, tuyệt đối không POST ghi đè toàn bộ nhóm
-        setQgroups((prev) =>
-          prev.map((g) => (g.id === existing.id ? { ...g, members: baseMembers, isStudyChannel: true } : g))
-        );
-        void fetchQGroups();
-        return;
-      }
-
-      const nextGroup: QGroup & { isStudyChannel?: boolean } = {
-        id: sg.id,
-        code: sg.joinCode || sg.id,
-        name: sg.name,
-        department: sg.subject || 'Kênh học tập',
-        description: sg.subject || 'Kênh thảo luận lớp học tập HS/SV',
-        joinPolicy: 'open',
-        memberCount: sg.memberCount || baseMembers.length,
-        pendingRequests: [],
-        isDirect: false,
-        isStudyChannel: true,
-        ownerEmail: lecturerEm || myEmail,
-        ownerName: sg.lecturerName || myName,
-        members: baseMembers,
-        messages: [],
-        updatedAt: Date.now(),
-      };
-
-      setQgroups((prev) => {
-        const idx = prev.findIndex((g) => g.id === nextGroup.id);
-        const updated = idx >= 0 ? prev.map((g, i) => (i === idx ? nextGroup : g)) : [nextGroup, ...prev];
-        return updated;
-      });
-      // Backend POST /documents/qgroups hiện đã hợp nhất không ghi đè & tự đồng bộ thành viên từ student-service
-      void apiClient
-        .fetch(`${API_BASE}/documents/qgroups`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(nextGroup),
-        })
-        .then(() => fetchQGroups())
-        .catch(() => {});
-    },
-    [qgroups, myEmail, myName, setQgroups, fetchQGroups]
-  );
-
   const selectedGroupIdRef = useRef(selectedGroupId);
   selectedGroupIdRef.current = selectedGroupId;
   const selectedStudyGroupIdRef = useRef(selectedStudyGroupId);
   selectedStudyGroupIdRef.current = selectedStudyGroupId;
+  const activeDraftRoomKeyRef = useRef<string>('');
 
   const fetchStudyGroups = useCallback(async () => {
     if (!myEmail) return;
@@ -638,7 +577,10 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
         });
         if (changed) {
           try {
-            localStorage.setItem(`quizgen_qgroups_${myEmail}`, JSON.stringify(next));
+            localStorage.setItem(
+              `quizgen_qgroups_${myEmail}`,
+              JSON.stringify(next.map(sanitizeGroupMetadataForStorage))
+            );
           } catch {}
         }
         return changed ? next : prev;
@@ -859,11 +801,19 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
     }
   }, [selectedGroupId, markGroupAsRead]);
 
-  // Draft restore/save
+  // Draft restore/save (reset sạch trước khi khôi phục để không rò nội dung/file/reply khi đổi phòng nhanh)
   useEffect(() => {
-    if (!selectedGroupId) return;
+    setChatInput('');
+    attachments.setSelectedAttachments([]);
+    messagesHook.setReplyingToMessage(null);
+    if (!selectedGroupId) {
+      activeDraftRoomKeyRef.current = '';
+      return;
+    }
+    const key = `quizgen_draft_${myEmail}_${selectedGroupId}`;
+    activeDraftRoomKeyRef.current = key;
     try {
-      const saved = sessionStorage.getItem(`quizgen_draft_${myEmail}_${selectedGroupId}`);
+      const saved = sessionStorage.getItem(key);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (parsed.text) setChatInput(parsed.text);
@@ -879,8 +829,9 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
 
   useEffect(() => {
     if (!selectedGroupId) return;
+    const key = `quizgen_draft_${myEmail}_${selectedGroupId}`;
+    if (activeDraftRoomKeyRef.current !== key) return;
     try {
-      const key = `quizgen_draft_${myEmail}_${selectedGroupId}`;
       const persistableAtts = attachments.selectedAttachments
         .filter((a) => a.fileUrl && !a.fileUrl.startsWith('blob:'))
         .map(({ rawFile: _rf, localPreviewUrl: _lp, rawBytes: _rb, ...rest }) => rest);
@@ -1119,10 +1070,13 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
       ? { id: messagesHook.replyingToMessage.id, senderName: messagesHook.replyingToMessage.senderName, text: (messagesHook.replyingToMessage.text || 'Tệp đính kèm').slice(0, 80) }
       : undefined;
 
+    const groupId = activeGroup.id;
     if (chatInput.trim()) {
       pendingItems.push({
         msg: {
           id: `msg-${now}`,
+          groupId,
+          roomId: groupId,
           senderEmail: myEmail,
           senderName: myName,
           senderTitle: currentUser?.academicTitle || 'GV',
@@ -1145,6 +1099,8 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
         rawFile,
         msg: {
           id: `msg-${now + (chatInput.trim() ? idx + 1 : idx)}`,
+          groupId,
+          roomId: groupId,
           senderEmail: myEmail,
           senderName: myName,
           senderTitle: currentUser?.academicTitle || 'GV',
@@ -1164,8 +1120,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
       });
     });
 
-    const groupId = activeGroup.id;
-    const targetId = activeGroup.id || activeGroup.code;
+    const targetId = activeGroup.id;
     updateGroups((prev) => {
       let next = prev;
       for (const item of pendingItems) {
@@ -1192,10 +1147,12 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
   const handleRetryMessage = useCallback(
     (failedMsg: QGroupMessage) => {
       if (!activeGroup) return;
-      const targetId = activeGroup.id || activeGroup.code;
+      const targetId = activeGroup.id;
       const rawFile = getPendingRawFile(failedMsg.id);
       const resetMsg: QGroupMessage = {
         ...failedMsg,
+        groupId: targetId,
+        roomId: targetId,
         deliveryStatus: rawFile ? 'uploading' : 'sending',
         uploadProgress: rawFile ? 0 : undefined,
         uploadStage: undefined,

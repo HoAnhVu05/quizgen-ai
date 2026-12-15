@@ -195,17 +195,18 @@ export function useQGroupActions({
       applyGroups(qgroups.map((g) => (g.id === activeGroup.id ? updatedGroup : g)));
 
       try {
+        const { messages: _msgs, ...groupMetaOnly } = updatedGroup as any;
         await apiClient.fetch(`${API_BASE}/documents/qgroups/${encodeURIComponent(activeGroup.id)}/members`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: clean, name: memberName, inviterName: myName, group: updatedGroup }),
+          body: JSON.stringify({ email: clean, name: memberName, inviterName: myName, group: groupMetaOnly }),
         });
       } catch {
         try {
           await apiClient.fetch(`${API_BASE}/documents/qgroups/${encodeURIComponent(activeGroup.id)}`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ members: updatedMembers, memberCount: updatedMembers.length, messages: updatedMessages }),
+            body: JSON.stringify({ members: updatedMembers, memberCount: updatedMembers.length }),
           });
         } catch {}
       }

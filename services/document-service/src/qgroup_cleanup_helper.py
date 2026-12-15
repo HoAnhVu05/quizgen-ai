@@ -90,7 +90,22 @@ def _msg_preview(msg: Dict[str, Any]) -> str:
     return txt[:90]
 
 
-def _classify_single_room_leak(msg: Dict[str, Any], is_direct: bool, own_name: str, dm_pair: set[str]) -> Optional[str]:
+def _classify_single_room_leak(
+    msg: Dict[str, Any],
+    is_direct: bool,
+    own_name: str,
+    dm_pair: set[str],
+    own_gid: str = "",
+) -> Optional[str]:
+    stamped_gid = str(msg.get("groupId") or msg.get("roomId") or "").strip()
+    if stamped_gid and own_gid and stamped_gid != own_gid:
+        own_l = own_gid.lower()
+        stamped_l = stamped_gid.lower()
+        if is_direct != stamped_l.startswith("dm-") or (
+            stamped_l.startswith(("qg-", "sgrp-")) and own_l.startswith(("qg-", "sgrp-"))
+        ):
+            return f"mismatched_stamped_group_id:{stamped_gid}"
+
     txt = str(msg.get("text") or msg.get("content") or "").strip()
     low = txt.lower()
     sys_msg = is_system_message(msg)
@@ -147,7 +162,7 @@ def scrub_group_messages_in_place(group: Dict[str, Any]) -> List[Dict[str, Any]]
     for m in msgs:
         if not isinstance(m, dict):
             continue
-        reason = _classify_single_room_leak(m, direct, own_name, dm_pair)
+        reason = _classify_single_room_leak(m, direct, own_name, dm_pair, gid)
         if reason:
             removed.append({
                 "groupId": gid,

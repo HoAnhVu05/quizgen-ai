@@ -469,6 +469,57 @@ class TestPreScreenerAndAbuseGuard(_DocServiceTestCase):
         )
         self.assertTrue(post_ok["passed"])
 
+    def test_vietnamese_personal_pii_and_internal_dossier_blocked_across_txt_and_pdf(self):
+        ps_mod = importlib.import_module("src.pre_screener")
+
+        synthetic_dossier = (
+            "LÝ LỊCH TỰ KHAI\nLƯU HÀNH NỘI BỘ\n"
+            "I- SƠ LƯỢC LÝ LỊCH\n"
+            "Họ và tên khai sinh (3): NGUYỄN VĂN A\n"
+            "Nơi đăng ký hộ khẩu thường trú (12): Xã Bình An, Huyện Bắc Bình\n"
+            "Nơi ở hiện nay (13): Xã Bình An, Huyện Bắc Bình\n"
+            "III- QUAN HỆ GIA ĐÌNH\n"
+            "- Số CCCD: 060099000001; Nơi cấp: Cục Cảnh sát QLHC về TTXH-BCA\n"
+            "VI- CAM ĐOAN VỀ LÝ LỊCH\n"
+            "XÁC NHẬN CỦA UBND XÃ, PHƯỜNG, THỊ TRẤN\n"
+        )
+        txt_fast = ps_mod.screen_fast_pre_ocr_gate(synthetic_dossier.encode("utf-8"), "txt", "Ly_Lich_Tu_Khai.txt")
+        self.assertFalse(txt_fast["passed"])
+        self.assertEqual(txt_fast["moderation_category"], "personal_pii_junk")
+
+        txt_full = ps_mod.screen_document_stratified(
+            synthetic_dossier.encode("utf-8"),
+            "txt",
+            "Ly_Lich_Tu_Khai.txt",
+            skip_ai=True,
+        )
+        self.assertFalse(txt_full["passed"])
+        self.assertEqual(txt_full["moderation_category"], "personal_pii_junk")
+
+        # Nhánh PDF cũng phải bật resume_pii_junk tương tự TXT/DOCX
+        if ps_mod.fitz is not None and hasattr(ps_mod.fitz, "open"):
+            pdf_doc = ps_mod.fitz.open()
+            pdf_doc.new_page()
+            pdf_bytes = pdf_doc.tobytes()
+            pdf_doc.close()
+        else:
+            pdf_bytes = b"%PDF-1.4\n%%EOF"
+        pdf_prof = ps_mod.scan_full_text_and_image_profile(
+            pdf_bytes,
+            "pdf",
+            "Ly_Lich_Tu_Khai.pdf",
+            run_embedding=False,
+            parsed_pages_override=[synthetic_dossier],
+        )
+        self.assertTrue(pdf_prof["resume_pii_junk"])
+
+        # Giáo trình luật có nhắc khái niệm CCCD / hộ khẩu thường trú không bị chặn nhầm
+        law_lecture = (
+            "Giáo trình Luật Hành chính Việt Nam - Chương 3: Quy định quản lý cư trú.\n"
+            "Định nghĩa hộ khẩu thường trú và số CCCD trong bài giảng đại học, kèm câu hỏi ôn tập học phần."
+        )
+        self.assertFalse(ps_mod._looks_like_resume_or_pii([law_lecture], academic_hits=3))
+
 
 if __name__ == "__main__":
     unittest.main()

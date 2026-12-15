@@ -345,8 +345,14 @@ export function useQGroupMessages({
         };
       });
       applyGroups(updated);
-      const pinnedGroup = updated.find((g) => isSameQGroup(g, group));
-      if (pinnedGroup) void syncGroupsToBackend([pinnedGroup]);
+      const pinnedGroup = updated.find((g) => isSameQGroup(g, group.id));
+      void apiClient
+        .fetch(`${API_BASE}/documents/qgroups/${encodeURIComponent(group.id)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pinnedBy: pinnedGroup?.pinnedBy || [] }),
+        })
+        .catch(() => {});
       onShowToast(
         'info',
         nowPinned ? 'Đã ghim hội thoại' : 'Đã bỏ ghim hội thoại',
@@ -355,7 +361,7 @@ export function useQGroupMessages({
           : `Đã bỏ ghim "${group.name || group.directPartnerName}"`
       );
     },
-    [qgroups, myEmail, applyGroups, syncGroupsToBackend, onShowToast]
+    [qgroups, myEmail, applyGroups, onShowToast]
   );
 
   return {

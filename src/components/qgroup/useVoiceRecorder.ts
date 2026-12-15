@@ -384,6 +384,8 @@ export function useVoiceRecorder({
 
         const newMsg: QGroupMessage = {
           id: `msg-${now}`,
+          groupId: capturedGroup.id,
+          roomId: capturedGroup.id,
           senderEmail: myEmail,
           senderName: myName,
           senderTitle: currentUser?.academicTitle || 'GV',
