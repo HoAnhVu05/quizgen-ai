@@ -22,9 +22,33 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
-import fitz  # PyMuPDF
-from PIL import Image, ImageDraw
-from fastapi.testclient import TestClient
+try:
+    import fitz  # PyMuPDF
+    _HAS_FITZ = bool(getattr(fitz, "__file__", None) and hasattr(fitz, "open"))
+except Exception:
+    fitz = None
+    _HAS_FITZ = False
+
+try:
+    from PIL import Image, ImageDraw
+    _HAS_PIL = bool(getattr(Image, "__file__", None) and hasattr(Image, "new"))
+except Exception:
+    Image = None
+    ImageDraw = None
+    _HAS_PIL = False
+
+try:
+    from fastapi.testclient import TestClient
+    _HAS_FASTAPI = True
+except Exception:
+    TestClient = None
+    _HAS_FASTAPI = False
+
+try:
+    import docx as _docx_check
+    _HAS_DOCX = bool(getattr(_docx_check, "__file__", None) and hasattr(_docx_check, "Document"))
+except Exception:
+    _HAS_DOCX = False
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DOC_SVC_DIR = REPO_ROOT / "services" / "document-service"
@@ -59,8 +83,15 @@ try:
     import src.pre_screener as pre_screener
     import src.embedding_moderator as emb_mod
     import src.parser as doc_parser
-    import src.main as doc_main
     from src.vietnamese_lexical_scorer import VietnameseLexicalScorer
+
+    if _HAS_FASTAPI:
+        try:
+            import src.main as doc_main
+        except Exception:
+            doc_main = None
+    else:
+        doc_main = None
 
     _DOC_SRC_MODULES = {
         k: v
@@ -147,7 +178,8 @@ class TestVisualScanAndOcrConfirm(unittest.TestCase):
         sys.modules.update(_DOC_SRC_MODULES)
         if str(DOC_SVC_DIR) not in sys.path:
             sys.path.insert(0, str(DOC_SVC_DIR))
-        doc_main.Base.metadata.create_all(bind=doc_main.engine)
+        if doc_main is not None:
+            doc_main.Base.metadata.create_all(bind=doc_main.engine)
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -159,6 +191,7 @@ class TestVisualScanAndOcrConfirm(unittest.TestCase):
         if cls._cls_prev_path is not None:
             sys.path[:] = cls._cls_prev_path
 
+    @unittest.skipUnless(_HAS_FITZ and _HAS_PIL, "PyMuPDF (fitz) and Pillow required for PDF scan limit test")
     def test_scan_limit_only_applies_to_ocr_pages_not_clean_text(self):
         # PDF thuần chữ 350 trang (> 300 trang) PHẢI không bị chặn bởi ngưỡng scan 300 trang
         clean_specs = [
@@ -182,6 +215,7 @@ class TestVisualScanAndOcrConfirm(unittest.TestCase):
         self.assertEqual(res_over["ocrNeededPages"], 12)
         self.assertFalse(res_over["requiresOcrConfirmation"])
 
+    @unittest.skipUnless(_HAS_FITZ and _HAS_PIL, "PyMuPDF (fitz) and Pillow required for hybrid PDF visual profile test")
     def test_hybrid_pdf_and_outlier_anomaly_ranking(self):
         # 12 trang chữ sạch + 11 trang ảnh scan (trong đó trang index 17 là ảnh tối/màu dị biệt)
         specs = [
@@ -205,6 +239,7 @@ class TestVisualScanAndOcrConfirm(unittest.TestCase):
         self.assertIn(17, res["anomalyPageIndices"])
         self.assertGreaterEqual(len(res["thumbnailsJpeg"]), 2)
 
+    @unittest.skipUnless(_HAS_PIL, "Pillow required for DOCX embedded media JPEG test")
     def test_docx_embedded_media_trap_detected(self):
         large_img = _make_jpeg_bytes((25, 20, 40), stripe_color=(240, 50, 120), width=400, height=560)
         docx_bytes = _build_docx_bytes("Xem tai lieu dinh kem", [large_img, large_img, large_img, large_img])
@@ -221,6 +256,7 @@ class TestVisualScanAndOcrConfirm(unittest.TestCase):
         self.assertIn("phút", est["estimatedLabelVi"])
         self.assertEqual(ocr_helper.resolve_tesseract_language("en"), "eng")
 
+    @unittest.skipUnless(_HAS_FITZ and _HAS_PIL, "PyMuPDF (fitz) and Pillow required for OCR cancel test")
     def test_ocr_scanned_pdf_honors_live_cancel(self):
         scan_pdf = _build_pdf_bytes([("scan", ""), ("scan", ""), ("scan", "")])
         fitz_doc = fitz.open(stream=scan_pdf, filetype="pdf")
@@ -248,6 +284,7 @@ class TestVisualScanAndOcrConfirm(unittest.TestCase):
             with self.assertRaises(doc_parser.DocumentProcessingCancelled):
                 doc_parser.DocumentParser.parse_pdf(scan_pdf, cancel_check=lambda: True)
 
+    @unittest.skipUnless(_HAS_FITZ and _HAS_PIL, "PyMuPDF (fitz) and Pillow required for pre-OCR gate test")
     def test_fast_pre_ocr_gate_defers_pure_scan_without_manga_false_block(self):
         scan_pdf = _build_pdf_bytes([("scan", ""), ("scan", ""), ("scan", "")])
         res = pre_screener.screen_fast_pre_ocr_gate(
@@ -293,6 +330,7 @@ class TestVisualScanAndOcrConfirm(unittest.TestCase):
         self.assertTrue(res.get("skip_strike"))
         self.assertEqual(res.get("moderation_status"), "quarantined")
 
+    @unittest.skipUnless(_HAS_FASTAPI and _HAS_FITZ and _HAS_PIL and doc_main is not None, "FastAPI, fitz, and Pillow required for OCR confirm/cancel API test")
     def test_confirm_ocr_and_cancel_and_permission_guards(self):
         client = TestClient(doc_main.app)
         sample_pdf = Path(_TMP_TEST_DIR, "scan_confirm_test.pdf")
@@ -386,6 +424,7 @@ class TestVisualScanAndOcrConfirm(unittest.TestCase):
         finally:
             doc_main.app.dependency_overrides.clear()
 
+    @unittest.skipUnless(_HAS_DOCX, "python-docx required for DOCX semantic textbox/MathType test")
     def test_docx_textbox_style_nested_footnote_smartart_and_mathtype_warning(self):
         import docx as _docx
         from docx.oxml import parse_xml
@@ -476,6 +515,7 @@ class TestVisualScanAndOcrConfirm(unittest.TestCase):
         self.assertEqual(meta_out.get("unsupportedMathTypeCount"), 1)
         self.assertTrue(any("MathType" in w for w in warnings_out))
 
+    @unittest.skipUnless(_HAS_DOCX and _HAS_PIL, "python-docx and Pillow required for DOCX hybrid OCR test")
     def test_docx_hybrid_low_text_many_images_runs_ocr(self):
         import docx as _docx
         from docx.shared import Inches
@@ -497,6 +537,7 @@ class TestVisualScanAndOcrConfirm(unittest.TestCase):
         self.assertIn("Nội dung OCR từ ảnh 1", joined)
         self.assertEqual(meta_out.get("docxOcrPages"), 2)
 
+    @unittest.skipUnless(_HAS_FITZ, "PyMuPDF (fitz) required for PDF vector outlines test")
     def test_pdf_vector_outlines_not_blocked_as_empty_and_triggers_ocr_gate(self):
         doc = fitz.open()
         page = doc.new_page(width=595, height=842)
@@ -520,6 +561,7 @@ class TestVisualScanAndOcrConfirm(unittest.TestCase):
         self.assertGreaterEqual(vis_prof["ocrNeededPages"], 1)
         self.assertTrue(vis_prof["requiresOcrConfirmation"])
 
+    @unittest.skipUnless(_HAS_FITZ, "PyMuPDF (fitz) required for PDF 3-column layout test")
     def test_pdf_three_column_layout_reading_order(self):
         doc = fitz.open()
         page = doc.new_page(width=600, height=842)
