@@ -2389,34 +2389,6 @@ async def delete_session(request: Request):
         }
     except Exception as e:
         return {"status": "error", "message": str(e)}
-    inbox = []
-    if AGENT_INBOX_FILE.exists():
-        try:
-            inbox = await asyncio.to_thread(_read_inbox_records)
-        except Exception:
-            pass
-            
-    return {
-        "status": "success",
-        "isActive": True,
-        "isBusy": is_antigravity_agent_busy(resolved_cid),
-        "session": agent_remote_session,
-        "activeSessionId": resolved_cid,
-        "liveFeed": feed,
-        "chatDialogue": dialogue,
-        "remoteInbox": inbox[-10:],
-        "commandQueue": [
-            {
-                "id": c["id"],
-                "prompt": c["prompt"],
-                "formattedTime": c.get("formattedTime", ""),
-                "status": c.get("status", "queued")
-            }
-            for c in AGENT_COMMAND_QUEUE if c.get("status") == "queued"
-        ],
-        "workspace": r"D:\HKDN\Quizgen AI",
-        "systemStats": get_real_system_stats()
-    }
 
 _facenet_model = None
 _facenet_device = None

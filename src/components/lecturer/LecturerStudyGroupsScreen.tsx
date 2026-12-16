@@ -109,12 +109,13 @@ export const LecturerStudyGroupsScreen: React.FC<LecturerStudyGroupsScreenProps>
   onShowToast,
 }) => {
   const isEmbedded = Boolean(embeddedGroupId);
+  const validEmbeddedGroupId = embeddedGroupId && embeddedGroupId !== '__new__' ? embeddedGroupId : '';
   const [groups, setGroups] = useState<StudyGroupItem[]>([]);
   const [loadingGroups, setLoadingGroups] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'pinned_updated' | 'name_asc' | 'member_count' | 'pending_first'>('pinned_updated');
-  const [selectedGroupId, setSelectedGroupId] = useState<string>(embeddedGroupId || '');
+  const [selectedGroupId, setSelectedGroupId] = useState<string>(validEmbeddedGroupId);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [monitorTarget, setMonitorTarget] = useState<{ id: string; title: string } | null>(null);
 
@@ -124,10 +125,8 @@ export const LecturerStudyGroupsScreen: React.FC<LecturerStudyGroupsScreenProps>
   }, []);
 
   useEffect(() => {
-    if (embeddedGroupId) {
-      setSelectedGroupId(embeddedGroupId);
-    }
-  }, [embeddedGroupId]);
+    setSelectedGroupId(validEmbeddedGroupId);
+  }, [validEmbeddedGroupId]);
   const [innerTab, setInnerTab] = useState<'assignments' | 'chat' | 'members' | 'announcements'>('assignments');
   const [inviteEmail, setInviteEmail] = useState('');
   const [invitingLecturer, setInvitingLecturer] = useState(false);
@@ -196,8 +195,8 @@ export const LecturerStudyGroupsScreen: React.FC<LecturerStudyGroupsScreenProps>
         const list: StudyGroupItem[] = Array.isArray(data?.groups) ? data.groups : [];
         setGroups(list);
         onGroupsLoaded?.(list);
-        if (embeddedGroupId) {
-          setSelectedGroupId(embeddedGroupId);
+        if (validEmbeddedGroupId) {
+          setSelectedGroupId(validEmbeddedGroupId);
         } else if (list.length > 0 && (!selectedGroupId || !list.some((g) => g.id === selectedGroupId))) {
           setSelectedGroupId(list[0].id);
         } else if (list.length === 0) {
@@ -209,14 +208,19 @@ export const LecturerStudyGroupsScreen: React.FC<LecturerStudyGroupsScreenProps>
     } finally {
       setLoadingGroups(false);
     }
-  }, [currentUser?.email, showArchived, searchQuery, sortBy, selectedGroupId, onShowToast]);
+  }, [currentUser?.email, showArchived, searchQuery, sortBy, selectedGroupId, validEmbeddedGroupId, onShowToast]);
 
   useEffect(() => {
     void loadGroups();
   }, [loadGroups]);
 
   const loadGroupDetails = useCallback(async (gid: string) => {
-    if (!gid) return;
+    if (!gid || gid === '__new__') {
+      setMembers([]);
+      setAssignments([]);
+      setAnnouncements([]);
+      return;
+    }
     try {
       const [mRes, aRes, annRes] = await Promise.all([
         apiClient.fetch(`${API_BASE}/student/groups/${encodeURIComponent(gid)}/members`),
