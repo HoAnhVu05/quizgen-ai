@@ -504,6 +504,157 @@ export function useStudentSocialWorkspace(
     [activeGroup, assignmentsByGroupId, currentUser.avatarUrl, myEmail, myName, onShowToast, replyingToMessage]
   );
 
+  const sendOptimisticAttachmentMessage = useCallback(
+    async (opts: {
+      text: string;
+      optimisticAtt: QGroupAttachment;
+      uploadFn: () => Promise<QGroupAttachment | null>;
+      onScrollBottom?: () => void;
+    }) => {
+      if (!activeGroup) return;
+      const targetGroupId = activeGroup.id;
+      const isDirectChat = Boolean(activeGroup.isDirect && activeGroup.directPartnerEmail);
+      const partnerEmail = isDirectChat ? String(activeGroup.directPartnerEmail || '').toLowerCase() : '';
+      const partnerName = activeGroup.directPartnerName || activeGroup.name;
+      const partnerTitle = activeGroup.department || 'Sinh viên';
+      const partnerAvatarUrl = activeGroup.directPartnerAvatarUrl || '';
+      const replyPayload = replyingToMessage
+        ? { id: replyingToMessage.id, senderName: replyingToMessage.senderName, text: replyingToMessage.text || '' }
+        : undefined;
+      setReplyingToMessage(null);
+
+      const clientMsgId = `opt-att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const localPreview = opts.optimisticAtt.localPreviewUrl || opts.optimisticAtt.fileUrl;
+      const optimisticMsg: QGroupMessage = {
+        id: clientMsgId,
+        groupId: targetGroupId,
+        roomId: targetGroupId,
+        senderEmail: myEmail,
+        senderName: myName,
+        senderTitle: 'Sinh viên',
+        senderAvatarUrl: currentUser.avatarUrl || '',
+        text: opts.text,
+        timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+        attachment: opts.optimisticAtt,
+        attachments: [opts.optimisticAtt],
+        replyTo: replyPayload,
+        deliveryStatus: 'uploading',
+        uploadStage: opts.optimisticAtt.type === 'audio' ? 'Đang gửi tin nhắn thoại...' : 'Đang tải tệp...',
+        _clientSentAt: Date.now(),
+      };
+
+      setMessagesByKey((prev) => ({
+        ...prev,
+        [targetGroupId]: [...(prev[targetGroupId] || []), optimisticMsg],
+      }));
+      opts.onScrollBottom?.();
+
+      try {
+        const uploadedAtt = await opts.uploadFn();
+        if (!uploadedAtt) {
+          setMessagesByKey((prev) => ({
+            ...prev,
+            [targetGroupId]: (prev[targetGroupId] || []).map((m) =>
+              m.id === clientMsgId
+                ? { ...m, deliveryStatus: 'failed' as const, deliveryError: 'Không tải được tệp lên máy chủ.' }
+                : m
+            ),
+          }));
+          return;
+        }
+
+        const finalAtt: QGroupAttachment = {
+          ...uploadedAtt,
+          localPreviewUrl: localPreview,
+        };
+        setMessagesByKey((prev) => ({
+          ...prev,
+          [targetGroupId]: (prev[targetGroupId] || []).map((m) =>
+            m.id === clientMsgId
+              ? { ...m, deliveryStatus: 'sending' as const, uploadStage: 'Đang gửi...' }
+              : m
+          ),
+        }));
+
+        const url = isDirectChat
+          ? `${API_BASE}/student/social/dm/${encodeURIComponent(partnerEmail)}/messages`
+          : `${API_BASE}/student/groups/${encodeURIComponent(targetGroupId)}/messages`;
+        const payload = isDirectChat
+          ? {
+              text: opts.text,
+              sender_name: myName,
+              sender_title: 'Sinh viên',
+              sender_avatar_url: currentUser.avatarUrl || '',
+              partner_name: partnerName,
+              partner_title: partnerTitle,
+              partner_avatar_url: partnerAvatarUrl,
+              attachment: uploadedAtt,
+              reply_to: replyPayload || null,
+            }
+          : {
+              text: opts.text,
+              sender_name: myName,
+              sender_title: 'Sinh viên',
+              sender_avatar_url: currentUser.avatarUrl || '',
+              attachment: uploadedAtt,
+              reply_to: replyPayload || null,
+            };
+
+        const res = await apiClient.fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.message) {
+            const asgMap = isDirectChat
+              ? new Map<string, any>()
+              : new Map<string, any>((assignmentsByGroupId[targetGroupId] || []).map((a: any) => [String(a.id), a]));
+            const baseMapped = mapRawStudyOrDmMessage(data.message, targetGroupId, asgMap);
+            const mapped: QGroupMessage = {
+              ...baseMapped,
+              attachment: baseMapped.attachment ? { ...baseMapped.attachment, localPreviewUrl: localPreview } : finalAtt,
+              deliveryStatus: 'sent',
+              _clientSentAt: Date.now(),
+            };
+            setMessagesByKey((prev) => {
+              const cur = prev[targetGroupId] || [];
+              const alreadyExists = cur.some((m) => m.id === mapped.id && m.id !== clientMsgId);
+              const nextList = alreadyExists
+                ? cur
+                    .filter((m) => m.id !== clientMsgId)
+                    .map((m) => (m.id === mapped.id ? { ...m, deliveryStatus: 'sent' as const } : m))
+                : cur.map((m) => (m.id === clientMsgId ? mapped : m));
+              return { ...prev, [targetGroupId]: nextList };
+            });
+          }
+        } else {
+          const err = await res.json().catch(() => ({}));
+          const errMsg = err?.detail || 'Không gửi được tin nhắn.';
+          setMessagesByKey((prev) => ({
+            ...prev,
+            [targetGroupId]: (prev[targetGroupId] || []).map((m) =>
+              m.id === clientMsgId ? { ...m, deliveryStatus: 'failed' as const, deliveryError: errMsg } : m
+            ),
+          }));
+          onShowToast?.('error', 'Không gửi được tin nhắn', errMsg);
+        }
+      } catch {
+        setMessagesByKey((prev) => ({
+          ...prev,
+          [targetGroupId]: (prev[targetGroupId] || []).map((m) =>
+            m.id === clientMsgId
+              ? { ...m, deliveryStatus: 'failed' as const, deliveryError: 'Lỗi kết nối mạng' }
+              : m
+          ),
+        }));
+        onShowToast?.('error', 'Lỗi kết nối', 'Không thể gửi tin nhắn.');
+      }
+    },
+    [activeGroup, assignmentsByGroupId, currentUser.avatarUrl, myEmail, myName, onShowToast, replyingToMessage]
+  );
+
   const lookupUserForFriend = useCallback(
     async (rawVal: string) => {
       const clean = rawVal.trim().toLowerCase().replace(/^@/, '');
@@ -829,6 +980,7 @@ export function useStudentSocialWorkspace(
     unfriendPartner,
     joinStudyGroupByCode,
     sendMessage,
+    sendOptimisticAttachmentMessage,
     mutateActiveMessage,
     replyingToMessage,
     setReplyingToMessage,

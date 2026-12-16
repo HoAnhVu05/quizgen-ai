@@ -94,6 +94,14 @@ export const StudentQGroupWorkspace: React.FC<StudentQGroupWorkspaceProps> = ({
     onSendUploadedAttachment: async (att, fallbackText) => {
       await ws.sendMessage(fallbackText || '', [att]);
     },
+    onSendOptimisticAttachment: async (opts) => {
+      await ws.sendOptimisticAttachmentMessage({
+        ...opts,
+        onScrollBottom: () => {
+          setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 40);
+        },
+      });
+    },
     onShowToast: safeToast,
   });
 
@@ -173,12 +181,63 @@ export const StudentQGroupWorkspace: React.FC<StudentQGroupWorkspaceProps> = ({
   );
 
   const handleSendComposer = useCallback(async () => {
-    const uploaded = await media.uploadPendingQueue();
+    const pendingItems = [...media.attachments.selectedAttachments];
     const text = chatInput;
-    if (!text.trim() && uploaded.length === 0) return;
+    if (!text.trim() && pendingItems.length === 0) return;
+
     setChatInput('');
     setIsMentionOpen(false);
-    await ws.sendMessage(text, uploaded);
+    media.clearAttachments();
+
+    if (pendingItems.length === 0) {
+      await ws.sendMessage(text, []);
+      setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 60);
+      return;
+    }
+
+    for (let idx = 0; idx < pendingItems.length; idx++) {
+      const item = pendingItems[idx];
+      const msgText = idx === 0 ? text.trim() : '';
+      if (item.rawFile) {
+        const localUrl = item.localPreviewUrl || item.fileUrl;
+        const optimisticAtt = {
+          type: item.type,
+          id: item.id,
+          name: item.name,
+          size: item.size,
+          fileUrl: localUrl,
+          localPreviewUrl: localUrl,
+          fileType: item.fileType,
+          duration: item.duration,
+        };
+        void ws.sendOptimisticAttachmentMessage({
+          text: msgText,
+          optimisticAtt,
+          uploadFn: async () => {
+            const up = await media.uploadSingleFile(item.rawFile!);
+            if (up && item.type === 'audio') {
+              up.type = 'audio';
+              up.duration = item.duration;
+            }
+            return up;
+          },
+          onScrollBottom: () => {
+            setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 40);
+          },
+        });
+      } else if (item.fileUrl) {
+        await ws.sendMessage(msgText, [
+          {
+            type: item.type,
+            id: item.id,
+            name: item.name,
+            size: item.size,
+            fileUrl: item.fileUrl,
+            fileType: item.fileType,
+          },
+        ]);
+      }
+    }
     setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 60);
   }, [chatInput, media, ws]);
 
