@@ -152,6 +152,55 @@ export const StudentOverviewDashboard: React.FC<StudentOverviewDashboardProps> =
     return Math.max(...scoredAttempts.map((a) => Number(a.score || 0))).toFixed(2);
   }, [scoredAttempts]);
 
+  const { accuracyPct, totalCorrect, totalQs, practiceCount, mockCount, weeklyBars, weekTotal } = useMemo(() => {
+    let corr = 0;
+    let qs = 0;
+    let prac = 0;
+    let mock = 0;
+    for (const a of myAttempts) {
+      if (a.mode === 'mock_exam') mock += 1;
+      else prac += 1;
+      if (a.canViewScore !== false && a.correctCount !== null && a.correctCount !== undefined) {
+        corr += Number(a.correctCount || 0);
+        qs += Number(a.totalQuestions || 0);
+      }
+    }
+    const acc = qs > 0 ? Math.round((corr / qs) * 100) : 0;
+
+    const dayMap = new Map<string, number>();
+    const days: { key: string; label: string; count: number }[] = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(nowMs - i * 86400000);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const lbl = i === 0 ? 'Nay' : `${d.getDate()}/${d.getMonth() + 1}`;
+      dayMap.set(key, 0);
+      days.push({ key, label: lbl, count: 0 });
+    }
+    for (const a of myAttempts) {
+      if (!a.submittedAt) continue;
+      const dt = new Date(a.submittedAt);
+      if (Number.isNaN(dt.getTime())) continue;
+      const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+      if (dayMap.has(key)) {
+        dayMap.set(key, (dayMap.get(key) || 0) + 1);
+      }
+    }
+    let wSum = 0;
+    for (const d of days) {
+      d.count = dayMap.get(d.key) || 0;
+      wSum += d.count;
+    }
+    return {
+      accuracyPct: acc,
+      totalCorrect: corr,
+      totalQs: qs,
+      practiceCount: prac,
+      mockCount: mock,
+      weeklyBars: days,
+      weekTotal: wSum,
+    };
+  }, [myAttempts, nowMs]);
+
   const chartSeries = useMemo(() => {
     const recent = [...scoredAttempts].slice(0, 8).reverse();
     return recent.map((a, idx) => ({
@@ -365,10 +414,10 @@ export const StudentOverviewDashboard: React.FC<StudentOverviewDashboardProps> =
         </div>
       </div>
 
-      {/* Full-Width Interactive Learning Analytics Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
-        {/* Left (2/3): Full-card 10-Point Hatched Column + Spline Score Chart */}
-        <div className="lg:col-span-2 bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-shadow flex flex-col justify-between min-h-[280px]">
+      {/* Full-Width Interactive Learning Analytics Bento Row */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        {/* Left (6/12): Full-card 10-Point Hatched Column + Spline Score Chart */}
+        <div className="lg:col-span-6 bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-shadow flex flex-col justify-between min-h-[280px]">
           <div className="flex flex-wrap items-start justify-between gap-2 mb-3">
             <div>
               <h4 className="text-[13px] font-extrabold text-slate-900 flex items-center gap-2">
@@ -580,8 +629,8 @@ export const StudentOverviewDashboard: React.FC<StudentOverviewDashboardProps> =
           )}
         </div>
 
-        {/* Right (1/3): Segmented Radial Gauge */}
-        <div className="h-full">
+        {/* Middle (3/12): Segmented Radial Gauge */}
+        <div className="lg:col-span-3 h-full">
           <SemiGaugeCard
             title="Tỷ Lệ Đạt Chuẩn (≥ 5.0 đ)"
             subtitle="Tính trên các bài đã mở điểm"
@@ -594,6 +643,81 @@ export const StudentOverviewDashboard: React.FC<StudentOverviewDashboardProps> =
               { label: 'Cao nhất', value: highestScore, tone: 'text-emerald-600' },
             ]}
           />
+        </div>
+
+        {/* Right (3/12): 7-Day Activity Pulse + Accuracy & Mode Breakdown */}
+        <div className="lg:col-span-3 bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-300 flex flex-col justify-between min-h-[280px]">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h4 className="text-[13px] font-extrabold text-slate-900 tracking-tight">Nhịp Độ 7 Ngày Qua</h4>
+              <p className="text-[11px] text-slate-400 mt-0.5">Số lượt nộp bài theo ngày</p>
+            </div>
+            <span className="px-2 py-0.5 rounded-full bg-teal-50 text-[10px] font-extrabold text-[#008689] border border-teal-200/70 tabular-nums">
+              {weekTotal} lượt
+            </span>
+          </div>
+
+          {/* 7-day vertical mini hatched pillars */}
+          <div className="flex items-end justify-between gap-1.5 h-24 px-1 pt-3">
+            {weeklyBars.map((d) => {
+              const maxDay = Math.max(...weeklyBars.map((x) => x.count), 1);
+              const hPct = d.count > 0 ? Math.max(22, Math.round((d.count / maxDay) * 100)) : 10;
+              return (
+                <div key={d.key} className="flex-1 flex flex-col items-center gap-1 group h-full justify-end">
+                  <span className="text-[9px] font-extrabold text-slate-600 opacity-0 group-hover:opacity-100 transition-opacity tabular-nums">
+                    {d.count}
+                  </span>
+                  <div className="w-full flex-1 flex items-end justify-center">
+                    <div
+                      className="w-full max-w-[20px] rounded-t-md transition-all duration-300 group-hover:brightness-110"
+                      style={{
+                        height: `${hPct}%`,
+                        backgroundImage:
+                          d.count > 0
+                            ? 'repeating-linear-gradient(-45deg, rgba(255,255,255,0.25) 0px, rgba(255,255,255,0.25) 3px, transparent 3px, transparent 6px), linear-gradient(180deg, #008689 0%, #14b8a6 100%)'
+                            : 'linear-gradient(180deg, #e2e8f0 0%, #f1f5f9 100%)',
+                      }}
+                      title={`${d.label}: ${d.count} bài`}
+                    />
+                  </div>
+                  <span className="text-[9px] font-semibold text-slate-400">{d.label}</span>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Accuracy & Mode Breakdown */}
+          <div className="space-y-2.5 pt-3 border-t border-slate-100">
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-bold text-slate-700">Độ chính xác câu hỏi</span>
+                <span className="font-extrabold text-[#008689] tabular-nums">
+                  {accuracyPct}% ({totalCorrect}/{totalQs})
+                </span>
+              </div>
+              <div className="h-2.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                <div
+                  className="h-full rounded-full transition-all duration-500"
+                  style={{
+                    width: `${Math.max(accuracyPct, totalQs > 0 ? 6 : 0)}%`,
+                    backgroundImage:
+                      'repeating-linear-gradient(-45deg, rgba(255,255,255,0.24) 0px, rgba(255,255,255,0.24) 4px, transparent 4px, transparent 8px), linear-gradient(90deg, #0ea5e9 0%, #008689 100%)',
+                  }}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-[10.5px]">
+              <div className="px-2.5 py-1.5 rounded-xl bg-teal-50/70 border border-teal-100 flex items-center justify-between">
+                <span className="text-slate-600 font-semibold">Ôn tập</span>
+                <strong className="text-[#008689] font-extrabold tabular-nums">{practiceCount}</strong>
+              </div>
+              <div className="px-2.5 py-1.5 rounded-xl bg-rose-50/70 border border-rose-100 flex items-center justify-between">
+                <span className="text-slate-600 font-semibold">Thi thử</span>
+                <strong className="text-rose-700 font-extrabold tabular-nums">{mockCount}</strong>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
