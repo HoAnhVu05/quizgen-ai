@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { apiClient, API_BASE } from '../../services/apiClient';
 import { realtimeClient } from '../../services/realtimeClient';
+import { normalizeAllowlistedAscii } from '../../utils/safeStorageValue';
 import { useTheme } from '../../context/ThemeContext';
 import { UserProfile } from '../../types';
 import { SupportCenterScreen } from '../SupportCenterScreen';
@@ -122,9 +123,10 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
     if (!currentUser?.email) return;
     try {
       const url = new URL(window.location.href);
-      const targetGroup = (url.searchParams.get('openStudyGroup') || '').trim();
-      const targetAsg = (url.searchParams.get('openAssignment') || '').trim();
-      if (!targetGroup) return;
+      const rawTargetGroup = (url.searchParams.get('openStudyGroup') || '').trim();
+      const targetGroup = normalizeAllowlistedAscii(rawTargetGroup, 80);
+      const targetAsg = normalizeAllowlistedAscii((url.searchParams.get('openAssignment') || '').trim(), 80);
+      if (!targetGroup || !/^[A-Za-z0-9._-]{2,80}$/.test(targetGroup)) return;
       url.searchParams.delete('openStudyGroup');
       url.searchParams.delete('openAssignment');
       window.history.replaceState({}, '', url.toString());
