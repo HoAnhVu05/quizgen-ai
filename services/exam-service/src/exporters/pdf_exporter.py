@@ -1711,7 +1711,9 @@ class PDFExamExporter:
         university: str = "TRƯỜNG ĐẠI HỌC GIAO THÔNG VẬN TẢI TP.HCM",
         faculty: str = "Khoa Công nghệ Thông tin",
         subject: str = "Môn học",
-        exam_code: str = "101"
+        exam_code: str = "101",
+        questions: Optional[List[Dict[str, Any]]] = None,
+        exam_standard: Optional[str] = None,
     ) -> bytes:
         if REPORTLAB_AVAILABLE:
             try:
@@ -1719,10 +1721,12 @@ class PDFExamExporter:
                     university=university,
                     faculty=faculty,
                     subject=subject,
-                    exam_code=exam_code
+                    exam_code=exam_code,
+                    questions=questions,
+                    exam_standard=exam_standard,
                 )
-            except Exception:
-                pass
+            except Exception as err:
+                print(f"[PDF-EXPORTER] ReportLab OMR warning: {err}")
 
         # Fallback sang FPDF2
         pdf = FPDF(orientation="P", unit="mm", format="A4")
@@ -1799,7 +1803,8 @@ class PDFExamExporter:
                 )
                 if REPORTLAB_AVAILABLE:
                     return cls._merge_pdf_byte_chunks([exam_bytes, omr_bytes])
-            except Exception:
+            except Exception as err:
+                print(f"[PDF-EXPORTER] Merge OMR into Chromium PDF failed: {err}")
                 return exam_bytes
         return exam_bytes
 

@@ -102,75 +102,91 @@ _last_lazy_ttl_cleanup_ts = 0.0
 
 
 
-def get_user_plan_tier(user_id: str) -> str:
-    """Thẩm định gói cước thực tế của người dùng: PRO_MONTH, PRO_YEAR, ENTERPRISE hoặc FREE."""
+def get_user_plan_tier(user_id: str, email: Optional[str] = None) -> str:
+    """Thẩm định gói cước thực tế của người dùng (hỗ trợ cả scoped_user_id dạng __staff / __stu): PRO_MONTH, PRO_YEAR, ENTERPRISE hoặc FREE."""
     import sys as _sys
     _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
     if _repo_root not in _sys.path:
         _sys.path.insert(0, _repo_root)
-    from shared.db_compat import open_db_connection
+    from shared.db_compat import open_db_connection, resolve_canonical_account_ids
 
-    # 1. Kiểm tra subscription đang active trong payments
+    canonical_uid, candidate_uids, user_row = resolve_canonical_account_ids(
+        user_id,
+        email=email,
+        auth_db_path=str(AUTH_DB_PATH),
+    )
+    lookup_uids = [u for u in candidate_uids if u] or ([user_id] if user_id else [])
+    now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
+
+    # 1. Kiểm tra subscription đang active trong payments (khớp cả base user_id lẫn scoped_user_id)
     try:
         conn = open_db_connection(PAYMENT_DB_PATH, search_path="payments,public", readonly=True, timeout=3.0)
-        if conn:
+        if conn and lookup_uids:
             cursor = conn.cursor()
-            cursor.execute("""
-            SELECT plan_code, status, expires_at FROM subscriptions 
-            WHERE user_id = ? AND status = 'active'
-            ORDER BY created_at DESC LIMIT 1
-            """, (user_id,))
+            ph = ",".join("?" for _ in lookup_uids)
+            cursor.execute(
+                f"""
+                SELECT plan_code, status, expires_at FROM subscriptions
+                WHERE user_id IN ({ph}) AND status = 'active'
+                ORDER BY created_at DESC LIMIT 1
+                """,
+                tuple(lookup_uids),
+            )
             row = cursor.fetchone()
             conn.close()
             if row:
                 exp = row["expires_at"]
-                if exp:
-                    exp_time = exp if isinstance(exp, datetime) else datetime.fromisoformat(str(exp).replace("Z", "").replace("+00:00", ""))
-                    if datetime.now() <= exp_time.replace(tzinfo=None):
-                        code = (row["plan_code"] or "").strip().upper()
-                        if code in ["PRO", "STANDARD"]:
-                            return "PRO_MONTH"
-                        return code or "FREE"
-                else:
-                    code = (row["plan_code"] or "").strip().upper()
-                    if code in ["PRO", "STANDARD"]:
-                        return "PRO_MONTH"
-                    return code or "FREE"
-    except Exception:
-        pass
-
-    # 2. Kiểm tra plan_tier trong auth
-    try:
-        conn = open_db_connection(AUTH_DB_PATH, search_path="auth,public", readonly=True, timeout=3.0)
-        if conn:
-            cursor = conn.cursor()
-            cursor.execute("SELECT email, role, plan_tier, plan_expires_at FROM users WHERE id = ?", (user_id,))
-            row = cursor.fetchone()
-            conn.close()
-            if row:
-                u_email = (row["email"] or "").strip().lower()
-                raw_tier = (row["plan_tier"] or "").strip().upper()
-                if raw_tier in ["PRO", "STANDARD"]:
-                    raw_tier = "PRO_MONTH"
-                
-                # Nếu đã bị set FREE thì dứt khoát là FREE
-                if raw_tier == "FREE":
-                    return "FREE"
-
-                # Chỉ root admin tối cao mới được cấp mặc định PRO_YEAR nếu chưa có gói
-                if u_email == "quizgen.ai.team@gmail.com" and not raw_tier:
-                    return "PRO_YEAR"
-                
-                exp = row["plan_expires_at"]
+                not_expired = True
                 if exp:
                     try:
                         exp_time = exp if isinstance(exp, datetime) else datetime.fromisoformat(str(exp).replace("Z", "").replace("+00:00", ""))
-                        if datetime.now() > exp_time.replace(tzinfo=None):
-                            return "FREE"
+                        if now_naive > exp_time.replace(tzinfo=None):
+                            not_expired = False
                     except Exception:
                         pass
-                if raw_tier in ["PRO_MONTH", "PRO_YEAR", "ENTERPRISE"]:
-                    return raw_tier
+                if not_expired:
+                    code = (row["plan_code"] or "").strip().upper()
+                    if code in ["PRO", "STANDARD"]:
+                        return "PRO_MONTH"
+                    if code:
+                        return code
+    except Exception:
+        pass
+
+    # 2. Kiểm tra plan_tier trong bảng auth.users theo canonical_uid
+    try:
+        row = user_row
+        if row is None and canonical_uid:
+            conn = open_db_connection(AUTH_DB_PATH, search_path="auth,public", readonly=True, timeout=3.0)
+            if conn:
+                cursor = conn.cursor()
+                cursor.execute("SELECT email, role, plan_tier, plan_expires_at FROM users WHERE id = ?", (canonical_uid,))
+                fetched = cursor.fetchone()
+                conn.close()
+                if fetched:
+                    row = dict(fetched)
+        if row:
+            u_email = (row.get("email") or "").strip().lower()
+            raw_tier = (row.get("plan_tier") or "").strip().upper()
+            if raw_tier in ["PRO", "STANDARD"]:
+                raw_tier = "PRO_MONTH"
+
+            if raw_tier == "FREE":
+                return "FREE"
+
+            if u_email == "quizgen.ai.team@gmail.com" and not raw_tier:
+                return "PRO_YEAR"
+
+            exp = row.get("plan_expires_at")
+            if exp:
+                try:
+                    exp_time = exp if isinstance(exp, datetime) else datetime.fromisoformat(str(exp).replace("Z", "").replace("+00:00", ""))
+                    if now_naive > exp_time.replace(tzinfo=None):
+                        return "FREE"
+                except Exception:
+                    pass
+            if raw_tier in ["PRO_MONTH", "PRO_YEAR", "ENTERPRISE"]:
+                return raw_tier
     except Exception:
         pass
 
@@ -1294,7 +1310,7 @@ async def upload_document(
 
     claimed_role = ((user_info or {}).get("role") or "").strip().lower()
     caller_email = ((user_info or {}).get("email") or "").strip().lower() or None
-    plan_tier = get_user_plan_tier(user_id)
+    plan_tier = get_user_plan_tier(user_id, caller_email)
     real_role = await asyncio.to_thread(check_upload_allowed, user_id, claimed_role, cache, plan_tier)
 
     # ─── SIẾT CHẶT HẠN MỨC GÓI CƯỚC & CẤU HÌNH ADMIN (KHÔNG HARDCODE GHI ĐÈ) ──

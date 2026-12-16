@@ -245,8 +245,9 @@ export function useQGroupActions({
     setIsDirectAddMemberOpen(false);
   }, [activeGroup, lookup, handleSendGroupInvitation]);
 
-  const handleSendFriendRequest = async (overrideEmail?: string) => {
+  const handleSendFriendRequest = async (overrideEmail?: string, options?: { keepModalOpen?: boolean }) => {
     const email = (overrideEmail || lookup.friendLookedUpUser?.email || lookup.friendEmailInput).trim().toLowerCase();
+    const shouldKeepOpen = Boolean(overrideEmail) || Boolean(options?.keepModalOpen);
     const isValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
     if (!email || !isValidEmail || email === myEmail.toLowerCase()) {
       onShowToast(
@@ -263,7 +264,7 @@ export function useQGroupActions({
       return;
     }
 
-    const reqId = `fr-${Date.now()}`;
+    const reqId = `fr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const newReq: FriendRequest = {
       id: reqId,
       senderEmail: myEmail,
@@ -285,11 +286,21 @@ export function useQGroupActions({
         }),
       });
       if (res.ok) {
+        const resData = await res.json().catch(() => null);
+        if (resData?.status === 'already_friend') {
+          setSentFriendRequests((prev) => prev.filter((r) => r.id !== reqId));
+          onShowToast('info', 'Đã là bạn bè', resData.message || `${email} đã kết nối bạn bè trước đó.`);
+          return;
+        }
         onShowToast('success', 'Đã gửi lời mời kết bạn', email);
-        lookup.setFriendEmailInput('');
-        lookup.setFriendLookedUpUser(null);
-        lookup.setFriendLookupStatus('idle');
-        lookup.handleCloseAddFriendModal();
+        if (!overrideEmail) {
+          lookup.setFriendEmailInput('');
+          lookup.setFriendLookedUpUser(null);
+          lookup.setFriendLookupStatus('idle');
+        }
+        if (!shouldKeepOpen) {
+          lookup.handleCloseAddFriendModal();
+        }
         void fetchFriendRequests();
       }
     } catch {

@@ -68,11 +68,13 @@ PAYMENT_DB_PATH = os.path.join(DATA_DIR, "payment.db")
 
 AUTH_SERVICE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "auth-service", "data"))
 AUTH_DB_PATH = os.path.join(AUTH_SERVICE_DIR, "auth.db")
+DOCUMENT_SERVICE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "document-service", "data"))
+DOCUMENT_DB_PATH = os.path.join(DOCUMENT_SERVICE_DIR, "documents.db")
 
 _REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
-from shared.db_compat import open_db_connection  # noqa: E402
+from shared.db_compat import open_db_connection, resolve_canonical_account_ids  # noqa: E402
 from .database import DATABASE_URL  # noqa: E402
 
 def get_db_connection():
@@ -718,98 +720,148 @@ def admin_reject_order(order_id: str, payload: Optional[RejectOrderRequest] = No
         "cancel_reason": reason
     }
 
+def _count_actual_user_documents(candidate_uids: List[str]) -> Optional[int]:
+    """Đếm số lượng giáo trình thực tế của người dùng trên toàn bộ các định danh liên kết (base + __staff/__stu)."""
+    uids = [u for u in candidate_uids if u]
+    if not uids:
+        return None
+    doc_conn = open_db_connection(
+        DOCUMENT_DB_PATH,
+        search_path="documents,public",
+        database_url=DATABASE_URL,
+        readonly=True,
+        timeout=2.5,
+    )
+    if not doc_conn:
+        return None
+    try:
+        cur = doc_conn.cursor()
+        ph = ",".join("?" for _ in uids)
+        cur.execute(
+            f"""
+            SELECT COUNT(*) FROM documents
+            WHERE user_id IN ({ph})
+              AND COALESCE(status, '') NOT IN ('error', 'cancelled', 'awaiting_ocr_confirm', 'quarantined', 'rejected_final')
+            """,
+            tuple(uids),
+        )
+        row = cur.fetchone()
+        return int(row[0]) if row and row[0] is not None else 0
+    except Exception:
+        return None
+    finally:
+        doc_conn.close()
+
+
 @app.get("/subscription/my")
-def get_my_subscription(user_id: str = Query(...)):
-    """Lấy thông tin gói cước và hạn mức tài nguyên của người dùng."""
+def get_my_subscription(user_id: str = Query(...), email: Optional[str] = Query(None)):
+    """Lấy thông tin gói cước và hạn mức tài nguyên của người dùng (hỗ trợ cả scoped_user_id __staff / __stu)."""
+    canonical_uid, candidate_uids, a_user = resolve_canonical_account_ids(
+        user_id,
+        email=email,
+        auth_db_path=AUTH_DB_PATH,
+        database_url=DATABASE_URL,
+    )
+    lookup_uids = [u for u in candidate_uids if u] or [user_id]
+    target_uid = canonical_uid or user_id
+    now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
+
     conn = get_db_connection()
     cursor = conn.cursor()
-    
-    # 1. Tìm subscription active
-    cursor.execute("""
-    SELECT s.*, p.name as plan_name, p.max_documents, p.max_questions_month, p.max_exams_month, p.allow_qti_export, p.allow_full_bloom
-    FROM subscriptions s
-    JOIN plans p ON s.plan_id = p.id
-    WHERE s.user_id = ? AND s.status = 'active'
-    ORDER BY s.created_at DESC LIMIT 1
-    """, (user_id,))
+
+    # 1. Tìm subscription active trên mọi ID liên kết của tài khoản (LEFT JOIN cả id lẫn code)
+    ph = ",".join("?" for _ in lookup_uids)
+    cursor.execute(
+        f"""
+        SELECT s.*,
+               COALESCE(p.name, s.plan_code) AS plan_name,
+               COALESCE(p.max_documents, 999999) AS max_documents,
+               COALESCE(p.max_questions_month, 1000) AS max_questions_month,
+               COALESCE(p.max_exams_month, 999999) AS max_exams_month,
+               COALESCE(p.allow_qti_export, 1) AS allow_qti_export,
+               COALESCE(p.allow_full_bloom, 1) AS allow_full_bloom
+        FROM subscriptions s
+        LEFT JOIN plans p ON s.plan_id = p.id OR UPPER(s.plan_code) = UPPER(p.code)
+        WHERE s.user_id IN ({ph}) AND s.status = 'active'
+        ORDER BY s.created_at DESC LIMIT 1
+        """,
+        tuple(lookup_uids),
+    )
     sub_row = cursor.fetchone()
 
-    # 1.1 Thẩm tra chéo với auth để đồng bộ trạng thái thực tế
+    # 1.1 Tự động đồng bộ từ auth.users -> subscriptions nếu Admin đã cấp gói trong auth nhưng chưa có dòng subscription
     try:
-        auth_conn = open_db_connection(AUTH_DB_PATH, search_path="auth,public", database_url=DATABASE_URL, readonly=True, timeout=3.0)
-        if auth_conn:
-            auth_cur = auth_conn.cursor()
-            auth_cur.execute("SELECT email, role, plan_tier, plan_expires_at FROM users WHERE id = ?", (user_id,))
-            a_user = auth_cur.fetchone()
-            auth_conn.close()
-            if a_user:
-                auth_role = a_user["role"]
-                auth_email = (a_user["email"] or "").strip().lower()
-                raw_tier = (a_user["plan_tier"] or "").strip().upper()
-                if raw_tier in ["PRO", "STANDARD"]:
-                    raw_tier = "PRO_MONTH"
+        if a_user and not sub_row:
+            auth_email = (a_user.get("email") or "").strip().lower()
+            raw_tier = (a_user.get("plan_tier") or "").strip().upper()
+            if raw_tier in ["PRO", "STANDARD"]:
+                raw_tier = "PRO_MONTH"
+            if auth_email == "quizgen.ai.team@gmail.com" and not raw_tier:
+                raw_tier = "PRO_YEAR"
 
-                # NẾU USER BỊ ADMIN THU HỒI VỀ GÓI FREE:
-                if raw_tier == "FREE":
-                    if sub_row:
-                        # Hủy ngay lập tức mọi subscription active trong payment.db
-                        cursor.execute("UPDATE subscriptions SET status = 'cancelled' WHERE user_id = ? AND status = 'active'", (user_id,))
-                        cursor.execute("UPDATE user_quotas SET plan_code = 'FREE' WHERE user_id = ?", (user_id,))
-                        conn.commit()
-                        sub_row = None
-                else:
-                    # Chỉ tài khoản root admin tối cao mới được cấp mặc định PRO_YEAR nếu chưa có gói
-                    if auth_email == "quizgen.ai.team@gmail.com" and not raw_tier:
-                        raw_tier = "PRO_YEAR"
+            if raw_tier in ["PRO_MONTH", "PRO_YEAR", "ENTERPRISE"]:
+                plan_exp = a_user.get("plan_expires_at")
+                not_expired = True
+                if plan_exp:
+                    exp_time = _parse_dt_naive(plan_exp)
+                    if exp_time and now_naive > exp_time:
+                        not_expired = False
 
-                    if not sub_row and raw_tier in ["PRO_MONTH", "PRO_YEAR", "ENTERPRISE"]:
-                        plan_exp = a_user["plan_expires_at"]
-                        not_expired = True
-                        if plan_exp:
-                            try:
-                                exp_time = plan_exp if isinstance(plan_exp, datetime) else datetime.fromisoformat(str(plan_exp).replace("Z", "").replace("+00:00", ""))
-                                if datetime.now() > exp_time.replace(tzinfo=None):
-                                    not_expired = False
-                            except Exception:
-                                pass
-                        
-                        if not_expired:
-                            cursor.execute("SELECT * FROM plans WHERE code = ? LIMIT 1", (raw_tier,))
-                            p_match = cursor.fetchone()
-                            p_id = p_match["id"] if p_match else f"plan_{raw_tier.lower()}"
-                            auto_sub_id = f"sub_auto_sync_{uuid.uuid4().hex[:10]}"
-                            now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-                            cursor.execute(
-                                """INSERT INTO subscriptions (id, user_id, plan_id, plan_code, status, starts_at, expires_at)
-                                   VALUES (?, ?, ?, ?, 'active', ?, ?)""",
-                                (auto_sub_id, user_id, p_id, raw_tier, now_str, plan_exp)
-                            )
-                            conn.commit()
+                if not_expired:
+                    cursor.execute("SELECT * FROM plans WHERE UPPER(code) = ? LIMIT 1", (raw_tier,))
+                    p_match = cursor.fetchone()
+                    p_id = p_match["id"] if p_match else (
+                        "plan_pro_monthly" if raw_tier == "PRO_MONTH"
+                        else "plan_pro_yearly" if raw_tier == "PRO_YEAR"
+                        else "plan_enterprise"
+                    )
+                    auto_sub_id = f"sub_auto_sync_{uuid.uuid4().hex[:10]}"
+                    now_str = now_naive.strftime("%Y-%m-%d %H:%M:%S")
+                    cursor.execute(
+                        """INSERT INTO subscriptions (id, user_id, plan_id, plan_code, status, starts_at, expires_at)
+                           VALUES (?, ?, ?, ?, 'active', ?, ?)""",
+                        (auto_sub_id, target_uid, p_id, raw_tier, now_str, plan_exp),
+                    )
+                    conn.commit()
 
-                            # Re-fetch sub_row
-                            cursor.execute("""
-                            SELECT s.*, p.name as plan_name, p.max_documents, p.max_questions_month, p.max_exams_month, p.allow_qti_export, p.allow_full_bloom
-                            FROM subscriptions s
-                            JOIN plans p ON s.plan_id = p.id
-                            WHERE s.user_id = ? AND s.status = 'active'
-                            ORDER BY s.created_at DESC LIMIT 1
-                            """, (user_id,))
-                            sub_row = cursor.fetchone()
+                    cursor.execute(
+                        f"""
+                        SELECT s.*,
+                               COALESCE(p.name, s.plan_code) AS plan_name,
+                               COALESCE(p.max_documents, 999999) AS max_documents,
+                               COALESCE(p.max_questions_month, 1000) AS max_questions_month,
+                               COALESCE(p.max_exams_month, 999999) AS max_exams_month,
+                               COALESCE(p.allow_qti_export, 1) AS allow_qti_export,
+                               COALESCE(p.allow_full_bloom, 1) AS allow_full_bloom
+                        FROM subscriptions s
+                        LEFT JOIN plans p ON s.plan_id = p.id OR UPPER(s.plan_code) = UPPER(p.code)
+                        WHERE s.user_id IN ({ph}) AND s.status = 'active'
+                        ORDER BY s.created_at DESC LIMIT 1
+                        """,
+                        tuple(lookup_uids),
+                    )
+                    sub_row = cursor.fetchone()
     except Exception as e:
         print(f"[PAYMENT-SERVICE] Fallback auth sync warning: {e}")
-    
-    # 2. Lấy hoặc tạo user_quota
-    cursor.execute("SELECT * FROM user_quotas WHERE user_id = ?", (user_id,))
+
+    # 2. Lấy hoặc tạo user_quota theo target_uid
+    cursor.execute(f"SELECT * FROM user_quotas WHERE user_id IN ({ph}) LIMIT 1", tuple(lookup_uids))
     quota_row = cursor.fetchone()
     if not quota_row:
-        reset_date = (datetime.now() + timedelta(days=30)).strftime("%Y-%m-%d")
-        cursor.execute("""
-        INSERT INTO user_quotas (user_id, plan_code, documents_used, questions_used_month, exams_used_month, quota_reset_date)
-        VALUES (?, 'FREE', 0, 0, 0, ?)
-        """, (user_id, reset_date))
+        reset_date = (now_naive + timedelta(days=30)).strftime("%Y-%m-%d")
+        cursor.execute(
+            """
+            INSERT INTO user_quotas (user_id, plan_code, documents_used, questions_used_month, exams_used_month, quota_reset_date)
+            VALUES (?, 'FREE', 0, 0, 0, ?)
+            """,
+            (target_uid, reset_date),
+        )
         conn.commit()
-        cursor.execute("SELECT * FROM user_quotas WHERE user_id = ?", (user_id,))
+        cursor.execute("SELECT * FROM user_quotas WHERE user_id = ?", (target_uid,))
         quota_row = cursor.fetchone()
+
+    actual_docs_used = _count_actual_user_documents(lookup_uids)
+    docs_used_val = actual_docs_used if actual_docs_used is not None else int(quota_row["documents_used"] or 0)
 
     # Nếu chưa có gói mua nào, trả về gói FREE mặc định
     if not sub_row:
@@ -818,6 +870,7 @@ def get_my_subscription(user_id: str = Query(...)):
         conn.close()
         return {
             "user_id": user_id,
+            "canonical_user_id": target_uid,
             "plan_code": "FREE",
             "plan_name": free_plan["name"] if free_plan else "Gói Trải Nghiệm Miễn Phí",
             "status": "active",
@@ -826,7 +879,7 @@ def get_my_subscription(user_id: str = Query(...)):
             "expires_at": None,
             "quotas": {
                 "max_documents": free_plan["max_documents"] if free_plan else 3,
-                "documents_used": quota_row["documents_used"],
+                "documents_used": docs_used_val,
                 "max_questions_month": free_plan["max_questions_month"] if free_plan else 50,
                 "questions_used_month": quota_row["questions_used_month"],
                 "max_exams_month": free_plan["max_exams_month"] if free_plan else 2,
@@ -835,19 +888,20 @@ def get_my_subscription(user_id: str = Query(...)):
                 "allow_full_bloom": bool(free_plan["allow_full_bloom"]) if free_plan else False
             }
         }
-    
+
     sub_data = dict(sub_row)
     conn.close()
-    
+
     # Kiểm tra hết hạn nếu có expires_at
     is_expired = False
     if sub_data.get("expires_at"):
         exp_time = _parse_dt_naive(sub_data["expires_at"])
-        if exp_time and datetime.now() > exp_time:
+        if exp_time and now_naive > exp_time:
             is_expired = True
 
     return {
         "user_id": user_id,
+        "canonical_user_id": target_uid,
         "subscription_id": sub_data["id"],
         "plan_id": sub_data["plan_id"],
         "plan_code": sub_data["plan_code"],
@@ -858,7 +912,7 @@ def get_my_subscription(user_id: str = Query(...)):
         "expires_at": sub_data["expires_at"],
         "quotas": {
             "max_documents": sub_data["max_documents"],
-            "documents_used": quota_row["documents_used"],
+            "documents_used": docs_used_val,
             "max_questions_month": sub_data["max_questions_month"],
             "questions_used_month": quota_row["questions_used_month"],
             "max_exams_month": sub_data["max_exams_month"],
@@ -1208,16 +1262,29 @@ def _activate_subscription(order: dict, bank_ref: str = "QR_AUTO_PAY"):
     duration = plan["duration_days"] if plan else 30
     expires_at = (datetime.now() + timedelta(days=duration)).strftime("%Y-%m-%d %H:%M:%S")
     
-    # Vô hiệu hóa gói cũ nếu có
-    cursor.execute("UPDATE subscriptions SET status = 'cancelled' WHERE user_id = ? AND status = 'active'", (order["user_id"],))
-    
-    # Tạo subscription mới
+    canonical_order_uid, order_uids, _ = resolve_canonical_account_ids(
+        order["user_id"],
+        email=order.get("user_email"),
+        auth_db_path=AUTH_DB_PATH,
+        database_url=DATABASE_URL,
+    )
+    target_order_uid = canonical_order_uid or order["user_id"]
+    all_order_uids = [u for u in order_uids if u] or [target_order_uid]
+    ph_uids = ",".join("?" for _ in all_order_uids)
+
+    # Vô hiệu hóa gói cũ trên toàn bộ ID liên kết nếu có
+    cursor.execute(
+        f"UPDATE subscriptions SET status = 'cancelled' WHERE user_id IN ({ph_uids}) AND status = 'active'",
+        tuple(all_order_uids),
+    )
+
+    # Tạo subscription mới gắn với canonical user_id
     sub_id = f"sub_{uuid.uuid4().hex[:12]}"
     cursor.execute("""
     INSERT INTO subscriptions (id, user_id, plan_id, plan_code, status, starts_at, expires_at)
     VALUES (?, ?, ?, ?, 'active', ?, ?)
-    """, (sub_id, order["user_id"], order["plan_id"], order["plan_code"], now_str, expires_at))
-    
+    """, (sub_id, target_order_uid, order["plan_id"], order["plan_code"], now_str, expires_at))
+
     # Cập nhật user_quotas
     cursor.execute("""
     INSERT INTO user_quotas (user_id, plan_code, documents_used, questions_used_month, exams_used_month, quota_reset_date)
@@ -1225,12 +1292,12 @@ def _activate_subscription(order: dict, bank_ref: str = "QR_AUTO_PAY"):
     ON CONFLICT(user_id) DO UPDATE SET 
         plan_code = excluded.plan_code,
         updated_at = CURRENT_TIMESTAMP
-    """, (order["user_id"], order["plan_code"], (datetime.now() + timedelta(days=30)).strftime("%Y-%m-%d")))
-    
+    """, (target_order_uid, order["plan_code"], (datetime.now() + timedelta(days=30)).strftime("%Y-%m-%d")))
+
     conn.commit()
     conn.close()
 
-    # Cập nhật đồng bộ sang auth (users.plan_tier)
+    # Cập nhật đồng bộ sang auth (users.plan_tier & plan_expires_at)
     try:
         auth_conn = open_db_connection(AUTH_DB_PATH, search_path="auth,public", database_url=DATABASE_URL, timeout=5.0)
         if auth_conn:
@@ -1239,8 +1306,16 @@ def _activate_subscription(order: dict, bank_ref: str = "QR_AUTO_PAY"):
             cols = [c[1] for c in cursor_auth.fetchall()]
             if "plan_tier" not in cols:
                 cursor_auth.execute("ALTER TABLE users ADD COLUMN plan_tier TEXT DEFAULT 'FREE'")
-            cursor_auth.execute("UPDATE users SET plan_tier = ? WHERE id = ? OR email = ?",
-                                (order["plan_code"], order["user_id"], order["user_email"]))
+            if "plan_expires_at" in cols:
+                cursor_auth.execute(
+                    "UPDATE users SET plan_tier = ?, plan_expires_at = ? WHERE id = ? OR LOWER(email) = LOWER(?)",
+                    (order["plan_code"], expires_at, target_order_uid, order["user_email"]),
+                )
+            else:
+                cursor_auth.execute(
+                    "UPDATE users SET plan_tier = ? WHERE id = ? OR LOWER(email) = LOWER(?)",
+                    (order["plan_code"], target_order_uid, order["user_email"]),
+                )
             auth_conn.commit()
             auth_conn.close()
             print(f"[PAYMENT-SERVICE] Đã cập nhật plan_tier = {order['plan_code']} cho user {order['user_email']}")
@@ -1510,16 +1585,27 @@ def get_order_history(user_id: Optional[str] = None, email: Optional[str] = None
     clean_email = email.strip().lower() if email else None
     clean_uid = user_id.strip() if user_id else None
 
-    # Bảo vệ quyền riêng tư: Nếu có user_id hoặc email thì chỉ lấy đơn của người đó
-    if clean_uid and clean_email:
-        query += " AND (user_id = ? OR LOWER(user_email) = ?)"
-        params.extend([clean_uid, clean_email])
-    elif clean_uid:
-        query += " AND user_id = ?"
-        params.append(clean_uid)
-    elif clean_email:
-        query += " AND LOWER(user_email) = ?"
-        params.append(clean_email)
+    # Bảo vệ quyền riêng tư: Nếu có user_id hoặc email thì lấy đủ đơn trên cả base ID lẫn scoped ID (__staff / __stu)
+    if clean_uid or clean_email:
+        _, cand_uids, _ = resolve_canonical_account_ids(
+            clean_uid,
+            email=clean_email,
+            auth_db_path=AUTH_DB_PATH,
+            database_url=DATABASE_URL,
+        )
+        valid_uids = [u for u in cand_uids if u]
+        if valid_uids and clean_email:
+            ph_u = ",".join("?" for _ in valid_uids)
+            query += f" AND (user_id IN ({ph_u}) OR LOWER(user_email) = ?)"
+            params.extend(valid_uids)
+            params.append(clean_email)
+        elif valid_uids:
+            ph_u = ",".join("?" for _ in valid_uids)
+            query += f" AND user_id IN ({ph_u})"
+            params.extend(valid_uids)
+        elif clean_email:
+            query += " AND LOWER(user_email) = ?"
+            params.append(clean_email)
 
     if status and status.upper() != "ALL":
         query += " AND status = ?"

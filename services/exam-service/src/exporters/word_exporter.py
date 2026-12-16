@@ -7,7 +7,7 @@ from typing import List, Dict, Any, Optional, Tuple
 from PIL import Image as PILImage
 from docx import Document
 from docx.shared import Inches, Pt, RGBColor
-from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT, WD_TAB_LEADER
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.oxml import parse_xml
 from docx.oxml.ns import nsdecls
@@ -941,35 +941,55 @@ class WordExamExporter:
                     eff_q = q if (q.get("answerLines") is not None or q.get("answer_lines") is not None) else {**q, "answerLines": 1}
                     line_cnt, spacing_mode, width_pct = resolve_essay_line_config(eff_q)
                     lbl = "Answer:" if is_en else "Đáp án / Trả lời:"
-                    if line_cnt <= 1:
+                    # Khổ A4 rộng 8.27 in, lề trái/phải 0.6 in -> vùng in 7.07 in; trừ thụt lề 0.25 in còn 6.82 in
+                    tab_pos_in = 0.25 + 6.82 * (width_pct / 100.0)
+                    if line_cnt == 0:
+                        p_sa_zero = doc.add_paragraph()
+                        p_sa_zero.paragraph_format.left_indent = Inches(0.25)
+                        p_sa_zero.paragraph_format.space_after = Pt(4)
+                        p_sa_zero.add_run(lbl).italic = True
+                    elif line_cnt == 1:
                         p_sa = doc.add_paragraph()
                         p_sa.paragraph_format.left_indent = Inches(0.25)
                         p_sa.paragraph_format.space_after = Pt(4)
-                        under_len = max(14, int(52 * (width_pct / 100.0)))
-                        p_sa.add_run(f"{lbl} {'_' * under_len}")
+                        p_sa.paragraph_format.tab_stops.add_tab_stop(
+                            Inches(max(2.2, tab_pos_in)),
+                            WD_TAB_ALIGNMENT.RIGHT,
+                            WD_TAB_LEADER.LINES,
+                        )
+                        p_sa.add_run(f"{lbl} ________\t")
                     else:
                         p_sa_lbl = doc.add_paragraph()
                         p_sa_lbl.paragraph_format.left_indent = Inches(0.25)
                         p_sa_lbl.paragraph_format.space_after = Pt(1)
                         p_sa_lbl.add_run(lbl).italic = True
-                        dot_len = max(30, int(122 * (width_pct / 100.0)))
                         gap_pt = 1 if spacing_mode == "compact" else (8 if spacing_mode == "wide" else 3)
                         for _ in range(line_cnt):
                             p_line = doc.add_paragraph()
                             p_line.paragraph_format.left_indent = Inches(0.25)
                             p_line.paragraph_format.space_before = Pt(0)
                             p_line.paragraph_format.space_after = Pt(gap_pt)
-                            p_line.add_run("." * dot_len)
+                            p_line.paragraph_format.tab_stops.add_tab_stop(
+                                Inches(max(2.2, tab_pos_in)),
+                                WD_TAB_ALIGNMENT.RIGHT,
+                                WD_TAB_LEADER.DOTS,
+                            )
+                            p_line.add_run("........\t")
             elif q_type == "ESSAY" or (q_type == "MULTIPLE_RESPONSE" and q_mode == "WRITTEN"):
                 line_cnt, spacing_mode, width_pct = resolve_essay_line_config(q)
-                dot_len = max(30, int(122 * (width_pct / 100.0)))
+                tab_pos_in = 0.25 + 6.82 * (width_pct / 100.0)
                 gap_pt = 1 if spacing_mode == "compact" else (8 if spacing_mode == "wide" else 3)
                 for _ in range(line_cnt):
                     p_line = doc.add_paragraph()
                     p_line.paragraph_format.left_indent = Inches(0.25)
                     p_line.paragraph_format.space_before = Pt(0)
                     p_line.paragraph_format.space_after = Pt(gap_pt)
-                    p_line.add_run("." * dot_len)
+                    p_line.paragraph_format.tab_stops.add_tab_stop(
+                        Inches(max(2.2, tab_pos_in)),
+                        WD_TAB_ALIGNMENT.RIGHT,
+                        WD_TAB_LEADER.DOTS,
+                    )
+                    p_line.add_run("........\t")
             elif q_mode == "MCQ_OMR" and options:
                 if should_use_two_col_options(options):
                     num_rows = (len(options) + 1) // 2

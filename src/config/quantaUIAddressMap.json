@@ -8118,6 +8118,13 @@
       "selector": "[data-testid=\"qgroup-invite-tab-sent-btn\"]",
       "file": "src/components/qgroup/InvitationsPanel.tsx"
     },
+    "qgroup-invite-tab-accepted-btn": {
+      "zone": "qgroup.invitations_panel",
+      "label": "Tab xem lại thông báo lời mời kết bạn đã đồng ý trong Trung tâm Lời mời",
+      "type": "button",
+      "selector": "[data-testid=\"qgroup-invite-tab-accepted-btn\"]",
+      "file": "src/components/qgroup/InvitationsPanel.tsx"
+    },
     "qgroup-lightbox-back-btn": {
       "zone": "qgroup.lightbox_modal",
       "label": "Nút Quay lại đóng trình xem ảnh Lightbox",
@@ -13475,6 +13482,20 @@
       "label": "Nút bật hoặc tắt chế độ Đọc giáo trình song song 50/50 ngay bên cạnh trình sửa câu hỏi",
       "type": "button",
       "selector": "[data-testid=\"review-evidence-split-toggle-btn\"]",
+      "file": "src/components/ReviewWorkspaceScreen.tsx"
+    },
+    "review-evidence-fullscreen-split-btn": {
+      "zone": "review.main",
+      "label": "Nút mở rộng hoặc thoát chế độ đọc giáo trình song song chia đôi hai nửa toàn màn hình",
+      "type": "button",
+      "selector": "[data-testid=\"review-evidence-fullscreen-split-btn\"]",
+      "file": "src/components/ReviewWorkspaceScreen.tsx"
+    },
+    "review-split-jump-q-select": {
+      "zone": "review.main",
+      "label": "Ô chọn nhảy nhanh tới câu hỏi cần đối chiếu trong chế độ đọc giáo trình song song",
+      "type": "select",
+      "selector": "[data-testid=\"review-split-jump-q-select\"]",
       "file": "src/components/ReviewWorkspaceScreen.tsx"
     },
     "review-split-prev-q-btn": {

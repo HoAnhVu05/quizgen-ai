@@ -261,15 +261,20 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
         })
         .catch(() => {});
 
-      // Đồng bộ trạng thái kết bạn thực tế từ student-service (kể cả khi mở từ Diễn đàn / thông báo / avatar)
-      if (!initialIsFriend && currentUser?.email) {
+      // Đồng bộ trạng thái kết bạn thực tế từ CẢ student-service LẪN document-service (Q-Group giảng viên)
+      if (currentUser?.email) {
+        const myLower = currentUser.email.trim().toLowerCase();
         apiClient
           .fetch(`${API_BASE}/student/social/overview`)
           .then((res) => (res.ok ? res.json() : null))
           .then((sData) => {
             if (!isMounted || !sData) return;
             const contacts: any[] = Array.isArray(sData.contacts) ? sData.contacts : [];
-            const sentReqs: any[] = Array.isArray(sData.sentRequests) ? sData.sentRequests : [];
+            const sentReqs: any[] = Array.isArray(sData.sentRequests)
+              ? sData.sentRequests
+              : Array.isArray(sData.sentFriendRequests)
+              ? sData.sentFriendRequests
+              : [];
             if (contacts.some((c) => String(c.partnerEmail || '').trim().toLowerCase() === email)) {
               setIsFriend(true);
               setHasSentRequest(false);
@@ -284,13 +289,57 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
             }
           })
           .catch(() => {});
+
+        if (currentUser.role !== 'student') {
+          apiClient
+            .fetch(`${API_BASE}/documents/qgroups?email=${encodeURIComponent(myLower)}`)
+            .then((res) => (res.ok ? res.json() : null))
+            .then((groups) => {
+              if (!isMounted || !Array.isArray(groups)) return;
+              const matchedDm = groups.some((g: any) => {
+                if ((!g?.isDirect && g?.type !== 'direct') || g?.isUnfriended) return false;
+                const members = (g.members || []).map((m: any) => String(m).trim().toLowerCase());
+                const owner = String(g.ownerEmail || '').trim().toLowerCase();
+                const partner = String(g.directPartnerEmail || '').trim().toLowerCase();
+                return (
+                  (owner === email && partner === myLower) ||
+                  (partner === email && owner === myLower) ||
+                  (members.includes(email) && members.includes(myLower))
+                );
+              });
+              if (matchedDm) {
+                setIsFriend(true);
+                setHasSentRequest(false);
+              }
+            })
+            .catch(() => {});
+
+          apiClient
+            .fetch(`${API_BASE}/documents/friend-requests?email=${encodeURIComponent(myLower)}&type=sent`)
+            .then((res) => (res.ok ? res.json() : null))
+            .then((reqs) => {
+              if (!isMounted || !Array.isArray(reqs)) return;
+              const pendingSent = reqs.some(
+                (r: any) =>
+                  String(r?.targetEmail || r?.recipientEmail || '').trim().toLowerCase() === email &&
+                  (!r?.status || r?.status === 'pending')
+              );
+              if (pendingSent) {
+                setIsFriend((prevFr) => {
+                  if (!prevFr) setHasSentRequest(true);
+                  return prevFr;
+                });
+              }
+            })
+            .catch(() => {});
+        }
       }
     }
 
     return () => {
       isMounted = false;
     };
-  }, [isOpen, userEmail, userName, currentUser, isFriend, hasSentRequest]);
+  }, [isOpen, userEmail, userName, currentUser, initialIsFriend, initialHasSentRequest]);
 
   if (!isOpen || !profile) return null;
 

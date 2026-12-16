@@ -141,35 +141,48 @@ export function useQGroupMessages({
   );
 
   const handleRecallMessage = useCallback(
-    async (msgId: string) => {
+    (msgId: string) => {
       if (!activeGroup) return;
-      const updated = qgroups.map((g) => {
-        if (g.id !== activeGroup.id) return g;
-        const msgs = (g.messages || []).map((m) => {
-          if (m.id !== msgId) return m;
-          return {
-            ...m,
-            text: 'Tin nhắn đã được thu hồi',
-            isRecalled: true,
-            attachment: undefined,
-            sharedPost: undefined,
-          };
-        });
-        return { ...g, messages: msgs };
-      });
-      applyGroups(updated);
-      onShowToast('info', 'Đã thu hồi', 'Tin nhắn của Thầy/Cô đã được thu hồi.');
+      const baseMsgId = String(msgId || '').replace(/-att-\d+$/, '');
+      setConfirmDialog({
+        isOpen: true,
+        title: 'Thu hồi tin nhắn',
+        message: 'Tin nhắn và tệp đính kèm này sẽ được thu hồi đối với tất cả thành viên trong cuộc trò chuyện.',
+        confirmText: 'Thu hồi tin nhắn',
+        variant: 'warning',
+        onConfirm: async () => {
+          const updated = qgroups.map((g) => {
+            if (g.id !== activeGroup.id) return g;
+            const msgs = (g.messages || []).map((m) => {
+              if (m.id !== msgId && m.id !== baseMsgId) return m;
+              return {
+                ...m,
+                text: 'Tin nhắn đã được thu hồi',
+                isRecalled: true,
+                attachment: undefined,
+                attachments: undefined,
+                sharedPost: undefined,
+                reactions: undefined,
+                isPinned: false,
+              };
+            });
+            return { ...g, messages: msgs };
+          });
+          applyGroups(updated);
+          onShowToast('info', 'Đã thu hồi tin nhắn', 'Tin nhắn đã được thu hồi đối với mọi người trong phòng chat.');
 
-      try {
-        await apiClient.fetch(
-          `${API_BASE}/documents/qgroups/${encodeURIComponent(activeGroup.id)}/messages/${encodeURIComponent(msgId)}/recall`,
-          { method: 'POST' }
-        );
-      } catch (err) {
-        console.error('Failed to sync recalled message to backend:', err);
-      }
+          try {
+            await apiClient.fetch(
+              `${API_BASE}/documents/qgroups/${encodeURIComponent(activeGroup.id)}/messages/${encodeURIComponent(baseMsgId || msgId)}/recall`,
+              { method: 'POST' }
+            );
+          } catch (err) {
+            console.error('Failed to sync recalled message to backend:', err);
+          }
+        },
+      });
     },
-    [activeGroup, qgroups, applyGroups, onShowToast]
+    [activeGroup, qgroups, applyGroups, setConfirmDialog, onShowToast]
   );
 
   const handleDeleteMessage = useCallback(

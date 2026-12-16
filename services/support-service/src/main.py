@@ -452,18 +452,19 @@ def get_ticket_detail(
         visible_messages.append(msg)
 
     # Tạo response thủ công để gắn danh sách tin nhắn đã lọc
+    from urllib.parse import quote as _url_quote
     res = TicketDetailResponse.model_validate(ticket)
     parsed_messages = []
     for m in visible_messages:
         m_res = MessageResponse.model_validate(m)
         for att in m_res.attachments or []:
-            att.file_url = f"/api/v1/support/attachments/{att.file_name}"
+            att.file_url = f"/api/v1/support/attachments/{_url_quote(att.file_name, safe='')}"
         parsed_messages.append(m_res)
     res.messages = parsed_messages
 
     # Gắn URL cho các tệp đính kèm cấp ticket
     for att in res.attachments:
-        att.file_url = f"/api/v1/support/attachments/{att.file_name}"
+        att.file_url = f"/api/v1/support/attachments/{_url_quote(att.file_name, safe='')}"
 
     res.title = ticket.subject
     res.user_plan_tier = ticket.user_tier
@@ -529,6 +530,17 @@ def _write_bytes_sync(path: str, data: bytes) -> None:
         f.write(data)
 
 
+def _sanitize_upload_filename(raw_name: str) -> str:
+    """Chuẩn hóa tên tệp tải lên về ký tự ASCII an toàn để URL ảnh không bị lỗi khoảng trắng / ký tự đặc biệt."""
+    import unicodedata
+    base = os.path.basename(raw_name or "attachment").strip()
+    stem, ext = os.path.splitext(base)
+    norm_stem = unicodedata.normalize("NFKD", stem).encode("ascii", "ignore").decode("ascii")
+    clean_stem = re.sub(r"[^A-Za-z0-9._-]+", "_", norm_stem).strip("._-") or "attachment"
+    clean_ext = re.sub(r"[^A-Za-z0-9.]+", "", ext.lower())[:12]
+    return f"{clean_stem[:80]}{clean_ext}"
+
+
 @app.post("/tickets/{ticket_id}/attachments", response_model=List[AttachmentResponse])
 async def upload_ticket_attachments(
     ticket_id: str,
@@ -538,6 +550,7 @@ async def upload_ticket_attachments(
     user: Dict[str, str] = Depends(get_current_user_context)
 ):
     """Tải lên một hoặc nhiều tệp đính kèm (ảnh chụp lỗi, tài liệu, voice note) cho ticket"""
+    from urllib.parse import quote as _url_quote
     ticket = db.query(SupportTicket).filter(
         or_(SupportTicket.id == ticket_id, SupportTicket.ticket_code == ticket_id)
     ).first()
@@ -547,8 +560,8 @@ async def upload_ticket_attachments(
     saved_attachments = []
     now = utc_now()
     for file in files:
-        safe_name = os.path.basename(file.filename or "attachment")
-        unique_file_name = f"{int(datetime.now().timestamp()*1000)}_{uuid.uuid4().hex[:6]}_{safe_name}"
+        safe_name = _sanitize_upload_filename(file.filename or "attachment")
+        unique_file_name = f"{int(datetime.now(timezone.utc).timestamp()*1000)}_{uuid.uuid4().hex[:6]}_{safe_name}"
         target_path = os.path.join(ATTACHMENTS_DIR, unique_file_name)
 
         content = await file.read()
@@ -570,7 +583,7 @@ async def upload_ticket_attachments(
         db.flush()
 
         att_res = AttachmentResponse.model_validate(att)
-        att_res.file_url = f"/api/v1/support/attachments/{unique_file_name}"
+        att_res.file_url = f"/api/v1/support/attachments/{_url_quote(unique_file_name, safe='')}"
         saved_attachments.append(att_res)
 
     ticket.updated_at = now
@@ -579,10 +592,20 @@ async def upload_ticket_attachments(
 
 @app.get("/attachments/{file_name}")
 def get_attachment_file(file_name: str):
-    """Tải hoặc xem trực tiếp ảnh chụp lỗi / tệp đính kèm học thuật"""
+    """Tải hoặc xem trực tiếp ảnh chụp lỗi / tệp đính kèm học thuật (hỗ trợ cả tệp cũ có khoảng trắng/ngoặc/Unicode)."""
     import mimetypes
-    safe_name = os.path.basename(file_name)
-    if not safe_name or not re.fullmatch(r"[A-Za-z0-9._-]+", safe_name):
+    from urllib.parse import unquote as _url_unquote
+    decoded_name = _url_unquote(file_name or "").strip()
+    if (
+        not decoded_name
+        or "/" in decoded_name
+        or "\\" in decoded_name
+        or ".." in decoded_name
+        or any(ord(ch) < 32 for ch in decoded_name)
+    ):
+        raise HTTPException(status_code=400, detail="Tên tệp đính kèm không hợp lệ.")
+    safe_name = os.path.basename(decoded_name)
+    if not safe_name or safe_name in {".", ".."}:
         raise HTTPException(status_code=400, detail="Tên tệp đính kèm không hợp lệ.")
     base_dir = os.path.realpath(ATTACHMENTS_DIR)
     target_path = os.path.realpath(os.path.join(base_dir, safe_name))

@@ -16,9 +16,16 @@ import io
 import os
 import re
 import unicodedata
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 from uuid import uuid4
+
+_VN_TZ = timezone(timedelta(hours=7))
+
+
+def _vn_now() -> datetime:
+    """Trả về thời gian thực tế theo múi giờ Việt Nam (UTC+7) ổn định trên cả Windows lẫn container Linux UTC."""
+    return datetime.now(_VN_TZ)
 
 from docx import Document
 from docx.enum.table import WD_TABLE_ALIGNMENT
@@ -466,7 +473,7 @@ def build_questions_docx_bytes(
     p_sub.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p_sub.paragraph_format.space_after = Pt(8)
     r_sub = p_sub.add_run(
-        f"{subtitle} · Ngày xuất: {datetime.now().strftime('%d/%m/%Y %H:%M')} · Số lượng: {len(questions)} câu"
+        f"{subtitle} · Ngày xuất: {_vn_now().strftime('%d/%m/%Y %H:%M')} · Số lượng: {len(questions)} câu"
     )
     r_sub.italic = True
     r_sub.font.size = Pt(9.5)
@@ -597,6 +604,47 @@ def build_questions_docx_bytes(
                 r_num.bold = True
                 p_item.add_run(item["explanation"])
 
+    # 7. Đính kèm Phiếu trả lời trắc nghiệm OMR ở trang cuối nếu đề có câu hỏi chọn phương án A-D
+    has_mcq_options = any(isinstance(q.get("options"), list) and len(q.get("options") or []) >= 2 for q in questions)
+    if has_mcq_options:
+        doc.add_page_break()
+        p_omr_h = doc.add_paragraph()
+        p_omr_h.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p_omr_h.paragraph_format.space_after = Pt(4)
+        r_omr_h = p_omr_h.add_run(f"PHIẾU TRẢ LỜI TRẮC NGHIỆM (OMR) — MÃ ĐỀ {exam_code}")
+        r_omr_h.bold = True
+        r_omr_h.font.size = Pt(12.5)
+        r_omr_h.font.color.rgb = RGBColor(0x00, 0x5B, 0x5E)
+
+        p_omr_info = doc.add_paragraph()
+        p_omr_info.paragraph_format.space_after = Pt(6)
+        p_omr_info.add_run(
+            f"Học phần: {clean_subject}   |   Thời gian: {duration_minutes} phút\n"
+            "Họ và tên thí sinh: .......................................................   Số báo danh: [  ][  ][  ][  ][  ][  ]"
+        ).font.size = Pt(10)
+
+        omr_rows = max(len(questions), 20)
+        omr_cols = 2
+        per_col = (omr_rows + 1) // 2
+        omr_tbl = doc.add_table(rows=per_col + 1, cols=omr_cols)
+        omr_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+        omr_tbl.style = "Table Grid"
+        for c_i in range(omr_cols):
+            p_ch = omr_tbl.rows[0].cells[c_i].paragraphs[0]
+            p_ch.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            r_ch = p_ch.add_run("Câu   |   Phương án tô (A - B - C - D)")
+            r_ch.bold = True
+            r_ch.font.size = Pt(9.5)
+        for r_i in range(per_col):
+            for c_i in range(omr_cols):
+                q_no = c_i * per_col + r_i + 1
+                cell = omr_tbl.rows[r_i + 1].cells[c_i]
+                p_cell = cell.paragraphs[0]
+                p_cell.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                if q_no <= omr_rows:
+                    r_q = p_cell.add_run(f"Câu {q_no:02d}:    ( A )    ( B )    ( C )    ( D )")
+                    r_q.font.size = Pt(9.5)
+
     # Đảm bảo 100% runs mang đúng font OpenXML (Times New Roman cho mọi bảng mã)
     enforce_document_fonts(doc, "Times New Roman")
 
@@ -605,7 +653,7 @@ def build_questions_docx_bytes(
     buf.seek(0)
 
     slug = slugify_vietnamese_filename(title or "de_thi_quanta")
-    filename = f"{slug}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.docx"
+    filename = f"{slug}_{_vn_now().strftime('%Y%m%d_%H%M%S')}.docx"
     return buf.getvalue(), filename
 
 

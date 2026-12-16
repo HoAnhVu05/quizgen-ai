@@ -454,6 +454,7 @@ export const StudentQGroupWorkspace: React.FC<StudentQGroupWorkspaceProps> = ({
                 ws.setEditText(msg.text || '');
               }}
               handleTogglePinMessage={(msgId) => void ws.mutateActiveMessage('pin', msgId)}
+              handleRecallMessage={(msgId) => void ws.mutateActiveMessage('delete', msgId)}
               handleDeleteMessage={(msgId) => void ws.mutateActiveMessage('delete', msgId)}
               handleToggleReaction={(msgId, emoji) => void ws.mutateActiveMessage('react', msgId, emoji)}
               setPreviewMediaUrl={setPreviewMediaUrl}
