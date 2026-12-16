@@ -1,6 +1,7 @@
 import io
 import zipfile
 import os
+import sys
 import json
 import sqlite3
 import uuid
