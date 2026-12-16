@@ -49,9 +49,14 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
   const [internalTab, setInternalTab] = useState<'overview' | 'groups' | 'history' | 'support'>('overview');
   const activeTab = controlledTab ?? internalTab;
   const setActiveTab = (tab: 'overview' | 'groups' | 'history' | 'support') => {
+    setReviewData(null);
     setInternalTab(tab);
     onTabChange?.(tab);
   };
+
+  useEffect(() => {
+    setReviewData(null);
+  }, [activeTab]);
   const [myGroups, setMyGroups] = useState<any[]>([]);
   const [publicGroups, setPublicGroups] = useState<any[]>([]);
   const [myAttempts, setMyAttempts] = useState<any[]>([]);
