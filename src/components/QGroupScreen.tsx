@@ -1603,7 +1603,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
                   void handleTogglePinStudyMessage(activeGroup.id, msgId);
                   return;
                 }
-                messagesHook.handleTogglePinMessage(msgId);
+                void messagesHook.handleTogglePinMessage(msgId);
               }}
               onScrollToMessage={messagesHook.handleJumpToMessage}
             />
@@ -1629,7 +1629,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
                   messagesHook.setEditingMessageId(null);
                   return;
                 }
-                messagesHook.handleSaveEditMessage(msgId);
+                void messagesHook.handleSaveEditMessage(msgId);
               }}
               handleJumpToMessage={messagesHook.handleJumpToMessage}
               handleOpenUserProfile={handleOpenUserProfile}
@@ -1644,7 +1644,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
                   void handleTogglePinStudyMessage(activeGroup.id, msgId);
                   return;
                 }
-                messagesHook.handleTogglePinMessage(msgId);
+                void messagesHook.handleTogglePinMessage(msgId);
               }}
               handleRecallMessage={(msgId) => {
                 if (activeGroup.id.startsWith('sdm::') && activeGroup.directPartnerEmail) {
@@ -1665,7 +1665,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
                   void studentSocial.mutateStudentDmMessage(activeGroup.directPartnerEmail, 'react', msgId, emoji);
                   return;
                 }
-                messagesHook.handleToggleReaction(msgId, emoji);
+                void messagesHook.handleToggleReaction(msgId, emoji);
               }}
               handleRetryMessage={handleRetryMessage}
               setPreviewMediaUrl={setPreviewMediaUrl}
