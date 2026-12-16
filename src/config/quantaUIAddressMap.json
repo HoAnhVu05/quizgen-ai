@@ -15041,6 +15041,13 @@
       "selector": "button[data-testid^=\"textbook-my-cancel-btn-\"]",
       "file": "src/components/textbook/MyTextbooksTab.tsx"
     },
+    "textbook-my-retry-item-btn": {
+      "zone": "textbook.my_tab",
+      "label": "Nút chạy quét lại giáo trình đã dừng quét hoặc bị lỗi từ tệp gốc trên máy chủ",
+      "type": "dynamic_item",
+      "selector": "button[data-testid^=\"textbook-my-retry-btn-\"]",
+      "file": "src/components/textbook/MyTextbooksTab.tsx"
+    },
     "textbook-ocr-confirm-close-btn": {
       "zone": "textbook.ocr_confirm_modal",
       "label": "Nút đóng tạm hộp thoại xác nhận quét OCR nhưng giữ nguyên tài liệu ở trạng thái chờ",
@@ -15319,100 +15326,35 @@
       "selector": "[data-testid=\"admin-upload-policy-save-btn\"]",
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
-    "admin-policy-free-max-mb-input": {
+    "admin-policy-goto-payments-btn": {
       "zone": "admin.library_policy",
-      "label": "Ô nhập dung lượng tệp tối đa theo MB cho gói Miễn Phí",
-      "type": "input",
-      "inputMode": "replace",
-      "selector": "[data-testid=\"admin-policy-free-max-mb-input\"]",
+      "label": "Nút chuyển sang Tài chính và Gói cước để chỉnh hạn mức upload theo gói",
+      "type": "button",
+      "selector": "[data-testid=\"admin-policy-goto-payments-btn\"]",
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
-    "admin-policy-free-max-docs-input": {
+    "admin-policy-strike-low-input": {
       "zone": "admin.library_policy",
-      "label": "Ô nhập số giáo trình lưu trữ tối đa cho gói Miễn Phí",
+      "label": "Ô nhập số điểm Strike cộng thêm cho mỗi lần vi phạm mức độ nhẹ",
       "type": "input",
       "inputMode": "replace",
-      "selector": "[data-testid=\"admin-policy-free-max-docs-input\"]",
+      "selector": "[data-testid=\"admin-policy-strike-low-input\"]",
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
-    "admin-policy-free-burst-input": {
+    "admin-policy-strike-high-input": {
       "zone": "admin.library_policy",
-      "label": "Ô nhập số tệp tải lên tối đa trong 2 phút cho gói Miễn Phí",
+      "label": "Ô nhập số điểm Strike cộng thêm cho mỗi lần vi phạm mức độ nặng",
       "type": "input",
       "inputMode": "replace",
-      "selector": "[data-testid=\"admin-policy-free-burst-input\"]",
+      "selector": "[data-testid=\"admin-policy-strike-high-input\"]",
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
-    "admin-policy-free-hourly-input": {
+    "admin-policy-strike-critical-input": {
       "zone": "admin.library_policy",
-      "label": "Ô nhập số tệp tải lên tối đa trong 1 giờ cho gói Miễn Phí",
+      "label": "Ô nhập số điểm Strike cộng thêm cho hành vi phá hoại tài nguyên hệ thống",
       "type": "input",
       "inputMode": "replace",
-      "selector": "[data-testid=\"admin-policy-free-hourly-input\"]",
-      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
-    },
-    "admin-policy-pro-max-mb-input": {
-      "zone": "admin.library_policy",
-      "label": "Ô nhập dung lượng tệp tối đa theo MB cho gói PRO",
-      "type": "input",
-      "inputMode": "replace",
-      "selector": "[data-testid=\"admin-policy-pro-max-mb-input\"]",
-      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
-    },
-    "admin-policy-pro-max-docs-input": {
-      "zone": "admin.library_policy",
-      "label": "Ô nhập số giáo trình lưu trữ tối đa cho gói PRO",
-      "type": "input",
-      "inputMode": "replace",
-      "selector": "[data-testid=\"admin-policy-pro-max-docs-input\"]",
-      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
-    },
-    "admin-policy-pro-burst-input": {
-      "zone": "admin.library_policy",
-      "label": "Ô nhập số tệp tải lên tối đa trong 2 phút cho gói PRO",
-      "type": "input",
-      "inputMode": "replace",
-      "selector": "[data-testid=\"admin-policy-pro-burst-input\"]",
-      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
-    },
-    "admin-policy-pro-hourly-input": {
-      "zone": "admin.library_policy",
-      "label": "Ô nhập số tệp tải lên tối đa trong 1 giờ cho gói PRO",
-      "type": "input",
-      "inputMode": "replace",
-      "selector": "[data-testid=\"admin-policy-pro-hourly-input\"]",
-      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
-    },
-    "admin-policy-enterprise-max-mb-input": {
-      "zone": "admin.library_policy",
-      "label": "Ô nhập dung lượng tệp tối đa theo MB cho gói Enterprise và Bộ môn",
-      "type": "input",
-      "inputMode": "replace",
-      "selector": "[data-testid=\"admin-policy-enterprise-max-mb-input\"]",
-      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
-    },
-    "admin-policy-enterprise-max-docs-input": {
-      "zone": "admin.library_policy",
-      "label": "Ô nhập số giáo trình lưu trữ tối đa cho gói Enterprise và Bộ môn",
-      "type": "input",
-      "inputMode": "replace",
-      "selector": "[data-testid=\"admin-policy-enterprise-max-docs-input\"]",
-      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
-    },
-    "admin-policy-enterprise-burst-input": {
-      "zone": "admin.library_policy",
-      "label": "Ô nhập số tệp tải lên tối đa trong 2 phút cho gói Enterprise",
-      "type": "input",
-      "inputMode": "replace",
-      "selector": "[data-testid=\"admin-policy-enterprise-burst-input\"]",
-      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
-    },
-    "admin-policy-enterprise-hourly-input": {
-      "zone": "admin.library_policy",
-      "label": "Ô nhập số tệp tải lên tối đa trong 1 giờ cho gói Enterprise",
-      "type": "input",
-      "inputMode": "replace",
-      "selector": "[data-testid=\"admin-policy-enterprise-hourly-input\"]",
+      "selector": "[data-testid=\"admin-policy-strike-critical-input\"]",
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
     "admin-policy-max-pdf-pages-input": {

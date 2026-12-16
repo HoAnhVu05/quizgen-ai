@@ -22,6 +22,7 @@ import {
   Info,
   ChevronDown,
   FileScan,
+  RotateCcw,
   StopCircle,
   XCircle,
 } from 'lucide-react';
@@ -67,6 +68,8 @@ export interface MyTextbooksTabProps {
   onAbortUpload?: () => void;
   onOpenOcrConfirm?: (book: TextbookFile) => void;
   onCancelProcessing?: (book: TextbookFile) => void | Promise<void>;
+  onRetryScan?: (book: TextbookFile) => void | Promise<void>;
+  retryingDocId?: string | null;
 }
 
 const SCAN_LANGUAGE_OPTIONS = [
@@ -112,6 +115,8 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
   onAbortUpload,
   onOpenOcrConfirm,
   onCancelProcessing,
+  onRetryScan,
+  retryingDocId,
 }) => {
   const effectiveMaxDocs = maxDocsLimit ?? (isPro ? 999999 : 3);
   const internalFileInputRef = useRef<HTMLInputElement>(null);
@@ -655,6 +660,20 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                       >
                         <StopCircle className="w-3.5 h-3.5" />
                         <span>Dừng quét</span>
+                      </button>
+                    )}
+                    {(book.status === 'cancelled' || book.status === 'error') && onRetryScan && (
+                      <button
+                        type="button"
+                        data-testid={`textbook-my-retry-btn-${book.id}`}
+                        data-doc-id={book.id}
+                        disabled={retryingDocId === book.id}
+                        onClick={() => void onRetryScan(book)}
+                        className="px-2.5 py-1 text-xs font-bold bg-teal-50 hover:bg-teal-100 text-[#008689] border border-teal-200 rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1 disabled:opacity-50"
+                        title="Chạy quét lại tài liệu này từ tệp gốc đã lưu trên máy chủ"
+                      >
+                        <RotateCcw className={`w-3.5 h-3.5 ${retryingDocId === book.id ? 'animate-spin' : ''}`} />
+                        <span>{retryingDocId === book.id ? 'Đang khởi động...' : 'Quét lại'}</span>
                       </button>
                     )}
                     {(book.status === 'quarantined' || book.status === 'error') && onSubmitAppeal && (

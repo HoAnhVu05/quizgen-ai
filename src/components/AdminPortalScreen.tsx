@@ -1380,6 +1380,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
               hideViewTabs
               onShowToast={onShowToast}
               onQuarantinePendingCountChange={setQuarantinePendingCount}
+              onOpenPaymentsPlans={() => setActiveTab('payments')}
             />
           ) : (
             <AdminExamsTab
