@@ -139,7 +139,6 @@ class BlockedDocumentHashDB(Base):
     blocked_by = Column(String(150), nullable=True)
     text_simhash = Column(String(20), nullable=True, index=True)
     text_shingles = Column(Text, nullable=True)
-    ocr_meta_json = Column(Text, nullable=True)
     created_at = Column(DateTime, default=_utc_now, index=True)
 
 
