@@ -909,47 +909,49 @@ export const SemiGaugeCard: React.FC<{
         }
       />
 
-      <div className="relative flex-1 flex flex-col items-center justify-center pt-1">
-        <svg viewBox="0 0 200 104" className="w-44 h-24 overflow-visible">
-          {Array.from({ length: totalTicks }).map((_, idx) => {
-            const angle = Math.PI - (idx / (totalTicks - 1)) * Math.PI;
-            const isActive = idx < activeTicks;
-            const isTickHovered = hoverTick === idx;
-            const extraOut = isTickHovered ? 6 : hovered && isActive ? 2 : 0;
-            const x1 = cx + rInner * Math.cos(angle);
-            const y1 = cy - rInner * Math.sin(angle);
-            const x2 = cx + (rOuter + extraOut) * Math.cos(angle);
-            const y2 = cy - (rOuter + extraOut) * Math.sin(angle);
-            const segColor = isActive
-              ? tickPalette[Math.min(tickPalette.length - 1, Math.floor((idx / totalTicks) * tickPalette.length))]
-              : '#e2e8f0';
+      <div className="flex-1 flex flex-col items-center justify-center pt-1">
+        <div className="relative w-44 h-24 flex items-end justify-center">
+          <svg viewBox="0 0 200 104" className="w-44 h-24 overflow-visible">
+            {Array.from({ length: totalTicks }).map((_, idx) => {
+              const angle = Math.PI - (idx / (totalTicks - 1)) * Math.PI;
+              const isActive = idx < activeTicks;
+              const isTickHovered = hoverTick === idx;
+              const extraOut = isTickHovered ? 6 : hovered && isActive ? 2 : 0;
+              const x1 = cx + rInner * Math.cos(angle);
+              const y1 = cy - rInner * Math.sin(angle);
+              const x2 = cx + (rOuter + extraOut) * Math.cos(angle);
+              const y2 = cy - (rOuter + extraOut) * Math.sin(angle);
+              const segColor = isActive
+                ? tickPalette[Math.min(tickPalette.length - 1, Math.floor((idx / totalTicks) * tickPalette.length))]
+                : '#e2e8f0';
 
-            return (
-              <line
-                key={idx}
-                x1={x1.toFixed(1)}
-                y1={y1.toFixed(1)}
-                x2={x2.toFixed(1)}
-                y2={y2.toFixed(1)}
-                stroke={isTickHovered ? color : segColor}
-                strokeWidth={isTickHovered ? '5.6' : '4.4'}
-                strokeLinecap="round"
-                style={{
-                  opacity: isActive ? 1 : 0.65,
-                  filter: isTickHovered || (hovered && isActive && idx === activeTicks - 1) ? `drop-shadow(0 0 5px ${color}88)` : 'none',
-                }}
-                className="transition-all duration-200"
-                onMouseEnter={() => setHoverTick(idx)}
-              />
-            );
-          })}
-        </svg>
-        <div className="absolute bottom-1 text-center pointer-events-none">
-          <div className="text-2xl font-black text-slate-900 leading-none tabular-nums tracking-tight">
-            {displayValue}
+              return (
+                <line
+                  key={idx}
+                  x1={x1.toFixed(1)}
+                  y1={y1.toFixed(1)}
+                  x2={x2.toFixed(1)}
+                  y2={y2.toFixed(1)}
+                  stroke={isTickHovered ? color : segColor}
+                  strokeWidth={isTickHovered ? '5.6' : '4.4'}
+                  strokeLinecap="round"
+                  style={{
+                    opacity: isActive ? 1 : 0.65,
+                    filter: isTickHovered || (hovered && isActive && idx === activeTicks - 1) ? `drop-shadow(0 0 5px ${color}88)` : 'none',
+                  }}
+                  className="transition-all duration-200"
+                  onMouseEnter={() => setHoverTick(idx)}
+                />
+              );
+            })}
+          </svg>
+          <div className="absolute bottom-1.5 text-center pointer-events-none">
+            <div className="text-xl font-black text-slate-900 leading-none tabular-nums tracking-tight">
+              {displayValue}
+            </div>
           </div>
-          {displaySub && <div className="text-[10.5px] font-semibold text-slate-400 mt-1">{displaySub}</div>}
         </div>
+        {displaySub && <div className="text-[10.5px] font-semibold text-slate-400 mt-1.5 text-center">{displaySub}</div>}
       </div>
 
       {footerStats.length > 0 && (
