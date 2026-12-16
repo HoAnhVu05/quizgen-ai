@@ -7,13 +7,15 @@ import {
   Clock,
   Flag,
   Lock,
+  LogOut,
   Maximize2,
+  Menu,
   Send,
   ShieldAlert,
   X,
 } from 'lucide-react';
 import { apiClient, API_BASE } from '../../services/apiClient';
-import MathRenderer from '../MathRenderer';
+import { SebQuestionBody, SebQuestionItem } from './SebQuestionBody';
 
 export interface SebAttemptPayload {
   id: string;
@@ -22,24 +24,20 @@ export interface SebAttemptPayload {
   mode: string;
   durationMinutes: number;
   answers?: Record<string, string>;
-  questions: Array<{
-    id: string;
-    content: string;
-    options: Array<string | { id?: string; label?: string; text?: string }>;
-    type?: string;
-    difficulty?: string;
-  }>;
+  questions: SebQuestionItem[];
 }
 
 interface SebExamRunnerModalProps {
   attempt: SebAttemptPayload;
   onSubmitted: (attemptId: string, score: number) => void;
+  onExited?: () => void;
   onShowToast?: (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => void;
 }
 
 export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
   attempt,
   onSubmitted,
+  onExited,
   onShowToast,
 }) => {
   const [answersMap, setAnswersMap] = useState<Record<string, string>>(attempt.answers || {});
@@ -49,9 +47,10 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
   const [outCount, setOutCount] = useState<number>(0);
   const [violationLocked, setViolationLocked] = useState<boolean>(false);
   const [lastViolationReason, setLastViolationReason] = useState<string>('');
-  const [showOnlyUnanswered, setShowOnlyUnanswered] = useState<boolean>(false);
+  const [navFilter, setNavFilter] = useState<'all' | 'unanswered' | 'flagged'>('all');
   const [showConfirmSubmit, setShowConfirmSubmit] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
+  const [showMobileNav, setShowMobileNav] = useState<boolean>(false);
 
   const isFinishedRef = useRef(false);
   const lastViolationTsRef = useRef(0);
@@ -73,6 +72,7 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
 
   const questions = attempt.questions || [];
   const currentQuestion = questions[currentIdx];
+  const isPracticeMode = (attempt.mode || 'practice').toLowerCase() === 'practice';
 
   const requestSebFullscreen = useCallback(() => {
     try {
@@ -110,7 +110,7 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
           onShowToastRef.current?.(
             'error',
             'Bài thi đã bị khóa',
-            data?.detail || 'Quản trị viên đã khóa bài thi của bạn do vi phạm quy chế SEB.'
+            data?.detail || 'Quản trị viên đã khóa bài thi của bạn do vi phạm quy chế phòng thi.'
           );
           onSubmittedRef.current(attempt.id, 0);
         }
@@ -119,13 +119,15 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
     [attempt.id]
   );
 
-  // Enter fullscreen & block copy/shortcuts/tab-switch like Safe Exam Browser
+  // Enter fullscreen & block copy/shortcuts/tab-switch ONLY in exam/mock_exam mode (practice mode is unlocked)
   useEffect(() => {
     mountTimeRef.current = Date.now();
-    requestSebFullscreen();
+    if (!isPracticeMode) {
+      requestSebFullscreen();
+    }
 
     const triggerViolation = (type: string, detail: string) => {
-      if (isFinishedRef.current) return;
+      if (isPracticeMode || isFinishedRef.current) return;
       const now = Date.now();
       if (now - mountTimeRef.current < 1500) return;
       if (now - lastViolationTsRef.current < 1500) return;
@@ -155,11 +157,12 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
       if (document.fullscreenElement) {
         wasFullscreenRef.current = true;
       } else if (wasFullscreenRef.current && !isFinishedRef.current) {
-        triggerViolation('fullscreen_exit', 'Thoát chế độ toàn màn hình khóa thi (SEB)');
+        triggerViolation('fullscreen_exit', 'Thoát chế độ toàn màn hình làm bài');
       }
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (isPracticeMode) return;
       const key = e.key.toLowerCase();
       if (
         e.key === 'F12' ||
@@ -178,10 +181,12 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
       }
     };
 
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    window.addEventListener('blur', onWindowBlur);
-    document.addEventListener('fullscreenchange', onFullscreenChange);
-    window.addEventListener('keydown', onKeyDown, true);
+    if (!isPracticeMode) {
+      document.addEventListener('visibilitychange', onVisibilityChange);
+      window.addEventListener('blur', onWindowBlur);
+      document.addEventListener('fullscreenchange', onFullscreenChange);
+      window.addEventListener('keydown', onKeyDown, true);
+    }
     window.addEventListener('beforeunload', onBeforeUnload);
 
     const heartbeat = window.setInterval(() => {
@@ -189,10 +194,12 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
     }, 5000);
 
     return () => {
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-      window.removeEventListener('blur', onWindowBlur);
-      document.removeEventListener('fullscreenchange', onFullscreenChange);
-      window.removeEventListener('keydown', onKeyDown, true);
+      if (!isPracticeMode) {
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+        window.removeEventListener('blur', onWindowBlur);
+        document.removeEventListener('fullscreenchange', onFullscreenChange);
+        window.removeEventListener('keydown', onKeyDown, true);
+      }
       window.removeEventListener('beforeunload', onBeforeUnload);
       window.clearInterval(heartbeat);
       try {
@@ -201,7 +208,29 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
         }
       } catch {}
     };
-  }, [requestSebFullscreen, syncProgressToServer]);
+  }, [isPracticeMode, requestSebFullscreen, syncProgressToServer]);
+
+  const handleExitPractice = useCallback(async () => {
+    if (!isPracticeMode || isFinishedRef.current) return;
+    isFinishedRef.current = true;
+    try {
+      await apiClient.fetch(`${API_BASE}/student/attempts/${encodeURIComponent(attempt.id)}`, {
+        method: 'DELETE',
+      });
+    } catch {}
+    try {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        await document.exitFullscreen().catch(() => {});
+      }
+    } catch {}
+    onShowToastRef.current?.(
+      'info',
+      'Đã thoát ôn luyện',
+      'Lượt ôn luyện chưa nộp không được tính vào số lần làm bài.'
+    );
+    if (onExited) onExited();
+    else onSubmittedRef.current(attempt.id, 0);
+  }, [attempt.id, isPracticeMode, onExited]);
 
   const handleSubmit = useCallback(
     async (autoSubmitted = false) => {
@@ -293,9 +322,35 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
   );
 
   const visibleIndices = useMemo(() => {
-    if (!showOnlyUnanswered) return questions.map((_, idx) => idx);
-    return questions.map((q, idx) => (!answersMap[q.id] ? idx : -1)).filter((idx) => idx >= 0);
-  }, [questions, answersMap, showOnlyUnanswered]);
+    if (navFilter === 'unanswered') {
+      return questions.map((q, idx) => (!answersMap[q.id] ? idx : -1)).filter((idx) => idx >= 0);
+    }
+    if (navFilter === 'flagged') {
+      return questions.map((q, idx) => (flaggedIds.includes(q.id) ? idx : -1)).filter((idx) => idx >= 0);
+    }
+    return questions.map((_, idx) => idx);
+  }, [questions, answersMap, flaggedIds, navFilter]);
+
+  useEffect(() => {
+    const onKeyNav = (e: KeyboardEvent) => {
+      if (showConfirmSubmit || violationLocked) return;
+      const tag = (document.activeElement?.tagName || '').toUpperCase();
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'ArrowLeft') {
+        setCurrentIdx((p) => Math.max(0, p - 1));
+      } else if (e.key === 'ArrowRight') {
+        setCurrentIdx((p) => Math.min(questions.length - 1, p + 1));
+      } else if ((e.key === 'f' || e.key === 'F') && currentQuestion) {
+        setFlaggedIds((prev) =>
+          prev.includes(currentQuestion.id)
+            ? prev.filter((id) => id !== currentQuestion.id)
+            : [...prev, currentQuestion.id]
+        );
+      }
+    };
+    window.addEventListener('keydown', onKeyNav);
+    return () => window.removeEventListener('keydown', onKeyNav);
+  }, [questions.length, currentQuestion, showConfirmSubmit, violationLocked]);
 
   const formatTimer = (sec: number) => {
     const m = Math.floor(sec / 60);
@@ -315,30 +370,39 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
   return (
     <div
       data-testid="seb-exam-runner-overlay"
-      onContextMenu={(e) => e.preventDefault()}
-      onCopy={(e) => e.preventDefault()}
-      onCut={(e) => e.preventDefault()}
-      onPaste={(e) => e.preventDefault()}
-      className="fixed inset-0 z-[280] bg-[#f1f5f9] flex flex-col select-none overflow-hidden"
+      onContextMenu={isPracticeMode ? undefined : (e) => e.preventDefault()}
+      onCopy={isPracticeMode ? undefined : (e) => e.preventDefault()}
+      onCut={isPracticeMode ? undefined : (e) => e.preventDefault()}
+      onPaste={isPracticeMode ? undefined : (e) => e.preventDefault()}
+      className={`fixed inset-0 z-[280] bg-[#f1f5f9] flex flex-col overflow-hidden ${isPracticeMode ? '' : 'select-none'}`}
     >
-      {/* Top Locked Exam Header */}
+      {/* Top Exam / Practice Header */}
       <header className="bg-gradient-to-r from-slate-900 via-slate-900 to-[#0b383b] text-white shrink-0 shadow-md">
         <div className="h-14 px-4 sm:px-6 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-[#008689] shadow-inner flex items-center justify-center shrink-0">
-              <Lock className="w-4 h-4 text-white" />
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <button
+              type="button"
+              data-testid="exam-mobile-nav-toggle-btn"
+              onClick={() => setShowMobileNav(true)}
+              title="Mở bảng câu hỏi"
+              className="lg:hidden w-9 h-9 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-white inline-flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+            <div className="hidden sm:flex w-9 h-9 rounded-xl bg-[#008689] shadow-inner items-center justify-center shrink-0">
+              {isPracticeMode ? <CheckCircle2 className="w-4 h-4 text-white" /> : <Lock className="w-4 h-4 text-white" />}
             </div>
             <div className="min-w-0">
               <h2 className="text-xs sm:text-sm font-extrabold truncate">{attempt.title}</h2>
               <p className="text-[10px] text-slate-300 truncate">
-                SEB Exam Lock · Câu {currentIdx + 1}/{questions.length} · Đã làm {questions.length - unansweredCount}/
-                {questions.length}
+                {isPracticeMode ? 'Chế độ ôn tập' : 'Phòng thi giám sát'} · Câu {currentIdx + 1}/{questions.length} · Đã làm{' '}
+                {questions.length - unansweredCount}/{questions.length}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {outCount > 0 && (
+            {!isPracticeMode && outCount > 0 && (
               <span
                 title={`Hệ thống đã ghi nhận ${outCount} lần rời màn hình thi và đã báo về Giảng viên`}
                 className="px-2.5 py-1 rounded-xl bg-rose-600 text-white text-[11px] font-black flex items-center gap-1 animate-pulse"
@@ -359,21 +423,24 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
               <span>{formatTimer(secondsLeft)}</span>
             </div>
 
-            <button
-              type="button"
-              data-testid="seb-fullscreen-btn"
-              onClick={requestSebFullscreen}
-              title="Vào lại chế độ toàn màn hình khóa thi (SEB)"
-              className="w-9 h-9 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 inline-flex items-center justify-center cursor-pointer transition-colors"
-            >
-              <Maximize2 className="w-4 h-4" />
-            </button>
+            {isPracticeMode && (
+              <button
+                type="button"
+                data-testid="practice-exit-btn"
+                onClick={() => void handleExitPractice()}
+                title="Thoát ôn luyện (không tính lượt làm)"
+                className="px-3 h-9 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-100 inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer transition-colors"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Thoát</span>
+              </button>
+            )}
 
             <button
               type="button"
               data-testid="seb-open-submit-btn"
               onClick={() => setShowConfirmSubmit(true)}
-              title="Nộp bài thi"
+              title="Nộp bài"
               className="px-3 h-9 rounded-xl bg-[#008689] hover:bg-[#00a0a4] text-white inline-flex items-center gap-1.5 text-xs font-bold shadow-sm cursor-pointer transition-colors"
             >
               <Send className="w-3.5 h-3.5" />
@@ -394,79 +461,121 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
 
       {/* Main 2-Column Exam Workspace */}
       <div className="flex-1 flex flex-col lg:flex-row overflow-hidden">
-        {/* Left: Question Navigator Matrix (Chưa làm tự bôi đỏ, gắn cờ màu vàng, đã làm màu xanh) */}
-        <aside className="lg:w-76 bg-white/95 border-b lg:border-b-0 lg:border-r border-slate-200 p-4 sm:p-5 flex flex-col gap-3.5 shrink-0 overflow-y-auto max-h-52 lg:max-h-none">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-extrabold text-slate-800 uppercase tracking-wide">
-              Bảng câu hỏi ({questions.length})
-            </span>
-            <button
-              type="button"
-              data-testid="seb-filter-unanswered-btn"
-              onClick={() => setShowOnlyUnanswered((p) => !p)}
-              title={showOnlyUnanswered ? 'Hiện tất cả câu hỏi' : 'Chỉ hiện các câu chưa làm (đang bôi đỏ)'}
-              className={`px-2.5 py-1 rounded-lg inline-flex items-center gap-1 border text-[11px] font-bold cursor-pointer transition-colors ${
-                showOnlyUnanswered
-                  ? 'bg-rose-600 border-rose-600 text-white'
-                  : 'bg-rose-50 border-rose-200 text-rose-600 hover:bg-rose-100'
-              }`}
-            >
-              <AlertTriangle className="w-3.5 h-3.5" />
-              <span>{unansweredCount}</span>
-            </button>
-          </div>
-
-          <div className="grid grid-cols-3 gap-1.5 text-[10px] font-bold">
-            <div className="px-2 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-center">
-              Đã làm: {questions.length - unansweredCount}
-            </div>
-            <div className="px-2 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-center">
-              Chưa làm: {unansweredCount}
-            </div>
-            <div className="px-2 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-center">
-              Gắn cờ: {flaggedIds.length}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-6 sm:grid-cols-10 lg:grid-cols-5 gap-2">
-            {visibleIndices.map((idx) => {
-              const q = questions[idx];
-              const isAnswered = Boolean(answersMap[q.id]);
-              const isFlagged = flaggedIds.includes(q.id);
-              const isCurrent = idx === currentIdx;
-
-              const cellClass = isFlagged
-                ? 'bg-amber-100 border-amber-400 text-amber-900'
-                : isAnswered
-                ? 'bg-emerald-500 border-emerald-600 text-white shadow-2xs'
-                : 'bg-rose-50 border-rose-300 text-rose-700';
-
-              return (
+        {/* Left: Question Navigator Matrix (Desktop luôn hiện; Mobile mở qua nút 3 gạch góc trái trên cùng) */}
+        <div
+          className={
+            showMobileNav
+              ? 'fixed inset-0 z-[275] flex bg-slate-950/60 backdrop-blur-xs lg:static lg:inset-auto lg:z-auto lg:bg-transparent lg:backdrop-blur-none lg:flex shrink-0'
+              : 'hidden lg:flex shrink-0'
+          }
+        >
+          <aside className="w-80 max-w-[85vw] lg:w-76 lg:max-w-none h-full bg-white lg:bg-white/95 border-r border-slate-200 shadow-2xl lg:shadow-none p-4 sm:p-5 flex flex-col gap-3 overflow-y-auto">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100 lg:pb-0 lg:border-b-0">
+              <span className="text-xs font-extrabold text-slate-800 uppercase tracking-wide">
+                Bảng câu hỏi ({questions.length})
+              </span>
+              <div className="flex items-center gap-1">
                 <button
-                  key={q.id}
                   type="button"
-                  data-testid="seb-nav-question-btn"
-                  onClick={() => handleJumpQuestion(idx)}
-                  title={`Câu ${idx + 1}${isFlagged ? ' (Đã gắn cờ)' : isAnswered ? ' (Đã làm)' : ' (Chưa làm)'}`}
-                  className={`relative h-9 rounded-xl border text-xs font-extrabold flex items-center justify-center cursor-pointer transition-all ${cellClass} ${
-                    isCurrent ? 'ring-2 ring-[#008689] ring-offset-2 scale-105' : 'hover:opacity-90'
+                  data-testid="seb-filter-unanswered-btn"
+                  onClick={() => setNavFilter((p) => (p === 'unanswered' ? 'all' : 'unanswered'))}
+                  title={navFilter === 'unanswered' ? 'Hiện tất cả câu hỏi' : 'Chỉ hiện các câu chưa làm (đang bôi đỏ)'}
+                  className={`px-2 py-1 rounded-lg inline-flex items-center gap-1 border text-[11px] font-bold cursor-pointer transition-colors ${
+                    navFilter === 'unanswered'
+                      ? 'bg-rose-600 border-rose-600 text-white'
+                      : 'bg-rose-50 border-rose-200 text-rose-600 hover:bg-rose-100'
                   }`}
                 >
-                  <span>{idx + 1}</span>
-                  {isFlagged && (
-                    <Flag className="w-3 h-3 text-amber-700 fill-amber-500 absolute -top-1.5 -right-1.5 drop-shadow-xs" />
-                  )}
+                  <AlertTriangle className="w-3 h-3" />
+                  <span>{unansweredCount}</span>
                 </button>
-              );
-            })}
-          </div>
-        </aside>
+                <button
+                  type="button"
+                  data-testid="seb-filter-flagged-btn"
+                  onClick={() => setNavFilter((p) => (p === 'flagged' ? 'all' : 'flagged'))}
+                  title={navFilter === 'flagged' ? 'Hiện tất cả câu hỏi' : 'Chỉ hiện các câu đã gắn cờ'}
+                  className={`px-2 py-1 rounded-lg inline-flex items-center gap-1 border text-[11px] font-bold cursor-pointer transition-colors ${
+                    navFilter === 'flagged'
+                      ? 'bg-amber-500 border-amber-500 text-white'
+                      : 'bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100'
+                  }`}
+                >
+                  <Flag className="w-3 h-3" />
+                  <span>{flaggedIds.length}</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="exam-mobile-nav-close-btn"
+                  onClick={() => setShowMobileNav(false)}
+                  title="Đóng bảng câu hỏi"
+                  className="lg:hidden w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 inline-flex items-center justify-center cursor-pointer ml-0.5"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
 
-        {/* Right: Single Question Focus Card */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-8 flex flex-col items-center bg-gradient-to-br from-slate-100 via-slate-50 to-teal-50/40">
+            <div className="grid grid-cols-3 gap-1.5 text-[10px] font-bold">
+              <div className="px-2 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-center">
+                Đã làm: {questions.length - unansweredCount}
+              </div>
+              <div className="px-2 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-center">
+                Chưa làm: {unansweredCount}
+              </div>
+              <div className="px-2 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-center">
+                Gắn cờ: {flaggedIds.length}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-5 gap-2">
+              {visibleIndices.map((idx) => {
+                const q = questions[idx];
+                const isAnswered = Boolean(answersMap[q.id]);
+                const isFlagged = flaggedIds.includes(q.id);
+                const isCurrent = idx === currentIdx;
+
+                const cellClass = isFlagged
+                  ? 'bg-amber-100 border-amber-400 text-amber-900'
+                  : isAnswered
+                  ? 'bg-emerald-500 border-emerald-600 text-white shadow-2xs'
+                  : 'bg-rose-50 border-rose-300 text-rose-700';
+
+                return (
+                  <button
+                    key={q.id}
+                    type="button"
+                    data-testid="seb-nav-question-btn"
+                    onClick={() => {
+                      handleJumpQuestion(idx);
+                      setShowMobileNav(false);
+                    }}
+                    title={`Câu ${idx + 1}${isFlagged ? ' (Đã gắn cờ)' : isAnswered ? ' (Đã làm)' : ' (Chưa làm)'}`}
+                    className={`relative h-9 rounded-xl border text-xs font-extrabold flex items-center justify-center cursor-pointer transition-all ${cellClass} ${
+                      isCurrent ? 'ring-2 ring-[#008689] ring-offset-2 scale-105' : 'hover:opacity-90'
+                    }`}
+                  >
+                    <span>{idx + 1}</span>
+                    {isFlagged && (
+                      <Flag className="w-3 h-3 text-amber-700 fill-amber-500 absolute -top-1.5 -right-1.5 drop-shadow-xs" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </aside>
+          {showMobileNav && <div className="flex-1 lg:hidden" onClick={() => setShowMobileNav(false)} />}
+        </div>
+
+        {/* Right: Full-Width Borderless Exam Workspace */}
+        <main className="flex-1 overflow-y-auto bg-white flex flex-col">
           {currentQuestion ? (
-            <div className="w-full max-w-3xl bg-white border border-slate-200/90 rounded-3xl shadow-lg shadow-slate-200/50 p-5 sm:p-8 space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div className="w-full flex-1 px-5 sm:px-8 py-4 sm:py-6 space-y-5">
+              {currentQuestion.sectionTitle && (
+                <div className="text-sm sm:text-base font-extrabold text-slate-950 tracking-wide uppercase">
+                  {currentQuestion.sectionTitle}
+                </div>
+              )}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
                 <div className="flex items-center gap-2">
                   <span className="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-black">
                     Câu {currentIdx + 1} / {questions.length}
@@ -498,50 +607,11 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
                 </button>
               </div>
 
-              <div className="text-sm sm:text-base font-bold text-slate-900 leading-relaxed whitespace-pre-wrap">
-                <MathRenderer content={currentQuestion.content} />
-              </div>
-
-              <div className="space-y-3">
-                {(currentQuestion.options || []).map((opt, oIdx) => {
-                  const optText =
-                    typeof opt === 'string'
-                      ? opt
-                      : String(opt?.text ?? opt?.label ?? opt?.id ?? '');
-                  const optLabel =
-                    typeof opt === 'object' && opt?.label
-                      ? String(opt.label)
-                      : String.fromCharCode(65 + oIdx);
-                  const chosen = answersMap[currentQuestion.id] === optText;
-                  return (
-                    <button
-                      key={oIdx}
-                      type="button"
-                      data-testid="seb-option-btn"
-                      onClick={() => handleSelectAnswer(currentQuestion.id, optText)}
-                      className={`w-full p-4 rounded-2xl border text-left text-xs sm:text-sm transition-all cursor-pointer flex items-center gap-3.5 ${
-                        chosen
-                          ? 'border-[#008689] bg-teal-50/90 font-bold text-teal-950 shadow-sm ring-1 ring-[#008689]/30'
-                          : 'border-slate-200 bg-slate-50/60 hover:bg-white hover:border-slate-300 hover:shadow-2xs text-slate-800'
-                      }`}
-                    >
-                      <span
-                        className={`w-7 h-7 rounded-xl border text-xs font-black flex items-center justify-center shrink-0 transition-colors ${
-                          chosen
-                            ? 'bg-[#008689] border-[#008689] text-white'
-                            : 'bg-white border-slate-300 text-slate-600'
-                        }`}
-                      >
-                        {optLabel}
-                      </span>
-                      <span className="flex-1 leading-relaxed">
-                        <MathRenderer content={optText} inline />
-                      </span>
-                      {chosen && <CheckCircle2 className="w-4 h-4 text-[#008689] shrink-0" />}
-                    </button>
-                  );
-                })}
-              </div>
+              <SebQuestionBody
+                question={currentQuestion}
+                rawAnswer={answersMap[currentQuestion.id] || ''}
+                onChangeAnswer={handleSelectAnswer}
+              />
 
               {/* Prev / Next Footer */}
               <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
@@ -561,25 +631,37 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
                   {currentIdx + 1} / {questions.length}
                 </span>
 
-                <button
-                  type="button"
-                  data-testid="seb-next-question-btn"
-                  disabled={currentIdx >= questions.length - 1}
-                  onClick={() => handleJumpQuestion(currentIdx + 1)}
-                  title="Câu tiếp theo"
-                  className="px-3.5 h-10 rounded-xl bg-[#008689] hover:bg-[#007375] text-white inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer disabled:opacity-40 transition-colors shadow-2xs"
-                >
-                  <span>Câu tiếp</span>
-                  <ChevronRight className="w-4 h-4" />
-                </button>
+                {currentIdx >= questions.length - 1 ? (
+                  <button
+                    type="button"
+                    data-testid="seb-footer-submit-btn"
+                    onClick={() => setShowConfirmSubmit(true)}
+                    title="Nộp bài"
+                    className="px-4 h-10 rounded-xl bg-[#008689] hover:bg-[#007375] text-white inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer transition-colors shadow-2xs"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Nộp bài</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid="seb-next-question-btn"
+                    onClick={() => handleJumpQuestion(currentIdx + 1)}
+                    title="Câu tiếp theo"
+                    className="px-3.5 h-10 rounded-xl bg-[#008689] hover:bg-[#007375] text-white inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer transition-colors shadow-2xs"
+                  >
+                    <span>Câu tiếp</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                )}
               </div>
             </div>
           ) : null}
         </main>
       </div>
 
-      {/* SEB Violation Lock Overlay (Khi phát hiện out tab / mất focus / thoát fullscreen) */}
-      {violationLocked && (
+      {/* Violation Lock Overlay (Chỉ áp dụng khi làm bài thi thử bị mất focus / thoát fullscreen) */}
+      {!isPracticeMode && violationLocked && (
         <div
           data-testid="seb-violation-lock-modal"
           className="fixed inset-0 z-[270] bg-rose-950/90 backdrop-blur-md flex items-center justify-center p-4"
@@ -588,7 +670,7 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
             <div className="w-14 h-14 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
               <ShieldAlert className="w-8 h-8" />
             </div>
-            <h3 className="text-base font-black text-rose-700">CẢNH BÁO VI PHẠM KHÓA THI (SEB)</h3>
+            <h3 className="text-base font-black text-rose-700">CẢNH BÁO VI PHẠM QUY CHẾ PHÒNG THI</h3>
             <p className="text-xs text-slate-700 leading-relaxed">
               {lastViolationReason}. Hệ thống đã ghi nhận lần thoát thứ <strong>{outCount}</strong> và gửi cảnh báo
               trực tiếp tới Giảng viên giám sát.

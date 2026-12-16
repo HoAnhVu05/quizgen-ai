@@ -9,6 +9,7 @@ ChromaDB Persistent Client with:
 6. Strict latency instrumentation meeting SLA < 200ms
 """
 
+import gc
 import os
 import re
 import math
@@ -102,6 +103,7 @@ class RAGVectorStore:
 
         # Persistent Embedding Model & Cache
         self._embedding_lock = threading.Lock()
+        self._batch_embed_lock = threading.Lock()
         self._embedding_model: Optional[Any] = None
         self.embedding_model_name: str = "all-MiniLM-L6-v2"
         self._query_cache: Dict[str, List[float]] = {}
@@ -126,12 +128,13 @@ class RAGVectorStore:
         if not clean_texts:
             return []
         if self._embedding_model is not None:
-            if mode == "passage" and hasattr(self._embedding_model, "encode_passages"):
-                raw_embs = self._embedding_model.encode_passages(clean_texts)
-            elif mode != "passage" and hasattr(self._embedding_model, "encode_queries"):
-                raw_embs = self._embedding_model.encode_queries(clean_texts)
-            else:
-                raw_embs = self._embedding_model(clean_texts)
+            with self._batch_embed_lock:
+                if mode == "passage" and hasattr(self._embedding_model, "encode_passages"):
+                    raw_embs = self._embedding_model.encode_passages(clean_texts)
+                elif mode != "passage" and hasattr(self._embedding_model, "encode_queries"):
+                    raw_embs = self._embedding_model.encode_queries(clean_texts)
+                else:
+                    raw_embs = self._embedding_model(clean_texts)
         else:
             from chromadb.api.types import DefaultEmbeddingFunction
             raw_embs = DefaultEmbeddingFunction()(clean_texts)
@@ -183,9 +186,9 @@ class RAGVectorStore:
         if not prepared:
             return 0
 
-        batch_size = 128
+        batch_size = 48
         total_chunks = len(prepared)
-        for i in range(0, total_chunks, batch_size):
+        for batch_num, i in enumerate(range(0, total_chunks, batch_size)):
             batch_slice = prepared[i:i + batch_size]
             b_ids = [c["chunk_id"] for c in batch_slice]
             b_docs = [c["text"] for c in batch_slice]
@@ -207,12 +210,15 @@ class RAGVectorStore:
                     embeddings=b_embeddings,
                     metadatas=b_metas
                 )
+                del b_embeddings
             else:
                 self.collection.upsert(
                     ids=b_ids,
                     documents=b_docs,
                     metadatas=b_metas
                 )
+            if batch_num % 4 == 3:
+                gc.collect()
 
             # Cập nhật vi tiến độ (Micro-Progress) liên tục để thanh tiến trình nhảy số mượt mà
             current_done = min(total_chunks, i + len(batch_slice))

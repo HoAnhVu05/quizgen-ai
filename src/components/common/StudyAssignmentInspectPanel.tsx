@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { apiClient, API_BASE } from '../../services/apiClient';
 import { exportScoresToPdf, exportScoresToWord } from '../../utils/scoreExportUtils';
+import { AttemptReviewGradingPanel } from './AttemptReviewGradingPanel';
 
 export type StudyInspectTab = 'submissions' | 'seb_warnings' | 'overview';
 export type StudyInspectMode = 'overview_only' | 'monitor_only' | 'all';
@@ -101,7 +102,7 @@ export const StudyAssignmentInspectPanel: React.FC<StudyAssignmentInspectPanelPr
       onShowToast?.(
         'success',
         'Đã khóa bài thi',
-        `Đã khóa bài thi của ${studentName || 'thí sinh'} do vi phạm SEB (> 2 lần).`
+        `Đã khóa bài thi của ${studentName || 'thí sinh'} do vi phạm quy chế phòng thi (> 2 lần).`
       );
       await fetchAll(false);
     } else {
@@ -122,88 +123,29 @@ export const StudyAssignmentInspectPanel: React.FC<StudyAssignmentInspectPanelPr
   const resolvedTitle = assignmentTitle || analytics?.assignment?.title || monitor?.assignment?.title || assignmentId;
 
   if (reviewData) {
-    const items = (reviewData.items || []).filter((it: any) =>
-      reviewFilter === 'all' ? true : reviewFilter === 'wrong' ? !it.isCorrect : it.isCorrect
-    );
     return (
-      <div className="p-4 space-y-3 text-xs">
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              data-testid="study-inspect-review-back-btn"
-              onClick={() => setReviewData(null)}
-              className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 inline-flex items-center justify-center cursor-pointer"
-              title="Quay lại danh sách lượt nộp"
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </button>
-            <div>
-              <div className="font-extrabold text-slate-900">
-                Bài làm của {reviewStudentName || reviewData.studentName || 'Thí sinh'}
-              </div>
-              <div className="text-[11px] text-slate-500">
-                Đúng {reviewData.correctCount}/{reviewData.totalQuestions} câu • Điểm:{' '}
-                <strong className="text-[#008689]">{reviewData.score} đ</strong>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1">
-            {[
-              { id: 'all', label: `Tất cả (${reviewData.items?.length || 0})` },
-              { id: 'wrong', label: `Sai (${(reviewData.items || []).filter((i: any) => !i.isCorrect).length})` },
-              { id: 'correct', label: `Đúng (${(reviewData.items || []).filter((i: any) => i.isCorrect).length})` },
-            ].map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                data-testid={`study-inspect-review-filter-${f.id}-btn`}
-                onClick={() => setReviewFilter(f.id as any)}
-                className={`px-2.5 py-1 rounded-lg font-bold cursor-pointer ${
-                  reviewFilter === f.id ? 'bg-[#008689] text-white' : 'bg-slate-100 text-slate-600'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
-          {items.map((it: any, idx: number) => (
-            <div
-              key={it.questionId || idx}
-              className={`p-3 rounded-xl border space-y-1 ${
-                it.isCorrect ? 'bg-emerald-50/40 border-emerald-200' : 'bg-rose-50/50 border-rose-200'
-              }`}
-            >
-              <div className="flex items-start gap-2 font-bold text-slate-900">
-                {it.isCorrect ? (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                ) : (
-                  <XCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                )}
-                <span>{it.content}</span>
-              </div>
-              <div className="pl-6 space-y-0.5 text-[11px]">
-                <div>
-                  <span className="text-slate-500">Đã chọn: </span>
-                  <strong className={it.isCorrect ? 'text-emerald-700' : 'text-rose-700'}>
-                    {it.chosenAnswer || it.studentAnswer || '(Bỏ trống)'}
-                  </strong>
-                </div>
-                {!it.isCorrect && (
-                  <div>
-                    <span className="text-slate-500">Đáp án đúng: </span>
-                    <strong className="text-emerald-700">{it.correctAnswer}</strong>
-                  </div>
-                )}
-                {it.explanation && <div className="text-slate-600">Giải thích: {it.explanation}</div>}
-              </div>
-            </div>
-          ))}
-        </div>
+      <div className="p-4">
+        <AttemptReviewGradingPanel
+          reviewData={reviewData}
+          studentName={reviewStudentName}
+          isStudent={false}
+          onBack={() => setReviewData(null)}
+          onGradesSaved={(updated) => {
+            setReviewData((prev: any) =>
+              prev
+                ? {
+                    ...prev,
+                    score: updated.score,
+                    correctCount: updated.correctCount,
+                    pendingManualGrading: updated.pendingManualGrading,
+                    items: updated.items,
+                  }
+                : prev
+            );
+            void fetchAll(true);
+          }}
+          onShowToast={onShowToast}
+        />
       </div>
     );
   }
@@ -299,7 +241,7 @@ export const StudyAssignmentInspectPanel: React.FC<StudyAssignmentInspectPanelPr
             }`}
           >
             <ShieldAlert className="w-3.5 h-3.5" />
-            <span>Cảnh báo SEB ({warningStudents.length})</span>
+            <span>Cảnh báo vi phạm ({warningStudents.length})</span>
           </button>
           {mode === 'all' && (
             <button
@@ -385,7 +327,7 @@ export const StudyAssignmentInspectPanel: React.FC<StudyAssignmentInspectPanelPr
               {warningStudents.length === 0 ? (
                 <tr>
                   <td colSpan={4} className="py-8 text-center text-slate-400">
-                    Không ghi nhận cảnh báo thoát tab / thoát toàn màn hình (SEB).
+                    Không ghi nhận cảnh báo thoát tab / thoát toàn màn hình.
                   </td>
                 </tr>
               ) : (
@@ -472,7 +414,7 @@ export const StudyAssignmentInspectPanel: React.FC<StudyAssignmentInspectPanelPr
               </div>
             </div>
             <div className="p-3 rounded-xl bg-rose-50 border border-rose-200">
-              <div className="text-[10px] font-bold text-rose-700">Cảnh báo SEB</div>
+              <div className="text-[10px] font-bold text-rose-700">Cảnh báo vi phạm</div>
               <div className="text-lg font-black text-rose-600">{warningStudents.length}</div>
             </div>
           </div>

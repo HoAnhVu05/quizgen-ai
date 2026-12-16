@@ -57,8 +57,16 @@ export interface AdminQuarantineTabProps {
 const CATEGORY_LABELS: Record<string, { label: string; cls: string }> = {
   nsfw_explicit: { label: 'Nội dung 18+ / Nhạy cảm', cls: 'bg-rose-100 text-rose-800 border-rose-200' },
   harmful_spam: { label: 'Spam / Độc hại', cls: 'bg-rose-100 text-rose-800 border-rose-200' },
+  spam_ads_scam: { label: 'Quảng cáo / Cờ bạc / Lừa đảo', cls: 'bg-rose-100 text-rose-800 border-rose-200' },
+  repeat_evasion_similar: { label: 'Tái tải đối phó tệp cấm', cls: 'bg-rose-100 text-rose-800 border-rose-200' },
   manga_comic: { label: 'Truyện tranh / Manga', cls: 'bg-amber-100 text-amber-800 border-amber-200' },
   fiction_novel: { label: 'Tiểu thuyết giải trí', cls: 'bg-amber-100 text-amber-800 border-amber-200' },
+  personal_pii_junk: { label: 'Hồ sơ cá nhân / CCCD / CV', cls: 'bg-orange-100 text-orange-800 border-orange-200' },
+  invoice_receipt_form: { label: 'Hóa đơn / Biểu mẫu hành chính', cls: 'bg-orange-100 text-orange-800 border-orange-200' },
+  technical_junk: { label: 'Log máy chủ / Dữ liệu thô', cls: 'bg-slate-100 text-slate-700 border-slate-200' },
+  lifestyle_junk: { label: 'Đời sống / Giải trí phi học thuật', cls: 'bg-slate-100 text-slate-700 border-slate-200' },
+  news_media: { label: 'Tin tức báo chí đại chúng', cls: 'bg-slate-100 text-slate-700 border-slate-200' },
+  reviews_lyrics_chatter: { label: 'Lời bài hát / Tán gẫu mạng', cls: 'bg-slate-100 text-slate-700 border-slate-200' },
   unrelated_junk: { label: 'Phi học thuật / Rác', cls: 'bg-slate-100 text-slate-700 border-slate-200' },
   empty_unreadable: { label: 'Rỗng / Không đọc được', cls: 'bg-slate-100 text-slate-700 border-slate-200' },
   academic_reference: { label: 'Cần Admin hậu kiểm', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
@@ -116,17 +124,59 @@ export const AdminQuarantineTab: React.FC<AdminQuarantineTabProps> = ({
     void loadQueue();
   }, [loadQueue]);
 
-  const openFilePreviewDirect = (item: QuarantineItem) => {
-    const url = resolveApiUrl(`/api/v1/documents/admin/quarantine/${item.id}/preview`);
-    window.open(url, '_blank', 'noopener,noreferrer');
+  const openFilePreviewDirect = async (item: QuarantineItem) => {
+    const lowerName = (item.name || '').toLowerCase();
+    const isInlineViewable = lowerName.endsWith('.pdf') || lowerName.endsWith('.txt');
+    const previewWin = isInlineViewable ? window.open('about:blank', '_blank') : null;
+    try {
+      const url = resolveApiUrl(`/api/v1/documents/admin/quarantine/${encodeURIComponent(item.id)}/preview`);
+      const res = await apiClient.fetch(url);
+      if (!res.ok) {
+        let errMsg = `Không thể mở tệp cách ly (HTTP ${res.status}).`;
+        try {
+          const payload = await res.json();
+          if (payload?.detail) errMsg = String(payload.detail);
+        } catch {}
+        throw new Error(errMsg);
+      }
+      const rawBlob = await res.blob();
+      const mimeType = lowerName.endsWith('.pdf')
+        ? 'application/pdf'
+        : lowerName.endsWith('.txt')
+        ? 'text/plain;charset=utf-8'
+        : rawBlob.type || 'application/octet-stream';
+      const typedBlob = new Blob([rawBlob], { type: mimeType });
+      const blobUrl = URL.createObjectURL(typedBlob);
+
+      if (isInlineViewable && previewWin && !previewWin.closed) {
+        previewWin.location.href = blobUrl;
+      } else {
+        if (previewWin && !previewWin.closed) previewWin.close();
+        const link = document.createElement('a');
+        link.href = blobUrl;
+        if (!isInlineViewable) {
+          link.download = item.name || `${item.id}.docx`;
+        } else {
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+        }
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      }
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+    } catch (err: any) {
+      if (previewWin && !previewWin.closed) previewWin.close();
+      onShowToast?.('error', 'Không thể mở tệp cách ly', err?.message || 'Tệp gốc không còn khả dụng.');
+    }
   };
 
   const handleRequestPreview = (item: QuarantineItem) => {
-    if (['nsfw_explicit', 'harmful_spam'].includes(item.moderationCategory)) {
+    if (['nsfw_explicit', 'harmful_spam', 'spam_ads_scam'].includes(item.moderationCategory)) {
       setNsfwPreviewGuard(item);
       return;
     }
-    openFilePreviewDirect(item);
+    void openFilePreviewDirect(item);
   };
 
   const runReviewAction = async (
@@ -449,7 +499,7 @@ export const AdminQuarantineTab: React.FC<AdminQuarantineTabProps> = ({
                 onClick={() => {
                   const target = nsfwPreviewGuard;
                   setNsfwPreviewGuard(null);
-                  openFilePreviewDirect(target);
+                  void openFilePreviewDirect(target);
                 }}
                 className="px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
               >

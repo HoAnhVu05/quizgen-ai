@@ -40,7 +40,18 @@ export const AssignToStudyGroupModal: React.FC<AssignToStudyGroupModalProps> = (
   const [durationInput, setDurationInput] = useState('45');
   const durationMinutes = Math.max(1, Math.min(300, Number(durationInput) || 45));
   const [resultPolicy, setResultPolicy] = useState<'after_submit' | 'after_close' | 'score_only' | 'hidden'>('after_submit');
+  const [essayGradingMode, setEssayGradingMode] = useState<'ai' | 'manual'>('ai');
   const [submitting, setSubmitting] = useState(false);
+
+  const hasEssayQuestions = questions.some(
+    (q: any) =>
+      q?.questionType === 'ESSAY' ||
+      q?.type === 'ESSAY' ||
+      q?.answerMode === 'WRITTEN' ||
+      Boolean(q?.sampleAnswer || (Array.isArray(q?.essayRubric) && q.essayRubric.length > 0)) ||
+      !Array.isArray(q?.options) ||
+      q.options.length === 0
+  );
 
   useEffect(() => {
     if (!isOpen) return;
@@ -99,6 +110,7 @@ export const AssignToStudyGroupModal: React.FC<AssignToStudyGroupModalProps> = (
           duration_minutes: durationMinutes,
           max_attempts: mode === 'mock_exam' ? 1 : 0,
           result_policy: resultPolicy,
+          essay_grading_mode: essayGradingMode,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -348,6 +360,23 @@ export const AssignToStudyGroupModal: React.FC<AssignToStudyGroupModalProps> = (
               </select>
             </div>
           </div>
+
+          {hasEssayQuestions && (
+            <div className="p-3 rounded-xl bg-teal-50/60 border border-teal-200 space-y-1.5">
+              <label className="block text-[11px] font-bold text-teal-900">
+                Chế độ chấm câu Tự luận
+              </label>
+              <select
+                data-testid="assign-study-essay-mode-select"
+                value={essayGradingMode}
+                onChange={(e) => setEssayGradingMode(e.target.value as 'ai' | 'manual')}
+                className="w-full px-3 py-2 rounded-xl border border-teal-200 bg-white text-slate-800 focus:outline-none focus:border-[#008689]"
+              >
+                <option value="ai">AI chấm tự động theo tiêu chí (có điểm ngay)</option>
+                <option value="manual">Giảng viên tự chấm (ẩn điểm cho đến khi GV chấm xong)</option>
+              </select>
+            </div>
+          )}
 
           <div className="pt-2 flex items-center justify-end gap-2">
             <button

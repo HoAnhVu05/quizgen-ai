@@ -40,6 +40,7 @@ class UniversalFontEngine:
         '\uf070': 'π', '\uf071': '•', '\uf072': 'ρ', '\uf073': 'σ', '\uf074': 'τ',
         '\uf075': 'υ', '\uf076': 'ϖ', '\uf077': 'ω', '\uf078': 'ξ', '\uf079': 'ψ', '\uf07a': 'ζ',
         '\uf07b': '{', '\uf07c': '|', '\uf07d': '}', '\uf07e': '~',
+        '\uf095': '•', '\uf096': '–', '\uf097': '•', '\uf098': '•', '\uf09e': '•', '\uf09f': '•',
         '\uf0a0': ' ', '\uf0a1': 'ϒ', '\uf0a2': '′', '\uf0a3': '≤', '\uf0a4': '/',
         '\uf0a5': '∞', '\uf0a6': 'ƒ', '\uf0a7': '•', '\uf0a8': '•', '\uf0a9': '♥', '\uf0aa': '♠',
         '\uf0ab': '↔', '\uf0ac': '←', '\uf0ad': '↑', '\uf0ae': '→', '\uf0af': '↓',
@@ -89,6 +90,8 @@ class UniversalFontEngine:
         text = text.translate(cls._SYMBOL_TRANSLATE_TABLE)
         if any('\uf8e5' <= c <= '\uf8fe' for c in text):
             text = cls._SYMBOL_MATRIX_EXTENDERS_RE.sub('', text)
+        if any('\uf020' <= c <= '\uf0ff' for c in text):
+            text = re.sub(r'[\uf020-\uf0ff]', '•', text)
         return text
 
     TCVN3_MAP = {
@@ -271,13 +274,14 @@ class UniversalFontEngine:
     )
     # Các ký tự Latin-1 có thể là chữ Việt Unicode chuẩn (À-Ý à-ý) — chỉ bảo vệ khi tạo thành âm tiết Việt hợp lệ
     _LATIN1_VI_RE = re.compile(r'[ÀÁÂÈÉÊÌÍÒÓÔÕÙÚÝàáâèéêìíòóôõùúý]')
-    # Chỉ đưa ký tự TCVN3 ĐỘC QUYỀN vào bộ kích hoạt; KHÔNG khớp đơn lẻ dấu trừ toán học \u2212 / \xd7 / '-'
-    # nếu không đi cùng ký tự TCVN3 thực sự (tránh biến e−x -> eưx, −E -> ưE trong sách toán/Anh)!
+    # Chỉ đưa ký tự TCVN3 ĐỘC QUYỀN vào bộ kích hoạt;
+    # Các dấu toán/ký hiệu dùng chung trong sách khoa học ('·', '÷', '§', '¶', '¹', '¼', '½', '¾', '©', '®', '¬', '¨', 'ß', '-', 'µ', 'μ')
+    # CHỈ kích hoạt khi đứng cạnh chữ cái trong cùng một từ (tránh biến a·b, § 4, ©2003, Rn×k, −E thành mojibake)!
     _TCVN3_STRONG_CHAR_RE = re.compile(
-        r'[®§¸¶·¹¨»¾¼½Æ©ª«¬¡¢£¤¥¦ø÷þßÑØÞÜÖÇËÎÏåæëîïñû]'
+        r'[¸»Æª«¡¢£¤¥¦øþÑØÞÜÖÇËÎÏåæëîïñû]'
         r'|(?:[a-z][ÕÓÔÒÈÉÊÌÍÝ])'
-        r'|(?:[a-zA-Z\xa1-\xfe®§][\xad\xb5\u03bc])'
-        r'|(?:[\xad\xb5\u03bc][a-zA-Z\xa1-\xfe®§])'
+        r'|(?:[a-zA-Z\xa1-\xfe®§][®§¶·¹¨»¾¼½©¬÷\xad\xb5\u03bc])'
+        r'|(?:[®§¶·¹¨»¾¼½©¬÷\xad\xb5\u03bc][a-zA-Z\xa1-\xfe®§])'
     )
     _TCVN3_MIXED_HYPHEN_CHECK_RE = re.compile(r'[®§¸¶·¹¨»¾¼½Æ©ª«¬¡¢£¤¥¦ø÷þßÐÑØÞÜÕÖÇËÎÏåæëîïñû]')
     _UNIT_WORD_RE = re.compile(r'^(?:μ|µ)?(?:m|s|g|A|V|F|l|L|m[23]?|kg|cm|mm|nm|km)$')
@@ -310,9 +314,12 @@ class UniversalFontEngine:
             return False
         if cls._UNICODE_VI_RE.search(token):
             return False
+        # Từ tiếng Đức hợp lệ (chứa ß cạnh nguyên âm/phụ âm Latin thường)
+        if 'ß' in token and re.fullmatch(r'[A-Za-zäöüÄÖÜß]+', token):
+            return False
         # Bảo vệ dấu trừ toán học Unicode (\u2212) và dấu gạch nối ASCII trong sách tiếng Anh/Toán thuần
         if ('-' in token or '\u2212' in token) and not cls._TCVN3_MIXED_HYPHEN_CHECK_RE.search(token):
-            return bool(re.search(r'[®§¸¶·¹¨»¾¼½Æ©ª«¬¡¢£¤¥¦ø÷þßÐÑØÞÜÖÇËÎÏåæëîïñû]', token))
+            return bool(cls._TCVN3_STRONG_CHAR_RE.search(token))
         if cls._is_unicode_vi_word(token):
             return False
         return bool(cls._TCVN3_STRONG_CHAR_RE.search(token))
@@ -522,7 +529,7 @@ class UniversalFontEngine:
         if not text:
             return ""
         sig = re.findall(
-            r'\b(?:liờn|trờn|nờn|siờu|nguyờn|cỏc|tỏc|khỏc|nhỏnh|khụng|gõy|phõn|nhõn|hỳt|tớnh|phớa|kộo|nhúm|đú|chỳ)\b',
+            r'\b(?:liờn|trờn|nờn|siờu|nguyờn|cỏc|tỏc|khỏc|nhỏnh|khụng|gõy|phõn|nhõn|hỳt|tớnh|tớch|hỡnh|trỡnh|bỡnh|đỡnh|chỡnh|phớa|kộo|nhúm|đú|chỳ)\b',
             text,
             re.IGNORECASE,
         )
@@ -531,6 +538,12 @@ class UniversalFontEngine:
 
         # 1. Thay thế nhóm âm tiết chắc chắn bị lệch dấu (cẩn trọng giữ từ hợp lệ như 'độ', 'một', 'bền')
         res = text
+        # ỡnh -> ình (tiếng Việt chuẩn không có vần 'ỡnh')
+        res = re.sub(r'\b([bcdfghklmnpqrstvx]|ch|gh|kh|ng|nh|ph|qu|th|tr|gi)ỡ(nh|n|p|t)\b', r'\1ì\2', res)
+        res = re.sub(r'\b([BCDFGHKLMNPQRSTVX]|CH|GH|KH|NG|NH|PH|QU|TH|TR|GI)Ỡ(NH|N|P|T)\b', r'\1Ì\2', res)
+        res = re.sub(r'\btớch\b', 'tích', res)
+        res = re.sub(r'\bTớch\b', 'Tích', res)
+        res = re.sub(r'\bTỚCH\b', 'TÍCH', res)
         # ờ -> ê trong âm tiết có vần đóng (trừ 'ườ' như Thường, đường, trường...)
         res = re.sub(r'(?<![ưƯ])ờ([ncmptu]|ng|nh|ch)\b', r'ê\1', res, flags=re.IGNORECASE)
         res = re.sub(r'(?<![ưƯ])Ờ([NCMPUT]|NG|NH|CH)\b', r'Ê\1', res)
@@ -607,19 +620,22 @@ class UniversalFontEngine:
         text = unicodedata.normalize("NFC", text)
 
         # 3b. Tách các âm tiết tiếng Việt bị dính liền do kerning PDF & vá hậu kỳ ngữ cảnh Type3/OCR
+        # Chỉ áp dụng khi văn bản thực sự là tiếng Việt (tránh biến dạng từ ngoại ngữ/công thức toán)
         try:
             try:
                 from .vietnamese_lexical_scorer import VietnameseLexicalScorer as _VLS
             except ImportError:
                 from vietnamese_lexical_scorer import VietnameseLexicalScorer as _VLS
-            text = _VLS.merge_split_vietnamese_syllables(text)
-            text = _VLS.split_glued_vietnamese_words(text)
-            text = _VLS.repair_post_ocr_and_type3_vietnamese(text)
+            _ev_norm = _VLS.assess_text(text)
+            if not (_ev_norm.get("is_foreign_or_ascii") and _ev_norm.get("broken_tokens", 0) == 0):
+                text = _VLS.merge_split_vietnamese_syllables(text)
+                text = _VLS.split_glued_vietnamese_words(text)
+                text = _VLS.repair_post_ocr_and_type3_vietnamese(text)
         except Exception:
             pass
 
-        # 4. Loại bỏ ký tự điều khiển ẩn ngoại trừ xuống dòng và thụt dòng
-        text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", text)
+        # 4. Loại bỏ ký tự điều khiển C0/C1 ẩn ngoại trừ tab và xuống dòng (kèm phục hồi bullet C1 \x88)
+        text = cls.sanitize_control_chars(text)
 
         # 5. Ghép từ bị ngắt dòng bằng dấu gạch nối (kinh- \ntế -> kinh tế)
         text = re.sub(r"(\w+)-\s*\n\s*(\w+)", r"\1\2", text)
@@ -629,4 +645,16 @@ class UniversalFontEngine:
         text = re.sub(r"\n{3,}", "\n\n", text)
 
         return text.strip()
+
+    @staticmethod
+    def sanitize_control_chars(text: str) -> str:
+        """
+        Làm sạch triệt để toàn bộ ký tự điều khiển C0 (NUL 0x00..0x1f trừ \\t/\\n/\\r) và C1 (0x7f..0x9f)
+        trước khi chấm điểm từ vựng hoặc ghi PostgreSQL (phòng lỗi NUL 0x00 / \\x88 từ CMap PDF).
+        """
+        if not text:
+            return ""
+        # Một số PDF LaTeX/O'Reilly ánh xạ bullet đầu dòng thành C1 0x88
+        cleaned = re.sub(r"(?m)^([ \t]*)\x88([ \t]+)", r"\1•\2", text)
+        return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]", "", cleaned)
 

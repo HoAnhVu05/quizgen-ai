@@ -397,12 +397,12 @@ def score_segments_with_embeddings(
     Trả về danh sách trang nghi vấn nhất để Pre-Screener gửi đúng đoạn/ảnh đó lên Gemini
     hoặc kích hoạt Làn Vàng (Hold) khi Gemini tạm mất kết nối.
     """
-    raw_nonempty = [(idx, " ".join((seg or "").split())[:1800]) for idx, seg in enumerate(segments) if len(" ".join((seg or "").split())) >= 24]
-    if len(raw_nonempty) >= 2:
-        substantial = [(idx, txt) for idx, txt in raw_nonempty if len(txt) >= 120]
-        indexed = substantial if substantial else raw_nonempty
-    else:
-        indexed = raw_nonempty
+    raw_nonempty = [
+        (idx, " ".join((seg or "").split())[:1800])
+        for idx, seg in enumerate(segments)
+        if len(" ".join((seg or "").split())) >= 24
+    ]
+    indexed = raw_nonempty
 
     if not indexed:
         return {

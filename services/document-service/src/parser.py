@@ -22,7 +22,14 @@ try:
     from .font_engine import UniversalFontEngine
     from .ocr_helper import ocr_scanned_pdf, ocr_pdf_pages, repair_hard_pages_with_selective_vision
     from .vietnamese_lexical_scorer import VietnameseLexicalScorer
-    from .docx_semantic_helper import extract_docx_paragraph_with_omml, extract_docx_embedded_images
+    from .docx_semantic_helper import (
+        count_docx_unsupported_mathtype,
+        extract_docx_embedded_images,
+        extract_docx_footnotes_and_endnotes,
+        extract_docx_paragraph_with_omml,
+        extract_docx_smartart_blocks,
+        extract_docx_style_font_map,
+    )
     from .pdf_semantic_helper import (
         assess_page_selective_vision_need,
         extract_pdf_tables_with_bboxes,
@@ -34,7 +41,14 @@ except ImportError:
     from font_engine import UniversalFontEngine
     from ocr_helper import ocr_scanned_pdf, ocr_pdf_pages, repair_hard_pages_with_selective_vision
     from vietnamese_lexical_scorer import VietnameseLexicalScorer
-    from docx_semantic_helper import extract_docx_paragraph_with_omml, extract_docx_embedded_images
+    from docx_semantic_helper import (
+        count_docx_unsupported_mathtype,
+        extract_docx_embedded_images,
+        extract_docx_footnotes_and_endnotes,
+        extract_docx_paragraph_with_omml,
+        extract_docx_smartart_blocks,
+        extract_docx_style_font_map,
+    )
     from pdf_semantic_helper import (
         assess_page_selective_vision_need,
         extract_pdf_tables_with_bboxes,
@@ -121,7 +135,7 @@ class DocumentParser:
         cleaned = UniversalFontEngine.clean_pdf_ligatures(text)
         cleaned = cleaned.replace("\u01a2", "Ư").replace("\u01a3", "ư")
         cleaned = unicodedata.normalize("NFC", cleaned)
-        cleaned = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", cleaned)
+        cleaned = UniversalFontEngine.sanitize_control_chars(cleaned)
         cleaned = cleaned.replace("\r\n", "\n").replace("\r", "\n")
         raw_eval = VietnameseLexicalScorer.assess_text(cleaned)
         if not (raw_eval.get("is_foreign_or_ascii") and raw_eval.get("broken_tokens", 0) == 0):
@@ -245,8 +259,10 @@ class DocumentParser:
         ev_after = VietnameseLexicalScorer.assess_text(joined_text)
         if ev_after.get("is_foreign_or_ascii"):
             return False
-        needs_forced_ocr = bool(ev_after.get("needs_ocr")) or int(ev_after.get("broken_tokens", 0) or 0) >= 3
-        if not needs_forced_ocr and type3_char_count >= 25 and int(ev_after.get("broken_tokens", 0) or 0) >= 2:
+        broken_cnt = int(ev_after.get("broken_tokens", 0) or 0)
+        corr_ratio = float(ev_after.get("corrupted_ratio", 0.0) or 0.0)
+        needs_forced_ocr = bool(ev_after.get("needs_ocr")) or (broken_cnt >= 3 and corr_ratio > 0.06)
+        if not needs_forced_ocr and type3_char_count >= 25 and broken_cnt >= 2 and corr_ratio > 0.04:
             needs_forced_ocr = True
         return needs_forced_ocr
 
@@ -269,7 +285,7 @@ class DocumentParser:
                 normalized = VietnameseLexicalScorer.merge_split_vietnamese_syllables(normalized)
                 normalized = VietnameseLexicalScorer.split_glued_vietnamese_words(normalized)
                 normalized = VietnameseLexicalScorer.repair_post_ocr_and_type3_vietnamese(normalized)
-            normalized = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", normalized)
+            normalized = UniversalFontEngine.sanitize_control_chars(normalized)
             normalized = re.sub(r"[ \t]+", " ", normalized).strip()
         return normalized
 
@@ -285,7 +301,12 @@ class DocumentParser:
         Trả về (clean_text, needs_forced_ocr).
         """
         try:
-            page_dict = page.get_text("dict") or {}
+            try:
+                import fitz as _fitz_flags_mod
+                _dict_flags = getattr(_fitz_flags_mod, "TEXTFLAGS_TEXT", 195)
+                page_dict = page.get_text("dict", flags=_dict_flags) or {}
+            except TypeError:
+                page_dict = page.get_text("dict") or {}
             page_width = float(page.rect.width or 595.0)
         except Exception:
             page_dict = {}
@@ -298,6 +319,8 @@ class DocumentParser:
         type3_char_count = 0
         raw_oi_cmap_hits = 0
         dense_page = False
+        seen_vni_font = False
+        seen_tcvn3_font = False
 
         for block in page_dict.get("blocks", []):
             if block.get("type", 0) != 0:
@@ -309,11 +332,18 @@ class DocumentParser:
                         continue
                     sp_font = (span.get("font") or "").strip()
                     sp_font_l = sp_font.lower()
+                    if "vni" in sp_font_l:
+                        seen_vni_font = True
+                    elif (
+                        sp_font_l.startswith(".vn")
+                        or "+.vn" in sp_font_l
+                        or any(k in sp_font_l for k in ("vntime", "vnarial", "vnavant", "vnhelvet", "vnbahamas", "tcvn"))
+                    ):
+                        seen_tcvn3_font = True
                     if font_collector is not None and sp_font and not any(
                         k in sp_font_l for k in ("wingdings", "webdings", "symbol", "mt extra", "cmsy", "cmex", "euclid", "wp math")
                     ):
                         font_collector.add(sp_font)
-                    raw_oi_cmap_hits += sum(1 for ch in raw_s if ch in "\u01a2\u01a3\ufffd\u25a0\u25a1\u25ae\u25af" or ("\u0080" <= ch <= "\u009f"))
                     bbox = span.get("bbox") or (0.0, 0.0, 0.0, 0.0)
                     x0, y0, x1, y1 = float(bbox[0]), float(bbox[1]), float(bbox[2]), float(bbox[3])
                     if table_bboxes and is_bbox_inside_any((x0, y0, x1, y1), table_bboxes):
@@ -322,6 +352,11 @@ class DocumentParser:
                     sp_h = max(y1 - y0, font_size, 8.0)
                     y_mid = (y0 + y1) / 2.0
                     decoded_txt, is_type3 = cls._decode_span_by_font(raw_s, sp_font)
+                    decoded_chk = UniversalFontEngine.sanitize_control_chars(decoded_txt)
+                    raw_oi_cmap_hits += sum(
+                        1 for ch in decoded_chk
+                        if ch in "\u01a2\u01a3\ufffd\u25a0\u25a1\u25ae\u25af" or ("\u0080" <= ch <= "\u009f")
+                    )
                     if is_type3:
                         type3_char_count += len(decoded_txt.strip())
                     if decoded_txt.strip():
@@ -340,6 +375,11 @@ class DocumentParser:
                 fallback_raw = page.get_text("text") or ""
             except Exception:
                 pass
+            if fallback_raw:
+                if seen_vni_font and not seen_tcvn3_font:
+                    fallback_raw = UniversalFontEngine.convert_vni(fallback_raw, is_vni_font_span=True)
+                elif seen_tcvn3_font and not seen_vni_font:
+                    fallback_raw = UniversalFontEngine.convert_tcvn3_span(fallback_raw)
             joined = cls._clean_text(fallback_raw)
             if semantic_out is not None:
                 semantic_out["page_dict"] = page_dict
@@ -362,13 +402,53 @@ class DocumentParser:
                 semantic_out["selective_vision_needed"] = False
             return cleaned_fb, (len(cleaned_fb.strip()) < 40 or cls._assess_needs_ocr(cleaned_fb))
 
-        # Phát hiện bố cục 2 cột thực sự (yêu cầu dải rãnh giữa [0.485W, 0.515W] trống hoàn toàn trên nhiều dòng dùng chung y)
+        # Phát hiện bố cục 3 cột hoặc 2 cột thực sự theo rãnh dọc sạch (bảo toàn bảng biểu & thứ tự đọc)
+        col1_spans = [sp for sp in raw_spans if sp[3] <= page_width * 0.34]
+        col2_spans = [sp for sp in raw_spans if sp[2] >= page_width * 0.335 and sp[3] <= page_width * 0.665]
+        col3_spans = [sp for sp in raw_spans if sp[2] >= page_width * 0.66]
+        col3_crossing = [
+            sp for sp in raw_spans
+            if (sp[2] < page_width * 0.32 and sp[3] > page_width * 0.355)
+            or (sp[2] < page_width * 0.645 and sp[3] > page_width * 0.68)
+        ]
+        is_three_column = False
+        if (
+            len(col1_spans) >= 6
+            and len(col2_spans) >= 6
+            and len(col3_spans) >= 6
+            and len(col3_crossing) <= max(2, len(raw_spans) // 20)
+        ):
+            y_buckets_3: Dict[int, List[tuple]] = {}
+            for sp in raw_spans:
+                yk = int(round(sp[0] / 4.0))
+                y_buckets_3.setdefault(yk, []).append(sp)
+            three_rows = 0
+            bridge_3 = 0
+            for row_sps in y_buckets_3.values():
+                has_bridge = any(
+                    (sp[2] < page_width * 0.32 and sp[3] > page_width * 0.355)
+                    or (sp[2] < page_width * 0.645 and sp[3] > page_width * 0.68)
+                    for sp in row_sps
+                )
+                if has_bridge:
+                    bridge_3 += 1
+                    continue
+                c_hits = (
+                    int(any(sp[3] <= page_width * 0.34 for sp in row_sps))
+                    + int(any(sp[2] >= page_width * 0.335 and sp[3] <= page_width * 0.665 for sp in row_sps))
+                    + int(any(sp[2] >= page_width * 0.66 for sp in row_sps))
+                )
+                if c_hits >= 2:
+                    three_rows += 1
+            is_three_column = three_rows >= 5 and bridge_3 <= max(2, three_rows // 4)
+
         left_spans = [sp for sp in raw_spans if sp[3] <= page_width * 0.49]
         right_spans = [sp for sp in raw_spans if sp[2] >= page_width * 0.51]
         crossing_spans = [sp for sp in raw_spans if sp[2] < page_width * 0.485 and sp[3] > page_width * 0.515]
         is_two_column = False
         if (
-            len(left_spans) >= 8
+            not is_three_column
+            and len(left_spans) >= 8
             and len(right_spans) >= 8
             and len(crossing_spans) <= max(2, len(raw_spans) // 20)
         ):
@@ -391,7 +471,7 @@ class DocumentParser:
                     wide_gutter_rows += 1
             is_two_column = wide_gutter_rows >= 6 and center_bridge_rows <= max(2, wide_gutter_rows // 4)
 
-        if extracted_tables and not is_two_column:
+        if extracted_tables and not is_two_column and not is_three_column:
             # Đan xen văn bản và bảng Markdown đúng theo tọa độ dọc trên trang
             bands: List[List[tuple]] = [[] for _ in range(len(extracted_tables) + 1)]
             for sp in raw_spans:
@@ -409,6 +489,18 @@ class DocumentParser:
             if tail_txt:
                 chunks_joined.append(tail_txt)
             joined = "\n\n".join(chunks_joined).strip()
+        elif is_three_column:
+            three_set = set(map(id, col1_spans + col2_spans + col3_spans))
+            other_spans = [sp for sp in raw_spans if id(sp) not in three_set]
+            lines = (
+                cls._cluster_spans_into_lines(col1_spans)
+                + cls._cluster_spans_into_lines(col2_spans)
+                + cls._cluster_spans_into_lines(col3_spans)
+                + cls._cluster_spans_into_lines(other_spans)
+            )
+            joined = cls._normalize_pdf_text_segment("\n".join(lines))
+            if extracted_tables:
+                joined = (joined + "\n\n" + "\n\n".join(t["markdown"] for t in extracted_tables)).strip()
         elif is_two_column:
             other_spans = [sp for sp in raw_spans if sp not in left_spans and sp not in right_spans]
             lines = (
@@ -444,7 +536,7 @@ class DocumentParser:
         text = UniversalFontEngine.clean_pdf_ligatures(text).replace("\u01a2", "Ư").replace("\u01a3", "ư")
         if skip_heuristic_repair:
             cleaned = unicodedata.normalize("NFC", text)
-            cleaned = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", cleaned)
+            cleaned = UniversalFontEngine.sanitize_control_chars(cleaned)
             cleaned = cleaned.replace("\r\n", "\n").replace("\r", "\n")
             cleaned = re.sub(r"[ \t]+", " ", cleaned)
             cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
@@ -452,7 +544,7 @@ class DocumentParser:
         raw_eval = VietnameseLexicalScorer.assess_text(text)
         if raw_eval.get("is_foreign_or_ascii") and raw_eval.get("broken_tokens", 0) == 0:
             cleaned = unicodedata.normalize("NFC", text)
-            cleaned = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", cleaned)
+            cleaned = UniversalFontEngine.sanitize_control_chars(cleaned)
             cleaned = cleaned.replace("\r\n", "\n").replace("\r", "\n")
             return cleaned.strip()
         return UniversalFontEngine.normalize_vietnamese_text(text)
@@ -799,6 +891,12 @@ class DocumentParser:
                             except Exception:
                                 pass
                     raw_pages_images.append(page_imgs)
+                    page_sem.clear()
+                    if (page_idx + 1) % 30 == 0:
+                        try:
+                            fitz.TOOLS.store_shrink(100)
+                        except Exception:
+                            pass
 
                 # Loại bỏ triệt để ảnh/logo lặp lại trên >= 2 trang khác nhau (kể cả khi khác xref)
                 repeated_hashes = {h for h, pg_set in hash_pages.items() if len(pg_set) >= 2}
@@ -815,6 +913,8 @@ class DocumentParser:
                         force_ai_vision=force_ai_vision,
                         progress_cb=progress_cb,
                         cancel_check=cancel_check,
+                        max_seconds=max_ocr_seconds,
+                        max_ocr_pages=max_ocr_pages,
                         scan_language=scan_language,
                     )
                     if cancel_check and cancel_check():
@@ -822,22 +922,37 @@ class DocumentParser:
                     if sum(sum(len(l) for l in lines) for lines in ocr_pages_lines) > 50:
                         raw_pages_lines = ocr_pages_lines
                 elif corrupted_page_indices and len(doc) > 0:
-                    # Lan truyền cờ hỏng CMap theo font & bảo vệ 15 trang mở đầu (Bìa / Lời nói đầu / Mục lục)
-                    # để các trang đầu ít chữ (như 14-1.pdf trang 1) không bị lọt qua OCR khi ruột sách dùng chung font lỗi.
+                    # Lan truyền cờ hỏng CMap theo font (chỉ lan khi font thực sự hỏng >= 35% số trang dùng font đó)
                     corrupted_set = set(corrupted_page_indices)
                     if len(corrupted_set) >= 3:
                         font_fail_counts: Dict[str, int] = {}
+                        font_total_counts: Dict[str, int] = {}
+                        for p_fset in page_fonts_list:
+                            for fname in p_fset:
+                                font_total_counts[fname] = font_total_counts.get(fname, 0) + 1
                         for c_idx in corrupted_set:
                             for fname in (page_fonts_list[c_idx] if c_idx < len(page_fonts_list) else ()):
                                 font_fail_counts[fname] = font_fail_counts.get(fname, 0) + 1
-                        poisoned_fonts = {fn for fn, cnt in font_fail_counts.items() if cnt >= 3}
+                        poisoned_fonts = {
+                            fn for fn, cnt in font_fail_counts.items()
+                            if cnt >= 3 and (cnt / max(1, font_total_counts.get(fn, cnt))) >= 0.35
+                        }
+                        def _is_already_clean_page(page_lines: List[str]) -> bool:
+                            txt_chk = "\n".join(page_lines or []).strip()
+                            if len(txt_chk) < 30:
+                                return False
+                            if re.search(r"[\u0080-\u009f\ue000-\uf8ff\ufffd\u25a0-\u25cf×¬¸¶µ¹»¼½¾ÆÇÐÑØÞß\u01a2\u01a3]", txt_chk):
+                                return False
+                            ev_chk = VietnameseLexicalScorer.assess_text(txt_chk)
+                            return int(ev_chk.get("broken_tokens", 0) or 0) == 0 and not ev_chk.get("needs_ocr")
+
                         if poisoned_fonts:
                             for p_idx_scan, p_fset in enumerate(page_fonts_list):
-                                if p_fset & poisoned_fonts:
+                                if (p_fset & poisoned_fonts) and not _is_already_clean_page(raw_pages_lines[p_idx_scan]):
                                     corrupted_set.add(p_idx_scan)
                         if len(corrupted_set) >= max(5, int(total_doc_pages * 0.08)):
                             for head_idx in range(min(15, total_doc_pages)):
-                                if raw_pages_lines[head_idx]:
+                                if raw_pages_lines[head_idx] and not _is_already_clean_page(raw_pages_lines[head_idx]):
                                     corrupted_set.add(head_idx)
                     corrupted_page_indices = sorted(corrupted_set)
 
@@ -868,11 +983,24 @@ class DocumentParser:
                             re.search(r"[\u0080-\u009f\ue000-\uf8ff\ufffd\u25a0-\u25cf×¬¸¶µ¹»¼½¾ÆÇÐÑØÞß\u01a2\u01a3]", old_txt)
                             or re.search(r"[a-zà-ỹ][ƯƠ]|(?:khi\s+ển|thi\s+ết|tuy\s+ến)", old_txt, re.IGNORECASE)
                         )
+                        old_is_clean = (
+                            len(old_txt.strip()) >= 30
+                            and old_broken == 0
+                            and not old_eval.get("needs_ocr")
+                            and not has_old_mojibake
+                        )
+                        if old_is_clean:
+                            continue
                         if new_lines and (
-                            new_ratio < old_ratio
-                            or new_broken < old_broken
-                            or not new_eval.get("needs_ocr")
-                            or (has_old_mojibake and not re.search(r"[\ue000-\uf8ff\ufffd\u25a0-\u25cf]", candidate_txt))
+                            (new_ratio < old_ratio and new_broken <= old_broken)
+                            or (new_broken < old_broken and new_ratio <= old_ratio + 0.02)
+                            or (bool(old_eval.get("needs_ocr")) and not new_eval.get("needs_ocr") and new_broken <= max(old_broken, 1))
+                            or (
+                                has_old_mojibake
+                                and not re.search(r"[\ue000-\uf8ff\ufffd\u25a0-\u25cf]", candidate_txt)
+                                and new_broken <= max(old_broken, 1)
+                            )
+                            or (len(old_txt.strip()) < 30 and len(candidate_txt.strip()) >= 30 and not new_eval.get("needs_ocr"))
                         ):
                             raw_pages_lines[p_idx] = new_lines
 
@@ -903,8 +1031,11 @@ class DocumentParser:
                         doc.close()
                     except Exception:
                         pass
-                if total_doc_pages > 80:
-                    gc.collect()
+                try:
+                    fitz.TOOLS.store_shrink(100)
+                except Exception:
+                    pass
+                gc.collect()
         except ImportError:
             if PdfReader is None:
                 raise ValueError("Thiếu thư viện đọc PDF (PyMuPDF/pypdf) trên máy chủ.")
@@ -940,7 +1071,9 @@ class DocumentParser:
         total_extracted_chars = 0
 
         for idx, text in enumerate(filtered_page_texts):
-            clean_page_text = text.strip()
+            clean_page_text = UniversalFontEngine.clean_symbol_font_chars(
+                UniversalFontEngine.sanitize_control_chars(text)
+            ).strip()
             total_extracted_chars += len(clean_page_text)
             page_imgs = raw_pages_images[idx] if idx < len(raw_pages_images) else []
             item: Dict[str, Any] = {
@@ -949,7 +1082,10 @@ class DocumentParser:
                 "images": page_imgs
             }
             if idx == 0 and toc_bookmarks:
-                item["toc_bookmarks"] = toc_bookmarks
+                item["toc_bookmarks"] = [
+                    {**b, "title": UniversalFontEngine.sanitize_control_chars(str(b.get("title") or ""))}
+                    for b in toc_bookmarks
+                ]
             pages_content.append(item)
 
         if total_extracted_chars == 0:
@@ -962,7 +1098,7 @@ class DocumentParser:
 
     @staticmethod
     def _decode_docx_run_text(rtxt: str, font_name: str, state: Optional[Dict[str, bool]] = None) -> str:
-        """Giải mã 1 run Word theo đúng font khai báo (.VnTime / VNI / Symbol); giữ nguyên Unicode chuẩn."""
+        """Giải mã 1 run Word theo đúng font khai báo (.VnTime / VNI / Symbol) hoặc tự phát hiện VNI/TCVN3 nếu thiếu rFonts."""
         fn_l = (font_name or "").strip().lower()
         is_explicit_legacy_or_symbol = bool(
             fn_l
@@ -984,6 +1120,12 @@ class DocumentParser:
                 state["used_legacy_font"] = True
             decoded, _ = DocumentParser._decode_span_by_font(rtxt, font_name)
             return decoded
+        if not fn_l and (UniversalFontEngine.is_tcvn3(rtxt) or UniversalFontEngine.is_vni(rtxt)):
+            if state is not None:
+                state["used_legacy_font"] = True
+            if UniversalFontEngine.is_vni(rtxt):
+                return UniversalFontEngine.convert_vni(rtxt)
+            return UniversalFontEngine.convert_tcvn3(rtxt)
         return (
             UniversalFontEngine.clean_pdf_ligatures(rtxt)
             .replace("\u01a2", "Ư")
@@ -991,8 +1133,25 @@ class DocumentParser:
         )
 
     @staticmethod
-    def _extract_docx_paragraph_text(para: Any) -> str:
-        """Giải mã từng run + công thức OMML (<m:oMath>) sang LaTeX + TextBox (<w:txbxContent>) + danh sách <w:numPr>."""
+    def _finalize_docx_paragraph_text(raw_joined: str, used_legacy_font: bool = False) -> str:
+        if not raw_joined:
+            return ""
+        prose_only = re.sub(r"\$\$?[^\$]+\$\$?", " ", raw_joined)
+        is_clean_docx_uni = (
+            not used_legacy_font
+            and not UniversalFontEngine.is_vni(prose_only)
+            and not UniversalFontEngine.is_tcvn3(prose_only)
+            and not UniversalFontEngine.is_viqr(prose_only)
+        )
+        return DocumentParser._clean_text(raw_joined, skip_heuristic_repair=is_clean_docx_uni)
+
+    @staticmethod
+    def _extract_docx_paragraph_text(
+        para: Any,
+        style_fonts: Optional[Dict[str, str]] = None,
+        default_font: str = "",
+    ) -> str:
+        """Giải mã từng run (kể cả kế thừa font từ Style) + công thức OMML (<m:oMath>) + TextBox (<w:txbxContent>)."""
         state = {"used_legacy_font": False}
 
         def _decode_fn(rtxt: str, font_name: str) -> str:
@@ -1000,7 +1159,12 @@ class DocumentParser:
 
         el = getattr(para, "_element", None)
         if el is not None:
-            raw_joined = extract_docx_paragraph_with_omml(para, _decode_fn)
+            raw_joined = extract_docx_paragraph_with_omml(
+                para,
+                _decode_fn,
+                style_fonts=style_fonts,
+                default_font=default_font,
+            )
         else:
             runs = getattr(para, "runs", None) or []
             if not runs:
@@ -1012,6 +1176,12 @@ class DocumentParser:
                 )
                 return DocumentParser._clean_text(raw_p, skip_heuristic_repair=is_clean_uni)
             parts: List[str] = []
+            p_style_font = ""
+            try:
+                if getattr(para, "style", None) and getattr(para.style, "font", None) and para.style.font.name:
+                    p_style_font = str(para.style.font.name)
+            except Exception:
+                p_style_font = ""
             for run in runs:
                 rtxt = getattr(run, "text", "") or ""
                 if not rtxt:
@@ -1022,22 +1192,75 @@ class DocumentParser:
                         font_name = str(run.font.name)
                 except Exception:
                     font_name = ""
-                parts.append(_decode_fn(rtxt, font_name))
+                parts.append(_decode_fn(rtxt, font_name or p_style_font or default_font))
             raw_joined = "".join(parts)
 
-        if not raw_joined:
-            return ""
-        prose_only = re.sub(r"\$\$?[^\$]+\$\$?", " ", raw_joined)
-        is_clean_docx_uni = (
-            not state["used_legacy_font"]
-            and not UniversalFontEngine.is_vni(prose_only)
-            and not UniversalFontEngine.is_tcvn3(prose_only)
-            and not UniversalFontEngine.is_viqr(prose_only)
-        )
-        return DocumentParser._clean_text(raw_joined, skip_heuristic_repair=is_clean_docx_uni)
+        return DocumentParser._finalize_docx_paragraph_text(raw_joined, used_legacy_font=state["used_legacy_font"])
 
     @staticmethod
-    def _extract_docx_table_markdown(table: Any) -> str:
+    def _extract_docx_xml_tbl_inline(
+        tbl_el: Any,
+        style_fonts: Optional[Dict[str, str]] = None,
+        default_font: str = "",
+        depth: int = 0,
+    ) -> str:
+        """Đọc đệ quy bảng lồng bên trong ô bảng Word (<w:tbl> bên trong <w:tc>)."""
+        if tbl_el is None or depth > 3:
+            return ""
+        try:
+            from .docx_semantic_helper import _extract_xml_p_element_with_omml, _local_tag
+        except ImportError:
+            from docx_semantic_helper import _extract_xml_p_element_with_omml, _local_tag
+
+        rows_txt: List[str] = []
+        for row_el in tbl_el:
+            if _local_tag(row_el) != "tr":
+                continue
+            cell_vals: List[str] = []
+            for tc_el in row_el:
+                if _local_tag(tc_el) != "tc":
+                    continue
+                parts: List[str] = []
+                for child in tc_el:
+                    ctag = _local_tag(child)
+                    if ctag == "p":
+                        st = {"used_legacy_font": False}
+                        raw_p = _extract_xml_p_element_with_omml(
+                            child,
+                            lambda rt, fn, _s=st: DocumentParser._decode_docx_run_text(rt, fn, state=_s),
+                            style_fonts=style_fonts,
+                            default_font=default_font,
+                        )
+                        txt_p = DocumentParser._finalize_docx_paragraph_text(raw_p, st["used_legacy_font"])
+                        if txt_p:
+                            parts.append(txt_p)
+                    elif ctag == "tbl":
+                        nested = DocumentParser._extract_docx_xml_tbl_inline(
+                            child,
+                            style_fonts=style_fonts,
+                            default_font=default_font,
+                            depth=depth + 1,
+                        )
+                        if nested:
+                            parts.append(f"[{nested}]")
+                joined_c = " ".join(parts).strip()
+                if joined_c:
+                    cell_vals.append(joined_c)
+            if cell_vals:
+                rows_txt.append(" | ".join(cell_vals))
+        return " ; ".join(rows_txt)
+
+    @staticmethod
+    def _extract_docx_table_markdown(
+        table: Any,
+        style_fonts: Optional[Dict[str, str]] = None,
+        default_font: str = "",
+    ) -> str:
+        try:
+            from .docx_semantic_helper import _extract_xml_p_element_with_omml, _local_tag
+        except ImportError:
+            from docx_semantic_helper import _extract_xml_p_element_with_omml, _local_tag
+
         table_rows: List[str] = []
         is_first_row = True
         col_count = 0
@@ -1047,7 +1270,37 @@ class DocumentParser:
             for cell in row.cells:
                 if cell._tc not in seen_tc:
                     seen_tc.add(cell._tc)
-                    cell_parts = [DocumentParser._extract_docx_paragraph_text(p) for p in cell.paragraphs]
+                    cell_parts: List[str] = []
+                    tc_children = list(cell._tc) if getattr(cell, "_tc", None) is not None else []
+                    has_nested_tbl = any(_local_tag(ch) == "tbl" for ch in tc_children)
+                    if has_nested_tbl:
+                        for ch in tc_children:
+                            ctag = _local_tag(ch)
+                            if ctag == "p":
+                                st = {"used_legacy_font": False}
+                                raw_p = _extract_xml_p_element_with_omml(
+                                    ch,
+                                    lambda rt, fn, _s=st: DocumentParser._decode_docx_run_text(rt, fn, state=_s),
+                                    style_fonts=style_fonts,
+                                    default_font=default_font,
+                                )
+                                txt_p = DocumentParser._finalize_docx_paragraph_text(raw_p, st["used_legacy_font"])
+                                if txt_p:
+                                    cell_parts.append(txt_p)
+                            elif ctag == "tbl":
+                                nested = DocumentParser._extract_docx_xml_tbl_inline(
+                                    ch,
+                                    style_fonts=style_fonts,
+                                    default_font=default_font,
+                                    depth=1,
+                                )
+                                if nested:
+                                    cell_parts.append(f"(Bảng con: {nested})")
+                    else:
+                        cell_parts = [
+                            DocumentParser._extract_docx_paragraph_text(p, style_fonts=style_fonts, default_font=default_font)
+                            for p in cell.paragraphs
+                        ]
                     cell_raw = " ".join(p for p in cell_parts if p) or DocumentParser._clean_text(cell.text)
                     cell_clean = re.sub(r"\s+", " ", cell_raw.replace("\n", " ")).strip()
                     cell_clean = cell_clean.replace("|", "&#124;")
@@ -1122,12 +1375,18 @@ class DocumentParser:
         extract_images_dir: Any = None,
         document_id: str = "doc",
         scan_language: str = "auto",
+        progress_cb: Any = None,
+        cancel_check: Optional[Callable[[], bool]] = None,
+        max_ocr_pages: Optional[int] = None,
+        max_ocr_seconds: Optional[float] = None,
+        warnings_out: Optional[List[str]] = None,
+        meta_out: Optional[Dict[str, Any]] = None,
     ) -> List[Dict[str, Any]]:
         """
-        Bóc tách file Word (.docx) theo đúng thứ tự đọc (Paragraph + Table đan xen),
-        giải mã legacy font từng run + OMML Equation -> LaTeX + TextBox + ảnh minh họa word/media/,
-        hỗ trợ OCR fallback nếu file Word chỉ chứa ảnh scan,
-        rồi đóng gói thành các trang giả lập (~400 từ/trang) mà không cắt nát cấu trúc.
+        Bóc tách file Word (.docx) theo đúng thứ tự đọc (Paragraph + Table đan xen + bảng lồng),
+        giải mã legacy font từng run & Style + OMML Equation -> LaTeX + TextBox + Footnote/Endnote + SmartArt,
+        hỗ trợ OCR fallback cả file Word chỉ chứa ảnh lẫn file Word ít chữ nhiều ảnh scan,
+        và cảnh báo công thức MathType cũ (.wmf/.emf) không dịch được.
         """
         if docx is None:
             raise ValueError("Thiếu thư viện python-docx để đọc tệp Word.")
@@ -1136,15 +1395,22 @@ class DocumentParser:
         except Exception as e:
             raise ValueError(f"Tệp DOCX bị lỗi cấu trúc hoặc không phải định dạng Word hợp lệ: {str(e)}")
 
+        style_fonts, default_font = extract_docx_style_font_map(doc)
         full_text_blocks: List[str] = []
         body = getattr(getattr(doc, "element", None), "body", None)
         if body is not None:
             para_map = {p._element: p for p in doc.paragraphs}
             table_map = {t._element: t for t in doc.tables}
             for child in body:
+                if cancel_check and cancel_check():
+                    raise DocumentProcessingCancelled("Đã dừng xử lý theo yêu cầu người dùng")
                 if child in para_map:
                     para = para_map[child]
-                    clean_para = DocumentParser._extract_docx_paragraph_text(para)
+                    clean_para = DocumentParser._extract_docx_paragraph_text(
+                        para,
+                        style_fonts=style_fonts,
+                        default_font=default_font,
+                    )
                     if clean_para:
                         style_name = str(getattr(getattr(para, "style", None), "name", "") or "").lower()
                         if style_name.startswith("heading") and not re.match(r"^(?:#+|chương|phần|bài)\b", clean_para, re.IGNORECASE):
@@ -1155,43 +1421,120 @@ class DocumentParser:
                             clean_para = f"{'#' * level} {clean_para}"
                         full_text_blocks.append(clean_para)
                 elif child in table_map:
-                    md_table = DocumentParser._extract_docx_table_markdown(table_map[child])
+                    md_table = DocumentParser._extract_docx_table_markdown(
+                        table_map[child],
+                        style_fonts=style_fonts,
+                        default_font=default_font,
+                    )
                     if md_table:
                         full_text_blocks.append(md_table)
         else:
             for para in doc.paragraphs:
-                clean_para = DocumentParser._extract_docx_paragraph_text(para)
+                clean_para = DocumentParser._extract_docx_paragraph_text(
+                    para,
+                    style_fonts=style_fonts,
+                    default_font=default_font,
+                )
                 if clean_para:
                     full_text_blocks.append(clean_para)
             for table in doc.tables:
-                md_table = DocumentParser._extract_docx_table_markdown(table)
+                md_table = DocumentParser._extract_docx_table_markdown(
+                    table,
+                    style_fonts=style_fonts,
+                    default_font=default_font,
+                )
                 if md_table:
                     full_text_blocks.append(md_table)
 
+        # Đọc bổ sung SmartArt & Chú thích cuối trang / cuối tài liệu (Footnotes / Endnotes)
+        smartart_blocks = extract_docx_smartart_blocks(file_bytes)
+        if smartart_blocks:
+            full_text_blocks.extend(smartart_blocks)
+
+        note_state = {"used_legacy_font": False}
+        raw_notes = extract_docx_footnotes_and_endnotes(
+            file_bytes,
+            decode_run_fn=lambda rt, fn: DocumentParser._decode_docx_run_text(rt, fn, state=note_state),
+            style_fonts=style_fonts,
+            default_font=default_font,
+        )
+        for rn in raw_notes:
+            cleaned_n = DocumentParser._finalize_docx_paragraph_text(rn, used_legacy_font=note_state["used_legacy_font"])
+            if cleaned_n:
+                full_text_blocks.append(cleaned_n)
+
+        # Cảnh báo rõ nếu có công thức MathType cũ / OLE (.wmf/.emf) không dịch được trên Linux
+        mathtype_cnt = count_docx_unsupported_mathtype(file_bytes)
+        if mathtype_cnt > 0:
+            warn_msg = (
+                f"Phát hiện {mathtype_cnt} công thức MathType đời cũ (.wmf/.emf) không thể tự dịch sang chữ; "
+                "nên chuyển sang Word Equation chuẩn hoặc xuất sang PDF để OCR."
+            )
+            if warnings_out is not None and warn_msg not in warnings_out:
+                warnings_out.append(warn_msg)
+            if meta_out is not None:
+                meta_out["unsupportedMathTypeCount"] = mathtype_cnt
+
         combined = "\n\n".join(full_text_blocks).strip()
 
-        # Fallback OCR nếu tài liệu Word chỉ chèn ảnh chụp/scan mà không có đoạn text nào
-        if not combined:
-            rel_parts = getattr(getattr(doc, "part", None), "related_parts", None) or {}
-            img_blobs = []
-            if isinstance(rel_parts, dict):
-                for rp in rel_parts.values():
-                    ct = str(getattr(rp, "content_type", "") or "").lower()
-                    if ct.startswith("image/"):
-                        ext = ct.split("/", 1)[1].split(";")[0].strip()
-                        if ext not in ("x-wmf", "x-emf", "wmf", "emf", "svg+xml") and getattr(rp, "blob", None):
-                            img_blobs.append((rp.blob, "jpg" if ext == "jpeg" else ext))
-            if img_blobs:
-                try:
-                    from .ocr_helper import ocr_image_blobs
-                except ImportError:
-                    from ocr_helper import ocr_image_blobs
-                ocr_blocks = ocr_image_blobs(img_blobs, DocumentParser._clean_ocr_text, scan_language=scan_language)
-                if ocr_blocks:
-                    full_text_blocks.extend(ocr_blocks)
-                    combined = "\n\n".join(full_text_blocks).strip()
+        # Gom ảnh lớn trong Word để OCR khi: (1) Word toàn ảnh scan, HOẶC (2) Word hỗn hợp (rất ít chữ nhưng >= 2 ảnh trang lớn)
+        rel_parts = getattr(getattr(doc, "part", None), "related_parts", None) or {}
+        large_img_blobs: List[tuple] = []
+        if isinstance(rel_parts, dict):
+            for rp in rel_parts.values():
+                ct = str(getattr(rp, "content_type", "") or "").lower()
+                if not ct.startswith("image/"):
+                    continue
+                ext = ct.split("/", 1)[1].split(";")[0].strip()
+                if ext in ("x-wmf", "x-emf", "wmf", "emf", "svg+xml") or not getattr(rp, "blob", None):
+                    continue
+                blob = rp.blob
+                is_large = len(blob) >= 4 * 1024
+                if is_large:
+                    try:
+                        from PIL import Image as _PilImg
+                        with _PilImg.open(io.BytesIO(blob)) as _im:
+                            _w, _h = _im.size
+                            if _w < 180 or _h < 180 or (_w * _h) < 45_000:
+                                is_large = False
+                    except Exception:
+                        pass
+                if is_large:
+                    large_img_blobs.append((blob, "jpg" if ext == "jpeg" else ext))
+
+        need_docx_hybrid_ocr = (
+            (not combined and len(large_img_blobs) >= 1)
+            or (len(large_img_blobs) >= 2 and len(combined) < max(350, len(large_img_blobs) * 140))
+        )
+        if need_docx_hybrid_ocr and large_img_blobs:
+            try:
+                from .ocr_helper import ocr_image_blobs
+            except ImportError:
+                from ocr_helper import ocr_image_blobs
+            eff_max_imgs = int(max_ocr_pages) if max_ocr_pages is not None and max_ocr_pages > 0 else 300
+            ocr_blocks = ocr_image_blobs(
+                large_img_blobs,
+                DocumentParser._clean_ocr_text,
+                scan_language=scan_language,
+                max_images=eff_max_imgs,
+                progress_cb=progress_cb,
+                cancel_check=cancel_check,
+                max_seconds=max_ocr_seconds,
+            )
+            if cancel_check and cancel_check():
+                raise DocumentProcessingCancelled("Đã dừng xử lý theo yêu cầu người dùng")
+            if ocr_blocks:
+                full_text_blocks.extend(ocr_blocks)
+                combined = "\n\n".join(full_text_blocks).strip()
+                if meta_out is not None:
+                    meta_out["docxOcrPages"] = len(ocr_blocks)
 
         if not combined:
+            if mathtype_cnt > 0:
+                raise ValueError(
+                    f"Tệp Word chỉ chứa {mathtype_cnt} công thức ảnh MathType cũ (.wmf/.emf) và không có văn bản đọc được. "
+                    "Vui lòng chuyển công thức sang Word Equation chuẩn hoặc xuất sang tệp PDF rồi tải lại."
+                )
             raise ValueError("Tài liệu DOCX không chứa văn bản có thể trích xuất.")
 
         docx_images = extract_docx_embedded_images(

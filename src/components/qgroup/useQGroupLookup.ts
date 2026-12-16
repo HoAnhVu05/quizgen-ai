@@ -335,7 +335,7 @@ export function useQGroupLookup({
       if (target === myEmail.toLowerCase()) return { type: 'self' as const };
 
       const isAlreadyFriend = qgroups.some((g) => {
-        if (!g.isDirect) return false;
+        if (!g.isDirect || g.isUnfriended) return false;
         const cleanOwner = (g.ownerEmail || '').trim().toLowerCase();
         const cleanPartner = (g.directPartnerEmail || '').trim().toLowerCase();
         const members = (g.members || []).map((m) => String(m).trim().toLowerCase());

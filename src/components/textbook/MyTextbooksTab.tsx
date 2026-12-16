@@ -21,6 +21,9 @@ import {
   Trash2,
   Info,
   ChevronDown,
+  FileScan,
+  StopCircle,
+  XCircle,
 } from 'lucide-react';
 import { TextbookFile } from '../../types';
 import { normalizeValidUniversity } from './universityUtils';
@@ -61,6 +64,9 @@ export interface MyTextbooksTabProps {
   onSubmitAppeal?: (docId: string, reason: string) => Promise<boolean>;
   maxDocsLimit?: number;
   onOpenLineage?: (book: TextbookFile) => void;
+  onAbortUpload?: () => void;
+  onOpenOcrConfirm?: (book: TextbookFile) => void;
+  onCancelProcessing?: (book: TextbookFile) => void | Promise<void>;
 }
 
 const SCAN_LANGUAGE_OPTIONS = [
@@ -68,6 +74,7 @@ const SCAN_LANGUAGE_OPTIONS = [
   { value: 'vi', label: 'Tiếng Việt' },
   { value: 'en', label: 'Tiếng Anh' },
   { value: 'zh', label: 'Tiếng Trung (Giản thể / HSK)' },
+  { value: 'zh-tw', label: 'Tiếng Trung (Phồn thể)' },
   { value: 'ja', label: 'Tiếng Nhật' },
   { value: 'ko', label: 'Tiếng Hàn' },
   { value: 'ru', label: 'Tiếng Nga (Cyrillic)' },
@@ -102,6 +109,9 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
   onSubmitAppeal,
   maxDocsLimit,
   onOpenLineage,
+  onAbortUpload,
+  onOpenOcrConfirm,
+  onCancelProcessing,
 }) => {
   const effectiveMaxDocs = maxDocsLimit ?? (isPro ? 999999 : 3);
   const internalFileInputRef = useRef<HTMLInputElement>(null);
@@ -198,9 +208,23 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                 </p>
               </div>
             </div>
-            <span className="text-sm font-extrabold text-[#008689] font-mono">
-              {uploadProgressState.progress}%
-            </span>
+            <div className="flex items-center gap-3">
+              <span className="text-sm font-extrabold text-[#008689] font-mono">
+                {uploadProgressState.progress}%
+              </span>
+              {onAbortUpload && (
+                <button
+                  type="button"
+                  data-testid="textbook-upload-abort-btn"
+                  onClick={onAbortUpload}
+                  className="px-2.5 py-1 text-[11px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1"
+                  title="Ngắt quá trình tải tệp lên máy chủ"
+                >
+                  <XCircle className="w-3.5 h-3.5" />
+                  <span>Hủy tải</span>
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
@@ -408,7 +432,7 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                       <div>
                         <div className="font-semibold text-slate-900 flex items-center gap-1.5 flex-wrap">
                           <span>{book.name}</span>
-                          {!['quarantined', 'appealing', 'rejected_final'].includes(book.status) && onOpenLineage && (
+                          {!['awaiting_ocr_confirm', 'cancelled', 'quarantined', 'appealing', 'rejected_final'].includes(book.status) && onOpenLineage && (
                             <button
                               type="button"
                               data-testid={`textbook-my-lineage-btn-${book.id}`}
@@ -435,7 +459,7 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
 
                   {/* Privacy Column */}
                   <td className="py-3.5 px-4">
-                    {['screening', 'quarantined', 'appealing', 'rejected_final'].includes(book.status) ? (
+                    {['screening', 'awaiting_ocr_confirm', 'cancelled', 'quarantined', 'appealing', 'rejected_final'].includes(book.status) ? (
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-slate-100 text-slate-500 border border-slate-200">
                         <Lock className="w-3 h-3" />
                         <span>Riêng tư (Chờ kiểm duyệt)</span>
@@ -476,11 +500,56 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                         </span>
                       </div>
                     )}
+                    {book.status === 'awaiting_ocr_confirm' && (
+                      <div className="space-y-1">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-300">
+                          <FileScan className="w-3 h-3 text-amber-600" />
+                          Chờ xác nhận quét OCR
+                        </span>
+                        <p className="text-[11px] text-amber-700 leading-tight max-w-[230px]">
+                          Cần OCR {book.ocrMeta?.ocrNeededPages || book.totalPages || '?'} trang •{' '}
+                          {book.ocrMeta?.estimatedLabelVi || 'bấm Xác nhận OCR để xem ước lượng'}
+                        </p>
+                      </div>
+                    )}
+                    {book.status === 'cancelled' && (
+                      <div className="space-y-1">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-300">
+                          <XCircle className="w-3 h-3 text-slate-500" />
+                          Đã hủy quét
+                        </span>
+                        {book.errorMessage && (
+                          <p className="text-[11px] text-slate-500 leading-tight max-w-[220px]">
+                            {book.errorMessage}
+                          </p>
+                        )}
+                      </div>
+                    )}
                     {book.status === 'ready' && (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                        Sẵn sàng sinh đề
-                      </span>
+                      <div className="space-y-1">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                          Sẵn sàng sinh đề
+                        </span>
+                        {book.ocrMeta?.ocrWarning && (
+                          <p
+                            className="text-[10px] text-amber-700 leading-tight max-w-[220px]"
+                            title="Tài liệu đã qua nhận diện chữ OCR, hãy kiểm tra lại công thức toán học và bảng biểu khi sinh đề."
+                          >
+                            Đã OCR {book.ocrMeta.completedOcrPages ?? book.ocrMeta.ocrNeededPages ?? 0}/
+                            {book.ocrMeta.totalPages || book.totalPages || 0} trang
+                          </p>
+                        )}
+                        {(book.ocrMeta?.parseWarnings?.length || (book.ocrMeta?.unsupportedMathTypeCount || 0) > 0) && (
+                          <p
+                            className="text-[10px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5 leading-tight max-w-[240px]"
+                            title={book.ocrMeta?.parseWarnings?.join(' • ') || ''}
+                          >
+                            {book.ocrMeta?.parseWarnings?.[0] ||
+                              `Bỏ qua ${book.ocrMeta?.unsupportedMathTypeCount} công thức MathType cũ (.wmf/.emf) không dịch được`}
+                          </p>
+                        )}
+                      </div>
                     )}
                     {book.status === 'embedding' && (
                       <div className="space-y-1">
@@ -562,6 +631,32 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                   </td>
 
                   <td className="py-3.5 px-5 text-right space-x-1 whitespace-nowrap">
+                    {book.status === 'awaiting_ocr_confirm' && onOpenOcrConfirm && (
+                      <button
+                        type="button"
+                        data-testid={`textbook-my-ocr-confirm-btn-${book.id}`}
+                        data-doc-id={book.id}
+                        onClick={() => onOpenOcrConfirm(book)}
+                        className="px-2.5 py-1 text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1"
+                        title="Xem cảnh báo giới hạn OCR, ước lượng thời gian và xác nhận quét"
+                      >
+                        <FileScan className="w-3.5 h-3.5" />
+                        <span>Xác nhận OCR</span>
+                      </button>
+                    )}
+                    {['screening', 'uploading', 'extracting', 'embedding'].includes(book.status) && onCancelProcessing && (
+                      <button
+                        type="button"
+                        data-testid={`textbook-my-cancel-btn-${book.id}`}
+                        data-doc-id={book.id}
+                        onClick={() => void onCancelProcessing(book)}
+                        className="px-2.5 py-1 text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1"
+                        title="Dừng ngay tiến trình kiểm duyệt hoặc quét OCR đang chạy"
+                      >
+                        <StopCircle className="w-3.5 h-3.5" />
+                        <span>Dừng quét</span>
+                      </button>
+                    )}
                     {(book.status === 'quarantined' || book.status === 'error') && onSubmitAppeal && (
                       <button
                         type="button"
@@ -575,7 +670,7 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                         <span>Khiếu nại</span>
                       </button>
                     )}
-                    {!['quarantined', 'appealing', 'rejected_final', 'screening'].includes(book.status) && (
+                    {book.status === 'ready' && (
                       <>
                         <button
                           data-testid={`textbook-my-share-email-btn-${book.id}`}

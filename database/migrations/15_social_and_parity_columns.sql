@@ -80,6 +80,7 @@ ALTER TABLE documents.documents ADD COLUMN IF NOT EXISTS is_approved INTEGER DEF
 ALTER TABLE documents.documents ADD COLUMN IF NOT EXISTS approved_by VARCHAR(100);
 ALTER TABLE documents.documents ADD COLUMN IF NOT EXISTS approved_at TIMESTAMP WITH TIME ZONE;
 ALTER TABLE documents.documents ADD COLUMN IF NOT EXISTS usage_count INTEGER DEFAULT 0;
+ALTER TABLE documents.documents ADD COLUMN IF NOT EXISTS ocr_meta_json TEXT;
 ALTER TABLE documents.document_chunks ADD COLUMN IF NOT EXISTS images_json TEXT;
 
 ALTER TABLE exams.exams ADD COLUMN IF NOT EXISTS questions_snapshot TEXT;

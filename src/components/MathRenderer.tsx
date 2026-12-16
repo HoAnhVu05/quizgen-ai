@@ -103,6 +103,24 @@ export const parseMathSegments = (rawText: string): MathSegment[] => {
  * - Chống tràn layout với thanh cuộn mượt cho công thức dài
  * - Xử lý fallback an toàn nếu cú pháp LaTeX bị lỗi
  */
+const BARE_LATEX_CMD_REGEX =
+  /\\(?:frac|dfrac|tfrac|sqrt|sum|prod|int|oint|lim|infty|alpha|beta|gamma|delta|Delta|theta|lambda|mu|pi|sigma|phi|omega|Omega|le|leq|ge|geq|neq|approx|equiv|pm|mp|times|div|cdot|in|notin|subset|subseteq|cup|cap|vec|overrightarrow|hat|bar|overline|underline|sin|cos|tan|cot|log|ln|text|mathrm|mathbb)\b/;
+
+const hasMathSyntax = (text: string): boolean =>
+  text.includes('$') ||
+  text.includes('\\(') ||
+  text.includes('\\[') ||
+  BARE_LATEX_CMD_REGEX.test(text);
+
+const wrapBareLatexCommands = (text: string): string => {
+  if (text.includes('$') || text.includes('\\(') || text.includes('\\[')) return text;
+  // Wrap contiguous bare LaTeX expressions like \frac{1}{2}, \sqrt{x+1}, \alpha, \le into $...$
+  return text.replace(
+    /(\\(?:frac|dfrac|tfrac|sqrt|sum|prod|int|oint|lim|vec|overrightarrow|hat|bar|overline|underline|text|mathrm|mathbb)(?:\{[^{}]*(?:\{[^{}]*\}[^{}]*)?\})*(?:_[a-zA-Z0-9{}]+|\^[a-zA-Z0-9{}]+)*|\\(?:infty|alpha|beta|gamma|delta|Delta|theta|lambda|mu|pi|sigma|phi|omega|Omega|le|leq|ge|geq|neq|approx|equiv|pm|mp|times|div|cdot|in|notin|subset|subseteq|cup|cap|sin|cos|tan|cot|log|ln)\b(?:_[a-zA-Z0-9{}]+|\^[a-zA-Z0-9{}]+)*)/g,
+    (m) => `$${m}$`
+  );
+};
+
 export const MathRenderer: React.FC<MathRendererProps> = ({
   content,
   className = '',
@@ -110,16 +128,13 @@ export const MathRenderer: React.FC<MathRendererProps> = ({
 }) => {
   const normalizedContent = useMemo(() => {
     if (!content) return '';
-    return repairLatexControlChars(normalizeVietnameseLegacyFont(content));
+    const cleaned = repairLatexControlChars(normalizeVietnameseLegacyFont(content));
+    return wrapBareLatexCommands(cleaned);
   }, [content]);
 
   const segments = useMemo(() => {
     if (!normalizedContent) return [];
-    if (
-      !normalizedContent.includes('$') &&
-      !normalizedContent.includes('\\(') &&
-      !normalizedContent.includes('\\[')
-    ) {
+    if (!hasMathSyntax(normalizedContent)) {
       return [{ type: 'text' as const, value: normalizedContent }];
     }
     return parseMathSegments(normalizedContent);
@@ -128,11 +143,7 @@ export const MathRenderer: React.FC<MathRendererProps> = ({
   if (!normalizedContent) return null;
 
   // Fast-path: Nếu chuỗi không chứa dấu công thức, render text thuần để đạt hiệu năng tối đa
-  if (
-    !normalizedContent.includes('$') &&
-    !normalizedContent.includes('\\(') &&
-    !normalizedContent.includes('\\[')
-  ) {
+  if (!hasMathSyntax(normalizedContent)) {
     return <span className={className}>{normalizedContent}</span>;
   }
 

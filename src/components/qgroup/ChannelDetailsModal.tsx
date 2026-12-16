@@ -78,6 +78,7 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
 }) => {
   const isDirect = Boolean(group.isDirect || group.type === 'direct');
   const dmInfo = resolveChatDisplayInfo(group, myEmail);
+  const isPartnerStudent = dmInfo.displayRoleOrMembers?.toLowerCase().includes('sinh viên') || false;
   const isOwner = (group.ownerEmail || '').toLowerCase() === myEmail.toLowerCase();
   const pendingRequests = group.pendingRequests || [];
 
@@ -242,7 +243,7 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
               <p className="text-[11px] text-slate-500 font-mono mt-0.5">
                 {isDirect ? (
                   <span className="text-emerald-600 font-medium font-sans">
-                    {isStudent ? 'Kết nối trực tiếp 1-1' : 'Đồng nghiệp • Tin nhắn trực tiếp 1-1'}
+                    {dmInfo.displayRoleOrMembers || (isStudent ? 'Kết nối trực tiếp 1-1' : 'Đồng nghiệp • Tin nhắn trực tiếp 1-1')}
                   </span>
                 ) : (
                   <>Mã: <strong className="text-slate-800">{group.code}</strong> • {joinPolicyLabel}</>
@@ -264,7 +265,7 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
         <div className="flex items-center gap-4 px-5 pt-1 border-b border-slate-200 bg-white">
           {(isDirect
             ? [
-                { id: 'about' as const, label: isStudent ? 'Thông tin liên hệ' : 'Thông tin đồng nghiệp', icon: User },
+                { id: 'about' as const, label: isStudent || isPartnerStudent ? 'Thông tin liên hệ' : 'Thông tin đồng nghiệp', icon: User },
               ]
             : [
                 { id: 'about' as const, label: isStudent ? 'Thông tin lớp' : 'Thông tin & Cài đặt', icon: Settings },
@@ -327,8 +328,8 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
                 <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
                   <span className="font-semibold text-slate-500 uppercase text-[10px] tracking-wide">Trạng thái hội thoại</span>
                   <p className="text-slate-700 leading-relaxed font-normal">
-                    {isStudent
-                      ? 'Toàn bộ tin nhắn và tệp đính kèm được bảo mật riêng tư bên trong luồng hội thoại sinh viên.'
+                    {isStudent || isPartnerStudent
+                      ? 'Toàn bộ tin nhắn và tệp đính kèm được bảo mật riêng tư bên trong luồng hội thoại học tập.'
                       : 'Toàn bộ tin nhắn và tài liệu đính kèm giữa Thầy/Cô và đồng nghiệp được bảo mật và mã hóa hai chiều.'}
                   </p>
                 </div>
@@ -354,7 +355,7 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
                       className="w-full py-2.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                     >
                       <UserMinus className="w-4 h-4 text-rose-600" />
-                      <span>{isStudent ? 'Hủy kết bạn' : 'Hủy kết bạn với đồng nghiệp'}</span>
+                      <span>{isStudent || isPartnerStudent ? 'Hủy kết bạn' : 'Hủy kết bạn với đồng nghiệp'}</span>
                     </button>
                   )}
                 </div>

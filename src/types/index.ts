@@ -246,15 +246,37 @@ export interface Question {
 export * from './examBlueprint';
 export * from './examPaperConfig';
 
+export interface OcrPreflightMeta {
+  kind?: string;
+  totalPages?: number;
+  textOkPages?: number;
+  imageScanPages?: number;
+  brokenCmapPages?: number;
+  ocrNeededPages?: number;
+  maxOcrLimit?: number;
+  queueAhead?: number;
+  estimatedMinutesMin?: number;
+  estimatedMinutesMax?: number;
+  estimatedLabelVi?: string;
+  completedOcrPages?: number;
+  ocrPercent?: number;
+  ocrWarning?: boolean;
+  unsupportedMathTypeCount?: number;
+  parseWarnings?: string[];
+  verifiedMeta?: Record<string, any>;
+  detectedLanguage?: string;
+}
+
 export interface TextbookFile {
   id: string;
   name: string;
   size: string;
   totalPages: number;
   chaptersCount: number;
-  status: 'screening' | 'uploading' | 'extracting' | 'embedding' | 'ready' | 'error' | 'quarantined' | 'appealing' | 'rejected_final';
+  status: 'screening' | 'awaiting_ocr_confirm' | 'uploading' | 'extracting' | 'embedding' | 'ready' | 'error' | 'cancelled' | 'quarantined' | 'appealing' | 'rejected_final';
   progress: number;
   errorMessage?: string;
+  ocrMeta?: OcrPreflightMeta;
   scanLanguage?: string;
   moderationStatus?: string;
   moderationCategory?: string;

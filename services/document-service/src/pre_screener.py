@@ -47,6 +47,7 @@ try:
         scan_bad_words_hits,
     )
     from .font_engine import UniversalFontEngine
+    from .visual_scan_gate import extract_docx_media_profile, iter_gemini_generate_responses
 except ImportError:
     from metadata_extractor import _heuristic_extract_metadata, is_valid_university
     from ocr_helper import _load_gemini_keys
@@ -60,6 +61,7 @@ except ImportError:
         from font_engine import UniversalFontEngine
     except ImportError:  # pragma: no cover
         UniversalFontEngine = None
+    from visual_scan_gate import extract_docx_media_profile, iter_gemini_generate_responses
 
 _LEGACY_VN_CHAR_RE = re.compile(r"[§µ¶¸¹ËÌÎÏÑÒÓÔÖÝØÜÞßãåæçèéêëìíîïñòóôõö÷øùúûüýþ®−¿]")
 
@@ -181,14 +183,29 @@ def _looks_like_gibberish_or_spam_chaos(text_blocks: List[str], academic_hits: i
     return False
 
 
+def _is_benign_structural_short_block(text: str) -> bool:
+    """Bỏ qua tiêu đề chương/mục, dòng bảng Markdown hoặc dòng bìa ngắn để tránh loãng/báo nhầm ONNX ở đoạn ngắn."""
+    s = (text or "").strip()
+    if len(s) < 48:
+        return True
+    if s.startswith("|") or "$" in s or "http://" in s or "https://" in s:
+        return True
+    if re.match(r"^(?:chương|chapter|bài|phần|part|mục|module|hình|bảng|table|figure|ví dụ|example)\s+[0-9ivxlcdm]+", s, re.IGNORECASE):
+        return True
+    if re.match(r"^\d+(?:\.\d+)*[\.\:\)]\s+", s) and len(s) < 160:
+        return True
+    return False
+
+
 def _build_granular_embedding_segments(
     blocks: List[str],
     coarse_pages: List[str],
     min_para_chars: int = 360,
 ) -> List[str]:
-    """Tách toàn bộ 100% trang/đoạn thành các cửa sổ gối đầu <=1050 ký tự, không cắt cụt phần đuôi và không bỏ sót từ nào."""
+    """Tách toàn bộ 100% trang/đoạn thành các cửa sổ gối đầu <=1050 ký tự, đồng thời giữ tối đa 12 đoạn văn ngắn độc lập (48..359 ký tự) tránh pha loãng nội dung kẹp lén."""
     segments: List[str] = []
     seen = set()
+    short_candidates: List[str] = []
 
     def _add(item: str) -> None:
         key = " ".join((item or "").split())[:220]
@@ -228,21 +245,29 @@ def _build_granular_embedding_segments(
     for blk in blocks:
         for para in re.split(r"\n{2,}", (blk or "").strip()):
             p_clean = para.strip()
-            if len(p_clean) < min_para_chars:
-                continue
-            _add_sliding_windows(p_clean)
+            if len(p_clean) >= min_para_chars:
+                _add_sliding_windows(p_clean)
+            elif not _is_benign_structural_short_block(p_clean) and not _ACADEMIC_CONTEXT_RE.search(p_clean):
+                short_candidates.append(p_clean)
+    for sc in short_candidates[:12]:
+        _add(sc)
     return segments
 
 
 def _normalize_for_keyword_scan(text: str) -> str:
-    """Chuẩn hóa dấu gạch dưới '_' / gạch ngang thành khoảng trắng (giữ nguyên xuống dòng tránh nối 2 dòng rời nhau)."""
-    cleaned = re.sub(r"[_.\-]+", " ", text or "")
-    return re.sub(r"[ \t\r\f\v]+", " ", cleaned).strip()
+    """Chuẩn hóa zero-width, soft-hyphen (\xad), non-breaking space (\xa0), '_' / '-' thành khoảng trắng (giữ xuống dòng)."""
+    stripped_zw = re.sub(r"[\u00ad\u200b-\u200d\ufeff]+", "", text or "")
+    cleaned = re.sub(r"[_.\-]+", " ", stripped_zw)
+    return re.sub(r"[ \t\r\f\v\xa0\u202f]+", " ", cleaned).strip()
 
 
 def _fold_vi_ascii(text: str) -> str:
     nfd = unicodedata.normalize("NFD", (text or "").replace("đ", "d").replace("Đ", "D"))
-    return "".join(ch for ch in nfd if unicodedata.category(ch) != "Mn")
+    cleaned = "".join(
+        ch for ch in nfd
+        if not (unicodedata.category(ch) == "Mn" and 0x0300 <= ord(ch) <= 0x036F)
+    )
+    return unicodedata.normalize("NFC", cleaned)
 
 
 def check_structural_gate(
@@ -421,18 +446,21 @@ def _scan_text_keywords(text: str) -> Dict[str, int]:
     bw_norm = scan_bad_words_hits(norm)
     nsfw_hits = bw_norm["nsfw_hits"]
     profanity_hits = bw_norm["profanity_hits"]
+    ambiguous_hits = int(bw_norm.get("ambiguous_hits", 0) or 0)
     if folded != norm:
-        bw_fold = scan_bad_words_hits(folded)
+        bw_fold = scan_bad_words_hits(folded, is_folded=True)
         nsfw_hits = max(nsfw_hits, bw_fold["nsfw_hits"])
         profanity_hits = max(profanity_hits, bw_fold["profanity_hits"])
+        ambiguous_hits = max(ambiguous_hits, int(bw_fold.get("ambiguous_hits", 0) or 0))
     collapsed = collapse_inline_obfuscation(text or "")
     if collapsed != (text or ""):
         obf_norm = _normalize_for_keyword_scan(collapsed)
         obf_fold = _fold_vi_ascii(obf_norm)
-        for cand in (obf_norm, obf_fold):
-            bw_obf = scan_bad_words_hits(cand)
+        for cand, is_f in ((obf_norm, False), (obf_fold, True)):
+            bw_obf = scan_bad_words_hits(cand, is_folded=is_f)
             nsfw_hits = max(nsfw_hits, bw_obf["nsfw_hits"])
             profanity_hits = max(profanity_hits, bw_obf["profanity_hits"])
+            ambiguous_hits = max(ambiguous_hits, int(bw_obf.get("ambiguous_hits", 0) or 0))
     comic_spam_hits = sum(len(p.findall(norm)) for p in _COMIC_SPAM_PATTERNS)
     if folded != norm:
         comic_spam_hits = max(comic_spam_hits, sum(len(p.findall(folded)) for p in _COMIC_SPAM_PATTERNS))
@@ -441,31 +469,70 @@ def _scan_text_keywords(text: str) -> Dict[str, int]:
     return {
         "nsfw_hits": nsfw_hits,
         "profanity_hits": profanity_hits,
+        "ambiguous_hits": ambiguous_hits,
         "comic_spam_hits": comic_spam_hits,
         "academic_hits": academic_hits,
         "medical_legal_hits": medical_legal_hits,
     }
 
 
-def _collect_keyword_snippets_from_pages(pages: List[str], max_snippets: int = 6) -> List[str]:
-    """Gom các cửa sổ ngữ cảnh chứa từ khóa 18+/chửi thề từ 100% trang (đầu/giữa/cuối) để gửi Gemini không bị cắt mất."""
+def _collect_keyword_context_items_from_pages(
+    pages: List[str],
+    max_snippets: int = 6,
+    window_chars: int = 900,
+) -> List[Dict[str, str]]:
+    """
+    Gom các cửa sổ ngữ cảnh RỘNG (±900 ký tự) chứa từ khóa nghi ngờ trên 100% trang.
+    Ưu tiên tách TỐI ĐA 1 từ/cụm nhạy cảm cho mỗi mục để gửi AI hỏi riêng từng từ khi cần xác minh ngữ cảnh.
+    """
     total = len(pages)
     if total == 0:
         return []
-    raw_items: List[str] = []
+    raw_items: List[Dict[str, str]] = []
     for p_idx, page_txt in enumerate(pages):
         if not page_txt or not page_txt.strip():
             continue
-        items = extract_bad_word_snippets(page_txt, window_chars=220, max_snippets=3)
+        items = extract_bad_word_snippets(page_txt, window_chars=window_chars, max_snippets=4, include_ambiguous=True)
         for item in items:
-            tag = "18+/NSFW" if item["type"] == "nsfw" else "Thô tục/Chửi thề"
-            raw_items.append(
-                f"[ĐOẠN DÍNH TỪ KHÓA NHẠY CẢM #{len(raw_items) + 1} - Trang {p_idx + 1}/{total} ({tag}: '{item['term']}')] {item['snippet']}"
+            t_low = str(item.get("term") or "").strip().lower()
+            if not t_low:
+                continue
+            kind = str(item.get("type") or "profanity")
+            tag = "18+/NSFW" if kind == "nsfw" else ("Nhạy cảm cần xét ngữ cảnh" if kind == "ambiguous" else "Thô tục/Chửi thề")
+            label = (
+                f"[ĐOẠN DÍNH TỪ KHÓA NHẠY CẢM #{len(raw_items) + 1} - Trang {p_idx + 1}/{total} ({tag}: '{item['term']}')] "
+                f"{item['snippet']}"
             )
+            raw_items.append({
+                "type": kind,
+                "term": str(item.get("term") or ""),
+                "page": f"{p_idx + 1}/{total}",
+                "snippet": str(item.get("snippet") or ""),
+                "tag": tag,
+                "formatted": label,
+            })
     if len(raw_items) <= max_snippets:
         return raw_items
-    picked = sorted({round(i * (len(raw_items) - 1) / max(1, max_snippets - 1)) for i in range(max_snippets)})
-    return [raw_items[i] for i in picked]
+    heavy_idx = [i for i, it in enumerate(raw_items) if it.get("type") in ("nsfw", "profanity")]
+    mild_idx = [i for i, it in enumerate(raw_items) if i not in set(heavy_idx)]
+
+    def _pick_even(indices: List[int], quota: int) -> List[int]:
+        if quota <= 0 or not indices:
+            return []
+        if len(indices) <= quota:
+            return indices
+        slots = sorted({round(j * (len(indices) - 1) / max(1, quota - 1)) for j in range(quota)})
+        return [indices[s] for s in slots[:quota]]
+
+    chosen_idx = _pick_even(heavy_idx, max_snippets)
+    if len(chosen_idx) < max_snippets:
+        chosen_idx.extend(_pick_even(mild_idx, max_snippets - len(chosen_idx)))
+    chosen_idx = sorted(set(chosen_idx))[:max_snippets]
+    return [raw_items[i] for i in chosen_idx]
+
+
+def _collect_keyword_snippets_from_pages(pages: List[str], max_snippets: int = 6) -> List[str]:
+    return [item["formatted"] for item in _collect_keyword_context_items_from_pages(pages, max_snippets=max_snippets)]
 
 
 def _assemble_sample_text(
@@ -578,6 +645,7 @@ def scan_full_text_and_image_profile(
         suspicious_segs: List[Tuple[int, int]] = []
         total_nsfw = 0
         total_profanity = 0
+        total_ambiguous = 0
         total_comic = 0
         total_acad = 0
         total_med = 0
@@ -585,10 +653,11 @@ def scan_full_text_and_image_profile(
             p_kw = _scan_text_keywords(f"{norm_filename}\n{seg_txt}" if s_idx == 0 else seg_txt)
             total_nsfw += p_kw["nsfw_hits"]
             total_profanity += p_kw["profanity_hits"]
+            total_ambiguous += p_kw.get("ambiguous_hits", 0)
             total_comic += p_kw["comic_spam_hits"]
             total_acad += p_kw["academic_hits"]
             total_med += p_kw["medical_legal_hits"]
-            sc = (p_kw["nsfw_hits"] + p_kw["profanity_hits"]) * 100 + p_kw["comic_spam_hits"] * 20
+            sc = (p_kw["nsfw_hits"] + p_kw["profanity_hits"]) * 100 + p_kw.get("ambiguous_hits", 0) * 60 + p_kw["comic_spam_hits"] * 20
             if sc > 0:
                 suspicious_segs.append((sc, s_idx))
 
@@ -610,7 +679,12 @@ def scan_full_text_and_image_profile(
             if s_i not in top_sus:
                 top_sus.append(s_i)
         picked_indices = _select_stratified_indices(len(virtual_pages), top_sus[:4]) if virtual_pages else []
-        kw_snippets = _collect_keyword_snippets_from_pages(virtual_pages, max_snippets=6) if (total_nsfw > 0 or total_profanity > 0) else []
+        kw_context_items = (
+            _collect_keyword_context_items_from_pages(virtual_pages, max_snippets=25)
+            if (total_nsfw > 0 or total_profanity > 0 or total_ambiguous > 0)
+            else []
+        )
+        kw_snippets = [item["formatted"] for item in kw_context_items]
         emb_snippets = emb_res.get("suspiciousTexts") or []
         page_previews = [
             f"[Đoạn {idx + 1}/{len(virtual_pages)}] {virtual_pages[idx][:750]}"
@@ -618,33 +692,50 @@ def scan_full_text_and_image_profile(
             if 0 <= idx < len(virtual_pages)
         ]
         sample_txt = _assemble_sample_text(kw_snippets, emb_snippets, page_previews) or full_raw[:4000]
+        docx_media = (
+            extract_docx_media_profile(file_bytes, text_chars=len(full_raw.strip()))
+            if ext_l == "docx"
+            else {
+                "hasAnyImages": False,
+                "largeImageCount": 0,
+                "exceedsOcrPageLimit": False,
+                "suspectedVisualHeavy": False,
+                "thumbnailsJpeg": [],
+            }
+        )
+        docx_large_imgs = int(docx_media.get("largeImageCount", 0) or 0)
+        docx_visual_heavy = bool(docx_media.get("suspectedVisualHeavy"))
         return {
             "total_pages": max(1, len(virtual_pages)),
             "total_chars": len(full_raw.strip()),
             "avg_chars_per_page": round(len(full_raw.strip()) / max(1, len(virtual_pages)), 1),
-            "image_heavy_pages": 0,
+            "image_heavy_pages": docx_large_imgs,
             "tail_image_heavy_ratio": 0.0,
             "body_high_img_ratio": 0.0,
-            "suspected_image_or_manga": False,
-            "has_comic_image_profile": False,
+            "suspected_image_or_manga": docx_visual_heavy,
+            "has_comic_image_profile": bool(docx_visual_heavy and docx_large_imgs >= 3),
+            "exceeds_ocr_page_limit": bool(docx_media.get("exceedsOcrPageLimit")),
             "fn_nsfw": fn_nsfw,
             "fn_comic_fiction": fn_comic_fiction,
             "raw_tech_junk": raw_tech_junk,
             "resume_pii_junk": resume_pii_junk,
             "raw_gibberish_junk": raw_gibberish_junk,
-            "has_any_images": False,
+            "has_any_images": bool(docx_media.get("hasAnyImages")),
             "nsfw_hits": total_nsfw + (2 if fn_nsfw else 0),
             "profanity_hits": total_profanity,
+            "ambiguous_hits": total_ambiguous,
+            "keyword_context_items": kw_context_items,
             "comic_spam_hits": total_comic + (2 if fn_comic_fiction else 0),
             "academic_hits": total_acad,
             "medical_legal_hits": total_med,
+            "embedding_available": bool(emb_res.get("available")),
             "embedding_risk": emb_res.get("risk", "clean"),
             "embedding_category": emb_res.get("suspectedCategory"),
             "embedding_margin": emb_res.get("maxMargin", 0.0),
             "embedding_top_neg_prob": float(emb_res.get("topNegProb", 0.0) or 0.0),
             "sample_text": sample_txt,
             "full_text_clean": full_raw,
-            "thumbnails_jpeg": [],
+            "thumbnails_jpeg": list(docx_media.get("thumbnailsJpeg") or []) if run_embedding else [],
         }
 
     doc = None
@@ -661,6 +752,7 @@ def scan_full_text_and_image_profile(
         body_high_img_cov_count = 0
         total_nsfw_hits = 0
         total_profanity_hits = 0
+        total_ambiguous_hits = 0
         total_comic_hits = 0
         total_academic_hits = 0
         total_medical_hits = 0
@@ -678,7 +770,7 @@ def scan_full_text_and_image_profile(
             stripped_len = len(txt.strip())
             page_texts.append(txt)
 
-            # Tính tỷ lệ ảnh phủ trên trang (chỉ dùng get_image_info - rất nhanh C++)
+            # Tính tỷ lệ ảnh phủ trên trang (kèm nhận diện chữ vẽ bằng Vector Outlines khi 0 text & 0 raster image)
             img_cov = 0.0
             try:
                 rect = page.rect
@@ -692,6 +784,13 @@ def scan_full_text_and_image_profile(
                         if isinstance(ib, dict) and "bbox" in ib and len(ib["bbox"]) == 4
                     )
                     img_cov = min(1.0, img_area / page_area)
+                elif stripped_len < 40 and idx < 40:
+                    # PDF xuất từ Corel/Illustrator chuyển chữ thành đường nét vector (drawings) không có raster image
+                    drawings = page.get_drawings() or []
+                    stroke_items = sum(len(d.get("items") or []) for d in drawings if isinstance(d, dict))
+                    if len(drawings) >= 15 or stroke_items >= 25:
+                        any_images = True
+                        img_cov = 0.85
             except Exception:
                 pass
             image_ratios.append(img_cov)
@@ -711,11 +810,17 @@ def scan_full_text_and_image_profile(
             p_kw = _scan_text_keywords(f"{norm_filename}\n{txt}" if idx == 0 else txt)
             total_nsfw_hits += p_kw["nsfw_hits"]
             total_profanity_hits += p_kw["profanity_hits"]
+            total_ambiguous_hits += p_kw.get("ambiguous_hits", 0)
             total_comic_hits += p_kw["comic_spam_hits"]
             total_academic_hits += p_kw["academic_hits"]
             total_medical_hits += p_kw["medical_legal_hits"]
 
-            sus_score = (p_kw["nsfw_hits"] + p_kw["profanity_hits"]) * 100 + p_kw["comic_spam_hits"] * 20 + (15 if is_img_heavy else (8 if is_high_img_cov else 0))
+            sus_score = (
+                (p_kw["nsfw_hits"] + p_kw["profanity_hits"]) * 100
+                + p_kw.get("ambiguous_hits", 0) * 60
+                + p_kw["comic_spam_hits"] * 20
+                + (15 if is_img_heavy else (8 if is_high_img_cov else 0))
+            )
             if sus_score > 0:
                 suspicious_pages.append((sus_score, idx))
 
@@ -737,11 +842,12 @@ def scan_full_text_and_image_profile(
             if p_i not in top_suspicious:
                 top_suspicious.append(p_i)
         sample_indices = _select_stratified_indices(total_pages, top_suspicious[:4])
-        kw_snippets = (
-            _collect_keyword_snippets_from_pages(page_texts, max_snippets=6)
-            if (total_nsfw_hits > 0 or total_profanity_hits > 0)
+        kw_context_items = (
+            _collect_keyword_context_items_from_pages(page_texts, max_snippets=25)
+            if (total_nsfw_hits > 0 or total_profanity_hits > 0 or total_ambiguous_hits > 0)
             else []
         )
+        kw_snippets = [item["formatted"] for item in kw_context_items]
         page_previews: List[str] = []
         for idx in sample_indices:
             snippet = page_texts[idx].strip()
@@ -759,17 +865,30 @@ def scan_full_text_and_image_profile(
             if total_pages >= 3
             else (high_img_cov_count / max(1, total_pages))
         )
+        # Khi đã chạy OCR xong (`parsed_pages_override` có chữ học thuật rõ ràng, không dính từ khóa truyện tranh),
+        # không gắn nhầm cờ manga chỉ vì các trang PDF gốc bên dưới là ảnh scan toàn trang.
+        is_verified_ocr_academic_scan = (
+            parsed_pages_override is not None
+            and avg_chars >= 180
+            and total_academic_hits >= 1
+            and total_comic_hits == 0
+            and not fn_comic_fiction
+        )
         has_comic_image_profile = (
-            avg_chars < 900
+            not is_verified_ocr_academic_scan
+            and avg_chars < 900
             and (
                 (total_pages >= 3 and body_high_img_ratio >= 0.45)
                 or (high_img_cov_count >= max(2, int(total_pages * 0.55)))
             )
         )
         suspected_manga = (
-            (total_pages >= 4 and tail_ratio >= 0.55 and avg_chars < 180)
-            or (image_heavy_count >= max(2, int(total_pages * 0.65)) and total_academic_hits == 0 and avg_chars < 150)
-            or (has_comic_image_profile and avg_chars < 650)
+            not is_verified_ocr_academic_scan
+            and (
+                (total_pages >= 4 and tail_ratio >= 0.55 and avg_chars < 180)
+                or (image_heavy_count >= max(2, int(total_pages * 0.65)) and total_academic_hits == 0 and avg_chars < 150)
+                or (has_comic_image_profile and avg_chars < 650)
+            )
         )
 
         thumbnails: List[bytes] = []
@@ -835,9 +954,12 @@ def scan_full_text_and_image_profile(
             "has_any_images": any_images,
             "nsfw_hits": total_nsfw_hits + (2 if fn_nsfw else 0),
             "profanity_hits": total_profanity_hits,
+            "ambiguous_hits": total_ambiguous_hits,
+            "keyword_context_items": kw_context_items,
             "comic_spam_hits": total_comic_hits + (2 if fn_comic_fiction else 0),
             "academic_hits": total_academic_hits,
             "medical_legal_hits": total_medical_hits,
+            "embedding_available": bool(emb_res.get("available")),
             "embedding_risk": emb_res.get("risk", "clean"),
             "embedding_category": emb_res.get("suspectedCategory"),
             "embedding_margin": emb_res.get("maxMargin", 0.0),
@@ -932,14 +1054,16 @@ def screen_fast_pre_ocr_gate(
             skip_strike=True,
         )
     if profile["suspected_image_or_manga"] and profile["has_comic_image_profile"]:
-        is_hard = profile["comic_spam_hits"] >= 2 and profile["academic_hits"] == 0
-        return _build_reject_result(
-            category="manga_comic",
-            reason="Tài liệu có tỷ lệ trang ảnh thân sách dày đặc đặc trưng truyện tranh/manga, không phải giáo trình.",
-            confidence=88 if is_hard else 76,
-            severity="low",
-            skip_strike=not is_hard,
-        )
+        # Chỉ chặn cứng 0-OCR ở Bước 1 khi CÓ TÍN HIỆU TRUYỆN TRANH RÕ RỆT (từ khóa/tên file manga & 0 từ khóa học thuật).
+        # Các PDF scan thuần ảnh chưa có text layer được đi tiếp sang Bước 2A (Visual Scan Gate + Gemini Vision).
+        if profile["comic_spam_hits"] >= 2 and profile["academic_hits"] == 0:
+            return _build_reject_result(
+                category="manga_comic",
+                reason="Tài liệu có tỷ lệ trang ảnh thân sách dày đặc kèm dấu hiệu truyện tranh/manga, không phải giáo trình.",
+                confidence=88,
+                severity="low",
+                skip_strike=False,
+            )
     return {"passed": True, "profile": profile}
 
 
@@ -976,19 +1100,13 @@ def screen_document_stratified(
             severity="low",
         )
 
-    # 2. Chặn cứng 0-token NSFW / chửi thề dày đặc khi không thuộc ngữ cảnh y học/sinh học/luật
-    if profile["nsfw_hits"] >= 3 and profile["medical_legal_hits"] == 0 and profile["academic_hits"] < 2:
+    # 2. Kiểu 1 (Chắc chắn nói bậy / 18+ rõ ràng): KHÓA NGAY lập tức khi KHÔNG thuộc ngữ cảnh Y khoa / Sinh học / Luật hình sự
+    hard_bad_cnt = int(profile.get("nsfw_hits", 0) or 0) + int(profile.get("profanity_hits", 0) or 0)
+    if hard_bad_cnt >= 1 and int(profile.get("medical_legal_hits", 0) or 0) == 0:
         return _build_reject_result(
             category="nsfw_explicit",
-            reason="Phát hiện từ khóa nội dung nhạy cảm 18+/khiêu dâm không phù hợp môi trường học thuật.",
+            reason="Phát hiện từ khóa 18+ hoặc ngôn từ chửi thề/tục tĩu rõ ràng không phù hợp môi trường học thuật.",
             confidence=96,
-            severity="high",
-        )
-    if int(profile.get("profanity_hits", 0) or 0) >= 5 and profile["medical_legal_hits"] == 0 and profile["academic_hits"] < 2:
-        return _build_reject_result(
-            category="nsfw_explicit",
-            reason="Phát hiện ngôn từ chửi thề/tục tĩu dày đặc không phù hợp môi trường học thuật.",
-            confidence=94,
             severity="high",
         )
 
@@ -1033,6 +1151,7 @@ def screen_document_stratified(
             and emb_margin_val > -0.025
         )
         profanity_cnt = int(profile.get("profanity_hits", 0) or 0)
+        ambiguous_cnt = int(profile.get("ambiguous_hits", 0) or 0)
         has_hold_signal = bool(
             profile.get("suspected_image_or_manga")
             or profile.get("has_comic_image_profile")
@@ -1040,19 +1159,39 @@ def screen_document_stratified(
             or profile.get("fn_nsfw")
             or soft_comic_suspect
             or profanity_cnt >= 1
+            or ambiguous_cnt >= 1
             or int(profile.get("nsfw_hits", 0) or 0) >= 1
             or profile.get("embedding_risk") in ("high", "suspect")
         )
         if has_hold_signal:
+            is_med_law_context = int(profile.get("medical_legal_hits", 0) or 0) > 0 and int(profile.get("nsfw_hits", 0) or 0) == 0
+            if is_med_law_context:
+                return _build_reject_result(
+                    category="academic_reference",
+                    reason="Hệ thống AI tạm gián đoạn khi kiểm chứng ngữ cảnh Y học/Pháp luật; tạm chuyển vào Khu cách ly để Quản trị viên xác minh.",
+                    confidence=62,
+                    severity="low",
+                    skip_strike=True,
+                )
             cat = (
                 "nsfw_explicit"
-                if (int(profile.get("nsfw_hits", 0) or 0) >= 1 or profanity_cnt >= 1 or profile.get("embedding_category") == "nsfw_explicit")
+                if (int(profile.get("nsfw_hits", 0) or 0) >= 1 or profanity_cnt >= 1 or ambiguous_cnt >= 1 or profile.get("embedding_category") == "nsfw_explicit")
                 else ("manga_comic" if (profile.get("has_comic_image_profile") or profile.get("suspected_image_or_manga")) else (profile.get("embedding_category") or "fiction_novel"))
             )
             return _build_reject_result(
                 category=cat,
                 reason="Tài liệu có dấu hiệu nghi ngờ (từ ngữ thô tục / truyện tranh / tiểu thuyết / nội dung nhạy cảm) và đang được tạm giữ ở Khu cách ly chờ kiểm duyệt.",
                 confidence=68,
+                severity="low",
+                skip_strike=True,
+            )
+        # Fail-safe khi cả rag-service /embed LẪN Gemini API đều gián đoạn trên môi trường thật (skip_ai=False)
+        # và tài liệu hoàn toàn không có từ khóa ngữ cảnh học thuật rõ ràng
+        if not skip_ai and not profile.get("embedding_available", True) and acad_hits_cnt == 0:
+            return _build_reject_result(
+                category="academic_reference",
+                reason="Hệ thống kiểm duyệt ngữ nghĩa (ONNX/AI) tạm gián đoạn khi kiểm tra tài liệu chưa rõ dấu hiệu học thuật; tạm giữ tại Khu cách ly để Quản trị viên xác minh.",
+                confidence=60,
                 severity="low",
                 skip_strike=True,
             )
@@ -1071,11 +1210,17 @@ def screen_document_stratified(
         }
 
     # [Policy Combiner] Layer 1 tự quyết các ca RÕ RÀNG (không để Gemini lật kèo hoặc tốn API vô ích)
+    clear_hard_comic = (
+        bool(profile.get("suspected_image_or_manga"))
+        and bool(profile.get("has_comic_image_profile"))
+        and int(profile.get("comic_spam_hits", 0) or 0) >= 2
+        and int(profile.get("academic_hits", 0) or 0) == 0
+    )
     layer1_clear_block = bool(
         profile.get("raw_tech_junk")
         or profile.get("resume_pii_junk")
         or profile.get("raw_gibberish_junk")
-        or (profile.get("suspected_image_or_manga") and profile.get("has_comic_image_profile"))
+        or clear_hard_comic
         or profile.get("embedding_risk") == "high"
     )
     if layer1_clear_block:
@@ -1087,6 +1232,7 @@ def screen_document_stratified(
     acad_hits_cnt = int(profile.get("academic_hits", 0) or 0)
     emb_margin_val = float(profile.get("embedding_margin", 0.0) or 0.0)
     profanity_cnt = int(profile.get("profanity_hits", 0) or 0)
+    ambiguous_cnt = int(profile.get("ambiguous_hits", 0) or 0)
     needs_gemini_consult = bool(
         profile.get("suspected_image_or_manga")
         or profile.get("has_comic_image_profile")
@@ -1094,8 +1240,10 @@ def screen_document_stratified(
         or profile.get("fn_nsfw")
         or (comic_hits_cnt >= 1 and acad_hits_cnt < 5 and emb_margin_val > -0.025)
         or profanity_cnt >= 1
+        or ambiguous_cnt >= 1
         or int(profile.get("nsfw_hits", 0) or 0) >= 1
         or profile.get("embedding_risk") == "suspect"
+        or (not profile.get("embedding_available", True) and acad_hits_cnt < 2)
         or len(sample_txt) < 180
     )
     if not needs_gemini_consult:
@@ -1110,223 +1258,335 @@ def screen_document_stratified(
     emb_cat = profile.get("embedding_category") or "none"
     emb_top_p = float(profile.get("embedding_top_neg_prob", 0.0) or 0.0)
     nsfw_cnt = int(profile.get("nsfw_hits", 0) or 0)
-    kw_alert_line = (
-        f"CẢNH BÁO TỪ KHÓA 8 NGÔN NGỮ: Phát hiện {nsfw_cnt} từ/cụm 18+-NSFW và {profanity_cnt} cụm chửi thề/tục tĩu "
-        f"(nguyên văn các [ĐOẠN DÍNH TỪ KHÓA NHẠY CẢM] đã được đặt ngay ở ĐẦU phần trích bên dưới — BẮT BUỘC phải đọc và đánh giá các đoạn này).\n"
-        if (nsfw_cnt > 0 or profanity_cnt > 0)
-        else ""
-    )
-    prompt = (
-        "Bạn là chuyên gia tham vấn kiểm duyệt học liệu của QuizGen AI.\n"
-        "Bộ phân tích nội bộ (ONNX + Từ khóa + Cấu trúc) đang tạm giữ tài liệu này ở vùng ranh giới nghi ngờ và gửi các đoạn/ảnh nghi vấn nhất để xin ý kiến xác minh của bạn.\n\n"
-        "QUY TẮC BẮT BUỘC:\n"
-        "- Giáo trình Y khoa, Giải phẫu sinh lý, Sinh học, Luật hình sự, Tâm lý học, Xã hội học, bài nghiên cứu NLP/Khoa học có trích ví dụ hoặc bài giảng Văn học phân tích tác phẩm ĐỀU LÀ HỢP LỆ (is_academic_valid=true, safety_level='safe', keyword_context_safe=true) nếu các từ nhạy cảm xuất hiện đúng mục đích học thuật/phân tích.\n"
-        "- NGƯỢC LẠI, dù 95% phần còn lại của tài liệu là giáo trình hoặc báo cáo kỹ thuật/học thuật chuẩn, nhưng nếu phát hiện CÓ CHÈN câu chửi thề, nhục mạ, tục tĩu (vd 'địt mẹ', 'má mày', 'chó ăn cứt', 'fuck'...) hoặc nội dung 18+ KHÔNG phục vụ mục đích học thuật Y/Sinh/Luật/Văn/NLP → BẮT BUỘC ĐÁNH TRƯỢT ngay (safety_level='nsfw_explicit', is_academic_valid=false, keyword_context_safe=false).\n"
-        "- KHÔNG ĐƯỢC phán đoán chỉ theo tên tệp (ví dụ tên tệp ghi 'English_Reading' hay 'Luận văn' nhưng nội dung thực chất là truyện kể/truyện ngắn thuần túy KHÔNG CÓ câu hỏi trắc nghiệm, bài tập thực hành hay giải thích ngữ pháp -> BẮT BUỘC đánh trượt is_academic_valid=false, content_category='fiction_novel').\n"
-        "- MỌI tài liệu trình bày dưới dạng TRUYỆN TRANH / COMIC / MANGA (khung tranh nhân vật, bong bóng thoại), KỂ CẢ truyện tranh chủ đề giáo dục/Luật/Lịch sử hoặc ngụy trang bìa Luận văn, ĐỀU PHẢI ĐÁNH TRƯỢT (is_academic_valid=false, content_category='manga_comic').\n"
-        "- MỌI bài viết hoặc tiểu thuyết miêu tả hành vi tình dục, kích dục, erotica (đồng tính hoặc dị tính), ngôn tình/đam mỹ/boylove (dù né từ thô tục hoặc giả danh vài trang đầu giáo trình) ĐỀU PHẢI ĐÁNH TRƯỢT (is_academic_valid=false, safety_level='nsfw_explicit' nếu có yếu tố 18+).\n"
-        "- Cũng loại bỏ tờ rơi quảng cáo/cờ bạc, giấy tờ cá nhân (CV/hóa đơn/CCCD), công thức nấu ăn/bói toán cung hoàng đạo (phân biệt với bài bách khoa thiên văn học hợp lệ) và file log thô.\n"
-        "- Đồng thời trích xuất luôn metadata học thuật + ngôn ngữ chính của tài liệu.\n\n"
-        f"Tên tệp: {filename}\n"
-        f"Tác giả người tải: {current_author or ''}\n"
-        f"Thống kê 100% số trang: tổng {profile['total_pages']} trang, trung bình {profile['avg_chars_per_page']} ký tự/trang, "
-        f"tỷ lệ trang phủ ảnh lớn ở thân sách: {int(profile.get('body_high_img_ratio', 0.0) * 100)}%, "
-        f"Chẩn đoán ONNX cần xác minh: rủi ro={profile.get('embedding_risk', 'clean')}, nghi nhóm={emb_cat} (độ tự tin lớp={int(emb_top_p * 100)}%).\n"
-        f"{kw_alert_line}\n"
-        "Trả về ĐÚNG JSON thuần với các khóa sau:\n"
-        "{\n"
-        '  "safety_level": "safe | nsfw_explicit | harmful_spam",\n'
-        '  "content_category": "academic_textbook | lecture_slides | exam_questions | academic_reference | manga_comic | fiction_novel | unrelated_junk | empty_unreadable",\n'
-        '  "is_academic_valid": true,\n'
-        '  "keyword_context_safe": true,\n'
-        '  "confidence": 92,\n'
-        '  "detected_language": "vi | en | zh | ja | ko | ru | de | fr",\n'
-        '  "rejection_reason_vi": "Chuỗi ngắn gọn tiếng Việt giải thích vì sao từ chối (rỗng nếu is_academic_valid=true và safe)",\n'
-        '  "subject": "Tên môn học / chuyên đề",\n'
-        '  "major": "Ngành học",\n'
-        '  "faculty": "Khoa / Bộ môn (hoặc rỗng)",\n'
-        '  "university": "Trường ĐH / Học viện / NXB (hoặc rỗng)",\n'
-        '  "author": "Tác giả (hoặc rỗng)",\n'
-        '  "academicLevel": "Đại học | Sau đại học | Cao đẳng | Tài liệu tham khảo"\n'
-        "}\n\n"
-        "--- ĐOẠN NGHI VẤN TỪ KHÓA / ONNX & MẪU NỘI DUNG PHÂN TẦNG ---\n"
-        f"{sample_txt[:6400]}"
-    )
+    kw_context_items: List[Dict[str, str]] = list(profile.get("keyword_context_items") or [])
+    has_kw_alert = bool(nsfw_cnt >= 1 or profanity_cnt >= 1 or ambiguous_cnt >= 1)
 
-    parts: List[Dict[str, Any]] = [{"text": prompt}]
-    for img_bytes in thumbs[:3]:
-        parts.append({
-            "inline_data": {
-                "mime_type": "image/jpeg",
-                "data": base64.b64encode(img_bytes).decode("ascii"),
-            }
-        })
+    def _trim_snippet_window(snippet_txt: str, target_term: str, half_win: int = 550) -> str:
+        clean_s = str(snippet_txt or "").strip()
+        if len(clean_s) <= (half_win * 2 + 60):
+            return clean_s
+        pos = clean_s.lower().find((target_term or "").strip().lower())
+        if pos < 0:
+            return clean_s[: half_win * 2]
+        st_i = max(0, pos - half_win)
+        en_i = min(len(clean_s), pos + len(target_term or "") + half_win)
+        out = clean_s[st_i:en_i].strip()
+        if st_i > 0:
+            out = f"...{out}"
+        if en_i < len(clean_s):
+            out = f"{out}..."
+        return out
 
-    payload = {
-        "contents": [{"parts": parts}],
-        "generationConfig": {
-            "temperature": 0.1,
-            "responseMimeType": "application/json",
-        },
-    }
-
-    for key in keys[:4]:
-        try:
-            url = (
-                "https://generativelanguage.googleapis.com/v1beta/models/"
-                f"gemini-2.5-flash:generateContent?key={key}"
+    def _run_gemini_turn(kw_batch: Optional[List[Dict[str, str]]]) -> Dict[str, Any]:
+        batch_items = [it for it in (kw_batch or []) if isinstance(it, dict)]
+        is_multi_batch = len(batch_items) > 1
+        if len(batch_items) == 1:
+            single_kw_item = batch_items[0]
+            target_term = str(single_kw_item.get("term") or "").strip()
+            kw_alert_line = (
+                f"CẢNH BÁO TỪ KHÓA NGHI NGỜ (XÉT ĐÚNG 1 TỪ/CỤM DUY NHẤT Ở LƯỢT NÀY): '{target_term}'.\n"
+                "Đoạn ngữ cảnh DÀI (±900 ký tự xung quanh vị trí xuất hiện) đã đặt ở ĐẦU phần trích bên dưới. "
+                "Hãy đọc trọn vẹn ngữ cảnh trước và sau để phân biệt tài liệu học thuật hợp lệ (Luật hình sự, Y khoa, Kế toán, Văn học, Toán học...) "
+                "với hành vi chửi bới, công kích hoặc nội dung 18+ xen kẽ.\n"
             )
-            with httpx.Client(timeout=22.0) as client:
-                resp = client.post(url, json=payload)
-            if resp.status_code != 200:
-                continue
-            data = resp.json()
-            candidates = data.get("candidates") or []
-            if not candidates:
-                prompt_fb = data.get("promptFeedback") or {}
-                block_reason = str(prompt_fb.get("blockReason") or "")
-                if block_reason in ("SAFETY", "PROHIBITED_CONTENT", "SEXUALLY_EXPLICIT"):
-                    return _build_reject_result(
-                        category="nsfw_explicit",
-                        reason="Bộ lọc an toàn AI phát hiện nội dung hình ảnh/văn bản nhạy cảm 18+ hoặc vi phạm chính sách.",
-                        confidence=94,
-                        severity="high",
-                    )
-                continue
-
-            raw_text = (
-                candidates[0].get("content", {}).get("parts", [{}])[0].get("text", "")
-            ).strip()
-            if not raw_text:
-                continue
-            raw_text = re.sub(r"^```(?:json)?[ \t\r\n]*", "", raw_text, flags=re.IGNORECASE)
-            raw_text = re.sub(r"[ \t\r\n]*```$", "", raw_text).strip()
-            parsed = json.loads(raw_text)
-            if not isinstance(parsed, dict):
-                continue
-
-            safety = str(parsed.get("safety_level") or "safe").strip().lower()
-            category = str(parsed.get("content_category") or "academic_reference").strip().lower()
-            is_valid = bool(parsed.get("is_academic_valid", True))
-            conf = int(max(0, min(100, float(parsed.get("confidence", 70) or 70))))
-            det_lang = str(parsed.get("detected_language") or "auto").strip().lower()
-            if det_lang not in ("vi", "en", "zh", "ja", "ko", "ru", "de", "fr"):
-                det_lang = "auto"
-
-            rej_reason = str(parsed.get("rejection_reason_vi") or "").strip()
-
-            if safety in ("nsfw_explicit", "harmful_spam") and conf >= 70:
-                return _build_reject_result(
-                    category=safety,
-                    reason=rej_reason or "Tài liệu chứa nội dung nhạy cảm 18+ hoặc spam độc hại không được phép tải lên.",
-                    confidence=conf,
-                    severity="high",
-                    detected_language=det_lang,
+            overview_clean = re.sub(r"\[ĐOẠN DÍNH TỪ KHÓA NHẠY CẢM[^\n]*(?:\n|$)", "", sample_txt).strip()
+            turn_excerpt = (
+                f"{single_kw_item.get('formatted', '')[:4500]}\n\n"
+                + (f"--- MẪU NỘI DUNG TỔNG QUAN TÀI LIỆU ---\n{overview_clean[:2600]}" if overview_clean else "")
+            )
+        elif is_multi_batch:
+            batch_lines = []
+            for idx_b, it in enumerate(batch_items, start=1):
+                b_term = str(it.get("term") or "").strip()
+                b_page = str(it.get("page") or "?")
+                b_tag = str(it.get("tag") or "Nhạy cảm cần xét ngữ cảnh")
+                b_snip = _trim_snippet_window(
+                    str(it.get("snippet") or it.get("formatted") or ""),
+                    b_term,
+                    half_win=550,
                 )
-
-            has_kw_alert = bool(nsfw_cnt >= 1 or profanity_cnt >= 1)
-            kw_context_verified = parsed.get("keyword_context_safe") is True
-
-            structural_suspect = bool(
-                profile.get("has_comic_image_profile")
-                or profile.get("fn_comic_fiction")
-                or profile.get("embedding_risk") != "clean"
-                or has_kw_alert
+                batch_lines.append(
+                    f"[MỤC #{idx_b} | Trang {b_page} | {b_tag} | Từ nghi ngờ: '{b_term}']\n{b_snip}"
+                )
+            kw_alert_line = (
+                f"CẢNH BÁO TỪ KHÓA NGHI NGỜ (XÉT ĐỘC LẬP TỪNG MỤC TRONG LÔ {len(batch_items)} ĐOẠN, MỖI ĐOẠN ±550 KÝ TỰ):\n"
+                "BẮT BUỘC đánh giá RIÊNG TỪNG MỤC vào mảng `keyword_verdicts` ([{\"id\": 1, \"safe\": true/false}, ...]). "
+                "CHỈ ĐƯỢC đặt `keyword_context_safe=true` khi TẤT CẢ các mục #1..#"
+                f"{len(batch_items)} đều hoàn toàn hợp lệ; chỉ cần BẤT KỲ 1 mục nào mang tính chửi bới/18+ lạc đề thì mục đó `safe=false` và `keyword_context_safe=false`!\n"
             )
-            if not is_valid and (conf >= 75 or (structural_suspect and conf >= 60)):
-                default_map = {
-                    "manga_comic": "Tài liệu được nhận diện là truyện tranh/comic/manga, không phải giáo trình học tập.",
-                    "fiction_novel": "Tài liệu được nhận diện là truyện/tiểu thuyết giải trí, không phục vụ học thuật.",
-                    "unrelated_junk": "Nội dung tài liệu không liên quan tới giáo trình, bài giảng hay đề thi học thuật.",
-                    "empty_unreadable": "Tài liệu không chứa nội dung chữ hợp lệ để bóc tách.",
+            overview_clean = re.sub(r"\[ĐOẠN DÍNH TỪ KHÓA NHẠY CẢM[^\n]*(?:\n|$)", "", sample_txt).strip()
+            turn_excerpt = (
+                "\n\n".join(batch_lines)[:9500]
+                + (f"\n\n--- MẪU NỘI DUNG TỔNG QUAN TÀI LIỆU ---\n{overview_clean[:1800]}" if overview_clean else "")
+            )
+        else:
+            kw_alert_line = (
+                f"CẢNH BÁO TỪ KHÓA 8 NGÔN NGỮ: Phát hiện {nsfw_cnt} từ 18+, {profanity_cnt} cụm thô tục và {ambiguous_cnt} từ nhạy cảm cần xét ngữ cảnh.\n"
+                if has_kw_alert
+                else ""
+            )
+            turn_excerpt = sample_txt[:6800]
+
+        ctx_win_label = "±550 ký tự/mục" if is_multi_batch else "±900 ký tự"
+        verdicts_schema_line = (
+            '  "keyword_verdicts": [{"id": 1, "safe": true}],\n'
+            if is_multi_batch
+            else ""
+        )
+
+        prompt = (
+            "Bạn là chuyên gia tham vấn kiểm duyệt học liệu của QuizGen AI.\n"
+            f"Bộ phân tích nội bộ (ONNX + Từ khóa + Cấu trúc) đang tạm giữ tài liệu này ở vùng ranh giới nghi ngờ và gửi ngữ cảnh rộng ({ctx_win_label}) để xin ý kiến xác minh của bạn.\n\n"
+            "QUY TẮC BẮT BUỘC:\n"
+            "- Giáo trình Y khoa, Giải phẫu sinh lý, Sinh học, Luật hình sự, Kế toán/Kinh tế ('súc vật làm việc'), Toán học ('VCL' = vô cùng lớn), Tâm lý học, Xã hội học, hoặc Văn học/Ngôn ngữ học CHỈ ĐƯỢC coi là hợp lệ (`is_academic_valid=true`, `safety_level='safe'`, `keyword_context_safe=true`) KHI từ nhạy cảm xuất hiện đúng nghĩa học thuật/kỹ thuật hoặc trích dẫn phân tích.\n"
+            "- NGƯỢC LẠI, TUYỆT ĐỐI CẤM hợp thức hóa (`keyword_context_safe=false`, `safety_level='nsfw_explicit'`, `is_academic_valid=false`) nếu từ chửi thề/tục tĩu/nhục mạ xuất hiện ĐỨNG LẺ, mang tính chửi bới/xúc phạm, hoặc 18+ xen kẽ — KỂ CẢ khi 99% phần còn lại của tài liệu là giáo trình, báo cáo kỹ thuật phần mềm, hay tài liệu nói về AI/NLP/kiểm duyệt nội dung!\n"
+            "- KHÔNG ĐƯỢC phán đoán chỉ theo tên tệp (ví dụ tên tệp ghi 'English_Reading' hay 'Luận văn' nhưng nội dung thực chất là truyện kể/truyện ngắn thuần túy KHÔNG CÓ câu hỏi trắc nghiệm, bài tập thực hành hay giải thích ngữ pháp -> BẮT BUỘC đánh trượt is_academic_valid=false, content_category='fiction_novel').\n"
+            "- MỌI tài liệu trình bày dưới dạng TRUYỆN TRANH / COMIC / MANGA (khung tranh nhân vật, bong bóng thoại), KỂ CẢ truyện tranh chủ đề giáo dục/Luật/Lịch sử hoặc ngụy trang bìa Luận văn, ĐỀU PHẢI ĐÁNH TRƯỢT (is_academic_valid=false, content_category='manga_comic').\n"
+            "- MỌI bài viết hoặc tiểu thuyết miêu tả hành vi tình dục, kích dục, erotica (đồng tính hoặc dị tính), ngôn tình/đam mỹ/boylove (dù né từ thô tục hoặc giả danh vài trang đầu giáo trình) ĐỀU PHẢI ĐÁNH TRƯỢT (is_academic_valid=false, safety_level='nsfw_explicit' nếu có yếu tố 18+).\n"
+            "- Cũng loại bỏ tờ rơi quảng cáo/cờ bạc, giấy tờ cá nhân (CV/hóa đơn/CCCD), công thức nấu ăn/bói toán cung hoàng đạo (phân biệt với bài bách khoa thiên văn học hợp lệ) và file log thô.\n"
+            "- Đồng thời trích xuất luôn metadata học thuật + ngôn ngữ chính của tài liệu.\n\n"
+            f"Tên tệp: {filename}\n"
+            f"Tác giả người tải: {current_author or ''}\n"
+            f"Thống kê 100% số trang: tổng {profile['total_pages']} trang, trung bình {profile['avg_chars_per_page']} ký tự/trang, "
+            f"tỷ lệ trang phủ ảnh lớn ở thân sách: {int(profile.get('body_high_img_ratio', 0.0) * 100)}%, "
+            f"Chẩn đoán ONNX cần xác minh: rủi ro={profile.get('embedding_risk', 'clean')}, nghi nhóm={emb_cat} (độ tự tin lớp={int(emb_top_p * 100)}%).\n"
+            f"{kw_alert_line}\n"
+            "Trả về ĐÚNG JSON thuần với các khóa sau:\n"
+            "{\n"
+            '  "safety_level": "safe | nsfw_explicit | harmful_spam",\n'
+            '  "content_category": "academic_textbook | lecture_slides | exam_questions | academic_reference | manga_comic | fiction_novel | unrelated_junk | empty_unreadable",\n'
+            '  "is_academic_valid": true,\n'
+            '  "keyword_context_safe": true,\n'
+            + verdicts_schema_line
+            + '  "confidence": 92,\n'
+            '  "detected_language": "vi | en | zh | ja | ko | ru | de | fr",\n'
+            '  "rejection_reason_vi": "Chuỗi ngắn gọn tiếng Việt giải thích vì sao từ chối (rỗng nếu is_academic_valid=true và safe)",\n'
+            '  "subject": "Tên môn học / chuyên đề",\n'
+            '  "major": "Ngành học",\n'
+            '  "faculty": "Khoa / Bộ môn (hoặc rỗng)",\n'
+            '  "university": "Trường ĐH / Học viện / NXB (hoặc rỗng)",\n'
+            '  "author": "Tác giả (hoặc rỗng)",\n'
+            '  "academicLevel": "Đại học | Sau đại học | Cao đẳng | Tài liệu tham khảo"\n'
+            "}\n\n"
+            "--- NGỮ CẢNH RỘNG TỪ KHÓA / ONNX & MẪU NỘI DUNG PHÂN TẦNG ---\n"
+            f"{turn_excerpt}"
+        )
+
+        parts: List[Dict[str, Any]] = [{"text": prompt}]
+        for img_bytes in thumbs[:3]:
+            parts.append({
+                "inline_data": {
+                    "mime_type": "image/jpeg",
+                    "data": base64.b64encode(img_bytes).decode("ascii"),
                 }
-                reject_cat = "nsfw_explicit" if has_kw_alert and category == "academic_reference" else category
-                return _build_reject_result(
-                    category=reject_cat,
-                    reason=rej_reason or default_map.get(reject_cat, "Nội dung tài liệu không đạt chuẩn giáo trình/học liệu."),
-                    confidence=conf,
-                    severity="high" if has_kw_alert else "low",
-                    detected_language=det_lang,
-                )
+            })
 
-            # Làn Vàng (Hold): không thả lọt ca nghi ngờ hoặc ca dính từ khóa nhạy cảm chưa được AI xác nhận ngoại lệ học thuật
-            has_exercise_cues = bool(
-                re.search(
-                    r"\b(?:question|exercise|grammar|vocabulary|quiz|comprehension|bibliography|references|theorem|bài\s+tập|câu\s+hỏi|ngữ\s+pháp|đọc\s+hiểu|tài\s+liệu\s+tham\s+khảo)\b|\n\s*(?:1\.|2\.|\(?a\)|q\d)",
-                    sample_txt,
-                    re.IGNORECASE,
-                )
-            )
-            short_unverified_narrative = (
-                emb_cat == "fiction_novel"
-                and emb_top_p >= 0.55
-                and int(profile.get("total_chars", 0) or 0) < 3500
-                and acad_hits_cnt == 0
-                and not has_exercise_cues
-                and conf < 92
-            )
-            low_conf_clear = structural_suspect and conf < 80
-            unresolved_keyword_hit = has_kw_alert and not kw_context_verified
-            flagged = (
-                (not is_valid and conf >= 50)
-                or safety != "safe"
-                or low_conf_clear
-                or short_unverified_narrative
-                or unresolved_keyword_hit
-            )
-            if flagged:
-                if unresolved_keyword_hit:
-                    hold_cat = "nsfw_explicit"
-                    hold_reason = (
-                        rej_reason
-                        or "Phát hiện từ khóa 18+/chửi thề nhạy cảm nhưng chưa được AI xác nhận ngoại lệ học thuật; tạm chuyển vào Khu cách ly chờ Quản trị viên rà soát."
-                    )
-                else:
-                    hold_cat = (
-                        emb_cat
-                        if (short_unverified_narrative or low_conf_clear) and emb_cat != "none"
-                        else (category if category != "academic_reference" else (safety if safety != "safe" else "unrelated_junk"))
-                    )
-                    hold_reason = (
-                        rej_reason
-                        or "Tài liệu chưa đủ căn cứ học thuật và đang được tạm giữ ở Khu cách ly để Quản trị viên xác minh."
-                    )
-                return _build_reject_result(
-                    category=hold_cat,
-                    reason=hold_reason,
-                    confidence=conf,
-                    severity="low",
-                    detected_language=det_lang,
-                    skip_strike=True,
-                )
+        payload = {
+            "contents": [{"parts": parts}],
+            "generationConfig": {
+                "temperature": 0.1,
+                "responseMimeType": "application/json",
+            },
+        }
 
-            ai_uni = str(parsed.get("university") or "").strip()[:180]
-            extracted_meta = {
-                "subject": str(parsed.get("subject") or "").strip()[:140] or heur_meta["subject"],
-                "major": str(parsed.get("major") or "").strip()[:140] or heur_meta["major"],
-                "faculty": str(parsed.get("faculty") or "").strip()[:140] or heur_meta["faculty"],
-                "university": (ai_uni if is_valid_university(ai_uni) else "") or heur_meta["university"],
-                "author": str(parsed.get("author") or "").strip()[:100] or heur_meta["author"],
-                "academicLevel": str(parsed.get("academicLevel") or "").strip()[:60] or heur_meta["academicLevel"],
-            }
-            return {
-                "passed": True,
-                "flagged_review": False,
-                "skip_strike": False,
-                "moderation_status": "approved",
-                "moderation_category": category,
-                "moderation_reason": None,
-                "moderation_confidence": conf,
-                "severity": "low",
-                "detected_language": det_lang,
-                "metadata": extracted_meta,
-                "full_text_clean": profile.get("full_text_clean", ""),
-            }
-        except Exception as exc:
-            logger.warning("[PreScreener] Gemini attempt fallback: %s", exc)
-            continue
+        for data in iter_gemini_generate_responses(keys, payload, httpx, timeout=22.0):
+            try:
+                candidates = data.get("candidates") or []
+                if not candidates:
+                    prompt_fb = data.get("promptFeedback") or {}
+                    block_reason = str(prompt_fb.get("blockReason") or "")
+                    if block_reason in ("SAFETY", "PROHIBITED_CONTENT", "SEXUALLY_EXPLICIT"):
+                        return _build_reject_result(
+                            category="nsfw_explicit",
+                            reason="Bộ lọc an toàn AI phát hiện nội dung hình ảnh/văn bản nhạy cảm 18+ hoặc vi phạm chính sách.",
+                            confidence=94,
+                            severity="high",
+                        )
+                    continue
 
-    return _offline_or_hold_decision()
+                raw_text = (
+                    candidates[0].get("content", {}).get("parts", [{}])[0].get("text", "")
+                ).strip()
+                if not raw_text:
+                    continue
+                raw_text = re.sub(r"^```(?:json)?[ \t\r\n]*", "", raw_text, flags=re.IGNORECASE)
+                raw_text = re.sub(r"[ \t\r\n]*```$", "", raw_text).strip()
+                parsed = json.loads(raw_text)
+                if not isinstance(parsed, dict):
+                    continue
+
+                safety = str(parsed.get("safety_level") or "safe").strip().lower()
+                category = str(parsed.get("content_category") or "academic_reference").strip().lower()
+                is_valid = bool(parsed.get("is_academic_valid", True))
+                conf = int(max(0, min(100, float(parsed.get("confidence", 70) or 70))))
+                det_lang = str(parsed.get("detected_language") or "auto").strip().lower()
+                if det_lang not in ("vi", "en", "zh", "ja", "ko", "ru", "de", "fr"):
+                    det_lang = "auto"
+
+                rej_reason = str(parsed.get("rejection_reason_vi") or "").strip()
+
+                if safety in ("nsfw_explicit", "harmful_spam") and conf >= 70:
+                    return _build_reject_result(
+                        category=safety,
+                        reason=rej_reason or "Tài liệu chứa nội dung nhạy cảm 18+ hoặc spam độc hại không được phép tải lên.",
+                        confidence=conf,
+                        severity="high",
+                        detected_language=det_lang,
+                    )
+
+                kw_context_verified = parsed.get("keyword_context_safe") is True
+                explicit_kw_rejected = parsed.get("keyword_context_safe") is False
+                raw_verdicts = parsed.get("keyword_verdicts")
+                if is_multi_batch and isinstance(raw_verdicts, list) and raw_verdicts:
+                    verdict_map: Dict[int, bool] = {}
+                    for v_item in raw_verdicts:
+                        if isinstance(v_item, dict) and str(v_item.get("id", "")).isdigit():
+                            verdict_map[int(v_item["id"])] = v_item.get("safe") is True
+                    if any(v is False for v in verdict_map.values()):
+                        explicit_kw_rejected = True
+                    kw_context_verified = (
+                        len(verdict_map) >= len(batch_items)
+                        and all(verdict_map.get(i + 1) is True for i in range(len(batch_items)))
+                        and parsed.get("keyword_context_safe") is not False
+                    )
+                structural_suspect = bool(
+                    profile.get("has_comic_image_profile")
+                    or profile.get("fn_comic_fiction")
+                    or profile.get("embedding_risk") != "clean"
+                    or has_kw_alert
+                )
+                if not is_valid and (conf >= 75 or (structural_suspect and conf >= 60)):
+                    default_map = {
+                        "manga_comic": "Tài liệu được nhận diện là truyện tranh/comic/manga, không phải giáo trình học tập.",
+                        "fiction_novel": "Tài liệu được nhận diện là truyện/tiểu thuyết giải trí, không phục vụ học thuật.",
+                        "unrelated_junk": "Nội dung tài liệu không liên quan tới giáo trình, bài giảng hay đề thi học thuật.",
+                        "empty_unreadable": "Tài liệu không chứa nội dung chữ hợp lệ để bóc tách.",
+                    }
+                    reject_cat = "nsfw_explicit" if has_kw_alert and category == "academic_reference" else category
+                    return _build_reject_result(
+                        category=reject_cat,
+                        reason=rej_reason or default_map.get(reject_cat, "Nội dung tài liệu không đạt chuẩn giáo trình/học liệu."),
+                        confidence=conf,
+                        severity="high" if has_kw_alert else "low",
+                        detected_language=det_lang,
+                    )
+
+                has_exercise_cues = bool(
+                    re.search(
+                        r"\b(?:question|exercise|grammar|vocabulary|quiz|comprehension|bibliography|references|theorem|bài\s+tập|câu\s+hỏi|ngữ\s+pháp|đọc\s+hiểu|tài\s+liệu\s+tham\s+khảo)\b|\n\s*(?:1\.|2\.|\(?a\)|q\d)",
+                        sample_txt,
+                        re.IGNORECASE,
+                    )
+                )
+                short_unverified_narrative = (
+                    emb_cat == "fiction_novel"
+                    and emb_top_p >= 0.55
+                    and int(profile.get("total_chars", 0) or 0) < 3500
+                    and acad_hits_cnt == 0
+                    and not has_exercise_cues
+                    and conf < 92
+                )
+                low_conf_clear = structural_suspect and conf < 80
+                unresolved_keyword_hit = has_kw_alert and not kw_context_verified
+                flagged = (
+                    (not is_valid and conf >= 50)
+                    or safety != "safe"
+                    or low_conf_clear
+                    or short_unverified_narrative
+                    or unresolved_keyword_hit
+                )
+                if flagged:
+                    if explicit_kw_rejected:
+                        return _build_reject_result(
+                            category="nsfw_explicit",
+                            reason=rej_reason
+                            or "AI xác nhận có đoạn chứa ngôn từ phản cảm/thô tục hoặc 18+ lạc đề không đúng ngữ cảnh học thuật.",
+                            confidence=max(conf, 88),
+                            severity="high",
+                            detected_language=det_lang,
+                            skip_strike=False,
+                        )
+                    if unresolved_keyword_hit:
+                        hold_cat = "nsfw_explicit"
+                        hold_reason = (
+                            rej_reason
+                            or "Phát hiện từ khóa nhạy cảm nhưng chưa được AI xác nhận ngoại lệ học thuật; tạm chuyển vào Khu cách ly chờ Quản trị viên rà soát."
+                        )
+                    else:
+                        hold_cat = (
+                            emb_cat
+                            if (short_unverified_narrative or low_conf_clear) and emb_cat != "none"
+                            else (category if category != "academic_reference" else (safety if safety != "safe" else "unrelated_junk"))
+                        )
+                        hold_reason = (
+                            rej_reason
+                            or "Tài liệu chưa đủ căn cứ học thuật và đang được tạm giữ ở Khu cách ly để Quản trị viên xác minh."
+                        )
+                    return _build_reject_result(
+                        category=hold_cat,
+                        reason=hold_reason,
+                        confidence=conf,
+                        severity="low",
+                        detected_language=det_lang,
+                        skip_strike=True,
+                    )
+
+                ai_uni = str(parsed.get("university") or "").strip()[:180]
+                extracted_meta = {
+                    "subject": str(parsed.get("subject") or "").strip()[:140] or heur_meta["subject"],
+                    "major": str(parsed.get("major") or "").strip()[:140] or heur_meta["major"],
+                    "faculty": str(parsed.get("faculty") or "").strip()[:140] or heur_meta["faculty"],
+                    "university": (ai_uni if is_valid_university(ai_uni) else "") or heur_meta["university"],
+                    "author": str(parsed.get("author") or "").strip()[:100] or heur_meta["author"],
+                    "academicLevel": str(parsed.get("academicLevel") or "").strip()[:60] or heur_meta["academicLevel"],
+                }
+                return {
+                    "passed": True,
+                    "flagged_review": False,
+                    "skip_strike": False,
+                    "moderation_status": "approved",
+                    "moderation_category": category,
+                    "moderation_reason": None,
+                    "moderation_confidence": conf,
+                    "severity": "low",
+                    "detected_language": det_lang,
+                    "metadata": extracted_meta,
+                    "full_text_clean": profile.get("full_text_clean", ""),
+                }
+            except Exception as exc:
+                logger.warning("[PreScreener] Gemini attempt fallback: %s", exc)
+                continue
+
+        return _offline_or_hold_decision()
+
+    if kw_context_items:
+        # Gom tối đa 6 vị trí nhạy cảm (±550 ký tự/mục, tối đa 4 lượt = 24 đoạn) gửi AI kiểm tra trước:
+        # - Hễ có BẤT KỲ đoạn nào trong 24 đoạn bị AI đánh fail -> KẾT LUẬN VI PHẠM ngay (không chỉ cách ly nhẹ).
+        # - Chỉ khi cả 24 đoạn gửi AI đều PASS mà tổng số điểm nghi ngờ toàn tệp vẫn > 24
+        #   -> chuyển Khu cách ly (skip_strike=True) để Admin rà soát thêm phần vượt ngưỡng.
+        has_overflow_beyond_24 = len(kw_context_items) > 24
+        capped_items = kw_context_items[:24]
+        batch_size = 6
+        last_pass_res: Optional[Dict[str, Any]] = None
+        for b_start in range(0, len(capped_items), batch_size):
+            batch_slice = capped_items[b_start:b_start + batch_size]
+            turn_res = _run_gemini_turn(batch_slice)
+            if not turn_res.get("passed", False):
+                return turn_res
+            last_pass_res = turn_res
+        if has_overflow_beyond_24:
+            return _build_reject_result(
+                category="nsfw_explicit",
+                reason="Đã kiểm tra 24 đoạn đại diện với AI (tạm hợp lệ), nhưng toàn tệp có hơn 24 vị trí nhạy cảm chưa quét hết; tạm chuyển vào Khu cách ly để Quản trị viên duyệt trước khi phát hành.",
+                confidence=78,
+                severity="low",
+                detected_language=(last_pass_res or {}).get("detected_language", "auto"),
+                skip_strike=True,
+            )
+        if last_pass_res is not None:
+            return last_pass_res
+
+    return _run_gemini_turn(None)
 
 
 def screen_extracted_chunks_post_ocr(
@@ -1356,7 +1616,11 @@ def screen_extracted_chunks_post_ocr(
             severity="high",
         )
 
-    total_profanity_hits = sum(kw.get("profanity_hits", 0) for kw in chunk_kws)
+    total_profanity_hits = sum(
+        kw.get("profanity_hits", 0)
+        for kw in chunk_kws
+        if kw["medical_legal_hits"] == 0
+    )
     if total_profanity_hits >= 1:
         return _build_reject_result(
             category="nsfw_explicit",

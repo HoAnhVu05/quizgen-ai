@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { User, Hash, Shield, Check, X } from 'lucide-react';
 import type { QGroup, QGroupMessage } from '../../types';
 import { UserAvatar } from '../common/UserAvatar';
@@ -81,6 +81,41 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
   handleOpenUserProfile,
   ...rowProps
 }) => {
+  const prevGroupIdRef = useRef<string | null>(null);
+  const msgCount = activeGroup.messages?.length || 0;
+
+  const scrollToLatest = () => {
+    const el = chatContainerRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+    chatEndRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
+  };
+
+  // Khi mở hoặc chuyển sang ô chat mới (1-1, Kênh học tập, Chuyên đề), mặc định cuộn xuống đoạn chat cuối cùng
+  useLayoutEffect(() => {
+    if (prevGroupIdRef.current !== activeGroup.id) {
+      prevGroupIdRef.current = activeGroup.id;
+      isUserNearBottomRef.current = true;
+      scrollToLatest();
+      const raf = requestAnimationFrame(scrollToLatest);
+      const timer = window.setTimeout(scrollToLatest, 80);
+      return () => {
+        cancelAnimationFrame(raf);
+        window.clearTimeout(timer);
+      };
+    }
+  }, [activeGroup.id]);
+
+  // Khi tin nhắn bất đồng bộ tải xong hoặc có tin nhắn mới (nếu đang ở gần cuối), tiếp tục giữ ở cuối
+  useEffect(() => {
+    if (isUserNearBottomRef.current) {
+      scrollToLatest();
+      const raf = requestAnimationFrame(scrollToLatest);
+      return () => cancelAnimationFrame(raf);
+    }
+  }, [activeGroup.id, msgCount]);
+
   return (
     <div
       ref={chatContainerRef}
@@ -105,11 +140,11 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
               rounded="rounded-lg"
               className="cursor-pointer hover:opacity-90 transition-opacity shadow-2xs shrink-0"
               title={`Xem hồ sơ của ${activeInfo.displayName}`}
-              onClick={() => openUserProfile(activeInfo.partnerEmail, activeInfo.displayName)}
+              onClick={() => handleOpenUserProfile(activeInfo.partnerEmail, activeInfo.displayName)}
             />
             <div>
               <h4
-                onClick={() => openUserProfile(activeInfo.partnerEmail, activeInfo.displayName)}
+                onClick={() => handleOpenUserProfile(activeInfo.partnerEmail, activeInfo.displayName)}
                 className="text-sm font-bold text-slate-900 hover:text-[#008689] flex items-center gap-1.5 cursor-pointer hover:underline transition-colors"
                 title={`Xem hồ sơ của ${activeInfo.displayName}`}
               >
@@ -120,8 +155,8 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
             </div>
           </div>
           <p className="text-xs text-slate-600 leading-relaxed bg-slate-50 p-3 rounded-lg border border-slate-200">
-            Đây là không gian trao đổi chuyên môn trực tiếp riêng tư giữa bạn và{' '}
-            <strong>{activeInfo.displayName}</strong> ({activeInfo.displayRoleOrMembers}). Toàn bộ tài liệu giáo trình và câu hỏi thi chia sẻ tại đây được đồng bộ hai chiều.
+            Đây là không gian trao đổi trực tiếp riêng tư giữa bạn và{' '}
+            <strong>{activeInfo.displayName}</strong> ({activeInfo.displayRoleOrMembers}). Toàn bộ tài liệu và tin nhắn chia sẻ tại đây được đồng bộ hai chiều.
           </p>
           <div className="flex items-center gap-2">
             <button

@@ -1,23 +1,27 @@
 import json
 import os
+import re
 import uuid
 from datetime import datetime, timezone
 from typing import Optional, Dict, Any, List
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from sqlalchemy import select
 
-from ..database import get_db
+from ..database import get_db, DATABASE_URL
 from ..models import AdminAuditLogDB, AdminConfigDB
 from ..shared import (
     BASE_DIR,
+    DOC_DB_PATH,
+    is_postgres_active,
     get_auth_connection,
     get_doc_connection,
     get_exam_connection,
     get_payment_connection,
 )
-from shared.db_compat import read_social_store, write_social_store
+from shared.db_compat import open_db_connection, read_social_store, write_social_store
 
 router = APIRouter()
 
@@ -95,7 +99,15 @@ class CreateVoucherRequest(BaseModel):
 
 def _ensure_auth_custom_perm_column(conn):
     try:
-        cols = [r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()]
+        if is_postgres_active():
+            cols = {
+                str(r[0]).lower()
+                for r in conn.execute(
+                    "SELECT column_name FROM information_schema.columns WHERE table_name = 'users'"
+                ).fetchall()
+            }
+        else:
+            cols = {str(r[1]).lower() for r in conn.execute("PRAGMA table_info(users)").fetchall()}
         if "custom_permissions_json" not in cols:
             conn.execute("ALTER TABLE users ADD COLUMN custom_permissions_json TEXT")
             conn.commit()
@@ -274,7 +286,9 @@ def get_moderation_overview():
         with d_conn:
             for dr in d_conn.execute(
                 "SELECT id, user_id, name, total_pages, status, is_shared, sharing_scope, is_approved, created_at "
-                "FROM documents WHERE COALESCE(status, 'ready') NOT IN ('quarantined', 'appealing', 'rejected_final') "
+                "FROM documents WHERE COALESCE(status, 'ready') NOT IN ("
+                "'screening', 'awaiting_ocr_confirm', 'cancelled', 'quarantined', 'appealing', 'rejected_final'"
+                ") "
                 "ORDER BY created_at DESC LIMIT 50"
             ).fetchall():
                 docs.append(dict(dr))
@@ -286,25 +300,63 @@ def get_moderation_overview():
 
 @router.post("/moderation/documents/{doc_id}/action")
 def moderate_document(doc_id: str, req: ModerationActionRequest, db: Session = Depends(get_db)):
-    d_conn = get_doc_connection()
+    safe_doc_id = (doc_id or "").strip()
+    if not safe_doc_id or not re.fullmatch(r"[A-Za-z0-9._-]+", safe_doc_id) or ".." in safe_doc_id:
+        raise HTTPException(status_code=400, detail="Mã định danh tài liệu không hợp lệ.")
+
+    d_conn = open_db_connection(
+        DOC_DB_PATH,
+        search_path="documents,social,auth,public",
+        database_url=DATABASE_URL,
+        readonly=False,
+    )
     if not d_conn:
         raise HTTPException(status_code=500, detail="Không thể kết nối CSDL tài liệu.")
+
+    if req.action not in ("approve", "unapprove", "delete"):
+        d_conn.close()
+        raise HTTPException(status_code=400, detail="Hành động không hợp lệ.")
+
     with d_conn:
-        row = d_conn.execute("SELECT id, name FROM documents WHERE id = ?", (doc_id,)).fetchone()
+        row = d_conn.execute("SELECT id, name FROM documents WHERE id = ?", (safe_doc_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Không tìm thấy tài liệu.")
         doc_name = row["name"]
         if req.action == "approve":
-            d_conn.execute("UPDATE documents SET is_approved = 1, is_shared = 1, approved_by = ? WHERE id = ?", (req.actor_email or "Admin", doc_id))
+            d_conn.execute(
+                "UPDATE documents SET is_approved = 1, is_shared = 1, approved_by = ? WHERE id = ?",
+                (req.actor_email or "Admin", safe_doc_id),
+            )
+            d_conn.commit()
         elif req.action == "unapprove":
-            d_conn.execute("UPDATE documents SET is_approved = 0, is_shared = 0 WHERE id = ?", (doc_id,))
+            d_conn.execute("UPDATE documents SET is_approved = 0, is_shared = 0 WHERE id = ?", (safe_doc_id,))
+            d_conn.commit()
         elif req.action == "delete":
-            d_conn.execute("DELETE FROM document_chunks WHERE document_id = ?", (doc_id,))
-            d_conn.execute("DELETE FROM document_chapters WHERE document_id = ?", (doc_id,))
-            d_conn.execute("DELETE FROM documents WHERE id = ?", (doc_id,))
-        else:
-            raise HTTPException(status_code=400, detail="Hành động không hợp lệ.")
-        d_conn.commit()
+            deleted_via_service = False
+            doc_svc_url = os.getenv("DOCUMENT_SERVICE_URL", "http://127.0.0.1:8002").rstrip("/")
+            if "document-service" in doc_svc_url and not os.path.exists("/.dockerenv"):
+                doc_svc_url = "http://127.0.0.1:8002"
+            headers: Dict[str, str] = {
+                "X-User-Id": "usr-adm-quizgen",
+                "X-User-Role": "admin",
+                "X-User-Email": req.actor_email or "quizgen.ai.team@gmail.com",
+            }
+            gw_secret = os.getenv("INTERNAL_GATEWAY_SECRET", "").strip()
+            if gw_secret:
+                headers["X-Internal-Gateway-Secret"] = gw_secret
+            try:
+                with httpx.Client(timeout=15.0) as client:
+                    resp = client.delete(f"{doc_svc_url}/documents/{safe_doc_id}", headers=headers)
+                    if resp.status_code == 200:
+                        deleted_via_service = True
+            except Exception:
+                deleted_via_service = False
+
+            if not deleted_via_service:
+                d_conn.execute("DELETE FROM document_chunks WHERE document_id = ?", (safe_doc_id,))
+                d_conn.execute("DELETE FROM document_chapters WHERE document_id = ?", (safe_doc_id,))
+                d_conn.execute("DELETE FROM documents WHERE id = ?", (safe_doc_id,))
+                d_conn.commit()
 
     db.add(AdminAuditLogDB(
         actor_email=req.actor_email or "quizgen.ai.team@gmail.com",

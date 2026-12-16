@@ -37,12 +37,12 @@ export const AssignmentLiveMonitorModal: React.FC<AssignmentLiveMonitorModalProp
             </div>
             <div className="min-w-0">
               <h3 className="text-sm font-extrabold text-slate-900 truncate">
-                {isOverviewOnly ? 'Tổng quan & Thống kê:' : 'Lượt nộp bài & Cảnh báo SEB:'} {assignmentTitle || assignmentId}
+                {isOverviewOnly ? 'Tổng quan & Thống kê:' : 'Lượt nộp bài & Cảnh báo giám sát:'} {assignmentTitle || assignmentId}
               </h3>
               <p className="text-[11px] text-slate-500">
                 {isOverviewOnly
                   ? 'Tổng quan tình hình làm bài, điểm trung bình và thống kê câu hay sai'
-                  : 'Tự động cập nhật mỗi 5 giây · Tách riêng Lượt nộp bài và Cảnh báo SEB'}
+                  : 'Tự động cập nhật mỗi 5 giây · Tách riêng Lượt nộp bài và Cảnh báo giám sát'}
               </p>
             </div>
           </div>

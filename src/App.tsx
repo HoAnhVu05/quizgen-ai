@@ -374,6 +374,16 @@ const AppContent: React.FC = () => {
   const [inviteLinkTarget, setInviteLinkTarget] = useState<InviteLinkTarget | null>(null);
 
   useEffect(() => {
+    try {
+      const url = new URL(window.location.href);
+      const openStudy = (url.searchParams.get('openStudyGroup') || '').trim();
+      if (openStudy) {
+        sessionStorage.setItem('quizgen_pending_study_group_id', openStudy);
+        url.searchParams.delete('openStudyGroup');
+        url.searchParams.delete('openAssignment');
+        window.history.replaceState({}, '', url.toString());
+      }
+    } catch {}
     if (!isAuthenticated || !currentUser) return;
     try {
       const params = new URLSearchParams(window.location.search);
@@ -383,6 +393,16 @@ const AppContent: React.FC = () => {
         setInviteLinkTarget({ kind: 'study', code: joinStudy });
       } else if (joinQGroup) {
         setInviteLinkTarget({ kind: 'qgroup', code: joinQGroup });
+      }
+      if (currentUser.role === 'student') {
+        const pendingGid = (sessionStorage.getItem('quizgen_pending_study_group_id') || '').trim();
+        if (pendingGid) {
+          setCurrentScreen('dashboard');
+          setStudentTab('groups');
+          window.setTimeout(() => {
+            window.dispatchEvent(new CustomEvent('quizgen:student-open-study-group', { detail: { groupId: pendingGid } }));
+          }, 80);
+        }
       }
     } catch {}
   }, [isAuthenticated, currentUser]);
@@ -1970,7 +1990,11 @@ const AppContent: React.FC = () => {
         `Chào mừng Quản trị viên ${user.fullName} vào Trung tâm Quản trị Hệ thống!`
       );
     } else if (user.role === 'student') {
-      setStudentTab('overview');
+      let hasPendingGroup = false;
+      try {
+        hasPendingGroup = Boolean((sessionStorage.getItem('quizgen_pending_study_group_id') || '').trim());
+      } catch {}
+      setStudentTab(hasPendingGroup ? 'groups' : 'overview');
       setCurrentScreen('dashboard');
       handleShowToast(
         'success',
@@ -2817,18 +2841,30 @@ const AppContent: React.FC = () => {
             } catch {}
             setCurrentScreen('qgroup');
           }}
-          onSendFriendRequest={async (targetEmail, targetName) => {
+          onSendFriendRequest={async (targetEmail, targetName, targetRole) => {
             try {
               const email = targetEmail.trim().toLowerCase();
-              if (currentUser?.role === 'student') {
+              let resolvedTargetRole = String(targetRole || '').trim().toLowerCase();
+              if (currentUser?.role !== 'student' && !resolvedTargetRole) {
+                try {
+                  const luRes = await apiClient.fetch(`${API_BASE}/auth/users/lookup?email=${encodeURIComponent(email)}&for_profile=1`);
+                  if (luRes.ok) {
+                    const luData = await luRes.json().catch(() => null);
+                    resolvedTargetRole = String(luData?.user?.role || '').trim().toLowerCase();
+                  }
+                } catch {}
+              }
+              if (currentUser?.role === 'student' || resolvedTargetRole === 'student') {
                 const res = await apiClient.fetch(`${API_BASE}/student/social/friends/request`, {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({
                     target_email: email,
                     target_name: targetName || email.split('@')[0],
-                    sender_name: currentUser.fullName || '',
-                    sender_avatar_url: currentUser.avatarUrl || '',
+                    target_title: resolvedTargetRole === 'student' ? 'Sinh viên' : 'Giảng viên',
+                    sender_name: currentUser?.fullName || '',
+                    sender_title: currentUser?.role === 'student' ? 'Sinh viên' : (currentUser?.academicTitle || 'Giảng viên'),
+                    sender_avatar_url: currentUser?.avatarUrl || '',
                   }),
                 });
                 const data = await res.json().catch(() => ({}));

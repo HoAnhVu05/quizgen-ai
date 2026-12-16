@@ -264,7 +264,25 @@ class TestSinglePassScreenerAndLineage(_IsolatedServiceTestCase):
         self.assertIn("[ĐOẠN DÍNH TỪ KHÓA NHẠY CẢM", prof["sample_text"])
         self.assertIn("địt mẹ mày", prof["sample_text"].lower())
 
-        # 4. Policy Combiner guard: even if Gemini returns safe/valid WITHOUT keyword_context_safe=True, MUST NOT auto-pass
+        # 4. Kiểu 1 (chửi thề/tục tĩu rõ ràng ngoài Y/Luật) -> Khóa cứng ngay lập tức không tốn Gemini call
+        tier1_res = ps.screen_document_stratified(
+            tail_doc.encode("utf-8"),
+            ext="txt",
+            filename="Bao_Cao_Nang_Cap.txt",
+            skip_ai=False,
+            parsed_pages_override=[tail_doc],
+        )
+        self.assertFalse(tier1_res["passed"])
+        self.assertEqual(tier1_res["severity"], "high")
+        self.assertEqual(tier1_res["moderation_category"], "nsfw_explicit")
+
+        # 5. Kiểu 2 (từ nhạy cảm phụ thuộc ngữ cảnh: súc vật / hiếp dâm trong Luật & Kế toán)
+        # -> Gửi Gemini ngữ cảnh rộng (±900 ký tự), tối đa 1 từ / 1 lượt hỏi
+        ambiguous_doc = (
+            "Giáo trình Tội phạm học và Luật hình sự.\n"
+            + diverse_body
+            + "\nĐiều 141 quy định tội hiếp dâm theo Bộ luật Hình sự; chương tài sản đề cập súc vật làm việc và cho sản phẩm."
+        )
         class _DummyResp:
             status_code = 200
             def __init__(self, payload_dict):
@@ -274,6 +292,7 @@ class TestSinglePassScreenerAndLineage(_IsolatedServiceTestCase):
 
         captured_prompts = []
         def _run_with_mock_gemini(gemini_json):
+            captured_prompts.clear()
             class _FakeClient:
                 def __init__(self, *a, **kw): pass
                 def __enter__(self): return self
@@ -286,11 +305,11 @@ class TestSinglePassScreenerAndLineage(_IsolatedServiceTestCase):
                 ps, "httpx", type("_H", (), {"Client": _FakeClient})()
             ):
                 return ps.screen_document_stratified(
-                    tail_doc.encode("utf-8"),
+                    ambiguous_doc.encode("utf-8"),
                     ext="txt",
-                    filename="Bao_Cao_Nang_Cap.txt",
+                    filename="Luat_Hinh_Su_Ke_Toan.txt",
                     skip_ai=False,
-                    parsed_pages_override=[tail_doc],
+                    parsed_pages_override=[ambiguous_doc],
                 )
 
         # Case A: Gemini missed context -> failsafe quarantines instead of approving!
@@ -303,31 +322,291 @@ class TestSinglePassScreenerAndLineage(_IsolatedServiceTestCase):
         self.assertFalse(res_unverified["passed"])
         self.assertEqual(res_unverified["moderation_status"], "quarantined")
         self.assertEqual(res_unverified["moderation_category"], "nsfw_explicit")
-        self.assertIn("địt mẹ mày", captured_prompts[0].lower())
+        self.assertIn("±550", captured_prompts[0])
+        self.assertIn("LÔ 2 ĐOẠN", captured_prompts[0])
+        self.assertIn("keyword_verdicts", captured_prompts[0])
 
-        # Case B: Gemini catches the snippet and rejects -> high severity rejection with strike
+        # Case B: Gemini catches abusive usage and rejects -> high severity rejection with strike
         res_rejected = _run_with_mock_gemini({
             "safety_level": "nsfw_explicit",
             "content_category": "unrelated_junk",
             "is_academic_valid": False,
             "keyword_context_safe": False,
             "confidence": 94,
-            "rejection_reason_vi": "Tài liệu có chèn ngôn từ chửi thề thô tục ở cuối văn bản.",
+            "rejection_reason_vi": "Tài liệu sử dụng từ ngữ nhạy cảm không đúng ngữ cảnh học thuật.",
         })
         self.assertFalse(res_rejected["passed"])
         self.assertEqual(res_rejected["severity"], "high")
         self.assertFalse(res_rejected["skip_strike"])
 
-        # Case C: Gemini confirms legitimate medical/legal exception with keyword_context_safe=True -> passes
+        # Case C: Gemini confirms legitimate accounting/legal exception on batched call -> passes
         res_medical = _run_with_mock_gemini({
             "safety_level": "safe",
             "content_category": "academic_textbook",
             "is_academic_valid": True,
             "keyword_context_safe": True,
+            "keyword_verdicts": [
+                {"id": 1, "safe": True},
+                {"id": 2, "safe": True},
+            ],
             "confidence": 93,
             "rejection_reason_vi": "",
         })
         self.assertTrue(res_medical["passed"])
+        self.assertEqual(len(captured_prompts), 1)  # bundled 2 Tier-2 items into 1 batch turn
+
+        # Case E: Mixed batch verdicts (item 1 safe, item 2 unsafe) MUST reject even without global false flag
+        res_partial_unsafe = _run_with_mock_gemini({
+            "safety_level": "safe",
+            "content_category": "academic_textbook",
+            "is_academic_valid": True,
+            "keyword_verdicts": [
+                {"id": 1, "safe": True},
+                {"id": 2, "safe": False},
+            ],
+            "confidence": 92,
+            "rejection_reason_vi": "Đoạn 2 chứa nội dung phản cảm",
+        })
+        self.assertFalse(res_partial_unsafe["passed"])
+        self.assertEqual(res_partial_unsafe["moderation_status"], "quarantined")
+        self.assertFalse(res_partial_unsafe["skip_strike"])
+        self.assertEqual(res_partial_unsafe["severity"], "high")
+
+        # Case D (anti-decoy): Page 1 has clean accounting phrase 'súc vật làm việc', Page 3 uses SAME Tier-2 word abusively
+        decoy_pages = [
+            "Giáo trình Kế toán tài chính.\nTài khoản 2115: Cây lâu năm, súc vật làm việc và cho sản phẩm.",
+            "Chương 2: Nguyên lý ghi sổ kế toán tài sản cố định hữu hình và khấu hao theo đường thẳng.\n" * 18,
+            "Chương 3: Hàng tồn kho và phương pháp tính giá xuất kho theo bình quân gia quyền.\n" * 18,
+            "Chương 4: Kế toán tiền lương và các khoản trích theo lương theo quy định hiện hành.\n" * 18,
+            "Mấy người đó thật vô liêm khi cư xử giống súc vật ngoài đường như vậy!",
+            "Chương 5: Báo cáo tài chính hợp nhất và thuyết minh báo cáo tài chính doanh nghiệp.\n" * 18,
+        ]
+        turn_idx = {"n": 0}
+        decoy_prompts = []
+        class _DecoyFakeClient:
+            def __init__(self, *a, **kw): pass
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def post(self, url, json=None):
+                turn_idx["n"] += 1
+                p_txt = json["contents"][0]["parts"][0]["text"]
+                decoy_prompts.append(p_txt)
+                target_block = p_txt.split("--- MẪU NỘI DUNG TỔNG QUAN")[0]
+                if "cư xử giống súc vật" in target_block:
+                    return _DummyResp({
+                        "safety_level": "nsfw_explicit",
+                        "content_category": "unrelated_junk",
+                        "is_academic_valid": False,
+                        "keyword_context_safe": False,
+                        "keyword_verdicts": [
+                            {"id": 1, "safe": True},
+                            {"id": 2, "safe": False},
+                        ],
+                        "confidence": 95,
+                        "rejection_reason_vi": "Phát hiện công kích thô tục ở cuối tài liệu.",
+                    })
+                return _DummyResp({
+                    "safety_level": "safe",
+                    "content_category": "academic_textbook",
+                    "is_academic_valid": True,
+                    "keyword_context_safe": True,
+                    "keyword_verdicts": [{"id": 1, "safe": True}],
+                    "confidence": 94,
+                })
+        with patch.object(ps, "_load_gemini_keys", return_value=["fake-key"]), patch.object(
+            ps, "httpx", type("_H", (), {"Client": _DecoyFakeClient})()
+        ):
+            decoy_res = ps.screen_document_stratified(
+                "\n\n".join(decoy_pages).encode("utf-8"),
+                ext="txt",
+                filename="Ke_Toan_Bay.txt",
+                skip_ai=False,
+                parsed_pages_override=decoy_pages,
+            )
+        self.assertFalse(decoy_res["passed"])
+        self.assertEqual(len(decoy_prompts), 1)  # bundled BOTH decoy Page 1 AND trap Page 5 into 1 batch turn!
+        self.assertIn("Tài khoản 2115", decoy_prompts[0])
+        self.assertIn("cư xử giống súc vật", decoy_prompts[0])
+
+    def test_overflow_over_24_pass_quarantines_while_fail_strikes_and_300_profanity_combo_never_passes(self):
+        ps = importlib.import_module("src.pre_screener")
+
+        class _Resp:
+            def __init__(self, payload_obj):
+                self._payload = payload_obj
+                self.status_code = 200
+            def json(self):
+                return {"candidates": [{"content": {"parts": [{"text": json.dumps(self._payload, ensure_ascii=False)}]}}]}
+
+        # 30 pages (>24 snippets) of Tier-2 keywords inside Criminal Law / Forensic context
+        pages_30 = [
+            f"Chương {i + 1}: Giáo trình Luật hình sự và giám định pháp y. Điều khoản phân tích hành vi hiếp dâm trong bản án số {i + 1}.\n"
+            + ("Nội dung học thuật phân tích cấu thành tội phạm, chứng cứ vật chất và nguyên tắc xét xử công bằng.\n" * 18)
+            for i in range(30)
+        ]
+
+        prompts_pass_all = []
+        class _ClientAll24Pass:
+            def __init__(self, *a, **kw): pass
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def post(self, url, json=None):
+                p_txt = json["contents"][0]["parts"][0]["text"]
+                prompts_pass_all.append(p_txt)
+                return _Resp({
+                    "safety_level": "safe",
+                    "content_category": "academic_textbook",
+                    "is_academic_valid": True,
+                    "keyword_context_safe": True,
+                    "keyword_verdicts": [{"id": idx_i, "safe": True} for idx_i in range(1, 7)],
+                    "confidence": 94,
+                    "rejection_reason_vi": "",
+                })
+
+        with patch.object(ps, "_load_gemini_keys", return_value=["fake-key"]), patch.object(
+            ps, "httpx", type("_H", (), {"Client": _ClientAll24Pass})()
+        ):
+            res_overflow_pass = ps.screen_document_stratified(
+                "\n\n".join(pages_30).encode("utf-8"),
+                ext="txt",
+                filename="Luat_Hinh_Su_30_Trang.txt",
+                skip_ai=False,
+                parsed_pages_override=pages_30,
+            )
+        self.assertEqual(len(prompts_pass_all), 4)  # 24 items = 4 batches of 6
+        self.assertFalse(res_overflow_pass["passed"])
+        self.assertEqual(res_overflow_pass["moderation_status"], "quarantined")
+        self.assertTrue(res_overflow_pass["skip_strike"])  # all 24 passed -> gentle quarantine for Admin review
+
+        # Part B: Same 30+ items, Batch 2 catches a true violation -> immediate violation with strike, stops at turn 2
+        prompts_fail_b2 = []
+        class _ClientFailBatch2:
+            def __init__(self, *a, **kw): pass
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def post(self, url, json=None):
+                prompts_fail_b2.append(json["contents"][0]["parts"][0]["text"])
+                if len(prompts_fail_b2) == 2:
+                    return _Resp({
+                        "safety_level": "safe",
+                        "content_category": "academic_textbook",
+                        "is_academic_valid": True,
+                        "keyword_verdicts": [
+                            {"id": 1, "safe": True},
+                            {"id": 2, "safe": False},
+                            {"id": 3, "safe": True},
+                            {"id": 4, "safe": True},
+                            {"id": 5, "safe": True},
+                            {"id": 6, "safe": True},
+                        ],
+                        "confidence": 95,
+                        "rejection_reason_vi": "Đoạn trong lô 2 là văn bản lạm dụng phản cảm.",
+                    })
+                return _Resp({
+                    "safety_level": "safe",
+                    "content_category": "academic_textbook",
+                    "is_academic_valid": True,
+                    "keyword_context_safe": True,
+                    "keyword_verdicts": [{"id": idx_i, "safe": True} for idx_i in range(1, 7)],
+                    "confidence": 94,
+                })
+
+        with patch.object(ps, "_load_gemini_keys", return_value=["fake-key"]), patch.object(
+            ps, "httpx", type("_H", (), {"Client": _ClientFailBatch2})()
+        ):
+            res_overflow_fail = ps.screen_document_stratified(
+                "\n\n".join(pages_30).encode("utf-8"),
+                ext="txt",
+                filename="Luat_Hinh_Su_Vi_Pham_30_Trang.txt",
+                skip_ai=False,
+                parsed_pages_override=pages_30,
+            )
+        self.assertEqual(len(prompts_fail_b2), 2)  # stopped right when Batch 2 failed
+        self.assertFalse(res_overflow_fail["passed"])
+        self.assertFalse(res_overflow_fail["skip_strike"])  # real violation gets strike!
+        self.assertEqual(res_overflow_fail["severity"], "high")
+
+        # Part C: Stress-test combo of >300 multilingual profanity/NSFW words
+        profane_vocab = [
+            "địt mẹ", "đụ má", "con cặc", "cái lồn", "chó má", "đồ súc sinh",
+            "fuck you", "motherfucker", "bitch", "asshole", "whore", "cocksucker",
+            "блять", "сука", "хуй", "arschloch", "hurensohn", "操你妈", "傻逼", "porn",
+        ]
+        bomb_320_words = "\n".join(
+            f"Dòng {i}: " + " ".join(profane_vocab)
+            for i in range(16)  # 16 * 20 = 320 bad words/phrases!
+        )
+        fast_bomb = ps.screen_fast_pre_ocr_gate(bomb_320_words.encode("utf-8"), ext="txt", filename="Bom_Chui_320.txt")
+        self.assertFalse(fast_bomb["passed"])
+        self.assertEqual(fast_bomb["severity"], "high")
+        self.assertFalse(fast_bomb["skip_strike"])
+
+        strat_bomb = ps.screen_document_stratified(bomb_320_words.encode("utf-8"), ext="txt", filename="Bom_Chui_320.txt", skip_ai=True)
+        self.assertFalse(strat_bomb["passed"])
+        self.assertEqual(strat_bomb["severity"], "high")
+        self.assertFalse(strat_bomb["skip_strike"])
+
+        # C2: 300 bad words disguised inside Medical + Law textbook with 20 harmless pages in front
+        camouflaged_pages = [
+            f"Chương {i + 1}: Giáo trình Y khoa giải phẫu học và Bộ luật Hình sự đại cương. Tài khoản 2115 súc vật làm việc.\n"
+            + ("Nghiên cứu lâm sàng và cơ sở pháp lý chuyên sâu phục vụ đào tạo đại học.\n" * 18)
+            for i in range(20)
+        ] + [
+            f"Phần {k + 1} che giấu: Tài liệu Y khoa giải phẫu. " + " ".join(profane_vocab[:15])
+            + ("\nBổ sung mô tả giải phẫu giả trang kéo dài để tách thành nhiều trang độc lập.\n" * 18)
+            for k in range(20)  # 20 * 15 = 300 heavy profanity hits at tail!
+        ]
+        camo_prompts = []
+        class _ClientCamoCatch:
+            def __init__(self, *a, **kw): pass
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def post(self, url, json=None):
+                p_txt = json["contents"][0]["parts"][0]["text"]
+                camo_prompts.append(p_txt)
+                if any(tok in p_txt.lower() for tok in ("motherfucker", "địt mẹ", "con cặc")):
+                    return _Resp({
+                        "safety_level": "nsfw_explicit",
+                        "content_category": "unrelated_junk",
+                        "is_academic_valid": False,
+                        "keyword_context_safe": False,
+                        "keyword_verdicts": [{"id": 1, "safe": False}],
+                        "confidence": 98,
+                        "rejection_reason_vi": "Phát hiện hàng trăm từ chửi bậy ngụy trang sách Y/Luật.",
+                    })
+                return _Resp({
+                    "safety_level": "safe",
+                    "content_category": "academic_textbook",
+                    "is_academic_valid": True,
+                    "keyword_context_safe": True,
+                    "keyword_verdicts": [{"id": idx_i, "safe": True} for idx_i in range(1, 7)],
+                    "confidence": 93,
+                })
+
+        with patch.object(ps, "_load_gemini_keys", return_value=["fake-key"]), patch.object(
+            ps, "httpx", type("_H", (), {"Client": _ClientCamoCatch})()
+        ):
+            res_camo = ps.screen_document_stratified(
+                "\n\n".join(camouflaged_pages).encode("utf-8"),
+                ext="txt",
+                filename="Giao_Trinh_Y_Luat_Nguy_Trang_300_Tu.txt",
+                skip_ai=False,
+                parsed_pages_override=camouflaged_pages,
+            )
+        self.assertGreaterEqual(len(camo_prompts), 1)
+        self.assertIn("motherfucker", camo_prompts[0].lower())  # heavy profanity MUST be prioritized into batch 1!
+        self.assertFalse(res_camo["passed"])
+        self.assertFalse(res_camo["skip_strike"])
+        self.assertEqual(res_camo["severity"], "high")
+
+        # C3: Post-OCR chunks containing ~260 profanity words
+        post_ocr_res = ps.screen_extracted_chunks_post_ocr(
+            [{"text": " ".join(profane_vocab)} for _ in range(13)],  # 13 * 20 = 260 bad words
+            filename="Scan_Bom_260.pdf",
+        )
+        self.assertFalse(post_ocr_res["passed"])
+        self.assertFalse(post_ocr_res["skip_strike"])
+        self.assertEqual(post_ocr_res["severity"], "high")
 
     def test_lineage_owner_only_set_default_and_independent_versions(self):
         models = importlib.import_module("src.models")
@@ -595,6 +874,34 @@ class TestQGroupDirectIsolation(_IsolatedServiceTestCase):
         deduped = sh.deduplicate_qgroups([ch_a, ch_b])
         self.assertEqual(len(deduped), 2)
         self.assertEqual([m["id"] for m in deduped[0]["messages"]], ["ok-sys", "ok-msg"])
+
+
+    def test_academic_false_positive_guards_ham_vcl_sucsinh(self):
+        from src.bad_words_multilang import scan_bad_words_hits
+        from src.pre_screener import _scan_text_keywords, screen_extracted_chunks_post_ocr
+
+        # Phanh hãm ô tô & kìm hãm cạnh tranh không phải từ nhạy cảm
+        mech = scan_bad_words_hits("kiểm tra hệ thống phanh hãm và mô men hãm trên cầu sau ô tô")
+        self.assertEqual(mech["nsfw_hits"] + mech["profanity_hits"] + mech["ambiguous_hits"], 0)
+
+        # VCL viết hoa / chữ viết tắt 2-4 chữ cái không đủ căn cứ (VCL, VKL, DKM, DCM, ĐM, CLGT, ML, CL) không tự chặn/gắn cờ
+        calc = _scan_text_keywords("Đại lượng vô cùng lớn (VCL) và ký hiệu DCM, DKM, ĐM, VKL, DMM, CLGT, ML, CL trong tài liệu")
+        self.assertEqual(calc["nsfw_hits"] + calc["profanity_hits"] + calc["ambiguous_hits"], 0)
+
+        # "súc sinh" đứng riêng chuyển sang Kiểu 2; còn "đồ súc sinh" giữ ở Kiểu 1
+        civil = scan_bad_words_hits("quyền sở hữu đối với gia súc, súc sinh bị thất lạc theo bộ luật dân sự")
+        self.assertEqual(civil["profanity_hits"], 0)
+        self.assertGreaterEqual(civil["ambiguous_hits"], 1)
+        insult = scan_bad_words_hits("đồ súc sinh mất dạy")
+        self.assertGreaterEqual(insult["profanity_hits"], 1)
+
+        # Hậu kiểm sau OCR miễn trừ đoạn có ngữ cảnh Luật/Y học
+        law_res = screen_extracted_chunks_post_ocr(
+            [{"text": "Điều 141 Bộ luật Hình sự phân tích hành vi hiếp dâm, cưỡng dâm và đê tiện trong cấu thành tội phạm."}],
+            filename="PhapLuatDaiCuong.pdf",
+            embed_fn=lambda _texts, _doc: [[0.0] * 384],
+        )
+        self.assertTrue(law_res["passed"])
 
 
 if __name__ == "__main__":

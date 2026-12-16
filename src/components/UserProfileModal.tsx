@@ -50,6 +50,13 @@ const ACADEMIC_TITLES = [
   { value: 'GS. TS.', label: 'GS. TS. (Giáo sư)' },
 ];
 
+const STUDENT_TITLES = [
+  { value: '', label: 'Không có' },
+  { value: 'Sinh viên', label: 'Sinh viên (Đại học / CĐ)' },
+  { value: 'Học sinh', label: 'Học sinh (THPT / THCS)' },
+  { value: 'Học viên', label: 'Học viên (Cao học / Khóa học)' },
+];
+
 export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   isOpen,
   onClose,
@@ -57,6 +64,8 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   onUpdateProfile,
   onShowToast,
 }) => {
+  const isStudent = currentUser?.role === 'student';
+  const titleOptions = isStudent ? STUDENT_TITLES : ACADEMIC_TITLES;
   const [activeTab, setActiveTab] = useState<'profile' | 'academic' | 'security'>('profile');
   const [draftTitle, setDraftTitle] = useState('');
   const [draftName, setDraftName] = useState('');
@@ -275,14 +284,18 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="text-lg font-bold text-white truncate">
                   {draftTitle ? `${draftTitle} ` : ''}
-                  {draftName || 'Giảng viên UTH'}
+                  {draftName || (isStudent ? 'Học sinh / Sinh viên' : 'Giảng viên UTH')}
                 </h3>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/20 text-white border border-white/30 backdrop-blur-xs">
-                  {currentUser?.role === 'admin' ? 'Quản trị viên Hệ thống' : 'Giảng viên Học thuật'}
+                  {currentUser?.role === 'admin'
+                    ? 'Quản trị viên Hệ thống'
+                    : isStudent
+                    ? 'Học sinh / Sinh viên'
+                    : 'Giảng viên Học thuật'}
                 </span>
               </div>
               <p className="text-xs text-teal-100 truncate mt-0.5">
-                {currentUser?.email || 'giangvien@ut.edu.vn'}
+                {currentUser?.email || (isStudent ? 'sinhvien@ut.edu.vn' : 'giangvien@ut.edu.vn')}
               </p>
               {(draftFaculty || draftUniversity) ? (
                 <p className="text-[11px] text-teal-200/90 truncate mt-0.5">
@@ -305,7 +318,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               }`}
             >
               <User className="w-3.5 h-3.5" />
-              <span>Hồ sơ & Học vị</span>
+              <span>{isStudent ? 'Thông tin cá nhân' : 'Hồ sơ & Học vị'}</span>
             </button>
             <button
               type="button"
@@ -318,7 +331,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               }`}
             >
               <BookOpen className="w-3.5 h-3.5" />
-              <span>Khoa & Bộ môn</span>
+              <span>{isStudent ? 'Trường & Học tập' : 'Khoa & Bộ môn'}</span>
             </button>
             <button
               type="button"
@@ -422,13 +435,13 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 </div>
               </div>
 
-              {/* Academic Title Grid */}
+              {/* Academic / Student Title Grid */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
-                  1. Học vị / Học hàm Giảng viên
+                  {isStudent ? '1. Đối tượng / Bậc học' : '1. Học vị / Học hàm Giảng viên'}
                 </label>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {ACADEMIC_TITLES.map((t, idx) => {
+                  {titleOptions.map((t, idx) => {
                     const isSelected = draftTitle === t.value;
                     return (
                       <button
@@ -450,7 +463,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 </div>
               </div>
 
-              {/* Full Name & Staff ID Grid */}
+              {/* Full Name & Staff/Student ID Grid */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
@@ -481,7 +494,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                    Mã số Giảng viên / Cán bộ
+                    {isStudent ? 'Mã số Sinh viên / Học sinh' : 'Mã số Giảng viên / Cán bộ'}
                   </label>
                   <div className="relative">
                     <Hash className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5" />
@@ -490,18 +503,18 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                       type="text"
                       value={draftStaffId}
                       onChange={(e) => setDraftStaffId(e.target.value)}
-                      placeholder="Ví dụ: GV2024-001"
+                      placeholder={isStudent ? 'Ví dụ: 060205012615' : 'Ví dụ: GV2024-001'}
                       className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-[#008689] text-xs font-mono font-semibold text-slate-800 outline-none"
                     />
                   </div>
                 </div>
               </div>
 
-              {/* Position & Phone */}
+              {/* Position/Class & Phone */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                    Chức vụ / Vị trí học thuật
+                    {isStudent ? 'Lớp / Niên khóa' : 'Chức vụ / Vị trí học thuật'}
                   </label>
                   <div className="relative">
                     <Briefcase className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5" />
@@ -510,7 +523,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                       type="text"
                       value={draftPosition}
                       onChange={(e) => setDraftPosition(e.target.value)}
-                      placeholder="Ví dụ: Giảng viên chính, Trưởng Bộ môn..."
+                      placeholder={isStudent ? 'Ví dụ: CNTT K23, Lớp 12A1...' : 'Ví dụ: Giảng viên chính, Trưởng Bộ môn...'}
                       className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-[#008689] text-xs font-semibold text-slate-800 outline-none"
                     />
                   </div>
@@ -558,14 +571,18 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               {/* Bio */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  Tiểu sử & Giới thiệu học thuật
+                  {isStudent ? 'Giới thiệu bản thân & Mục tiêu học tập' : 'Tiểu sử & Giới thiệu học thuật'}
                 </label>
                 <textarea
                   data-testid="profile-bio-input"
                   rows={2}
                   value={draftBio}
                   onChange={(e) => setDraftBio(e.target.value)}
-                  placeholder="Ví dụ: Giảng viên có kinh nghiệm nghiên cứu và giảng dạy chuyên sâu..."
+                  placeholder={
+                    isStudent
+                      ? 'Ví dụ: Sinh viên năm 3 ngành CNTT, đang ôn luyện thi các học phần chuyên ngành...'
+                      : 'Ví dụ: Giảng viên có kinh nghiệm nghiên cứu và giảng dạy chuyên sâu...'
+                  }
                   className="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-[#008689] text-xs text-slate-800 outline-none resize-none"
                 />
               </div>
@@ -578,7 +595,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                    1. Trường Đại học / Học viện
+                    {isStudent ? '1. Trường Đại học / THPT' : '1. Trường Đại học / Học viện'}
                   </label>
                   <div className="relative flex items-center">
                     <Building2 className="w-4 h-4 text-slate-400 absolute left-3.5" />
@@ -606,7 +623,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                    Phòng làm việc / Lab
+                    {isStudent ? 'Cơ sở học / Khu vực' : 'Phòng làm việc / Lab'}
                   </label>
                   <div className="relative flex items-center">
                     <MapPin className="w-4 h-4 text-slate-400 absolute left-3.5" />
@@ -615,7 +632,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                       type="text"
                       value={draftOffice}
                       onChange={(e) => setDraftOffice(e.target.value)}
-                      placeholder="Ví dụ: P. A2-304, Lab AI"
+                      placeholder={isStudent ? 'Ví dụ: Cơ sở 1 - Bình Thạnh' : 'Ví dụ: P. A2-304, Lab AI'}
                       className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-[#008689] text-xs font-semibold text-slate-800 outline-none"
                     />
                   </div>
@@ -626,7 +643,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                    2. Khoa / Viện đào tạo
+                    {isStudent ? '2. Khoa / Khối lớp' : '2. Khoa / Viện đào tạo'}
                   </label>
                   <input
                     data-testid="profile-faculty-input"
@@ -651,7 +668,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                    3. Bộ môn trực thuộc
+                    {isStudent ? '3. Ngành học / Chuyên ngành' : '3. Bộ môn trực thuộc'}
                   </label>
                   <input
                     data-testid="profile-dept-input"
@@ -659,7 +676,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                     list="profile-dept-list"
                     value={draftDept}
                     onChange={(e) => setDraftDept(e.target.value)}
-                    placeholder="Ví dụ: Bộ môn Kỹ thuật Phần mềm"
+                    placeholder={isStudent ? 'Ví dụ: Công nghệ Thông tin' : 'Ví dụ: Bộ môn Kỹ thuật Phần mềm'}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-[#008689] text-xs font-semibold text-slate-800 outline-none"
                   />
                   <datalist id="profile-dept-list">
@@ -678,7 +695,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               {/* Primary Subject */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  4. Học phần giảng dạy phụ trách chính
+                  {isStudent ? '4. Môn học đang ôn luyện' : '4. Học phần giảng dạy phụ trách chính'}
                 </label>
                 <input
                   data-testid="profile-subjects-input"
@@ -703,7 +720,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
               {/* Research Interests */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  5. Hướng nghiên cứu chuyên sâu
+                  {isStudent ? '5. Sở thích & Lĩnh vực quan tâm' : '5. Hướng nghiên cứu chuyên sâu'}
                 </label>
                 <input
                   data-testid="profile-research-input"
@@ -738,7 +755,11 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 <div className="p-3.5 rounded-xl border border-slate-200 bg-white space-y-1">
                   <span className="text-[11px] font-semibold text-slate-400 uppercase">Quyền hạn trong hệ thống</span>
                   <p className="text-xs font-bold text-slate-800">
-                    {currentUser?.role === 'admin' ? 'Quản trị viên (Toàn quyền)' : 'Giảng viên (Khảo thí & Đề thi)'}
+                    {currentUser?.role === 'admin'
+                      ? 'Quản trị viên (Toàn quyền)'
+                      : isStudent
+                      ? 'Học sinh / Sinh viên (Học tập & Thi thử)'
+                      : 'Giảng viên (Khảo thí & Đề thi)'}
                   </p>
                 </div>
 

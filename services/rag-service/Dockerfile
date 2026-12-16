@@ -17,6 +17,8 @@ RUN groupadd -r -g 10001 appgroup \
     && chown -R appuser:appgroup /app /home/appuser
 
 ENV HOME=/home/appuser
+ENV MALLOC_ARENA_MAX=2
+ENV TOKENIZERS_PARALLELISM=false
 USER appuser
 
 EXPOSE 8003

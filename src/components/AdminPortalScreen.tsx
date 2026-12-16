@@ -141,6 +141,14 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
   const [isSecretCommandCenterOpen, setIsSecretCommandCenterOpen] = useState(false);
   const [showQuickHealthModal, setShowQuickHealthModal] = useState(false);
   const [showQuickThemeModal, setShowQuickThemeModal] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    tone: 'danger' | 'primary';
+    onConfirm: () => Promise<void> | void;
+  } | null>(null);
+  const [isConfirmBusy, setIsConfirmBusy] = useState(false);
   const [vmMetrics, setVmMetrics] = useState<VmHardwareMetrics | null>(null);
   const [isFetchingVmMetrics, setIsFetchingVmMetrics] = useState(false);
   const [librarySubView, setLibrarySubView] = useState<'library' | 'moderation' | 'quarantine'>('library');
@@ -325,8 +333,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
     }
   };
 
-  const handleCancelPipeline = async (task: any) => {
-    if (!confirm(`Bạn có chắc chắn muốn hủy tác vụ "${task.title}" để giải phóng tài nguyên CPU/RAM?`)) return;
+  const executeCancelPipeline = async (task: any) => {
     setIsCancelingTaskId(task.id);
     try {
       const res = await apiClient.fetch(`${API_BASE}/admin/pipelines/${task.id}/cancel`, { method: 'POST' });
@@ -342,6 +349,16 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
     } finally {
       setIsCancelingTaskId(null);
     }
+  };
+
+  const handleCancelPipeline = async (task: any): Promise<void> => {
+    setConfirmAction({
+      title: 'Xác nhận hủy tác vụ',
+      message: `Bạn có chắc chắn muốn hủy tác vụ "${task.title}" để giải phóng tài nguyên CPU/RAM?`,
+      confirmLabel: 'Hủy tác vụ',
+      tone: 'danger',
+      onConfirm: () => executeCancelPipeline(task),
+    });
   };
 
   // ─── Tải dữ liệu thực tế 100% từ Database qua Admin Service (Zero Mock) ────
@@ -453,10 +470,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
   };
 
   // ─── Admin duyệt đơn hàng thủ công ──────────────────────────────────────────
-  const handleApproveOrder = async (order: OrderItem) => {
-    if (!window.confirm(`Xác nhận duyệt thanh toán thủ công cho đơn hàng #${order.order_code} (${order.plan_name} - ${order.amount_vnd.toLocaleString('vi-VN')}đ)?`)) {
-      return;
-    }
+  const executeApproveOrder = async (order: OrderItem) => {
     setApprovingOrderId(order.id);
     try {
       const res = await apiClient.fetch(`${API_BASE}/payment/admin/orders/${order.id}/approve`, {
@@ -479,6 +493,16 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
     } finally {
       setApprovingOrderId(null);
     }
+  };
+
+  const handleApproveOrder = async (order: OrderItem): Promise<void> => {
+    setConfirmAction({
+      title: 'Xác nhận duyệt thanh toán thủ công',
+      message: `Xác nhận duyệt thanh toán thủ công cho đơn hàng #${order.order_code} (${order.plan_name} - ${order.amount_vnd.toLocaleString('vi-VN')}đ)?`,
+      confirmLabel: 'Duyệt đơn hàng',
+      tone: 'primary',
+      onConfirm: () => executeApproveOrder(order),
+    });
   };
 
   // ─── Admin từ chối / hủy đơn hàng thủ công (kèm lý do) ─────────────────────
@@ -2682,6 +2706,51 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
         onClose={() => setShowQuickThemeModal(false)}
         currentUserEmail={currentUser?.email}
       />
+
+      {/* ── MODAL XÁC NHẬN THAO TÁC QUẢN TRỊ ── */}
+      {confirmAction && (
+        <div
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"
+          data-testid="admin-confirm-modal"
+        >
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-5 space-y-4">
+            <h3 className="text-base font-bold text-slate-900">{confirmAction.title}</h3>
+            <p className="text-sm text-slate-600 leading-relaxed">{confirmAction.message}</p>
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                data-testid="admin-confirm-modal-cancel-btn"
+                disabled={isConfirmBusy}
+                onClick={() => setConfirmAction(null)}
+                className="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                Hủy bỏ
+              </button>
+              <button
+                type="button"
+                data-testid="admin-confirm-modal-confirm-btn"
+                disabled={isConfirmBusy}
+                onClick={async () => {
+                  setIsConfirmBusy(true);
+                  try {
+                    await confirmAction.onConfirm();
+                    setConfirmAction(null);
+                  } finally {
+                    setIsConfirmBusy(false);
+                  }
+                }}
+                className={`px-4 py-2 rounded-xl text-sm font-semibold text-white transition-colors cursor-pointer disabled:opacity-50 ${
+                  confirmAction.tone === 'danger'
+                    ? 'bg-rose-600 hover:bg-rose-700'
+                    : 'bg-emerald-600 hover:bg-emerald-700'
+                }`}
+              >
+                {isConfirmBusy ? 'Đang xử lý...' : confirmAction.confirmLabel}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── QUANTA ADMIN AI COPILOT & BÀN TAY ẢO TỰ TRỎ (CÔ LẬP 100% KHỎI GIẢNG VIÊN) ── */}
       {!isSecretCommandCenterOpen && (

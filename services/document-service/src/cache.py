@@ -333,5 +333,39 @@ class RedisCacheClient:
             return dict(mem_val)
         return None
 
+    # -------------------------------------------------------------
+    # 6. Per-Document Live Cancellation Flag (task:cancel:{document_id})
+    # -------------------------------------------------------------
+    def set_cancel_flag(self, document_id: str, ttl: int = 3600) -> bool:
+        key = f"task:cancel:{document_id}"
+        try:
+            if self.is_connected and self.client:
+                self.client.set(key, "1", ex=ttl)
+        except Exception as e:
+            logger.warning(f"[CACHE] Redis set_cancel_flag error: {e}")
+        self._mem_set(key, "1", ttl=ttl)
+        return True
+
+    def is_cancel_requested(self, document_id: str) -> bool:
+        key = f"task:cancel:{document_id}"
+        try:
+            if self.is_connected and self.client:
+                if self.client.exists(key):
+                    return True
+        except Exception as e:
+            logger.warning(f"[CACHE] Redis is_cancel_requested error: {e}")
+        return self._mem_exists(key)
+
+    def clear_cancel_flag(self, document_id: str) -> bool:
+        key = f"task:cancel:{document_id}"
+        try:
+            if self.is_connected and self.client:
+                self.client.delete(key)
+        except Exception as e:
+            logger.warning(f"[CACHE] Redis clear_cancel_flag error: {e}")
+        if key in self._memory_store:
+            del self._memory_store[key]
+        return True
+
 # Singleton instance
 cache = RedisCacheClient()

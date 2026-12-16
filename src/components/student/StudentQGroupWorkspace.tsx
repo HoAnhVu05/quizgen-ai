@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, MessageCircle, Plus, UserPlus } from 'lucide-react';
 import { apiClient, API_BASE } from '../../services/apiClient';
 import type { QGroup, UserProfile } from '../../types';
@@ -51,6 +51,17 @@ export const StudentQGroupWorkspace: React.FC<StudentQGroupWorkspaceProps> = ({
 
   const ws = useStudentSocialWorkspace(currentUser, safeToast);
   const [showMobileChat, setShowMobileChat] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem('quizgen_pending_study_group_id')) {
+        setShowMobileChat(true);
+      }
+    } catch {}
+    const onOpenStudyGroup = () => setShowMobileChat(true);
+    window.addEventListener('quizgen:student-open-study-group', onOpenStudyGroup);
+    return () => window.removeEventListener('quizgen:student-open-study-group', onOpenStudyGroup);
+  }, []);
   const [menuGroupId, setMenuGroupId] = useState<string | null>(null);
   const [chatInput, setChatInput] = useState('');
   const [isMentionOpen, setIsMentionOpen] = useState(false);
@@ -299,7 +310,10 @@ export const StudentQGroupWorkspace: React.FC<StudentQGroupWorkspaceProps> = ({
             setMenuGroupId((p) => (p === gid ? null : gid));
           }}
           onViewProfile={(g) => {
-            if (g.directPartnerEmail) openUserProfile(g.directPartnerEmail, g.directPartnerName || g.name);
+            if (g.directPartnerEmail) {
+              const st = getFriendshipState(g.directPartnerEmail);
+              openUserProfile(g.directPartnerEmail, g.directPartnerName || g.name, st.type === 'friend', st.type === 'sent_pending');
+            }
             setMenuGroupId(null);
           }}
           onViewDetails={() => {
@@ -343,7 +357,10 @@ export const StudentQGroupWorkspace: React.FC<StudentQGroupWorkspaceProps> = ({
               onToggleStarred={() => ws.toggleStar(activeGroup.id)}
               onBackToMobileList={() => setShowMobileChat(false)}
               onOpenProfile={(email, name) => {
-                if (email) openUserProfile(email, name);
+                if (email) {
+                  const st = getFriendshipState(email);
+                  openUserProfile(email, name, st.type === 'friend', st.type === 'sent_pending');
+                }
               }}
               onOpenDetails={(_, tab = 'about') => {
                 setDetailsTab(tab);
@@ -426,7 +443,10 @@ export const StudentQGroupWorkspace: React.FC<StudentQGroupWorkspaceProps> = ({
               handleSaveEditMessage={(msgId) => void ws.mutateActiveMessage('edit', msgId, ws.editText)}
               handleJumpToMessage={handleJumpToMessage}
               handleOpenUserProfile={(em, nm) => {
-                if (em) openUserProfile(em, nm || undefined);
+                if (em) {
+                  const st = getFriendshipState(em);
+                  openUserProfile(em, nm || undefined, st.type === 'friend', st.type === 'sent_pending');
+                }
               }}
               handleStartReply={(msg) => ws.setReplyingToMessage(msg)}
               handleStartEditMessage={(msg) => {

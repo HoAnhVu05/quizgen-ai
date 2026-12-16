@@ -23,6 +23,11 @@ import { UserProfile, UserRole } from '../../types';
 import { formatVietnameseDateTime } from '../../utils/dateUtils';
 import { AdminGrantPlanModal, GrantPlanPayload } from './AdminGrantPlanModal';
 import { AdminResetPasswordModal, ResetPasswordPayload } from './AdminResetPasswordModal';
+import {
+  normalizeAllowlistedAscii,
+  sanitizeStorageProfile,
+  serializeSafeStorageObject,
+} from '../../utils/safeStorageValue';
 import { AdminImportUsersModal } from './AdminImportUsersModal';
 import { AdminSoftDeleteModal } from './AdminSoftDeleteModal';
 import { AdminLecturerProofModal } from './AdminLecturerProofModal';
@@ -120,8 +125,13 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
         target.planTier = payload.planTier;
       }
       if (currentUser && (currentUser.id === payload.userId || currentUser.email.toLowerCase() === payload.userEmail.toLowerCase())) {
-        const updated = { ...currentUser, planTier: payload.planTier.toUpperCase() };
-        localStorage.setItem('quizgen_user', JSON.stringify(updated));
+        const updated = sanitizeStorageProfile<UserProfile>({
+          ...currentUser,
+          planTier: payload.planTier.toUpperCase(),
+        });
+        if (updated) {
+          localStorage.setItem('quizgen_user', JSON.stringify(updated));
+        }
       }
       setGrantPlanUser(null);
       onShowToast?.('success', 'Cấp gói thành công', `Đã cấp thành công gói ${payload.planTier.toUpperCase()} và đồng bộ đặc quyền sang CSDL hệ thống!`);
@@ -138,7 +148,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
         new_password: payload.newPassword,
         revoke_other_sessions: payload.revokeOtherSessions,
         actor_email: currentUser?.email || 'quizgen.ai.team@gmail.com',
-        current_refresh_token: localStorage.getItem('quizgen_refresh_token') || undefined,
+        current_refresh_token: normalizeAllowlistedAscii(localStorage.getItem('quizgen_refresh_token')) || undefined,
       });
 
       // Xoá cache override mật khẩu cũ trong localStorage (nếu có) để đồng bộ tuyệt đối với auth.db
@@ -149,7 +159,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
           const lowerEmail = payload.userEmail.toLowerCase();
           if (parsed && typeof parsed === 'object' && lowerEmail in parsed) {
             delete parsed[lowerEmail];
-            localStorage.setItem('quizgen_password_overrides', JSON.stringify(parsed));
+            localStorage.setItem('quizgen_password_overrides', serializeSafeStorageObject(parsed));
           }
         }
       } catch {

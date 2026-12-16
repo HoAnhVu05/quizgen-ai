@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from ..auth import assert_email_owner, assert_group_owner, require_actor, require_staff_actor
 from ..database import get_db
+from ..essay_grader import grade_essay_with_ai
 from ..models import StudentAttemptDB, StudyAssignmentDB, StudyGroupDB, StudyGroupMemberDB
 from .assignments import compute_assignment_window_status, _iso_z
 
@@ -49,14 +50,125 @@ def _resolve_correct_answer(q: Dict[str, Any]) -> str:
     return ""
 
 
+def _normalize_question_type(q: Dict[str, Any]) -> str:
+    raw = str(q.get("questionType") or q.get("type") or "").strip().upper()
+    has_options = len(_normalize_options(q.get("options"))) > 0
+    if isinstance(q.get("matchingPairs"), list) and len(q["matchingPairs"]) > 0:
+        return "MATCHING"
+    if isinstance(q.get("orderingItems"), list) and len(q["orderingItems"]) > 0:
+        return "ORDERING"
+    if isinstance(q.get("blanks"), list) and len(q["blanks"]) > 0:
+        return "FILL_IN_BLANKS"
+    if isinstance(q.get("statements"), list) and len(q["statements"]) > 0:
+        return "TRUE_FALSE_GROUP"
+    if raw in ("ORDERING", "SEQUENCE", "SORTING"):
+        return "ORDERING"
+    if raw in ("FILL_IN_BLANKS", "CLOZE_BLANKS"):
+        return "FILL_IN_BLANKS"
+    if raw in ("ESSAY", "WRITTEN", "TU_LUAN"):
+        return "ESSAY"
+    if not has_options and (
+        q.get("sampleAnswer")
+        or q.get("essayRubric")
+        or q.get("answerLines")
+        or str(q.get("answerMode") or "").upper() == "WRITTEN"
+    ):
+        return "ESSAY"
+    mapping = {
+        "MULTIPLE_CHOICE": "SINGLE_CHOICE",
+        "SINGLE_CHOICE": "SINGLE_CHOICE",
+        "MCQ": "SINGLE_CHOICE",
+        "MULTIPLE_RESPONSE": "MULTIPLE_RESPONSE",
+        "MULTI_SELECT": "MULTIPLE_RESPONSE",
+        "TRUE_FALSE_GROUP": "TRUE_FALSE_GROUP",
+        "TRUE_FALSE": "TRUE_FALSE_GROUP",
+        "SHORT_ANSWER": "SHORT_ANSWER",
+        "FILL_IN_BLANK": "SHORT_ANSWER",
+        "MATCHING": "MATCHING",
+        "ESSAY": "ESSAY",
+        "GROUP_PASSAGE": "GROUP_PASSAGE",
+        "READING": "GROUP_PASSAGE",
+    }
+    if raw in mapping:
+        mapped = mapping[raw]
+        if mapped == "SINGLE_CHOICE" and not has_options:
+            return "SHORT_ANSWER" if q.get("shortAnswer") not in (None, "") else "ESSAY"
+        return mapped
+    if isinstance(q.get("correctAnswerIds"), list) and len(q["correctAnswerIds"]) > 0:
+        return "MULTIPLE_RESPONSE"
+    if isinstance(q.get("passageData"), dict) and q["passageData"].get("content"):
+        return "GROUP_PASSAGE"
+    if q.get("shortAnswer") not in (None, "") and not has_options:
+        return "SHORT_ANSWER"
+    if not has_options:
+        return "ESSAY"
+    return "SINGLE_CHOICE"
+
+
 def _strip_answer_fields(q: Dict[str, Any], idx: int) -> Dict[str, Any]:
-    return {
+    qtype = _normalize_question_type(q)
+    out: Dict[str, Any] = {
         "id": str(q.get("id") or f"q-{idx}"),
-        "type": q.get("type") or q.get("questionType") or "multiple_choice",
+        "type": qtype,
+        "questionType": qtype,
         "content": str(q.get("content") or q.get("question") or ""),
         "options": _normalize_options(q.get("options")),
         "difficulty": str(q.get("difficulty") or q.get("bloomLevel") or ""),
+        "points": q.get("points"),
+        "sectionId": str(q.get("sectionId") or ""),
+        "sectionTitle": str(q.get("sectionTitle") or ""),
+        "sectionOrder": q.get("sectionOrder"),
+        "hasFormula": bool(q.get("hasFormula")),
+        "hasImage": bool(q.get("hasImage") or q.get("imageUrl")),
+        "imageUrl": str(q.get("imageUrl") or ""),
+        "imageCaption": str(q.get("imageCaption") or ""),
+        "imageWidthPct": q.get("imageWidthPct"),
+        "imageAlign": q.get("imageAlign") or "center",
+        "audioUrl": str(q.get("audioUrl") or ""),
     }
+    if isinstance(q.get("passageData"), dict):
+        p = q["passageData"]
+        out["passageData"] = {
+            "id": str(p.get("id") or ""),
+            "title": str(p.get("title") or ""),
+            "content": str(p.get("content") or ""),
+            "isCloze": bool(p.get("isCloze")),
+            "hasImage": bool(p.get("hasImage") or p.get("imageUrl")),
+            "imageUrl": str(p.get("imageUrl") or ""),
+            "imageCaption": str(p.get("imageCaption") or ""),
+            "audioUrl": str(p.get("audioUrl") or ""),
+        }
+    if isinstance(q.get("orderingItems"), list) and len(q["orderingItems"]) > 0:
+        raw_items = [str(it.get("text") if isinstance(it, dict) else it) for it in q["orderingItems"]]
+        # Xáo trộn cố định theo thứ tự chữ cái nếu không truyền sẵn shuffledOrderingItems để tránh lộ thứ tự gốc
+        out["orderingItems"] = sorted(raw_items) if len(raw_items) > 1 else raw_items
+    if isinstance(q.get("blanks"), list) and len(q["blanks"]) > 0:
+        out["blanks"] = [
+            {
+                "id": str(b.get("id") or f"b-{bidx}") if isinstance(b, dict) else f"b-{bidx}",
+                "label": str(b.get("label") or f"Chỗ trống {bidx + 1}") if isinstance(b, dict) else f"Chỗ trống {bidx + 1}",
+            }
+            for bidx, b in enumerate(q["blanks"])
+        ]
+    if isinstance(q.get("statements"), list):
+        out["statements"] = [
+            {
+                "id": str(s.get("id") or f"s-{sidx}"),
+                "label": str(s.get("label") or chr(97 + sidx)),
+                "text": str(s.get("text") or ""),
+            }
+            for sidx, s in enumerate(q["statements"])
+            if isinstance(s, dict)
+        ]
+    if isinstance(q.get("matchingPairs"), list):
+        pairs = [p for p in q["matchingPairs"] if isinstance(p, dict)]
+        out["matchingLeft"] = [
+            {"id": str(p.get("id") or f"m-{pidx}"), "text": str(p.get("leftText") or "")}
+            for pidx, p in enumerate(pairs)
+        ]
+        right_opts = sorted({str(p.get("rightText") or "") for p in pairs if str(p.get("rightText") or "").strip()})
+        out["matchingRightOptions"] = right_opts
+    return out
 
 
 def _can_view_score(a: StudyAssignmentDB) -> bool:
@@ -72,27 +184,218 @@ def _can_view_solutions(a: StudyAssignmentDB) -> bool:
     return True
 
 
-def _grade_attempt(questions: List[Dict[str, Any]], ans_map: Dict[str, str]) -> tuple[float, int, List[Dict[str, Any]]]:
+def _normalize_short(val: Any) -> str:
+    s = " ".join(str(val or "").strip().lower().split())
+    # Chuẩn hóa dấu phẩy thập phân kiểu Việt Nam (3,5 -> 3.5) nếu là số
+    if s and all(ch in "0123456789,-.+ " for ch in s):
+        s = s.replace(",", ".").replace(" ", "")
+    return s
+
+
+def _extract_explicit_question_points(q: Dict[str, Any]) -> Optional[float]:
+    pts = q.get("points")
+    try:
+        if pts is not None and float(pts) > 0:
+            return float(pts)
+    except Exception:
+        pass
+    rubric = q.get("essayRubric")
+    if isinstance(rubric, list) and len(rubric) > 0:
+        try:
+            r_sum = sum(float(r.get("score") or 0) for r in rubric if isinstance(r, dict))
+            if r_sum > 0:
+                return r_sum
+        except Exception:
+            pass
+    return None
+
+
+def _compute_exam_question_max_scores(questions: List[Dict[str, Any]]) -> List[float]:
+    """Phân bổ điểm tối đa từng câu dựa theo cấu hình points/rubric của cả bộ đề trên thang 10."""
+    n = len(questions)
+    if n == 0:
+        return []
+    explicit = [_extract_explicit_question_points(q) for q in questions]
+    has_any = any(p is not None for p in explicit)
+    if not has_any:
+        eq = round(10.0 / n, 2)
+        return [eq] * n
+
+    sum_explicit = sum(p for p in explicit if p is not None)
+    unspecified_count = sum(1 for p in explicit if p is None)
+
+    if unspecified_count == 0:
+        if abs(sum_explicit - 10.0) <= 0.05:
+            return [round(float(p), 2) for p in explicit]  # type: ignore[arg-type]
+        scale = 10.0 / sum_explicit if sum_explicit > 0 else 1.0
+        return [round(float(p) * scale, 2) for p in explicit]  # type: ignore[arg-type]
+
+    remaining_pool = max(0.0, 10.0 - sum_explicit)
+    per_unspec = remaining_pool / unspecified_count if remaining_pool > 0 else (10.0 / n)
+    if remaining_pool <= 0:
+        # Tổng điểm gán tay đã >= 10, scale toàn bộ về thang 10
+        raw = [p if p is not None else (10.0 / n) for p in explicit]
+        tot = sum(raw)
+        return [round((r / tot) * 10.0, 2) for r in raw]
+    return [round(p if p is not None else per_unspec, 2) for p in explicit]
+
+
+def _resolve_question_max_score(q: Dict[str, Any], total_questions: int) -> float:
+    p = _extract_explicit_question_points(q)
+    if p is not None:
+        return round(p, 2)
+    return round(10.0 / max(1, total_questions), 2)
+
+
+def _grade_attempt(
+    questions: List[Dict[str, Any]],
+    ans_map: Dict[str, str],
+    essay_grading_mode: str = "ai",
+) -> tuple[float, int, List[Dict[str, Any]]]:
     correct_count = 0
+    total_score = 0.0
+    max_scores = _compute_exam_question_max_scores(questions)
     review_items: List[Dict[str, Any]] = []
     for idx, q in enumerate(questions):
         qid = str(q.get("id") or f"q-{idx}")
-        correct_ans = _resolve_correct_answer(q)
-        chosen = str(ans_map.get(qid) or "").strip()
-        is_correct = bool(correct_ans and chosen.lower() == correct_ans.lower())
+        qtype = _normalize_question_type(q)
+        chosen_raw = str(ans_map.get(qid) or "").strip()
+        is_correct = False
+        unit_earned = 0.0
+        correct_display = _resolve_correct_answer(q)
+
+        if qtype == "TRUE_FALSE_GROUP" and isinstance(q.get("statements"), list) and len(q["statements"]) > 0:
+            stmts = [s for s in q["statements"] if isinstance(s, dict)]
+            try:
+                chosen_obj = json.loads(chosen_raw) if chosen_raw.startswith("{") else {}
+            except Exception:
+                chosen_obj = {}
+            matched = 0
+            corr_parts: List[str] = []
+            for sidx, s in enumerate(stmts):
+                sid = str(s.get("id") or f"s-{sidx}")
+                slabel = str(s.get("label") or chr(97 + sidx))
+                expected = bool(s.get("isCorrect"))
+                corr_parts.append(f"{slabel}: {'Đúng' if expected else 'Sai'}")
+                user_val = chosen_obj.get(sid) if sid in chosen_obj else chosen_obj.get(slabel)
+                if isinstance(user_val, bool) and user_val == expected:
+                    matched += 1
+            correct_display = " | ".join(corr_parts)
+            unit_earned = matched / len(stmts) if stmts else 0.0
+            is_correct = matched == len(stmts)
+        elif qtype == "MATCHING" and isinstance(q.get("matchingPairs"), list) and len(q["matchingPairs"]) > 0:
+            pairs = [p for p in q["matchingPairs"] if isinstance(p, dict)]
+            try:
+                chosen_obj = json.loads(chosen_raw) if chosen_raw.startswith("{") else {}
+            except Exception:
+                chosen_obj = {}
+            matched = 0
+            corr_parts = []
+            for pidx, p in enumerate(pairs):
+                pid = str(p.get("id") or f"m-{pidx}")
+                expected_r = str(p.get("rightText") or "").strip()
+                corr_parts.append(f"{p.get('leftText', '')} → {expected_r}")
+                if str(chosen_obj.get(pid) or "").strip().lower() == expected_r.lower():
+                    matched += 1
+            correct_display = " | ".join(corr_parts)
+            unit_earned = matched / len(pairs) if pairs else 0.0
+            is_correct = matched == len(pairs)
+        elif qtype == "MULTIPLE_RESPONSE":
+            cids = [str(x).strip() for x in (q.get("correctAnswerIds") or []) if str(x).strip()]
+            opts_raw = q.get("options") if isinstance(q.get("options"), list) else []
+            expected_texts = set()
+            for o in opts_raw:
+                if isinstance(o, dict) and str(o.get("id") or "").strip() in cids:
+                    expected_texts.add(str(o.get("text") or o.get("label") or o.get("id") or "").strip().lower())
+            if not expected_texts and correct_display:
+                expected_texts = {x.strip().lower() for x in correct_display.split(",") if x.strip()}
+            try:
+                parsed = json.loads(chosen_raw) if chosen_raw.startswith("[") else [x.strip() for x in chosen_raw.split(",") if x.strip()]
+            except Exception:
+                parsed = []
+            chosen_set = {str(x).strip().lower() for x in parsed if str(x).strip()}
+            correct_display = ", ".join(sorted(expected_texts)) if expected_texts else correct_display
+            is_correct = bool(expected_texts and chosen_set == expected_texts)
+            unit_earned = 1.0 if is_correct else 0.0
+        elif qtype == "ORDERING" and isinstance(q.get("orderingItems"), list) and len(q["orderingItems"]) > 0:
+            expected_seq = [str(it.get("text") if isinstance(it, dict) else it).strip() for it in q["orderingItems"]]
+            try:
+                chosen_seq = json.loads(chosen_raw) if chosen_raw.startswith("[") else []
+            except Exception:
+                chosen_seq = []
+            matched = sum(
+                1
+                for e_item, c_item in zip(expected_seq, chosen_seq)
+                if str(c_item).strip().lower() == e_item.lower()
+            )
+            correct_display = " → ".join(expected_seq)
+            unit_earned = matched / len(expected_seq) if expected_seq else 0.0
+            is_correct = matched == len(expected_seq) and len(chosen_seq) == len(expected_seq)
+        elif qtype == "FILL_IN_BLANKS" and isinstance(q.get("blanks"), list) and len(q["blanks"]) > 0:
+            blanks = [b for b in q["blanks"] if isinstance(b, dict)]
+            try:
+                chosen_obj = json.loads(chosen_raw) if chosen_raw.startswith("{") else {}
+            except Exception:
+                chosen_obj = {}
+            matched = 0
+            corr_parts = []
+            for bidx, b in enumerate(blanks):
+                bid = str(b.get("id") or f"b-{bidx}")
+                expected_b = str(b.get("answer") or b.get("text") or "").strip()
+                corr_parts.append(f"({bidx + 1}) {expected_b}")
+                if _normalize_short(chosen_obj.get(bid)) == _normalize_short(expected_b) and expected_b:
+                    matched += 1
+            correct_display = " | ".join(corr_parts)
+            unit_earned = matched / len(blanks) if blanks else 0.0
+            is_correct = matched == len(blanks)
+        elif qtype == "SHORT_ANSWER":
+            expected_norm = _normalize_short(q.get("shortAnswer") if q.get("shortAnswer") is not None else correct_display)
+            chosen_norm = _normalize_short(chosen_raw)
+            correct_display = str(q.get("shortAnswer") if q.get("shortAnswer") is not None else correct_display)
+            is_correct = bool(expected_norm and chosen_norm == expected_norm)
+            unit_earned = 1.0 if is_correct else 0.0
+        elif qtype == "ESSAY":
+            correct_display = str(q.get("sampleAnswer") or correct_display or "Chấm tự luận theo tiêu chí Giảng viên")
+            if essay_grading_mode == "manual":
+                ai_res = {"ratio": 0.0, "is_correct": False, "feedback": "Chờ Giảng viên chấm điểm tự luận."}
+                unit_earned = 0.0
+                is_correct = False
+            else:
+                ai_res = grade_essay_with_ai(q, chosen_raw)
+                unit_earned = float(ai_res.get("ratio", 0.0))
+                is_correct = bool(ai_res.get("is_correct"))
+        else:
+            is_correct = bool(correct_display and chosen_raw.lower() == correct_display.lower())
+            unit_earned = 1.0 if is_correct else 0.0
+
+        q_max = max_scores[idx] if idx < len(max_scores) else round(10.0 / max(1, len(questions)), 2)
+        earned_pts = round(unit_earned * q_max, 2)
         if is_correct:
             correct_count += 1
-        review_items.append({
+        total_score += earned_pts
+        review_item: Dict[str, Any] = {
             "questionId": qid,
+            "questionType": qtype,
+            "sectionTitle": str(q.get("sectionTitle") or ""),
             "content": str(q.get("content") or q.get("question") or ""),
             "options": _normalize_options(q.get("options")),
-            "chosenAnswer": chosen,
-            "correctAnswer": correct_ans,
+            "chosenAnswer": chosen_raw,
+            "correctAnswer": correct_display,
             "isCorrect": is_correct,
+            "unitEarned": round(unit_earned, 4),
+            "earnedScore": earned_pts,
+            "points": q.get("points"),
+            "maxScore": q_max,
+            "essayRubric": q.get("essayRubric") if isinstance(q.get("essayRubric"), list) else [],
             "explanation": str(q.get("explanation") or q.get("solution") or ""),
-        })
-    total = len(questions)
-    score = round((correct_count / total) * 10.0, 2) if total > 0 else 0.0
+        }
+        if qtype == "ESSAY":
+            review_item["aiFeedback"] = ai_res.get("feedback", "")
+            review_item["aiEarnedRatio"] = unit_earned
+            if essay_grading_mode == "manual":
+                review_item["manualPending"] = True
+        review_items.append(review_item)
+    score = round(min(10.0, total_score), 2) if len(questions) > 0 else 0.0
     return score, correct_count, review_items
 
 
@@ -188,7 +491,7 @@ def start_or_resume_attempt(
         }
 
     if any(att.status == "locked_by_admin" for att in existing_attempts):
-        raise HTTPException(status_code=403, detail="Bài thi của bạn đã bị Quản trị viên khóa do vi phạm quy chế SEB.")
+        raise HTTPException(status_code=403, detail="Bài thi của bạn đã bị Quản trị viên khóa do vi phạm quy chế phòng thi.")
 
     submitted_count = sum(1 for att in existing_attempts if att.status in ("submitted", "auto_submitted", "locked_by_admin"))
     if a.max_attempts > 0 and submitted_count >= a.max_attempts:
@@ -247,7 +550,7 @@ def save_attempt_progress(
         raise HTTPException(status_code=404, detail="Không tìm thấy phiên làm bài.")
     assert_email_owner(actor, att.student_email)
     if att.status == "locked_by_admin":
-        return {"status": "locked_by_admin", "locked": True, "detail": "Bài thi của bạn đã bị Quản trị viên khóa do vi phạm quy chế SEB."}
+        return {"status": "locked_by_admin", "locked": True, "detail": "Bài thi của bạn đã bị Quản trị viên khóa do vi phạm quy chế phòng thi."}
     if att.status != "in_progress":
         return {"status": "already_submitted"}
 
@@ -381,10 +684,12 @@ def lock_student_attempt(
             ans_map = json.loads(att.answers_json or "{}")
         except Exception:
             questions, ans_map = [], {}
-        score, correct_count, _ = _grade_attempt(questions, ans_map)
+        essay_mode = getattr(a, "essay_grading_mode", "ai") or "ai"
+        score, correct_count, review_items = _grade_attempt(questions, ans_map, essay_grading_mode=essay_mode)
         att.score = score
         att.correct_count = correct_count
         att.total_questions = len(questions)
+        att.review_json = json.dumps(review_items, ensure_ascii=False)
     att.status = "locked_by_admin"
     if not att.submitted_at:
         att.submitted_at = now
@@ -395,7 +700,7 @@ def lock_student_attempt(
         logs = []
     logs.append({
         "type": "locked_by_admin",
-        "detail": "Quản trị viên đã khóa bài thi do vi phạm quy chế SEB",
+        "detail": "Quản trị viên đã khóa bài thi do vi phạm quy chế phòng thi",
         "questionIndex": int(att.current_question_index or 1),
         "at": _iso_z(now),
     })
@@ -406,6 +711,27 @@ def lock_student_attempt(
         "attemptStatus": "locked_by_admin",
         "score": att.score,
     }
+
+
+@router.delete("/attempts/{attempt_id}")
+def abort_practice_attempt(
+    attempt_id: str,
+    actor: Dict[str, str] = Depends(require_actor),
+    db: Session = Depends(get_db),
+):
+    """Hủy phiên ôn luyện đang làm dở (chỉ áp dụng cho chế độ practice) để không tính là 1 lượt làm bài."""
+    att = db.execute(select(StudentAttemptDB).filter_by(id=attempt_id)).scalar_one_or_none()
+    if not att:
+        return {"status": "aborted"}
+    assert_email_owner(actor, att.student_email)
+    a = db.execute(select(StudyAssignmentDB).filter_by(id=att.assignment_id)).scalar_one_or_none()
+    if a and (a.mode or "practice") != "practice":
+        raise HTTPException(status_code=403, detail="Không thể hủy bỏ bài thi thử đang làm.")
+    if att.status != "in_progress":
+        raise HTTPException(status_code=400, detail="Bài làm đã được nộp, không thể hủy.")
+    db.delete(att)
+    db.commit()
+    return {"status": "aborted"}
 
 
 @router.post("/attempts/{attempt_id}/submit")
@@ -420,7 +746,7 @@ def submit_attempt(
         raise HTTPException(status_code=404, detail="Không tìm thấy phiên làm bài.")
     assert_email_owner(actor, att.student_email)
     if att.status == "locked_by_admin":
-        raise HTTPException(status_code=423, detail="Bài thi của bạn đã bị Quản trị viên khóa do vi phạm quy chế SEB.")
+        raise HTTPException(status_code=423, detail="Bài thi của bạn đã bị Quản trị viên khóa do vi phạm quy chế phòng thi.")
     a = db.execute(select(StudyAssignmentDB).filter_by(id=att.assignment_id)).scalar_one_or_none()
     if not a:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài giao.")
@@ -433,18 +759,21 @@ def submit_attempt(
     except Exception:
         questions, ans_map = [], {}
 
-    score, correct_count, review_items = _grade_attempt(questions, ans_map)
+    essay_mode = getattr(a, "essay_grading_mode", "ai") or "ai"
+    score, correct_count, review_items = _grade_attempt(questions, ans_map, essay_grading_mode=essay_mode)
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     att.score = score
     att.correct_count = correct_count
     att.total_questions = len(questions)
+    att.review_json = json.dumps(review_items, ensure_ascii=False)
     att.status = "auto_submitted" if req.auto_submitted else "submitted"
     att.submitted_at = now
     if att.started_at:
         att.duration_seconds = max(0, int((now - att.started_at).total_seconds()))
     db.commit()
 
-    can_score = _can_view_score(a)
+    pending_manual = any(bool(it.get("manualPending")) for it in review_items)
+    can_score = False if pending_manual else _can_view_score(a)
     can_view = _can_view_solutions(a)
     return {
         "status": "success",
@@ -456,9 +785,137 @@ def submit_attempt(
             "durationSeconds": att.duration_seconds,
             "canViewScore": can_score,
             "canViewSolutions": can_view,
+            "pendingManualGrading": pending_manual,
+            "essayGradingMode": essay_mode,
             "resultPolicy": a.result_policy,
             "reviewItems": review_items if can_view else [],
         },
+    }
+
+
+def _load_saved_review_items(att: StudentAttemptDB, a: StudyAssignmentDB) -> List[Dict[str, Any]]:
+    try:
+        questions = json.loads(a.questions_snapshot_json or "[]")
+    except Exception:
+        questions = []
+    q_by_id = {str(q.get("id") or f"q-{idx}"): q for idx, q in enumerate(questions)}
+
+    try:
+        saved = json.loads(att.review_json or "[]")
+        if isinstance(saved, list) and len(saved) > 0:
+            computed_maxes = _compute_exam_question_max_scores(questions) if questions else []
+            total_q = len(questions) or len(saved)
+            for idx, it in enumerate(saved):
+                if isinstance(it, dict):
+                    src_q = q_by_id.get(str(it.get("questionId") or f"q-{idx}")) or (questions[idx] if idx < len(questions) else {})
+                    if not it.get("questionType") and src_q:
+                        it["questionType"] = _normalize_question_type(src_q)
+                    if not it.get("sectionTitle") and src_q:
+                        it["sectionTitle"] = str(src_q.get("sectionTitle") or "")
+                    if not it.get("maxScore"):
+                        it["maxScore"] = computed_maxes[idx] if idx < len(computed_maxes) else _resolve_question_max_score(src_q or it, total_q)
+                    if it.get("earnedScore") is None:
+                        u = it.get("unitEarned")
+                        if u is None:
+                            u = float(it.get("aiEarnedRatio")) if isinstance(it.get("aiEarnedRatio"), (int, float)) else (1.0 if it.get("isCorrect") else 0.0)
+                        it["earnedScore"] = round(float(u) * float(it["maxScore"]), 2)
+                    if not it.get("essayRubric") and isinstance(src_q.get("essayRubric"), list):
+                        it["essayRubric"] = src_q["essayRubric"]
+            return saved
+    except Exception:
+        pass
+    try:
+        ans_map = json.loads(att.answers_json or "{}")
+    except Exception:
+        ans_map = {}
+    essay_mode = getattr(a, "essay_grading_mode", "ai") or "ai"
+    _, _, items = _grade_attempt(questions, ans_map, essay_grading_mode=essay_mode)
+    return items
+
+
+class ManualGradeItem(BaseModel):
+    score: float
+    maxScore: Optional[float] = 10.0
+    comment: Optional[str] = ""
+
+
+class ManualGradeReq(BaseModel):
+    grades: Dict[str, ManualGradeItem]
+
+
+@router.post("/attempts/{attempt_id}/grade-manual")
+def grade_attempt_manually(
+    attempt_id: str,
+    req: ManualGradeReq,
+    actor: Dict[str, str] = Depends(require_staff_actor),
+    db: Session = Depends(get_db),
+):
+    """Giảng viên/Admin tự chấm điểm các câu tự luận (theo thang điểm) và cập nhật tổng điểm bài làm."""
+    att = db.execute(select(StudentAttemptDB).filter_by(id=attempt_id)).scalar_one_or_none()
+    if not att:
+        raise HTTPException(status_code=404, detail="Không tìm thấy bài làm.")
+    a = db.execute(select(StudyAssignmentDB).filter_by(id=att.assignment_id)).scalar_one_or_none()
+    if not a:
+        raise HTTPException(status_code=404, detail="Không tìm thấy bài giao.")
+    _assert_assignment_staff_access(actor, a, db)
+
+    review_items = _load_saved_review_items(att, a)
+    try:
+        questions_snap = json.loads(a.questions_snapshot_json or "[]")
+    except Exception:
+        questions_snap = []
+    max_scores = _compute_exam_question_max_scores(questions_snap) if questions_snap else [round(10.0 / max(1, len(review_items)), 2)] * len(review_items)
+    total_score = 0.0
+    correct_count = 0
+
+    for idx_item, item in enumerate(review_items):
+        qid = str(item.get("questionId") or "")
+        q_max = float(item.get("maxScore") or (max_scores[idx_item] if idx_item < len(max_scores) else round(10.0 / max(1, len(review_items)), 2)))
+        item["maxScore"] = round(q_max, 2)
+        if qid in req.grades:
+            g = req.grades[qid]
+            max_s = max(0.01, q_max)
+            val_s = max(0.0, min(max_s, float(g.score)))
+            ratio = round(val_s / max_s, 4)
+            item["manualScore"] = round(val_s, 2)
+            item["manualMaxScore"] = round(max_s, 2)
+            item["manualScoreRatio"] = ratio
+            item["manualComment"] = (g.comment or "").strip()
+            item["manualPending"] = False
+            item["unitEarned"] = ratio
+            item["earnedScore"] = round(val_s, 2)
+            item["isCorrect"] = ratio >= 0.5
+            item["aiEarnedRatio"] = ratio
+            if item["manualComment"]:
+                item["aiFeedback"] = f"Giảng viên chấm {round(val_s, 2)}/{round(max_s, 2)}: {item['manualComment']}"
+            else:
+                item["aiFeedback"] = f"Giảng viên đã chấm: {round(val_s, 2)}/{round(max_s, 2)} điểm."
+
+        unit = item.get("unitEarned")
+        if unit is None:
+            unit = float(item.get("aiEarnedRatio")) if isinstance(item.get("aiEarnedRatio"), (int, float)) else (1.0 if item.get("isCorrect") else 0.0)
+        item_earned = round(float(unit) * q_max, 2)
+        item["earnedScore"] = item_earned
+        total_score += item_earned
+        if item.get("isCorrect"):
+            correct_count += 1
+
+    total = len(review_items)
+    new_score = round(min(10.0, total_score), 2) if total > 0 else 0.0
+    att.score = new_score
+    att.correct_count = correct_count
+    att.total_questions = total
+    att.review_json = json.dumps(review_items, ensure_ascii=False)
+    att.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    db.commit()
+
+    return {
+        "status": "success",
+        "score": new_score,
+        "correctCount": correct_count,
+        "totalQuestions": total,
+        "pendingManualGrading": any(bool(it.get("manualPending")) for it in review_items),
+        "items": review_items,
     }
 
 
@@ -482,14 +939,9 @@ def review_attempt(
     else:
         assert_email_owner(actor, att.student_email)
 
-    try:
-        questions = json.loads(a.questions_snapshot_json or "[]")
-        ans_map = json.loads(att.answers_json or "{}")
-    except Exception:
-        questions, ans_map = [], {}
-
-    _, _, review_items = _grade_attempt(questions, ans_map)
-    can_score = True if is_privileged else _can_view_score(a)
+    review_items = _load_saved_review_items(att, a)
+    pending_manual = any(bool(it.get("manualPending")) for it in review_items)
+    can_score = True if is_privileged else (False if pending_manual else _can_view_score(a))
     can_view = True if is_privileged else _can_view_solutions(a)
     return {
         "status": "success",
@@ -504,6 +956,8 @@ def review_attempt(
             "submittedAt": _iso_z(att.submitted_at),
             "canViewScore": can_score,
             "canViewSolutions": can_view,
+            "pendingManualGrading": pending_manual,
+            "essayGradingMode": getattr(a, "essay_grading_mode", "ai") or "ai",
             "resultPolicy": a.result_policy,
             "items": review_items if can_view else [],
         },
@@ -534,7 +988,12 @@ def list_my_attempts(
         if r.status == "in_progress":
             continue
         a = asg_map.get(r.assignment_id)
-        can_score = _can_view_score(a) if a else True
+        try:
+            saved_items = json.loads(r.review_json or "[]")
+            pending_manual = isinstance(saved_items, list) and any(bool(it.get("manualPending")) for it in saved_items)
+        except Exception:
+            pending_manual = False
+        can_score = False if pending_manual else (_can_view_score(a) if a else True)
         out.append({
             "attemptId": r.id,
             "assignmentId": r.assignment_id,
@@ -548,6 +1007,7 @@ def list_my_attempts(
             "durationSeconds": r.duration_seconds,
             "submittedAt": _iso_z(r.submitted_at),
             "canViewScore": can_score,
+            "pendingManualGrading": pending_manual,
             "canViewSolutions": _can_view_solutions(a) if a else True,
         })
     return {"status": "success", "attempts": out}

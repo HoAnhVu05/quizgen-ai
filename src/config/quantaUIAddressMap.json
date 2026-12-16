@@ -281,6 +281,14 @@
       "openTriggerId": "textbook-my-appeal-item-btn",
       "openCheckSelector": "[data-testid=\"textbook-appeal-modal\"]"
     },
+    "textbook.ocr_confirm_modal": {
+      "screen": "upload",
+      "parentZone": "textbook.my_tab",
+      "label": "Hộp thoại cảnh báo giới hạn và xác nhận thời gian quét OCR cho tệp scan hoặc lỗi font",
+      "containerSelector": "[data-testid=\"textbook-ocr-confirm-modal\"]",
+      "openTriggerId": "textbook-my-ocr-confirm-item-btn",
+      "openCheckSelector": "[data-testid=\"textbook-ocr-confirm-modal\"]"
+    },
     "textbook.lineage_modal": {
       "screen": "upload",
       "parentZone": "textbook.main",
@@ -912,6 +920,14 @@
       "containerSelector": "[data-testid=\"admin-secret-exit-btn\"]",
       "openTriggerId": null,
       "openCheckSelector": "[data-testid=\"admin-secret-exit-btn\"]"
+    },
+    "admin.confirm_modal": {
+      "screen": "admin_portal",
+      "parentZone": "admin.portal",
+      "label": "Hộp thoại xác nhận thao tác quản trị (hủy tác vụ hoặc duyệt đơn hàng)",
+      "containerSelector": "[data-testid=\"admin-confirm-modal\"]",
+      "openTriggerId": null,
+      "openCheckSelector": "[data-testid=\"admin-confirm-modal\"]"
     },
     "admin.add_user_modal": {
       "screen": "admin_portal",
@@ -4817,6 +4833,13 @@
       "selector": "[data-testid=\"assign-study-result-policy-select\"]",
       "file": "src/components/lecturer/AssignToStudyGroupModal.tsx"
     },
+    "assign-study-essay-mode-select": {
+      "zone": "aigen.history_drawer",
+      "label": "Ô chọn chế độ chấm câu Tự luận (AI chấm ngay hoặc Giảng viên tự chấm)",
+      "type": "select",
+      "selector": "[data-testid=\"assign-study-essay-mode-select\"]",
+      "file": "src/components/lecturer/AssignToStudyGroupModal.tsx"
+    },
     "assign-study-cancel-btn": {
       "zone": "aigen.history_drawer",
       "label": "Nút hủy chuyển đề vào nhóm lớp học tập",
@@ -6680,6 +6703,204 @@
       "selector": "[data-testid=\"study-history-close-btn\"]",
       "file": "src/components/qgroup/StudyHistoryModal.tsx"
     },
+    "study-history-add-exam-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút dấu cộng tạo hoặc tự sinh đề AI mới ngay trong lịch sử kênh học tập",
+      "type": "button",
+      "selector": "[data-testid=\"study-history-add-exam-btn\"]",
+      "file": "src/components/qgroup/StudyHistoryModal.tsx"
+    },
+    "study-history-quick-tab-ai-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút chuyển sang chế độ AI tự sinh đề ngay trong kênh học tập",
+      "type": "button",
+      "selector": "[data-testid=\"study-history-quick-tab-ai-btn\"]",
+      "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx"
+    },
+    "study-history-quick-tab-bank-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút chuyển sang chế độ chọn đề thi từ Kho đề đã lưu",
+      "type": "button",
+      "selector": "[data-testid=\"study-history-quick-tab-bank-btn\"]",
+      "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx"
+    },
+    "study-history-quick-doc-select": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô chọn giáo trình nguồn để AI tự sinh câu hỏi ngay trong kênh học tập",
+      "type": "select",
+      "selector": "[data-testid=\"study-history-quick-doc-select\"]",
+      "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx"
+    },
+    "study-history-quick-count-select": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô chọn số lượng câu hỏi cần sinh nhanh vào lớp học tập",
+      "type": "select",
+      "selector": "[data-testid=\"study-history-quick-count-select\"]",
+      "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx"
+    },
+    "study-history-quick-prompt-textarea": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô nhập yêu cầu và chủ đề để AI sinh đề ngay trong kênh học tập",
+      "type": "textarea",
+      "selector": "[data-testid=\"study-history-quick-prompt-textarea\"]",
+      "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx",
+      "inputMode": "replace"
+    },
+    "study-history-quick-exam-select": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô chọn đề thi có sẵn trong Kho đề để giao vào lớp học tập",
+      "type": "select",
+      "selector": "[data-testid=\"study-history-quick-exam-select\"]",
+      "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx"
+    },
+    "study-history-quick-title-input": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô nhập tên bài kiểm tra hoặc ôn tập giao vào lớp học tập",
+      "type": "input",
+      "selector": "[data-testid=\"study-history-quick-title-input\"]",
+      "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx",
+      "inputMode": "replace"
+    },
+    "study-history-quick-mode-select": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô chọn chế độ bài thi thử SEB hoặc ôn tập tự do",
+      "type": "select",
+      "selector": "[data-testid=\"study-history-quick-mode-select\"]",
+      "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx"
+    },
+    "study-history-quick-duration-input": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô nhập thời lượng phút làm bài khi tạo đề nhanh trong lịch sử",
+      "type": "input",
+      "selector": "[data-testid=\"study-history-quick-duration-input\"]",
+      "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx",
+      "inputMode": "replace"
+    },
+    "study-history-quick-open-input": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô chọn thời gian mở đề khi tạo bài kiểm tra nhanh trong lịch sử",
+      "type": "input",
+      "selector": "[data-testid=\"study-history-quick-open-input\"]",
+      "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx",
+      "inputMode": "replace"
+    },
+    "study-history-quick-close-input": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô chọn thời gian đóng đề ôn tập khi tạo nhanh trong lịch sử",
+      "type": "input",
+      "selector": "[data-testid=\"study-history-quick-close-input\"]",
+      "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx",
+      "inputMode": "replace"
+    },
+    "study-history-quick-policy-select": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô chọn chính sách xem điểm và đáp án của học sinh sinh viên",
+      "type": "select",
+      "selector": "[data-testid=\"study-history-quick-policy-select\"]",
+      "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx"
+    },
+    "study-history-quick-essay-mode-select": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô chọn chế độ chấm câu Tự luận (AI chấm ngay hoặc Giảng viên tự chấm) khi giao đề nhanh",
+      "type": "select",
+      "selector": "[data-testid=\"study-history-quick-essay-mode-select\"]",
+      "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx"
+    },
+    "study-history-review-question-select": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô chọn lọc nhanh theo số thứ tự từng câu hỏi trong chi tiết bài làm",
+      "type": "select",
+      "selector": "[data-testid=\"study-history-review-question-select\"]",
+      "file": "src/components/qgroup/StudyHistoryModal.tsx"
+    },
+    "study-history-manual-score-input": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô nhập điểm chấm tay theo thang điểm cho từng câu Tự luận trong Lịch sử",
+      "type": "input",
+      "selector": "[data-testid=\"study-history-manual-score-input\"]",
+      "file": "src/components/qgroup/StudyHistoryModal.tsx",
+      "inputMode": "replace"
+    },
+    "study-history-manual-comment-input": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô nhập nhận xét góp ý của Giảng viên cho câu Tự luận khi chấm tay",
+      "type": "input",
+      "selector": "[data-testid=\"study-history-manual-comment-input\"]",
+      "file": "src/components/qgroup/StudyHistoryModal.tsx",
+      "inputMode": "replace"
+    },
+    "study-history-save-manual-grade-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút lưu điểm chấm Tự luận và tự động cập nhật bảng điểm bài làm",
+      "type": "button",
+      "selector": "[data-testid=\"study-history-save-manual-grade-btn\"]",
+      "file": "src/components/qgroup/StudyHistoryModal.tsx"
+    },
+    "attempt-review-back-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút quay lại danh sách lượt nộp bài từ màn hình xem và chấm bài làm",
+      "type": "button",
+      "selector": "[data-testid=\"attempt-review-back-btn\"]",
+      "file": "src/components/common/AttemptReviewGradingPanel.tsx"
+    },
+    "attempt-review-filter-select": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô chọn lọc câu hỏi theo dạng và trạng thái (chưa chấm, tự luận, trắc nghiệm, đúng, sai)",
+      "type": "select",
+      "selector": "[data-testid=\"attempt-review-filter-select\"]",
+      "file": "src/components/common/AttemptReviewGradingPanel.tsx"
+    },
+    "attempt-review-section-select": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô chọn lọc câu hỏi theo từng phần của đề thi khi xem và chấm bài",
+      "type": "select",
+      "selector": "[data-testid=\"attempt-review-section-select\"]",
+      "file": "src/components/common/AttemptReviewGradingPanel.tsx"
+    },
+    "attempt-review-question-select": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô chọn lọc theo số thứ tự câu hỏi trong màn hình xem và chấm bài",
+      "type": "select",
+      "selector": "[data-testid=\"attempt-review-question-select\"]",
+      "file": "src/components/common/AttemptReviewGradingPanel.tsx"
+    },
+    "attempt-review-manual-score-input": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô nhập điểm chấm tay giới hạn theo điểm tối đa của từng câu hỏi",
+      "type": "input",
+      "selector": "[data-testid=\"attempt-review-manual-score-input\"]",
+      "file": "src/components/common/AttemptReviewGradingPanel.tsx",
+      "inputMode": "replace"
+    },
+    "attempt-review-manual-comment-input": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô nhập nhận xét góp ý của Giảng viên khi chấm bài làm thí sinh",
+      "type": "input",
+      "selector": "[data-testid=\"attempt-review-manual-comment-input\"]",
+      "file": "src/components/common/AttemptReviewGradingPanel.tsx",
+      "inputMode": "replace"
+    },
+    "attempt-review-save-manual-grade-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút lưu điểm chấm bài và tự động cập nhật bảng điểm thí sinh",
+      "type": "button",
+      "selector": "[data-testid=\"attempt-review-save-manual-grade-btn\"]",
+      "file": "src/components/common/AttemptReviewGradingPanel.tsx"
+    },
+    "study-history-quick-cancel-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút hủy thao tác tạo hoặc giao đề nhanh trong lịch sử kênh học tập",
+      "type": "button",
+      "selector": "[data-testid=\"study-history-quick-cancel-btn\"]",
+      "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx"
+    },
+    "study-history-quick-submit-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút xác nhận sinh đề AI hoặc giao đề ngay vào lớp học tập",
+      "type": "button",
+      "selector": "[data-testid=\"study-history-quick-submit-btn\"]",
+      "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx"
+    },
     "study-history-view-student-attempt-btn": {
       "zone": "qgroup.sidebar",
       "label": "Nút icon xem chi tiết bài làm đúng sai của từng sinh viên",
@@ -6849,11 +7070,39 @@
       "selector": "[data-testid=\"seb-exam-runner-overlay\"]",
       "file": "src/components/student/SebExamRunnerModal.tsx"
     },
-    "seb-fullscreen-btn": {
+    "practice-exit-btn": {
       "zone": "qgroup.sidebar",
-      "label": "Nút icon bật lại chế độ toàn màn hình khóa thi SEB",
+      "label": "Nút thoát chế độ ôn luyện mà không tính lượt làm bài",
       "type": "button",
-      "selector": "[data-testid=\"seb-fullscreen-btn\"]",
+      "selector": "[data-testid=\"practice-exit-btn\"]",
+      "file": "src/components/student/SebExamRunnerModal.tsx"
+    },
+    "student-assignment-popup-modal": {
+      "zone": "qgroup.sidebar",
+      "label": "Hộp thoại popup thông báo bài kiểm tra mới của sinh viên",
+      "type": "dynamic_item",
+      "selector": "[data-testid=\"student-assignment-popup-modal\"]",
+      "file": "src/components/student/StudentAssignmentPopupModal.tsx"
+    },
+    "student-assignment-popup-close-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút đóng popup thông báo bài kiểm tra mới của sinh viên",
+      "type": "button",
+      "selector": "[data-testid=\"student-assignment-popup-close-btn\"]",
+      "file": "src/components/student/StudentAssignmentPopupModal.tsx"
+    },
+    "student-assignment-popup-goto-group-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút điều hướng tới nhóm học tập từ popup thông báo bài kiểm tra mới",
+      "type": "button",
+      "selector": "[data-testid=\"student-assignment-popup-goto-group-btn\"]",
+      "file": "src/components/student/StudentAssignmentPopupModal.tsx"
+    },
+    "seb-footer-submit-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút nộp bài ở cuối câu hỏi cuối cùng trong phòng làm bài",
+      "type": "button",
+      "selector": "[data-testid=\"seb-footer-submit-btn\"]",
       "file": "src/components/student/SebExamRunnerModal.tsx"
     },
     "seb-open-submit-btn": {
@@ -6869,6 +7118,100 @@
       "type": "button",
       "selector": "[data-testid=\"seb-filter-unanswered-btn\"]",
       "file": "src/components/student/SebExamRunnerModal.tsx"
+    },
+    "seb-filter-flagged-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút icon lọc chỉ hiển thị các câu đã gắn cờ xem lại trong phòng thi SEB",
+      "type": "button",
+      "selector": "[data-testid=\"seb-filter-flagged-btn\"]",
+      "file": "src/components/student/SebExamRunnerModal.tsx"
+    },
+    "seb-tf-true-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút chọn Đúng cho từng ý phụ trong câu hỏi Đúng Sai phòng thi SEB",
+      "type": "button",
+      "selector": "[data-testid=\"seb-tf-true-btn\"]",
+      "file": "src/components/student/SebQuestionBody.tsx"
+    },
+    "seb-tf-false-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút chọn Sai cho từng ý phụ trong câu hỏi Đúng Sai phòng thi SEB",
+      "type": "button",
+      "selector": "[data-testid=\"seb-tf-false-btn\"]",
+      "file": "src/components/student/SebQuestionBody.tsx"
+    },
+    "seb-matching-left-slot-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô nhận đáp án ghép đôi khi kéo thả hoặc bấm chọn ở cột trái phòng thi SEB",
+      "type": "button",
+      "selector": "[data-testid=\"seb-matching-left-slot-btn\"]",
+      "file": "src/components/student/SebQuestionBody.tsx"
+    },
+    "seb-matching-right-chip-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Thẻ đáp án cột phải có thể kéo thả hoặc bấm chọn để ghép đôi trong phòng thi SEB",
+      "type": "button",
+      "selector": "[data-testid=\"seb-matching-right-chip-btn\"]",
+      "file": "src/components/student/SebQuestionBody.tsx"
+    },
+    "seb-matching-clear-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút gỡ đáp án đã ghép đôi trong câu hỏi nối cột phòng thi SEB",
+      "type": "button",
+      "selector": "[data-testid=\"seb-matching-clear-btn\"]",
+      "file": "src/components/student/SebQuestionBody.tsx"
+    },
+    "seb-ordering-up-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút mũi tên đưa mục lên trên trong câu hỏi sắp xếp thứ tự phòng thi SEB",
+      "type": "button",
+      "selector": "[data-testid=\"seb-ordering-up-btn\"]",
+      "file": "src/components/student/SebQuestionBody.tsx"
+    },
+    "seb-ordering-down-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút mũi tên đưa mục xuống dưới trong câu hỏi sắp xếp thứ tự phòng thi SEB",
+      "type": "button",
+      "selector": "[data-testid=\"seb-ordering-down-btn\"]",
+      "file": "src/components/student/SebQuestionBody.tsx"
+    },
+    "seb-blank-input": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô nhập từ hoặc số cho từng chỗ trống trong câu hỏi điền khuyết phòng thi SEB",
+      "type": "input",
+      "selector": "[data-testid=\"seb-blank-input\"]",
+      "file": "src/components/student/SebQuestionBody.tsx",
+      "inputMode": "replace"
+    },
+    "seb-short-answer-input": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô nhập đáp án trả lời ngắn trong phòng thi SEB",
+      "type": "input",
+      "selector": "[data-testid=\"seb-short-answer-input\"]",
+      "file": "src/components/student/SebQuestionBody.tsx",
+      "inputMode": "replace"
+    },
+    "seb-essay-textarea": {
+      "zone": "qgroup.sidebar",
+      "label": "Ô soạn bài làm tự luận chi tiết trong phòng thi SEB",
+      "type": "textarea",
+      "selector": "[data-testid=\"seb-essay-textarea\"]",
+      "file": "src/components/student/SebQuestionBody.tsx",
+      "inputMode": "replace"
+    },
+    "seb-multi-option-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút chọn nhiều đáp án đúng cho câu hỏi nhiều lựa chọn phòng thi SEB",
+      "type": "button",
+      "selector": "[data-testid=\"seb-multi-option-btn\"]",
+      "file": "src/components/student/SebQuestionBody.tsx"
+    },
+    "seb-image-zoom-close-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút đóng ảnh minh họa đang phóng to trong phòng thi SEB",
+      "type": "button",
+      "selector": "[data-testid=\"seb-image-zoom-close-btn\"]",
+      "file": "src/components/student/SebQuestionBody.tsx"
     },
     "seb-nav-question-btn": {
       "zone": "qgroup.sidebar",
@@ -10908,6 +11251,13 @@
       "file": "src/components/admin/AdminPipelineTab.tsx",
       "inputMode": "replace"
     },
+    "admin-pipeline-search-clear-btn": {
+      "zone": "admin.pipeline",
+      "label": "Nút X xóa nhanh từ khóa tìm kiếm trong Giám sát Pipeline",
+      "type": "button",
+      "selector": "[data-testid=\"admin-pipeline-search-clear-btn\"]",
+      "file": "src/components/admin/AdminPipelineTab.tsx"
+    },
     "admin-pipeline-type-select": {
       "zone": "admin.pipeline",
       "label": "Ô chọn lọc loại tác vụ nền (Nạp giáo trình hoặc Sinh đề thi AI)",
@@ -14586,6 +14936,48 @@
       "selector": "[data-testid=\"textbook-appeal-submit-btn\"]",
       "file": "src/components/textbook/TextbookAppealModal.tsx"
     },
+    "textbook-upload-abort-btn": {
+      "zone": "textbook.my_tab",
+      "label": "Nút ngắt và hủy tiến trình đang tải tệp giáo trình lên máy chủ",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-upload-abort-btn\"]",
+      "file": "src/components/textbook/MyTextbooksTab.tsx"
+    },
+    "textbook-my-ocr-confirm-item-btn": {
+      "zone": "textbook.my_tab",
+      "label": "Nút mở hộp thoại xem ước lượng thời gian và xác nhận quét OCR trên dòng tài liệu scan",
+      "type": "dynamic_item",
+      "selector": "button[data-testid^=\"textbook-my-ocr-confirm-btn-\"]",
+      "file": "src/components/textbook/MyTextbooksTab.tsx"
+    },
+    "textbook-my-cancel-item-btn": {
+      "zone": "textbook.my_tab",
+      "label": "Nút dừng ngay tiến trình kiểm duyệt hoặc quét OCR đang chạy trên dòng tài liệu",
+      "type": "dynamic_item",
+      "selector": "button[data-testid^=\"textbook-my-cancel-btn-\"]",
+      "file": "src/components/textbook/MyTextbooksTab.tsx"
+    },
+    "textbook-ocr-confirm-close-btn": {
+      "zone": "textbook.ocr_confirm_modal",
+      "label": "Nút đóng tạm hộp thoại xác nhận quét OCR nhưng giữ nguyên tài liệu ở trạng thái chờ",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-ocr-confirm-close-btn\"]",
+      "file": "src/components/textbook/TextbookOcrConfirmModal.tsx"
+    },
+    "textbook-ocr-confirm-cancel-btn": {
+      "zone": "textbook.ocr_confirm_modal",
+      "label": "Nút hủy bỏ tệp scan hiện tại để chọn tệp giáo trình khác nhẹ và rõ hơn",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-ocr-confirm-cancel-btn\"]",
+      "file": "src/components/textbook/TextbookOcrConfirmModal.tsx"
+    },
+    "textbook-ocr-confirm-proceed-btn": {
+      "zone": "textbook.ocr_confirm_modal",
+      "label": "Nút chấp nhận rủi ro sai lệch công thức và đưa tệp scan vào hàng đợi quét OCR",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-ocr-confirm-proceed-btn\"]",
+      "file": "src/components/textbook/TextbookOcrConfirmModal.tsx"
+    },
     "admin-subtab-academic-quarantine-btn": {
       "zone": "admin.portal",
       "label": "Tab con mở Khu cách ly tài liệu rác và hàng đợi Khiếu nại trong Đề thi và Giáo trình Admin",
@@ -15002,6 +15394,62 @@
       "inputMode": "replace",
       "selector": "[data-testid=\"admin-policy-lock-hrs-input\"]",
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
+    },
+    "admin-confirm-modal-cancel-btn": {
+      "zone": "admin.confirm_modal",
+      "label": "Nút hủy bỏ thao tác xác nhận trong hộp thoại quản trị",
+      "type": "button",
+      "selector": "[data-testid=\"admin-confirm-modal-cancel-btn\"]",
+      "file": "src/components/AdminPortalScreen.tsx"
+    },
+    "admin-confirm-modal-confirm-btn": {
+      "zone": "admin.confirm_modal",
+      "label": "Nút xác nhận thực hiện thao tác quản trị đang chờ duyệt",
+      "type": "button",
+      "selector": "[data-testid=\"admin-confirm-modal-confirm-btn\"]",
+      "file": "src/components/AdminPortalScreen.tsx"
+    },
+    "admin-secret-voice-notice-close-btn": {
+      "zone": "admin.secret_command",
+      "label": "Nút đóng thông báo trình duyệt không hỗ trợ nhận diện giọng nói",
+      "type": "button",
+      "selector": "[data-testid=\"admin-secret-voice-notice-close-btn\"]",
+      "file": "src/components/admin/AdminSecretCommandCenterScreen.tsx"
+    },
+    "admin-secret-delete-cancel-btn": {
+      "zone": "admin.secret_command",
+      "label": "Nút hủy xóa vĩnh viễn phiên làm việc trong Trung tâm Chỉ huy Từ xa",
+      "type": "button",
+      "selector": "[data-testid=\"admin-secret-delete-cancel-btn\"]",
+      "file": "src/components/admin/AdminSecretCommandCenterScreen.tsx"
+    },
+    "admin-secret-delete-confirm-btn": {
+      "zone": "admin.secret_command",
+      "label": "Nút xác nhận xóa vĩnh viễn phiên làm việc trên laptop và điện thoại",
+      "type": "button",
+      "selector": "[data-testid=\"admin-secret-delete-confirm-btn\"]",
+      "file": "src/components/admin/AdminSecretCommandCenterScreen.tsx"
+    },
+    "admin-secret-delete-modal": {
+      "zone": "admin.secret_command",
+      "label": "Hộp thoại xác nhận xóa vĩnh viễn phiên làm việc từ xa",
+      "type": "dynamic_item",
+      "selector": "[data-testid=\"admin-secret-delete-modal\"]",
+      "file": "src/components/admin/AdminSecretCommandCenterScreen.tsx"
+    },
+    "exam-mobile-nav-toggle-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút ba gạch mở bảng danh sách câu hỏi khi làm bài trên điện thoại",
+      "type": "button",
+      "selector": "[data-testid=\"exam-mobile-nav-toggle-btn\"]",
+      "file": "src/components/student/SebExamRunnerModal.tsx"
+    },
+    "exam-mobile-nav-close-btn": {
+      "zone": "qgroup.sidebar",
+      "label": "Nút đóng bảng danh sách câu hỏi trên điện thoại",
+      "type": "button",
+      "selector": "[data-testid=\"exam-mobile-nav-close-btn\"]",
+      "file": "src/components/student/SebExamRunnerModal.tsx"
     }
   }
 }

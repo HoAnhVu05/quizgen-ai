@@ -1,4 +1,5 @@
 import json
+import threading
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
@@ -8,6 +9,7 @@ from sqlalchemy import desc, or_, select
 from sqlalchemy.orm import Session
 
 from .groups import _emit_study_group_realtime
+from ..assignment_notifier import send_assignment_scheduled_emails
 from ..auth import assert_email_owner, assert_group_owner, require_actor, require_staff_actor
 from ..database import get_db
 from ..models import StudentAttemptDB, StudyAssignmentDB, StudyGroupDB, StudyGroupMemberDB, StudyGroupMessageDB
@@ -60,15 +62,21 @@ def _serialize_assignment(a: StudyAssignmentDB, db: Session, student_email: Opti
             .order_by(desc(StudentAttemptDB.attempt_number))
         ).scalars().all()
         is_owner_lecturer = student_email.strip().lower() == (a.lecturer_email or "").strip().lower()
-        show_score = can_view_score or is_owner_lecturer
         for r in rows:
+            try:
+                r_items = json.loads(r.review_json or "[]")
+                pending_manual = isinstance(r_items, list) and any(bool(it.get("manualPending")) for it in r_items)
+            except Exception:
+                pending_manual = False
+            row_show_score = is_owner_lecturer or (can_view_score and not pending_manual)
             my_attempts.append({
                 "id": r.id,
                 "attemptNumber": r.attempt_number,
                 "status": r.status,
-                "score": r.score if show_score else None,
-                "correctCount": r.correct_count if show_score else None,
-                "canViewScore": show_score,
+                "score": r.score if row_show_score else None,
+                "correctCount": r.correct_count if row_show_score else None,
+                "canViewScore": row_show_score,
+                "pendingManualGrading": pending_manual,
                 "totalQuestions": r.total_questions,
                 "submittedAt": _iso_z(r.submitted_at),
             })
@@ -89,6 +97,7 @@ def _serialize_assignment(a: StudyAssignmentDB, db: Session, student_email: Opti
         "shuffleQuestions": bool(a.shuffle_questions),
         "shuffleOptions": bool(a.shuffle_options),
         "resultPolicy": a.result_policy,
+        "essayGradingMode": getattr(a, "essay_grading_mode", "ai") or "ai",
         "allowAiHint": bool(a.allow_ai_hint),
         "createdAt": _iso_z(a.created_at),
         "myAttempts": my_attempts,
@@ -110,6 +119,7 @@ class CreateAssignmentReq(BaseModel):
     shuffle_questions: Optional[bool] = True
     shuffle_options: Optional[bool] = False
     result_policy: Optional[str] = "after_submit"  # after_submit | after_close | score_only
+    essay_grading_mode: Optional[str] = "ai"  # ai | manual
     allow_ai_hint: Optional[bool] = True
 
 
@@ -139,7 +149,11 @@ def create_study_assignments(
             raise HTTPException(status_code=400, detail="Thời gian đóng bài phải sau thời gian mở bài.")
 
     snap_json = json.dumps(req.questions, ensure_ascii=False)
+    now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+    is_future_open = bool(open_dt and open_dt > now_utc)
+    need_30m_reminder = bool(is_future_open and open_dt and (open_dt - now_utc) > timedelta(minutes=30))
     created: List[Dict[str, Any]] = []
+    notify_tasks: List[Dict[str, Any]] = []
     for gid in target_group_ids:
         grp = db.execute(select(StudyGroupDB).filter_by(id=gid)).scalar_one_or_none()
         if not grp:
@@ -162,7 +176,9 @@ def create_study_assignments(
             shuffle_questions=bool(req.shuffle_questions),
             shuffle_options=bool(req.shuffle_options),
             result_policy=req.result_policy if req.result_policy in ("after_submit", "after_close", "score_only", "hidden") else "after_submit",
+            essay_grading_mode="manual" if (req.essay_grading_mode or "").strip().lower() == "manual" else "ai",
             allow_ai_hint=bool(req.allow_ai_hint),
+            reminder_30m_sent=not need_30m_reminder,
         )
         db.add(item)
         # Ghi thẻ bài giao trực tiếp vào student.study_group_messages (tách bạch khỏi document-service)
@@ -187,15 +203,88 @@ def create_study_assignments(
                 is_pinned=False,
             )
         )
-        created.append(_serialize_assignment(item, db))
+        serialized = _serialize_assignment(item, db)
+        created.append(serialized)
+        members = db.execute(
+            select(StudyGroupMemberDB).filter_by(group_id=gid, status="approved")
+        ).scalars().all()
+        stu_emails = sorted({
+            (m.student_email or "").strip().lower()
+            for m in members
+            if (getattr(m, "member_role", "student") or "student") == "student"
+            and (m.student_email or "").strip().lower() not in ("", owner_email, (grp.lecturer_email or "").strip().lower())
+        })
+        notify_tasks.append({
+            "groupId": gid,
+            "groupName": grp.name,
+            "subjectName": grp.subject or "",
+            "lecturerName": grp.lecturer_name or owner_email.split("@")[0],
+            "lecturerEmail": owner_email,
+            "studentEmails": stu_emails,
+            "assignment": serialized,
+            "openDt": open_dt,
+            "closeDt": close_dt,
+        })
     db.commit()
-    for c_asg in created:
+    for nt in notify_tasks:
         _emit_study_group_realtime(
             db,
-            c_asg["groupId"],
+            nt["groupId"],
             actor.get("email") or req.lecturer_email,
             actor_email=actor.get("email"),
         )
+        # Phát popup realtime tới toàn bộ sinh viên trong nhóm
+        if nt["studentEmails"]:
+            try:
+                import os as _os, sys as _sys
+                _repo_root = _os.path.abspath(_os.path.join(_os.path.dirname(__file__), "..", "..", "..", ".."))
+                if _repo_root not in _sys.path:
+                    _sys.path.insert(0, _repo_root)
+                from shared.realtime_events import publish_realtime_event
+                asg_d = nt["assignment"]
+                publish_realtime_event(
+                    event_type="study.assignment.created",
+                    payload={
+                        "assignmentId": asg_d["id"],
+                        "groupId": nt["groupId"],
+                        "groupName": nt["groupName"],
+                        "subject": nt["subjectName"],
+                        "lecturerName": nt["lecturerName"],
+                        "lecturerEmail": nt["lecturerEmail"],
+                        "title": asg_d["title"],
+                        "mode": asg_d["mode"],
+                        "questionCount": asg_d["questionCount"],
+                        "durationMinutes": asg_d["durationMinutes"],
+                        "openAt": asg_d["openAt"],
+                        "closeAt": asg_d["closeAt"],
+                        "windowStatus": asg_d["windowStatus"],
+                    },
+                    target_emails=nt["studentEmails"],
+                    actor_email=actor.get("email") or "",
+                )
+            except Exception:
+                pass
+            # Gửi email ngay lập tức cho tất cả sinh viên (trừ giảng viên) cả khi mở làm liền lẫn hẹn giờ mở đề
+            asg_d = nt["assignment"]
+            threading.Thread(
+                target=send_assignment_scheduled_emails,
+                kwargs={
+                    "student_emails": nt["studentEmails"],
+                    "group_id": nt["groupId"],
+                    "assignment_id": asg_d["id"],
+                    "group_name": nt["groupName"],
+                    "subject_name": nt["subjectName"],
+                    "lecturer_name": nt["lecturerName"],
+                    "lecturer_email": nt["lecturerEmail"],
+                    "title": asg_d["title"],
+                    "mode": asg_d["mode"],
+                    "question_count": int(asg_d["questionCount"] or 0),
+                    "duration_minutes": int(asg_d["durationMinutes"] or 30),
+                    "open_at": nt["openDt"],
+                    "close_at": nt["closeDt"],
+                },
+                daemon=True,
+            ).start()
     return {"status": "success", "assignments": created}
 
 
@@ -342,8 +431,32 @@ def delete_assignment(
     if not a:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài giao.")
     _assert_assignment_staff(actor, a, db)
+    gid = a.group_id
+    lec_email = a.lecturer_email
+    # Xóa luôn thẻ tin nhắn bài thi trong luồng chat của nhóm học tập
+    msg_rows = db.execute(
+        select(StudyGroupMessageDB).filter(
+            StudyGroupMessageDB.group_id == gid,
+            StudyGroupMessageDB.attachment_json.isnot(None),
+        )
+    ).scalars().all()
+    for msg in msg_rows:
+        try:
+            att = json.loads(msg.attachment_json or "{}")
+        except Exception:
+            att = {}
+        if isinstance(att, dict) and att.get("type") == "study_assignment" and str(att.get("id") or "") == assignment_id:
+            db.delete(msg)
+
+    grp = db.execute(select(StudyGroupDB).filter_by(id=gid)).scalar_one_or_none()
     db.delete(a)
     db.commit()
+    _emit_study_group_realtime(
+        db,
+        gid,
+        (grp.lecturer_email if grp else lec_email) or "",
+        actor_email=actor.get("email"),
+    )
     return {"status": "success", "message": "Đã xóa bài giao."}
 
 
