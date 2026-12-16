@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import {
   Award,
   BookOpen,
@@ -12,12 +12,13 @@ import {
   Play,
   Plus,
   Sparkles,
+  TrendingUp,
   Users,
 } from 'lucide-react';
 import { apiClient, API_BASE } from '../../services/apiClient';
 import type { UserProfile } from '../../types';
 import { formatOpenCountdown } from '../../utils/countdownUtils';
-import { AreaTrendChartCard, SemiGaugeCard } from '../admin/AdminMiniCharts';
+import { SemiGaugeCard } from '../admin/AdminMiniCharts';
 
 export interface StudentOverviewDashboardProps {
   currentUser: UserProfile;
@@ -52,8 +53,10 @@ export const StudentOverviewDashboard: React.FC<StudentOverviewDashboardProps> =
   onGoToHistory,
   onGoToGroupsTab,
 }) => {
+  const uid = useId().replace(/:/g, '');
   const [groupAssignments, setGroupAssignments] = useState<any[]>([]);
   const [loadingTasks, setLoadingTasks] = useState(false);
+  const [scoreHoverIdx, setScoreHoverIdx] = useState<number | null>(null);
 
   const approvedGroups = useMemo(
     () => myGroups.filter((g) => g.myStatus !== 'pending'),
@@ -149,80 +152,169 @@ export const StudentOverviewDashboard: React.FC<StudentOverviewDashboardProps> =
     return Math.max(...scoredAttempts.map((a) => Number(a.score || 0))).toFixed(2);
   }, [scoredAttempts]);
 
-  const scoreTrendPoints = useMemo(() => {
+  const chartSeries = useMemo(() => {
     const recent = [...scoredAttempts].slice(0, 8).reverse();
     return recent.map((a, idx) => ({
-      label: String(a.title || `Bài ${idx + 1}`).slice(0, 10),
-      value: Number(a.score || 0),
+      title: String(a.title || `Bài ${idx + 1}`),
+      shortLabel: String(a.title || `Bài ${idx + 1}`).slice(0, 12),
+      score: Math.max(0, Math.min(10, Number(a.score || 0))),
+      correctCount: Number(a.correctCount || 0),
+      totalQuestions: Number(a.totalQuestions || 0),
+      attemptNumber: Number(a.attemptNumber || 1),
     }));
   }, [scoredAttempts]);
 
   const hour = new Date(nowMs).getHours();
   const greeting = hour < 12 ? 'Chào buổi sáng' : hour < 18 ? 'Chào buổi chiều' : 'Chào buổi tối';
 
+  // Full-width SVG geometry for 10-point Student Score Chart
+  const chartW = 640;
+  const chartH = 220;
+  const padL = 38;
+  const padR = 20;
+  const padT = 26;
+  const padB = 30;
+  const plotW = chartW - padL - padR;
+  const plotH = chartH - padT - padB;
+  const baseY = chartH - padB;
+  const passLineY = baseY - (5 / 10) * plotH;
+
+  const scorePoints = chartSeries.map((item, idx) => {
+    const x =
+      chartSeries.length > 1
+        ? padL + (idx + 0.5) * (plotW / chartSeries.length)
+        : padL + plotW / 2;
+    const y = baseY - (item.score / 10) * plotH;
+    return { ...item, idx, x, y };
+  });
+
+  let splinePath = '';
+  let areaPath = '';
+  if (scorePoints.length > 1) {
+    splinePath = `M${scorePoints[0].x.toFixed(1)},${scorePoints[0].y.toFixed(1)}`;
+    for (let i = 0; i < scorePoints.length - 1; i++) {
+      const p0 = scorePoints[i];
+      const p1 = scorePoints[i + 1];
+      const cx = ((p0.x + p1.x) / 2).toFixed(1);
+      splinePath += ` C${cx},${p0.y.toFixed(1)} ${cx},${p1.y.toFixed(1)} ${p1.x.toFixed(1)},${p1.y.toFixed(1)}`;
+    }
+    areaPath = `${splinePath} L${scorePoints[scorePoints.length - 1].x.toFixed(1)},${baseY} L${scorePoints[0].x.toFixed(1)},${baseY} Z`;
+  }
+
   return (
     <div className="space-y-5">
-      {/* Hero Greeting Banner */}
-      <div className="bg-gradient-to-r from-[#008689] via-[#007a7d] to-teal-700 rounded-2xl p-5 text-white shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-        <div className="space-y-1">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 text-[11px] font-bold backdrop-blur-xs">
-            <GraduationCap className="w-3.5 h-3.5" />
-            <span>Cổng Học tập Học sinh / Sinh viên</span>
-          </div>
-          <h2 className="text-lg sm:text-xl font-black tracking-tight">
-            {greeting}, {currentUser.fullName}!
-          </h2>
-          <p className="text-xs text-teal-50/90">
-            {openTasks.length > 0
-              ? `Bạn đang có ${openTasks.length} bài tập/đề thi đang mở cần hoàn thành${
-                  upcomingTasks.length > 0 ? ` và ${upcomingTasks.length} lịch thi sắp mở` : ''
-                }.`
-              : upcomingTasks.length > 0
-              ? `Bạn có ${upcomingTasks.length} bài kiểm tra sắp mở lịch. Hãy chuẩn bị sẵn sàng!`
-              : 'Mọi bài kiểm tra hiện tại đã hoàn tất. Hãy ôn luyện thêm cùng Quanta AI hoặc tham gia nhóm mới.'}
-          </p>
-        </div>
+      {/* Rich Executive Hero Banner */}
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#00686b] via-[#008689] to-teal-600 p-6 sm:p-7 text-white shadow-lg border border-teal-400/25">
+        {/* Decorative ambient glow orbs & subtle pattern */}
+        <div className="absolute -right-12 -top-12 w-56 h-56 rounded-full bg-white/10 blur-2xl pointer-events-none" />
+        <div className="absolute left-1/3 -bottom-16 w-64 h-64 rounded-full bg-emerald-300/15 blur-3xl pointer-events-none" />
+        <div
+          className="absolute inset-0 opacity-10 pointer-events-none"
+          style={{
+            backgroundImage: 'radial-gradient(circle at 1px 1px, #ffffff 1px, transparent 0)',
+            backgroundSize: '20px 20px',
+          }}
+        />
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            data-testid="student-overview-quick-groups-btn"
-            onClick={onGoToGroupsTab}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white text-[#008689] text-xs font-extrabold shadow-xs hover:bg-teal-50 transition-colors cursor-pointer"
-          >
-            <Users className="w-3.5 h-3.5" />
-            <span>Vào Kênh học tập</span>
-          </button>
-          <button
-            type="button"
-            data-testid="student-overview-quick-history-btn"
-            onClick={onGoToHistory}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/25 text-xs font-bold transition-colors cursor-pointer"
-          >
-            <History className="w-3.5 h-3.5" />
-            <span>Lịch sử điểm</span>
-          </button>
-          <button
-            type="button"
-            data-testid="student-overview-quick-ai-btn"
-            onClick={() =>
-              window.dispatchEvent(
-                new CustomEvent('quizgen:student-ask-ai', {
-                  detail: { prompt: 'Hãy gợi ý cho mình lộ trình ôn tập hiệu quả cho các bài kiểm tra sắp tới.' },
-                })
-              )
-            }
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold transition-colors cursor-pointer"
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Hỏi Quanta AI</span>
-          </button>
+        <div className="relative z-10 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-6">
+          <div className="space-y-3 max-w-2xl">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-bold backdrop-blur-sm">
+                <GraduationCap className="w-3.5 h-3.5" />
+                <span>Cổng Học tập Học sinh / Sinh viên</span>
+              </span>
+              {currentUser.department && (
+                <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-black/15 text-[11px] font-semibold text-teal-50">
+                  {currentUser.department}
+                </span>
+              )}
+            </div>
+
+            <div>
+              <h2 className="text-xl sm:text-2xl font-black tracking-tight leading-snug">
+                {greeting}, {currentUser.fullName}!
+              </h2>
+              <p className="text-xs sm:text-[13px] text-teal-50/90 mt-1 leading-relaxed">
+                {openTasks.length > 0
+                  ? `Bạn đang có ${openTasks.length} bài tập/đề thi đang mở cần hoàn thành${
+                      upcomingTasks.length > 0 ? ` và ${upcomingTasks.length} lịch thi sắp mở` : ''
+                    }. Hãy bắt đầu ngay để giữ vững phong độ!`
+                  : upcomingTasks.length > 0
+                  ? `Bạn có ${upcomingTasks.length} bài kiểm tra sắp mở lịch. Hãy chuẩn bị kết nối và ôn luyện sẵn sàng!`
+                  : 'Mọi bài kiểm tra hiện tại đã hoàn tất. Bạn có thể ôn luyện thêm cùng Quanta AI hoặc tham gia lớp học mới.'}
+              </p>
+            </div>
+
+            {/* Live Mini Metrics Strip inside Hero */}
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              <div className="px-3 py-1.5 rounded-xl bg-white/12 border border-white/15 backdrop-blur-xs text-[11px] flex items-center gap-2">
+                <span className="text-teal-100">Điểm TB:</span>
+                <strong className="text-white font-black text-xs tabular-nums">{avgScore} đ</strong>
+              </div>
+              <div className="px-3 py-1.5 rounded-xl bg-white/12 border border-white/15 backdrop-blur-xs text-[11px] flex items-center gap-2">
+                <span className="text-teal-100">Tỷ lệ đạt:</span>
+                <strong className="text-emerald-200 font-black text-xs tabular-nums">{passRatePct}%</strong>
+              </div>
+              <div className="px-3 py-1.5 rounded-xl bg-white/12 border border-white/15 backdrop-blur-xs text-[11px] flex items-center gap-2">
+                <span className="text-teal-100">Lớp tham gia:</span>
+                <strong className="text-white font-black text-xs tabular-nums">{approvedGroups.length} lớp</strong>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Quick Actions Panel */}
+          <div className="flex flex-wrap sm:flex-nowrap items-stretch gap-2.5 shrink-0">
+            <button
+              type="button"
+              data-testid="student-overview-quick-groups-btn"
+              onClick={onGoToGroupsTab}
+              className="flex-1 sm:flex-initial min-w-[136px] px-4 py-3 rounded-2xl bg-white text-[#007a7d] hover:bg-teal-50 shadow-md transition-all cursor-pointer flex flex-col items-start gap-1.5"
+            >
+              <div className="w-8 h-8 rounded-xl bg-teal-50 text-[#008689] flex items-center justify-center">
+                <Users className="w-4 h-4" />
+              </div>
+              <div className="text-xs font-extrabold">Kênh học tập</div>
+              <div className="text-[10px] font-semibold text-slate-500">{approvedGroups.length} lớp đang mở</div>
+            </button>
+
+            <button
+              type="button"
+              data-testid="student-overview-quick-history-btn"
+              onClick={onGoToHistory}
+              className="flex-1 sm:flex-initial min-w-[136px] px-4 py-3 rounded-2xl bg-white/15 hover:bg-white/25 text-white border border-white/25 backdrop-blur-xs transition-all cursor-pointer flex flex-col items-start gap-1.5"
+            >
+              <div className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center">
+                <History className="w-4 h-4" />
+              </div>
+              <div className="text-xs font-extrabold">Lịch sử điểm</div>
+              <div className="text-[10px] font-medium text-teal-100">{myAttempts.length} bài đã nộp</div>
+            </button>
+
+            <button
+              type="button"
+              data-testid="student-overview-quick-ai-btn"
+              onClick={() =>
+                window.dispatchEvent(
+                  new CustomEvent('quizgen:student-ask-ai', {
+                    detail: { prompt: 'Hãy gợi ý cho mình lộ trình ôn tập hiệu quả cho các bài kiểm tra sắp tới.' },
+                  })
+                )
+              }
+              className="flex-1 sm:flex-initial min-w-[136px] px-4 py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-md transition-all cursor-pointer flex flex-col items-start gap-1.5"
+            >
+              <div className="w-8 h-8 rounded-xl bg-slate-950/10 flex items-center justify-center">
+                <Sparkles className="w-4 h-4" />
+              </div>
+              <div className="text-xs font-black">Hỏi Quanta AI</div>
+              <div className="text-[10px] font-bold text-slate-800">Gia sư ôn thi 24/7</div>
+            </button>
+          </div>
         </div>
       </div>
 
       {/* 4 KPI Summary Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs flex items-center justify-between gap-3">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs hover:shadow-md transition-shadow flex items-center justify-between gap-3">
           <div>
             <div className="text-[11px] font-semibold text-slate-500">Lớp đang tham gia</div>
             <div className="text-2xl font-black text-slate-900 mt-1 tabular-nums">{approvedGroups.length}</div>
@@ -235,7 +327,7 @@ export const StudentOverviewDashboard: React.FC<StudentOverviewDashboardProps> =
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs flex items-center justify-between gap-3">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs hover:shadow-md transition-shadow flex items-center justify-between gap-3">
           <div>
             <div className="text-[11px] font-semibold text-slate-500">Bài cần làm / Sắp mở</div>
             <div className="text-2xl font-black text-amber-600 mt-1 tabular-nums">
@@ -250,7 +342,7 @@ export const StudentOverviewDashboard: React.FC<StudentOverviewDashboardProps> =
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs flex items-center justify-between gap-3">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs hover:shadow-md transition-shadow flex items-center justify-between gap-3">
           <div>
             <div className="text-[11px] font-semibold text-slate-500">Bài đã hoàn thành</div>
             <div className="text-2xl font-black text-[#008689] mt-1 tabular-nums">{myAttempts.length}</div>
@@ -261,7 +353,7 @@ export const StudentOverviewDashboard: React.FC<StudentOverviewDashboardProps> =
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs flex items-center justify-between gap-3">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs hover:shadow-md transition-shadow flex items-center justify-between gap-3">
           <div>
             <div className="text-[11px] font-semibold text-slate-500">Điểm trung bình</div>
             <div className="text-2xl font-black text-emerald-600 mt-1 tabular-nums">{avgScore}</div>
@@ -273,19 +365,223 @@ export const StudentOverviewDashboard: React.FC<StudentOverviewDashboardProps> =
         </div>
       </div>
 
-      {/* Learning Analytics Charts Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="lg:col-span-2">
-          <AreaTrendChartCard
-            title="Xu Hướng Điểm Số Gần Đây"
-            subtitle="Theo dõi tiến độ điểm các bài đã công bố kết quả"
-            color="#008689"
-            primaryLabel="Điểm số"
-            emptyText="Hoàn thành bài kiểm tra đầu tiên để xem biểu đồ xu hướng điểm."
-            points={scoreTrendPoints}
-          />
+      {/* Full-Width Interactive Learning Analytics Row */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
+        {/* Left (2/3): Full-card 10-Point Hatched Column + Spline Score Chart */}
+        <div className="lg:col-span-2 bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-shadow flex flex-col justify-between min-h-[280px]">
+          <div className="flex flex-wrap items-start justify-between gap-2 mb-3">
+            <div>
+              <h4 className="text-[13px] font-extrabold text-slate-900 flex items-center gap-2">
+                <TrendingUp className="w-4 h-4 text-[#008689]" />
+                <span>Biểu Đồ Điểm Số &amp; Phong Độ Gần Đây (Thang 10)</span>
+              </h4>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                {scoreHoverIdx !== null && scorePoints[scoreHoverIdx]
+                  ? `${scorePoints[scoreHoverIdx].title}: ${scorePoints[scoreHoverIdx].score} đ (${scorePoints[scoreHoverIdx].correctCount}/${scorePoints[scoreHoverIdx].totalQuestions} câu đúng)`
+                  : 'Đưa chuột vào từng cột bài làm để xem điểm số và số câu đúng chi tiết'}
+              </p>
+            </div>
+            <div className="flex items-center gap-3 text-[10px] font-bold">
+              <span className="inline-flex items-center gap-1 text-[#008689]">
+                <span className="w-2.5 h-2.5 rounded-sm bg-[#008689]" />
+                Điểm bài làm
+              </span>
+              <span className="inline-flex items-center gap-1 text-amber-600">
+                <span className="w-3 h-0 border-t-2 border-dashed border-amber-500" />
+                Ngưỡng đạt 5.0đ
+              </span>
+            </div>
+          </div>
+
+          {scorePoints.length === 0 ? (
+            <div className="flex-1 flex flex-col items-center justify-center rounded-xl bg-slate-50/70 border border-dashed border-slate-200 py-10 text-center px-4">
+              <TrendingUp className="w-7 h-7 text-slate-300 mb-2" />
+              <div className="text-xs font-bold text-slate-600">Chưa có dữ liệu điểm để vẽ biểu đồ</div>
+              <div className="text-[11px] text-slate-400 mt-0.5">
+                Hãy hoàn thành bài ôn tập hoặc thi thử đầu tiên bên dưới để theo dõi phong độ học tập.
+              </div>
+            </div>
+          ) : (
+            <div className="flex-1 w-full flex items-stretch">
+              <svg viewBox={`0 0 ${chartW} ${chartH}`} className="w-full h-56 overflow-visible">
+                <defs>
+                  <pattern id={`stuHatch_${uid}`} width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+                    <line x1="0" y1="0" x2="0" y2="6" stroke="#ffffff" strokeWidth="2.2" strokeOpacity="0.28" />
+                  </pattern>
+                  <linearGradient id={`stuArea_${uid}`} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#008689" stopOpacity="0.22" />
+                    <stop offset="100%" stopColor="#008689" stopOpacity="0.01" />
+                  </linearGradient>
+                  <linearGradient id={`stuBarPass_${uid}`} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#008689" stopOpacity="1" />
+                    <stop offset="100%" stopColor="#14b8a6" stopOpacity="0.45" />
+                  </linearGradient>
+                  <linearGradient id={`stuBarWarn_${uid}`} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#f59e0b" stopOpacity="1" />
+                    <stop offset="100%" stopColor="#fbbf24" stopOpacity="0.45" />
+                  </linearGradient>
+                </defs>
+
+                {/* Horizontal grid lines (0, 2.5, 5, 7.5, 10) */}
+                {[0, 2.5, 5, 7.5, 10].map((val) => {
+                  const gy = baseY - (val / 10) * plotH;
+                  const isPassLine = val === 5;
+                  return (
+                    <g key={val}>
+                      <line
+                        x1={padL}
+                        y1={gy}
+                        x2={chartW - padR}
+                        y2={gy}
+                        stroke={isPassLine ? '#f59e0b' : val === 0 ? '#cbd5e1' : '#f1f5f9'}
+                        strokeDasharray={isPassLine ? '5 4' : val === 0 ? undefined : '3 3'}
+                        strokeWidth={isPassLine ? '1.3' : '1'}
+                        strokeOpacity={isPassLine ? 0.65 : 1}
+                      />
+                      <text
+                        x={padL - 8}
+                        y={gy}
+                        textAnchor="end"
+                        dominantBaseline="middle"
+                        fontSize="10"
+                        fontWeight="700"
+                        fill={isPassLine ? '#d97706' : '#64748b'}
+                      >
+                        {val}
+                      </text>
+                    </g>
+                  );
+                })}
+
+                {areaPath && <path d={areaPath} fill={`url(#stuArea_${uid})`} />}
+
+                {/* Hatched columns filling full horizontal plot */}
+                {scorePoints.map((pt) => {
+                  const isHovered = scoreHoverIdx === pt.idx;
+                  const isDimmed = scoreHoverIdx !== null && !isHovered;
+                  const slotW = plotW / Math.max(scorePoints.length, 1);
+                  const barW = Math.min(44, Math.max(20, slotW * 0.45));
+                  const barH = Math.max(6, baseY - pt.y);
+                  const isPass = pt.score >= 5;
+                  const badgeColor = isPass ? '#008689' : '#d97706';
+
+                  return (
+                    <g
+                      key={pt.idx}
+                      onMouseEnter={() => setScoreHoverIdx(pt.idx)}
+                      onMouseLeave={() => setScoreHoverIdx(null)}
+                      style={{ opacity: isDimmed ? 0.45 : 1 }}
+                      className="transition-opacity duration-200"
+                    >
+                      {isHovered && (
+                        <line
+                          x1={pt.x}
+                          y1={padT}
+                          x2={pt.x}
+                          y2={baseY}
+                          stroke={badgeColor}
+                          strokeOpacity="0.35"
+                          strokeWidth="1.2"
+                          strokeDasharray="3 3"
+                        />
+                      )}
+                      <rect
+                        x={pt.x - barW / 2}
+                        y={pt.y}
+                        width={barW}
+                        height={barH}
+                        rx="8"
+                        fill={`url(#${isPass ? `stuBarPass_${uid}` : `stuBarWarn_${uid}`})`}
+                        style={{
+                          transformOrigin: `${pt.x}px ${baseY}px`,
+                          transform: isHovered ? 'scaleY(1.03) scaleX(1.06)' : 'scale(1)',
+                          filter: isHovered ? `drop-shadow(0 6px 12px ${badgeColor}44)` : 'none',
+                        }}
+                        className="transition-all duration-200"
+                      />
+                      <rect
+                        x={pt.x - barW / 2}
+                        y={pt.y}
+                        width={barW}
+                        height={barH}
+                        rx="8"
+                        fill={`url(#stuHatch_${uid})`}
+                        className="pointer-events-none"
+                      />
+
+                      {/* Floating score pill above column */}
+                      <g transform={`translate(${pt.x - 20}, ${Math.max(2, pt.y - 23)})`} className="pointer-events-none">
+                        <rect
+                          width="40"
+                          height="17"
+                          rx="8.5"
+                          fill={isHovered ? badgeColor : '#f8fafc'}
+                          stroke={isHovered ? badgeColor : '#e2e8f0'}
+                          strokeWidth="1"
+                        />
+                        <text
+                          x="20"
+                          y="11.5"
+                          textAnchor="middle"
+                          fontSize="9"
+                          fontWeight="800"
+                          fill={isHovered ? '#ffffff' : '#0f172a'}
+                        >
+                          {pt.score.toFixed(1)}đ
+                        </text>
+                      </g>
+
+                      {/* X-axis label */}
+                      <text
+                        x={pt.x}
+                        y={chartH - 8}
+                        textAnchor="middle"
+                        fontSize="10"
+                        fontWeight={isHovered ? '800' : '600'}
+                        fill={isHovered ? '#0f172a' : '#64748b'}
+                      >
+                        {pt.shortLabel}
+                      </text>
+
+                      <rect x={pt.x - slotW / 2} y={padT} width={slotW} height={plotH} fill="transparent" />
+                    </g>
+                  );
+                })}
+
+                {splinePath && (
+                  <path
+                    d={splinePath}
+                    fill="none"
+                    stroke="#0f172a"
+                    strokeOpacity="0.25"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    className="pointer-events-none"
+                  />
+                )}
+                {scorePoints.map((pt) => {
+                  const isHovered = scoreHoverIdx === pt.idx;
+                  const dotColor = pt.score >= 5 ? '#008689' : '#f59e0b';
+                  return (
+                    <circle
+                      key={`dot-${pt.idx}`}
+                      cx={pt.x}
+                      cy={pt.y}
+                      r={isHovered ? 5 : 3}
+                      fill="#ffffff"
+                      stroke={dotColor}
+                      strokeWidth={isHovered ? 2.6 : 2}
+                      className="pointer-events-none transition-all duration-150"
+                    />
+                  );
+                })}
+              </svg>
+            </div>
+          )}
         </div>
-        <div>
+
+        {/* Right (1/3): Segmented Radial Gauge */}
+        <div className="h-full">
           <SemiGaugeCard
             title="Tỷ Lệ Đạt Chuẩn (≥ 5.0 đ)"
             subtitle="Tính trên các bài đã mở điểm"
@@ -301,7 +597,7 @@ export const StudentOverviewDashboard: React.FC<StudentOverviewDashboardProps> =
         </div>
       </div>
 
-      {/* Main Workspace: To-Do Feed + Quick Join / My Classes / Recent Scores */}
+      {/* Main Workspace: To-Do Feed + Quick Join / My Classes / Recent Results */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Left: To-Do & Upcoming Exam Feed (Canvas / Classroom style) */}
         <div className="lg:col-span-7 bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs space-y-3.5">
