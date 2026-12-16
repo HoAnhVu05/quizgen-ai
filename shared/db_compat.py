@@ -480,3 +480,116 @@ def write_social_store(
     with open(tmp_path, "w", encoding="utf-8") as f:
         json.dump(items, f, ensure_ascii=False, indent=2)
     os.replace(tmp_path, fallback_json_path)
+
+
+def strip_scoped_user_suffix(raw_user_id: Optional[str]) -> str:
+    """Tách hậu tố phân tách hồ sơ (__staff / __stu) về base account ID."""
+    val = str(raw_user_id or "").strip()
+    for suffix in ("__staff", "__stu"):
+        if val.endswith(suffix) and len(val) > len(suffix):
+            return val[: -len(suffix)]
+    return val
+
+
+def resolve_canonical_account_ids(
+    user_id: Optional[str],
+    email: Optional[str] = None,
+    auth_db_path: Optional[str] = None,
+    database_url: Optional[str] = None,
+) -> Tuple[str, List[str], Optional[Dict[str, Any]]]:
+    """
+    Ánh xạ mọi định danh (base user_id, scoped_user_id dạng <id>__staff / <id>__stu, hoặc email)
+    về tài khoản gốc trong bảng auth.users, đồng thời trả về:
+      (canonical_user_id, danh_sách_mọi_id_liên_kết, dict_dòng_users_nếu_có)
+    """
+    raw_uid = str(user_id or "").strip()
+    base_uid = strip_scoped_user_suffix(raw_uid)
+    clean_email = str(email or "").strip().lower()
+    if not clean_email and "@" in raw_uid:
+        clean_email = raw_uid.lower()
+
+    candidates: List[str] = []
+    for item in (base_uid, raw_uid):
+        if item and item not in candidates:
+            candidates.append(item)
+
+    canonical_uid = base_uid or raw_uid
+    user_row: Optional[Dict[str, Any]] = None
+
+    conn = open_db_connection(
+        auth_db_path or "",
+        search_path="auth,public",
+        database_url=database_url,
+        readonly=True,
+        timeout=3.0,
+    )
+    if conn:
+        try:
+            cur = conn.cursor()
+            # 1. Thử ánh xạ từ user_role_profiles nếu truyền scoped_user_id
+            if raw_uid:
+                try:
+                    cur.execute(
+                        "SELECT user_id, scoped_user_id FROM user_role_profiles WHERE scoped_user_id = ? OR user_id = ?",
+                        (raw_uid, base_uid or raw_uid),
+                    )
+                    for prof in cur.fetchall() or []:
+                        p_uid = str(prof["user_id"] or "").strip()
+                        s_uid = str(prof["scoped_user_id"] or "").strip()
+                        if p_uid and p_uid not in candidates:
+                            candidates.insert(0, p_uid)
+                        if s_uid and s_uid not in candidates:
+                            candidates.append(s_uid)
+                except Exception:
+                    pass
+
+            # 2. Tra bảng users theo các candidate ID hoặc email
+            for cand in list(candidates):
+                if "@" in cand:
+                    continue
+                cur.execute(
+                    "SELECT id, email, role, plan_tier, plan_expires_at FROM users WHERE id = ? LIMIT 1",
+                    (cand,),
+                )
+                row = cur.fetchone()
+                if row:
+                    user_row = dict(row)
+                    canonical_uid = str(user_row["id"]).strip()
+                    break
+
+            if user_row is None and clean_email:
+                cur.execute(
+                    "SELECT id, email, role, plan_tier, plan_expires_at FROM users WHERE LOWER(email) = ? LIMIT 1",
+                    (clean_email,),
+                )
+                row = cur.fetchone()
+                if row:
+                    user_row = dict(row)
+                    canonical_uid = str(user_row["id"]).strip()
+
+            # 3. Nạp toàn bộ scoped_user_id của canonical_uid
+            if canonical_uid:
+                if canonical_uid not in candidates:
+                    candidates.insert(0, canonical_uid)
+                try:
+                    cur.execute(
+                        "SELECT scoped_user_id FROM user_role_profiles WHERE user_id = ?",
+                        (canonical_uid,),
+                    )
+                    for prof in cur.fetchall() or []:
+                        s_uid = str(prof["scoped_user_id"] or "").strip()
+                        if s_uid and s_uid not in candidates:
+                            candidates.append(s_uid)
+                except Exception:
+                    pass
+        except Exception:
+            pass
+        finally:
+            conn.close()
+
+    if canonical_uid:
+        for derived in (canonical_uid, f"{canonical_uid}__staff", f"{canonical_uid}__stu"):
+            if derived and derived not in candidates:
+                candidates.append(derived)
+
+    return canonical_uid, candidates, user_row

@@ -835,11 +835,18 @@ def grant_user_plan_endpoint(user_id: str, req: GrantPlanRequest, db: Session = 
     custom_quota_exams = req.custom_quota_exams if norm_tier != "FREE" else (req.custom_quota_exams if req.custom_quota_exams is not None else 2)
     custom_quota_storage_mb = req.custom_quota_storage_mb if norm_tier != "FREE" else (req.custom_quota_storage_mb if req.custom_quota_storage_mb is not None else 100)
 
+    from shared.db_compat import resolve_canonical_account_ids, strip_scoped_user_suffix
+    base_target_uid = strip_scoped_user_suffix(user_id)
+
     with get_auth_connection() as conn:
-        user = conn.execute("SELECT id, email, role, plan_tier FROM users WHERE id = ?", (user_id,)).fetchone()
+        user = conn.execute(
+            "SELECT id, email, role, plan_tier FROM users WHERE id = ? OR id = ? LIMIT 1",
+            (user_id, base_target_uid),
+        ).fetchone()
         if not user:
             raise HTTPException(status_code=404, detail="Không tìm thấy người dùng.")
 
+        canonical_uid = str(user["id"]).strip()
         user_email = user["email"].strip().lower()
 
         # Đảm bảo schema có đủ các cột (an toàn transaction)
@@ -849,19 +856,27 @@ def grant_user_plan_endpoint(user_id: str, req: GrantPlanRequest, db: Session = 
             """UPDATE users 
                SET plan_tier = ?, plan_expires_at = ?, custom_quota_exams = ?, custom_quota_storage_mb = ?, updated_at = ?
                WHERE id = ?""",
-            (norm_tier, expires_at_str, custom_quota_exams, custom_quota_storage_mb, now_str, user_id)
+            (norm_tier, expires_at_str, custom_quota_exams, custom_quota_storage_mb, now_str, canonical_uid)
         )
         conn.commit()
 
-    # [ĐỒNG BỘ ĐẶC QUYỀN SANG payment.db] - Đảm bảo User thực sự sở hữu Subscription và Quotas
+    _, all_target_uids, _ = resolve_canonical_account_ids(
+        canonical_uid,
+        email=user_email,
+        auth_db_path=AUTH_DB_PATH,
+    )
+    sync_uids = [u for u in all_target_uids if u] or [canonical_uid]
+
+    # [ĐỒNG BỘ ĐẶC QUYỀN SANG payment.db] - Đảm bảo User thực sự sở hữu Subscription và Quotas trên cả base ID & scoped ID
     try:
         p_conn = get_payment_connection()
         if p_conn:
             p_cur = p_conn.cursor()
-            # 1. Hủy mọi subscription đang active trước đó của user
+            ph_sync = ",".join("?" for _ in sync_uids)
+            # 1. Hủy mọi subscription đang active trước đó của user (gồm cả __staff / __stu nếu có)
             p_cur.execute(
-                "UPDATE subscriptions SET status = 'cancelled' WHERE user_id = ? AND status = 'active'",
-                (user_id,)
+                f"UPDATE subscriptions SET status = 'cancelled' WHERE user_id IN ({ph_sync}) AND status = 'active'",
+                tuple(sync_uids),
             )
 
             if norm_tier != "FREE":
@@ -877,29 +892,30 @@ def grant_user_plan_endpoint(user_id: str, req: GrantPlanRequest, db: Session = 
                 p_cur.execute(
                     """INSERT INTO subscriptions (id, user_id, plan_id, plan_code, status, starts_at, expires_at, created_at, updated_at)
                        VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?)""",
-                    (sub_id, user_id, plan_id, norm_tier, now_str, expires_at_str, now_str, now_str)
+                    (sub_id, canonical_uid, plan_id, norm_tier, now_str, expires_at_str, now_str, now_str)
                 )
 
                 # Upsert user_quotas
-                p_cur.execute("SELECT user_id FROM user_quotas WHERE user_id = ?", (user_id,))
+                p_cur.execute("SELECT user_id FROM user_quotas WHERE user_id = ?", (canonical_uid,))
                 q_row = p_cur.fetchone()
                 reset_date = (now_dt + timedelta(days=30)).strftime("%Y-%m-%d")
                 if q_row:
                     p_cur.execute(
-                        "UPDATE user_quotas SET plan_code = ?, updated_at = ? WHERE user_id = ?",
-                        (norm_tier, now_str, user_id)
+                        f"UPDATE user_quotas SET plan_code = ?, updated_at = ? WHERE user_id IN ({ph_sync})",
+                        (norm_tier, now_str, *sync_uids),
                     )
                 else:
                     p_cur.execute(
                         """INSERT INTO user_quotas (user_id, plan_code, documents_used, questions_used_month, exams_used_month, quota_reset_date, updated_at)
                            VALUES (?, ?, 0, 0, 0, ?, ?)""",
-                        (user_id, norm_tier, reset_date, now_str)
+                        (canonical_uid, norm_tier, reset_date, now_str)
                     )
             else:
-                # Trả về FREE trong user_quotas
-                p_cur.execute("SELECT user_id FROM user_quotas WHERE user_id = ?", (user_id,))
-                if p_cur.fetchone():
-                    p_cur.execute("UPDATE user_quotas SET plan_code = 'FREE', updated_at = ? WHERE user_id = ?", (now_str, user_id))
+                # Trả về FREE trong user_quotas trên mọi ID liên kết
+                p_cur.execute(
+                    f"UPDATE user_quotas SET plan_code = 'FREE', updated_at = ? WHERE user_id IN ({ph_sync})",
+                    (now_str, *sync_uids),
+                )
 
             p_conn.commit()
             p_conn.close()
@@ -969,13 +985,25 @@ def bulk_grant_plan_endpoint(req: BulkGrantPlanRequest, db: Session = Depends(ge
             updated_emails.append(u_email)
         conn.commit()
 
+    from shared.db_compat import resolve_canonical_account_ids, strip_scoped_user_suffix
+
     # Đồng bộ sang payment.db
     try:
         p_conn = get_payment_connection()
         if p_conn:
             p_cur = p_conn.cursor()
             for uid in req.user_ids:
-                p_cur.execute("UPDATE subscriptions SET status = 'cancelled' WHERE user_id = ? AND status = 'active'", (uid,))
+                canon_uid, all_uids, _ = resolve_canonical_account_ids(
+                    strip_scoped_user_suffix(uid),
+                    auth_db_path=AUTH_DB_PATH,
+                )
+                target_uid = canon_uid or strip_scoped_user_suffix(uid) or uid
+                sync_uids = [u for u in all_uids if u] or [target_uid]
+                ph_sync = ",".join("?" for _ in sync_uids)
+                p_cur.execute(
+                    f"UPDATE subscriptions SET status = 'cancelled' WHERE user_id IN ({ph_sync}) AND status = 'active'",
+                    tuple(sync_uids),
+                )
                 if norm_tier != "FREE":
                     p_cur.execute("SELECT id FROM plans WHERE code = ? LIMIT 1", (norm_tier,))
                     p_row = p_cur.fetchone()
@@ -984,22 +1012,26 @@ def bulk_grant_plan_endpoint(req: BulkGrantPlanRequest, db: Session = Depends(ge
                     p_cur.execute(
                         """INSERT INTO subscriptions (id, user_id, plan_id, plan_code, status, starts_at, expires_at, created_at, updated_at)
                            VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?)""",
-                        (sub_id, uid, p_id, norm_tier, now_str, expires_at_str, now_str, now_str)
+                        (sub_id, target_uid, p_id, norm_tier, now_str, expires_at_str, now_str, now_str)
                     )
                     reset_date = (now_dt + timedelta(days=30)).strftime("%Y-%m-%d")
-                    p_cur.execute("SELECT user_id FROM user_quotas WHERE user_id = ?", (uid,))
+                    p_cur.execute("SELECT user_id FROM user_quotas WHERE user_id = ?", (target_uid,))
                     if p_cur.fetchone():
-                        p_cur.execute("UPDATE user_quotas SET plan_code = ?, updated_at = ? WHERE user_id = ?", (norm_tier, now_str, uid))
+                        p_cur.execute(
+                            f"UPDATE user_quotas SET plan_code = ?, updated_at = ? WHERE user_id IN ({ph_sync})",
+                            (norm_tier, now_str, *sync_uids),
+                        )
                     else:
                         p_cur.execute(
                             """INSERT INTO user_quotas (user_id, plan_code, documents_used, questions_used_month, exams_used_month, quota_reset_date, updated_at)
                                VALUES (?, ?, 0, 0, 0, ?, ?)""",
-                            (uid, norm_tier, reset_date, now_str)
+                            (target_uid, norm_tier, reset_date, now_str)
                         )
                 else:
-                    p_cur.execute("SELECT user_id FROM user_quotas WHERE user_id = ?", (uid,))
-                    if p_cur.fetchone():
-                        p_cur.execute("UPDATE user_quotas SET plan_code = 'FREE', updated_at = ? WHERE user_id = ?", (now_str, uid))
+                    p_cur.execute(
+                        f"UPDATE user_quotas SET plan_code = 'FREE', updated_at = ? WHERE user_id IN ({ph_sync})",
+                        (now_str, *sync_uids),
+                    )
             p_conn.commit()
             p_conn.close()
     except Exception as e:

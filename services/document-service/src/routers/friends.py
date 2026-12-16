@@ -201,7 +201,11 @@ async def respond_friend_request(req_id: str, request: Request):
     if not target_req:
         raise HTTPException(status_code=404, detail="Lời mời kết bạn không tìm thấy")
 
+    now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     target_req["status"] = "accepted" if action == "accept" else "rejected"
+    target_req["respondedAt"] = now_iso
+    if user_name:
+        target_req["targetName"] = user_name
     # Đồng thời cập nhật mọi lời mời pending giữa cùng cặp người dùng này để xóa sạch trạng thái chờ
     sender_email = target_req.get("senderEmail", "").strip().lower()
     target_email = target_req.get("targetEmail", "").strip().lower()
@@ -210,6 +214,9 @@ async def respond_friend_request(req_id: str, request: Request):
         t = r.get("targetEmail", "").strip().lower()
         if (s == sender_email and t == target_email) or (s == target_email and t == sender_email):
             r["status"] = "accepted" if action == "accept" else "rejected"
+            r["respondedAt"] = now_iso
+            if s == sender_email and user_name:
+                r["targetName"] = user_name
     save_friend_requests(
         reqs,
         event_payload={"action": target_req["status"], "request": target_req},

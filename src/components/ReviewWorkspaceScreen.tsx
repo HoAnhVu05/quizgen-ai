@@ -33,6 +33,7 @@ import {
   Scissors,
   ExternalLink,
   Columns2,
+  Maximize2,
   Minimize2,
 } from 'lucide-react';
 import { InlineSourceDocReader } from './review/InlineSourceDocReader';
@@ -238,6 +239,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
   const [filterBloom, setFilterBloom] = useState<'all' | BloomLevel>('all');
   const [isEditing, setIsEditing] = useState(false);
   const [isDocSplitExpanded, setIsDocSplitExpanded] = useState(false);
+  const [isFullscreenSplit, setIsFullscreenSplit] = useState(false);
   const [resolvedDocIdsByName, setResolvedDocIdsByName] = useState<Record<string, string>>({});
   const [isGeneratingMissing, setIsGeneratingMissing] = useState(false);
 
@@ -467,9 +469,26 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
     });
   };
 
+  // Hỗ trợ phím Esc thoát nhanh chế độ Đọc Song Song Toàn Màn Hình (100vw x 100vh)
+  useEffect(() => {
+    if (!isFullscreenSplit) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        setIsFullscreenSplit(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isFullscreenSplit]);
+
   // Tự động ánh xạ documentId từ kho tài liệu khi bật chế độ Đọc Giáo Trình Song Song 50/50
   useEffect(() => {
-    if (!isDocSplitExpanded || !activeQuestion) return;
+    if ((!isDocSplitExpanded && !isFullscreenSplit) || !activeQuestion) return;
     const cachedDocId = activeQuestion.documentId || evidenceCache[activeQuestion.sourceChunkId]?.documentId;
     const tName = normalizeVietnameseLegacyFont(activeQuestion.textbookName || '').toLowerCase().trim();
     if (cachedDocId || !tName || resolvedDocIdsByName[tName]) return;
@@ -492,7 +511,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [isDocSplitExpanded, activeQuestion, evidenceCache, resolvedDocIdsByName]);
+  }, [isDocSplitExpanded, isFullscreenSplit, activeQuestion, evidenceCache, resolvedDocIdsByName]);
 
   useEffect(() => {
     if (activeQuestion) {
@@ -1261,12 +1280,22 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
         </div>
       )}
 
-      {/* Main Split-View Workspace */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      {/* Main Split-View Workspace (Hỗ trợ phóng rộng 2 nửa Fullscreen 100vw × 100vh đè hoàn toàn Topbar & Sidebar) */}
+      <div
+        className={
+          isFullscreenSplit
+            ? 'fixed inset-0 z-[48] w-screen h-screen bg-slate-100 p-2.5 sm:p-3 grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch overflow-hidden'
+            : 'grid grid-cols-1 lg:grid-cols-12 gap-5 items-start'
+        }
+      >
         {/* Left List (Ẩn bớt trên màn hình lớn khi bật chế độ đọc song song 50/50 để rộng chỗ đọc giáo trình) */}
         <div
           className={`${
-            isDocSplitExpanded ? 'lg:hidden' : 'lg:col-span-3'
+            isFullscreenSplit
+              ? 'hidden'
+              : isDocSplitExpanded
+              ? 'lg:hidden'
+              : 'lg:col-span-3'
           } bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden`}
         >
           <div className="p-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
@@ -1331,12 +1360,14 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
         {activeQuestion && (
           <div
             className={`${
-              isDocSplitExpanded
+              isFullscreenSplit
+                ? 'lg:col-span-6 h-full max-h-full overflow-y-auto'
+                : isDocSplitExpanded
                 ? 'lg:col-span-5 lg:sticky lg:top-4 lg:max-h-[calc(100vh-115px)] lg:overflow-y-auto'
                 : 'lg:col-span-5'
             } bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-5`}
           >
-            {isDocSplitExpanded && filteredQuestions.length > 0 && (() => {
+            {(isDocSplitExpanded || isFullscreenSplit) && filteredQuestions.length > 0 && (() => {
               const curIdx = Math.max(0, filteredQuestions.findIndex((q) => q.id === activeQuestion.id));
               return (
                 <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-teal-50/70 border border-teal-200 text-xs">
@@ -1345,19 +1376,29 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                     type="button"
                     disabled={curIdx <= 0}
                     onClick={() => setSelectedId(filteredQuestions[Math.max(0, curIdx - 1)].id)}
-                    className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                    className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer shrink-0"
                   >
                     ← Câu trước
                   </button>
-                  <span className="font-bold text-[#008689]">
-                    Câu {curIdx + 1} / {filteredQuestions.length}
-                  </span>
+                  <select
+                    data-testid="review-split-jump-q-select"
+                    value={activeQuestion.id}
+                    onChange={(e) => setSelectedId(e.target.value)}
+                    className="px-2.5 py-1 rounded-lg bg-white border border-teal-200 font-bold text-[#008689] text-xs focus:outline-none focus:border-[#008689] cursor-pointer max-w-[210px] truncate"
+                    title="Chọn câu hỏi cần đối chiếu"
+                  >
+                    {filteredQuestions.map((fq, fIdx) => (
+                      <option key={fq.id} value={fq.id}>
+                        Câu {fIdx + 1} / {filteredQuestions.length} ({fq.bloomLevel})
+                      </option>
+                    ))}
+                  </select>
                   <button
                     data-testid="review-split-next-q-btn"
                     type="button"
                     disabled={curIdx >= filteredQuestions.length - 1}
                     onClick={() => setSelectedId(filteredQuestions[Math.min(filteredQuestions.length - 1, curIdx + 1)].id)}
-                    className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                    className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer shrink-0"
                   >
                     Câu sau →
                   </button>
@@ -2166,38 +2207,73 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
         {activeQuestion && (
           <div
             className={`${
-              isDocSplitExpanded
-                ? 'lg:col-span-7 lg:sticky lg:top-4 lg:max-h-[calc(100vh-115px)] lg:overflow-y-auto'
-                : 'lg:col-span-4'
-            } bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4`}
+              isFullscreenSplit
+                ? 'lg:col-span-6 h-full max-h-full flex flex-col overflow-hidden p-3.5 gap-2.5'
+                : isDocSplitExpanded
+                ? 'lg:col-span-7 lg:sticky lg:top-4 lg:max-h-[calc(100vh-115px)] lg:overflow-y-auto p-5 space-y-4'
+                : 'lg:col-span-4 p-5 space-y-4'
+            } bg-white rounded-xl border border-slate-200 shadow-sm`}
           >
-            <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 flex-wrap">
+            <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 flex-wrap shrink-0">
               <div className="flex items-center gap-2">
                 <BookOpen className="w-4 h-4 text-[#008689]" />
                 <h3 className="text-sm font-bold text-slate-800">
-                  {isDocSplitExpanded ? 'Đọc Giáo trình Song song (40/60)' : 'Đối chiếu Giáo trình Gốc'}
+                  {isFullscreenSplit
+                    ? 'Đối chiếu Giáo trình Toàn màn hình (50/50)'
+                    : isDocSplitExpanded
+                    ? 'Đọc Giáo trình Song song (40/60)'
+                    : 'Đối chiếu Giáo trình Gốc'}
                 </h3>
                 <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
                   Khớp {activeQuestion.confidenceScore}%
                 </span>
               </div>
-              <button
-                data-testid="review-evidence-split-toggle-btn"
-                type="button"
-                onClick={() => setIsDocSplitExpanded((prev) => !prev)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer ${
-                  isDocSplitExpanded
-                    ? 'bg-slate-900 hover:bg-slate-800 text-white'
-                    : 'bg-gradient-to-r from-[#008689] to-teal-600 hover:from-[#007073] hover:to-teal-700 text-white'
-                }`}
-                title={isDocSplitExpanded ? 'Thu gọn về bố cục 3 cột mặc định' : 'Mở rộng 40/60 đọc giáo trình gốc rộng rãi ngay bên cạnh câu hỏi'}
-              >
-                {isDocSplitExpanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Columns2 className="w-3.5 h-3.5" />}
-                <span>{isDocSplitExpanded ? 'Thu gọn 3 cột' : 'Mở đọc song song'}</span>
-              </button>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  data-testid="review-evidence-fullscreen-split-btn"
+                  type="button"
+                  onClick={() => {
+                    if (isFullscreenSplit) {
+                      setIsFullscreenSplit(false);
+                    } else {
+                      setIsDocSplitExpanded(true);
+                      setIsFullscreenSplit(true);
+                    }
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer ${
+                    isFullscreenSplit
+                      ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                      : 'bg-teal-50 hover:bg-teal-100 text-[#008689] border border-teal-200'
+                  }`}
+                  title={
+                    isFullscreenSplit
+                      ? 'Thu nhỏ thoát chế độ toàn màn hình (Esc)'
+                      : 'Chia 2 nửa toàn màn hình (100% không bị Topbar/Sidebar che chắn)'
+                  }
+                >
+                  {isFullscreenSplit ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+                  <span>{isFullscreenSplit ? 'Thoát toàn màn (Esc)' : 'Mở rộng 2 nửa toàn màn'}</span>
+                </button>
+                {!isFullscreenSplit && (
+                  <button
+                    data-testid="review-evidence-split-toggle-btn"
+                    type="button"
+                    onClick={() => setIsDocSplitExpanded((prev) => !prev)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer ${
+                      isDocSplitExpanded
+                        ? 'bg-slate-900 hover:bg-slate-800 text-white'
+                        : 'bg-gradient-to-r from-[#008689] to-teal-600 hover:from-[#007073] hover:to-teal-700 text-white'
+                    }`}
+                    title={isDocSplitExpanded ? 'Thu gọn về bố cục 3 cột mặc định' : 'Mở rộng 40/60 đọc giáo trình gốc rộng rãi ngay bên cạnh câu hỏi'}
+                  >
+                    {isDocSplitExpanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Columns2 className="w-3.5 h-3.5" />}
+                    <span>{isDocSplitExpanded ? 'Thu gọn 3 cột' : 'Mở đọc song song'}</span>
+                  </button>
+                )}
+              </div>
             </div>
 
-            {isDocSplitExpanded && (() => {
+            {(isDocSplitExpanded || isFullscreenSplit) && (() => {
               const tName = normalizeVietnameseLegacyFont(activeQuestion.textbookName || '').toLowerCase().trim();
               const resolvedId =
                 activeQuestion.documentId ||
@@ -2221,10 +2297,21 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                   initialPage={targetPage}
                   apiBase={API_BASE}
                   onOpenFullModal={handleOpenSourceDocument}
+                  isFullscreen={isFullscreenSplit}
+                  onToggleFullscreen={() => {
+                    if (isFullscreenSplit) {
+                      setIsFullscreenSplit(false);
+                    } else {
+                      setIsDocSplitExpanded(true);
+                      setIsFullscreenSplit(true);
+                    }
+                  }}
                 />
               );
             })()}
 
+            {!isFullscreenSplit && (
+              <>
             <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5">
               <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
                 <FileText className="w-3.5 h-3.5 text-[#008689] shrink-0" />
@@ -2251,20 +2338,22 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                   </span>
                 )}
               </div>
-              <button
-                data-testid="review-evidence-open-doc-btn"
-                type="button"
-                onClick={handleOpenSourceDocument}
-                className="mt-1.5 w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-teal-50 text-[#008689] border border-teal-200 text-xs font-semibold transition-colors cursor-pointer"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                <span>
-                  Mở cửa sổ xem giáo trình gốc
-                  {(activeQuestion.pageNumber || evidenceCache[activeQuestion.sourceChunkId]?.pageNumber)
-                    ? ` (Trang ${activeQuestion.pageNumber || evidenceCache[activeQuestion.sourceChunkId]?.pageNumber})`
-                    : ''}
-                </span>
-              </button>
+              {!isDocSplitExpanded && (
+                <button
+                  data-testid="review-evidence-open-doc-btn"
+                  type="button"
+                  onClick={handleOpenSourceDocument}
+                  className="mt-1.5 w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-teal-50 text-[#008689] border border-teal-200 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>
+                    Mở cửa sổ xem giáo trình gốc
+                    {(activeQuestion.pageNumber || evidenceCache[activeQuestion.sourceChunkId]?.pageNumber)
+                      ? ` (Trang ${activeQuestion.pageNumber || evidenceCache[activeQuestion.sourceChunkId]?.pageNumber})`
+                      : ''}
+                  </span>
+                </button>
+              )}
             </div>
 
             <div>
@@ -2299,6 +2388,8 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                 );
               })()}
             </div>
+              </>
+            )}
           </div>
         )}
       </div>

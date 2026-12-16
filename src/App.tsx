@@ -225,6 +225,7 @@ const AppContent: React.FC = () => {
     try {
       const subUrl = new URL(`${API_BASE}/payment/subscription/my`, window.location.origin);
       subUrl.searchParams.set('user_id', safeUid);
+      if (safeEmail) subUrl.searchParams.set('email', safeEmail);
       const quotaUrl = new URL(`${API_BASE}/ai/token-quota`, window.location.origin);
       quotaUrl.searchParams.set('user_id', safeUid);
       if (safeEmail) quotaUrl.searchParams.set('email', safeEmail);
@@ -451,31 +452,36 @@ const AppContent: React.FC = () => {
       const explicitIsFriend = e.detail?.isFriend;
       const explicitHasSentRequest = e.detail?.hasSentRequest;
       if (email || name) {
-        setInspectedProfileUser({ email: email || '', name: name || '' });
-        if (typeof explicitIsFriend === 'boolean') {
-          setInspectedIsFriend(explicitIsFriend);
-        }
-        if (typeof explicitHasSentRequest === 'boolean') {
-          setInspectedHasSentRequest(explicitHasSentRequest);
-        }
+        setInspectedProfileUser({
+          email: email || '',
+          name: name || '',
+          ...(typeof explicitIsFriend === 'boolean' ? { explicitIsFriend } : {}),
+          ...(typeof explicitHasSentRequest === 'boolean' ? { explicitHasSentRequest } : {}),
+        } as any);
+        setInspectedIsFriend(typeof explicitIsFriend === 'boolean' ? explicitIsFriend : false);
+        setInspectedHasSentRequest(typeof explicitHasSentRequest === 'boolean' ? explicitHasSentRequest : false);
       }
     };
     window.addEventListener('quizgen:open-profile', handleOpenProfileEvent as EventListener);
     return () => window.removeEventListener('quizgen:open-profile', handleOpenProfileEvent as EventListener);
   }, []);
 
-  // Kiểm tra tình trạng bạn bè khi mở hồ sơ người dùng
+  // Kiểm tra tình trạng bạn bè khi mở hồ sơ người dùng (không ghi đè lùi trạng thái true đã xác thực)
   useEffect(() => {
     if (!inspectedProfileUser || !currentUser?.email) {
       setInspectedIsFriend(false);
       setInspectedHasSentRequest(false);
       return;
     }
+    const explicitFr = (inspectedProfileUser as any)?.explicitIsFriend;
+    const explicitSent = (inspectedProfileUser as any)?.explicitHasSentRequest;
     const myClean = currentUser.email.toLowerCase().trim();
     const targetClean = (inspectedProfileUser.email || '').toLowerCase().trim();
     if (!targetClean || targetClean === myClean) {
-      setInspectedIsFriend(false);
-      setInspectedHasSentRequest(false);
+      if (targetClean === myClean) {
+        setInspectedIsFriend(false);
+        setInspectedHasSentRequest(false);
+      }
       return;
     }
 
@@ -487,8 +493,10 @@ const AppContent: React.FC = () => {
           const data = await res.json();
           const contacts = Array.isArray(data?.contacts) ? data.contacts : [];
           const sent = Array.isArray(data?.sentFriendRequests) ? data.sentFriendRequests : [];
-          setInspectedIsFriend(contacts.some((c: any) => String(c.partnerEmail || '').toLowerCase() === targetClean));
-          setInspectedHasSentRequest(sent.some((r: any) => String(r.receiverEmail || '').toLowerCase() === targetClean));
+          const matchedFr = contacts.some((c: any) => String(c.partnerEmail || '').toLowerCase() === targetClean);
+          const matchedSent = sent.some((r: any) => String(r.receiverEmail || '').toLowerCase() === targetClean);
+          setInspectedIsFriend(Boolean(explicitFr) || matchedFr);
+          setInspectedHasSentRequest(!matchedFr && (Boolean(explicitSent) || matchedSent));
         })
         .catch(() => {});
       return;
@@ -499,6 +507,7 @@ const AppContent: React.FC = () => {
       const rawGroups =
         localStorage.getItem(`quizgen_qgroups_${myClean}`) ||
         localStorage.getItem('quizgen_qgroups');
+      let foundFriendInCache = Boolean(explicitFr);
       if (rawGroups) {
         const groups = JSON.parse(rawGroups);
         const isFr = Array.isArray(groups) && groups.some((g: any) => {
@@ -512,14 +521,15 @@ const AppContent: React.FC = () => {
             (members.includes(targetClean) && members.includes(myClean))
           );
         });
-        setInspectedIsFriend(isFr);
+        if (isFr) foundFriendInCache = true;
       }
+      setInspectedIsFriend(foundFriendInCache);
 
       // 2. Kiểm tra lời mời đã gửi
       const rawReqs =
         localStorage.getItem(`quizgen_friend_requests_${myClean}`) ||
         localStorage.getItem('quizgen_friend_requests');
-      if (rawReqs) {
+      if (rawReqs && !foundFriendInCache) {
         const reqs = JSON.parse(rawReqs);
         const hasSent = Array.isArray(reqs) && reqs.some(
           (r: any) =>
@@ -527,7 +537,7 @@ const AppContent: React.FC = () => {
             (r.targetEmail?.toLowerCase().trim() === targetClean || r.recipientEmail?.toLowerCase().trim() === targetClean) &&
             r.status === 'pending'
         );
-        setInspectedHasSentRequest(hasSent);
+        if (hasSent) setInspectedHasSentRequest(true);
       }
     } catch {}
   }, [inspectedProfileUser, currentUser?.email]);
@@ -2890,11 +2900,22 @@ const AppContent: React.FC = () => {
                 requestedAt: new Date().toISOString(),
                 status: 'pending',
               };
-              await apiClient.fetch(`${API_BASE}/documents/friend-requests`, {
+              const res = await apiClient.fetch(`${API_BASE}/documents/friend-requests`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(newReq),
               });
+              const resJson = await res.json().catch(() => null);
+              if (resJson?.status === 'already_friend') {
+                setInspectedIsFriend(true);
+                setInspectedHasSentRequest(false);
+                handleShowToast(
+                  'info',
+                  'Đã là bạn bè',
+                  resJson.message || `Bạn và ${targetName || targetEmail} đã kết nối bạn bè trước đó.`
+                );
+                return;
+              }
               const raw = localStorage.getItem('quizgen_friend_requests');
               const list = raw ? JSON.parse(raw) : [];
               list.push(newReq);

@@ -74,6 +74,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
   );
   const [inlineError, setInlineError] = useState<string | null>(null);
   const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
+  const [pinnedScoreSecIds, setPinnedScoreSecIds] = useState<string[]>([]);
 
   const inferMatchingPresetId = (secs: ExamSection[], std?: ExamStandardMode): string | null => {
     const matched = EXAM_PRESETS.find(
@@ -105,6 +106,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
         blueprint.includeOmrDefault !== undefined ? blueprint.includeOmrDefault : initialStd !== 'GENERAL_PAPER'
       );
       setInlineError(null);
+      setPinnedScoreSecIds([]);
       setSelectedPresetId(inferMatchingPresetId(initialSecs, initialStd));
     }
   }, [isOpen, blueprint]);
@@ -165,7 +167,8 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
     setIncludeOmrDefault(
       preset.includeOmrDefault !== undefined ? preset.includeOmrDefault : preset.examStandard !== 'GENERAL_PAPER'
     );
-    setSelectedPresetId(presetId);
+    setSelectedPresetId(preset.id);
+    setPinnedScoreSecIds([]);
     setInlineError(null);
   };
 
@@ -222,6 +225,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
     }
     setInlineError(null);
     setSections(sections.filter((s) => s.id !== secId).map((s, idx) => ({ ...s, order: idx + 1 })));
+    setPinnedScoreSecIds((prev) => prev.filter((id) => id !== secId));
   };
 
   const handleMoveSection = (idx: number, dir: 'up' | 'down') => {
@@ -240,19 +244,54 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
 
   const handleBalanceToTen = () => {
     if (totalQuestions <= 0 || sections.length === 0) return;
-    if (totalScore <= 0) {
-      const equalScore = Number((10 / totalQuestions).toFixed(4));
-      setSections(sections.map((s) => ({ ...s, scorePerQuestion: equalScore })));
+    setInlineError(null);
+
+    const validPinnedIds = pinnedScoreSecIds.filter((id) => sections.some((s) => s.id === id));
+    const hasPartialPin = validPinnedIds.length > 0 && validPinnedIds.length < sections.length;
+
+    if (hasPartialPin) {
+      const pinnedSecs = sections.filter((s) => validPinnedIds.includes(s.id));
+      const unpinnedSecs = sections.filter((s) => !validPinnedIds.includes(s.id));
+      const pinnedScoreSum = pinnedSecs.reduce((sum, s) => sum + s.totalQuestions * s.scorePerQuestion, 0);
+      const remainingQuestions = unpinnedSecs.reduce((sum, s) => sum + s.totalQuestions, 0);
+
+      if (pinnedScoreSum >= 10 || remainingQuestions <= 0) {
+        setInlineError(
+          'Tổng điểm phần đã chỉnh đã đạt hoặc vượt 10.0 điểm. Hãy giảm điểm phần đã chỉnh hoặc bấm nút "Đã cố định" để mở khóa chia đều toàn đề.'
+        );
+        return;
+      }
+
+      const remainingPool = 10 - pinnedScoreSum;
+      const evenRemainingScore = Math.max(0.01, Number((remainingPool / remainingQuestions).toFixed(4)));
+      const nextSecs = sections.map((s) =>
+        validPinnedIds.includes(s.id) ? s : { ...s, scorePerQuestion: evenRemainingScore }
+      );
+      const currentSum = nextSecs.reduce((sum, s) => sum + s.totalQuestions * s.scorePerQuestion, 0);
+      const diff = Number((10 - currentSum).toFixed(4));
+      if (Math.abs(diff) >= 0.0005) {
+        const adjustTargetIdx = nextSecs.findIndex((s) => !validPinnedIds.includes(s.id));
+        if (adjustTargetIdx !== -1) {
+          const tSec = nextSecs[adjustTargetIdx];
+          nextSecs[adjustTargetIdx] = {
+            ...tSec,
+            scorePerQuestion: Math.max(
+              0.01,
+              Number(((tSec.totalQuestions * tSec.scorePerQuestion + diff) / tSec.totalQuestions).toFixed(4))
+            ),
+          };
+        }
+      }
+      setSections(nextSecs);
       return;
     }
-    const factor = 10 / totalScore;
-    const scaled = sections.map((s) => ({
-      ...s,
-      scorePerQuestion: Math.max(0.05, Number((s.scorePerQuestion * factor).toFixed(2))),
-    }));
+
+    // Chia đều thang 10.0 cho toàn bộ các phần khi chưa cố định cột nào
+    const equalScore = Math.max(0.01, Number((10 / totalQuestions).toFixed(4)));
+    const scaled = sections.map((s) => ({ ...s, scorePerQuestion: equalScore }));
     const currentSum = scaled.reduce((sum, s) => sum + s.totalQuestions * s.scorePerQuestion, 0);
     const diff = Number((10 - currentSum).toFixed(4));
-    if (Math.abs(diff) >= 0.001) {
+    if (Math.abs(diff) >= 0.0005) {
       let targetIdx = scaled.findIndex((s) => s.totalQuestions === 1);
       if (targetIdx === -1) {
         targetIdx = scaled.reduce(
@@ -262,7 +301,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
       }
       const targetSec = scaled[targetIdx];
       const adjusted = Math.max(
-        0.05,
+        0.01,
         Number(((targetSec.totalQuestions * targetSec.scorePerQuestion + diff) / targetSec.totalQuestions).toFixed(4))
       );
       scaled[targetIdx] = { ...targetSec, scorePerQuestion: adjusted };
@@ -681,21 +720,41 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                        Điểm mỗi câu:
-                      </label>
+                      <div className="flex items-center justify-between gap-1 mb-1">
+                        <label className="block text-[11px] font-medium text-slate-500">
+                          Điểm mỗi câu:
+                        </label>
+                        {sections.length > 1 && pinnedScoreSecIds.includes(sec.id) && (
+                          <button
+                            data-testid={`aigen-blueprint-sec-unpin-score-${sec.id}-btn`}
+                            type="button"
+                            onClick={() =>
+                              setPinnedScoreSecIds((prev) => prev.filter((id) => id !== sec.id))
+                            }
+                            className="px-1.5 py-0.2 rounded text-[9.5px] font-bold bg-teal-50 text-[#008689] border border-teal-200 hover:bg-teal-100 cursor-pointer"
+                            title="Phần này đang được giữ điểm cố định khi bấm Thang điểm 10. Bấm để bỏ cố định."
+                          >
+                            Đã giữ điểm ×
+                          </button>
+                        )}
+                      </div>
                       <input
                         data-testid={`aigen-blueprint-sec-score-${sec.id}-input`}
                         type="number"
                         step={0.05}
-                        min={0.05}
+                        min={0.01}
                         max={10}
                         value={sec.scorePerQuestion}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          const nextVal = Math.max(0.01, Number(e.target.value));
                           handleUpdateSection(sec.id, {
-                            scorePerQuestion: Math.max(0.05, Number(e.target.value)),
-                          })
-                        }
+                            scorePerQuestion: nextVal,
+                          });
+                          setPinnedScoreSecIds((prev) => {
+                            const withCur = prev.includes(sec.id) ? prev : [...prev, sec.id];
+                            return withCur.length >= sections.length ? [sec.id] : withCur;
+                          });
+                        }}
                         className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold focus:outline-none focus:border-[#008689]"
                       />
                     </div>
@@ -889,16 +948,21 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
               <strong className={`text-sm ${isScoreBalanced ? 'text-emerald-700' : 'text-amber-700'}`}>
                 {totalScore.toFixed(2)} điểm
               </strong>
-              {!isScoreBalanced && (
-                <button
-                  data-testid="aigen-blueprint-balance-score-btn"
-                  type="button"
-                  onClick={handleBalanceToTen}
-                  className="px-2 py-0.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 text-[10px] font-bold cursor-pointer transition-colors"
-                >
-                  Cân tròn 10.0đ
-                </button>
-              )}
+              <button
+                data-testid="aigen-blueprint-balance-score-btn"
+                type="button"
+                onClick={handleBalanceToTen}
+                className={`px-2.5 py-0.5 rounded-lg border text-[10px] font-bold cursor-pointer transition-colors ${
+                  isScoreBalanced
+                    ? 'bg-teal-50 hover:bg-teal-100 text-[#008689] border-teal-200'
+                    : 'bg-amber-100 hover:bg-amber-200 text-amber-900 border-amber-300'
+                }`}
+                title="Giữ nguyên các cột điểm bạn vừa chỉnh và tự động chia đều điểm còn lại cho các phần khác tròn thang điểm 10"
+              >
+                {pinnedScoreSecIds.length > 0 && pinnedScoreSecIds.length < sections.length
+                  ? 'Thang điểm 10 (chia đều phần còn lại)'
+                  : 'Chia đều thang 10.0đ'}
+              </button>
             </div>
             <div>
               <span className="text-slate-500">Phân tách xuất đề: </span>
