@@ -42,6 +42,7 @@ except ImportError:
         _open_compat_conn,
         _write_admin_audit_log,
         clear_strikes_and_maybe_unlock,
+        clear_user_cooldown_and_strikes,
         get_user_upload_guard_status,
     )
     from auth import get_current_user_id, get_optional_user_info
@@ -371,6 +372,9 @@ def review_quarantined_document(
         ext = doc.name.rsplit(".", 1)[-1].lower() if "." in (doc.name or "") else "pdf"
         scan_lang = getattr(doc, "scan_language", "auto") or "auto"
 
+        if hasattr(cache, "clear_cancel_flag"):
+            cache.clear_cancel_flag(doc.id)
+
         if _pipeline_runner is not None:
             threading.Thread(
                 target=_pipeline_runner,
@@ -382,6 +386,9 @@ def review_quarantined_document(
                     "user_id": doc.user_id,
                     "skip_screening": True,
                     "scan_language": scan_lang,
+                    "cancel_check": (lambda d_id=doc.id: getattr(cache, "is_cancel_requested", lambda _x: False)(d_id)),
+                    "max_ocr_pages": 300,
+                    "max_ocr_seconds": 1800.0,
                 },
                 daemon=True,
                 name=f"reingest-{doc.id}",

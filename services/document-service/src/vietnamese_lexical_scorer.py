@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Tuple
 _MOJIBAKE_CHAR_SET = set("×¬¸¶µ¹»¼½¾ÆÇÐÑØÞß\ufffd\u25a0\u25a1\u25ae\u25af\u01a2\u01a3")
 # Chỉ coi vùng PUA chữ gãy (U+E000..U+EFFF) và cuối BMP ngoài Symbol/MT Extra là vỡ CMap;
 # Tách riêng dải Symbol/Equation (U+F020..U+F0FF, U+F8E0..U+F8FF) để ánh xạ thành + - = ± • thay vì ép OCR.
-_PUA_CHAR_RE = re.compile(r"[\u0080-\u009f\ue000-\uefff\uf100-\uf8df\u25a0-\u25cf\ufffd]")
+_PUA_CHAR_RE = re.compile(r"[\u0080-\u009f\ue000-\uefff\uf100-\uf8df\u25a0\u25a1\u25ae\u25af\ufffd]")
 # Vần bị PDF tách khoảng trắng không thể đứng làm một âm tiết/từ độc lập trong tiếng Việt chuẩn
 _SPLIT_RHYME_FRAGMENTS_BASE = {
     "ên", "êt", "êc", "ơng", "in",
@@ -84,6 +84,15 @@ _VALID_RHYMES = {
 }
 
 _CJK_RE = re.compile(r"[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]")
+_PINYIN_EXCLUSIVE_CHAR_RE = re.compile(r"[āēīōūǖĀĒĪŌŪǕǎěǐǒǔǚǍĚǏǑǓǙǘǜǗǛüÜ]")
+_PINYIN_SYLLABLE_RE = re.compile(
+    r"^(?:[bpmfdtnlgkhjqxrzcsyw]|zh|ch|sh)?[aāáǎàeēéěèiīíǐìoōóǒòuūúǔùüǖǘǚǜ]{1,3}(?:n|ng|r)?$",
+    re.IGNORECASE,
+)
+_VN_EXCLUSIVE_PINYIN_GUARD_RE = re.compile(
+    r"[ăâêôơưđạảãấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]",
+    re.IGNORECASE,
+)
 _IPA_RE = re.compile(r"[əɪʊɛɔæʌɑɜɒʃʒθðŋ]")
 _SCIENCE_LOANWORDS = {
     "hyđrô", "hiđrô", "electrôn", "prôtôn", "nơtrôn", "ête", "brôm", "crôm",
@@ -92,7 +101,7 @@ _SCIENCE_LOANWORDS = {
     "wđ", "fđh", "gpư", "smôi", "shệ", "scô", "qhê", "ngtử", "ptử", "đc",
 }
 _SCIENCE_SYMBOL_RE = re.compile(r"^(?:[QFWPSE][a-zà-ỹđ]{1,4}|[A-Z][đư][a-z0-9]{0,2})$")
-_WORD_TOKEN_RE = re.compile(r"[A-Za-zÀ-ỹ\u01a2\u01a3\u1ea0-\u1ef9\u0400-\u04ffäöüÄÖÜßçÇœŒ\u0080-\u009f\ue000-\uf8ff®§×¬¸Õ¶µ¹»¼½¾ÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÖØÙÚÛÜÝÞß\ufffd\u25a0-\u25cf]+")
+_WORD_TOKEN_RE = re.compile(r"[A-Za-zÀ-ỹ\u0100-\u0101\u0112-\u0113\u012a-\u012b\u014c-\u014d\u016a-\u016b\u01cd-\u01dc\u01a2\u01a3\u1ea0-\u1ef9\u0400-\u04ffäöüÄÖÜßçÇœŒ\u0080-\u009f\ue000-\uf8ff®§×¬¸Õ¶µ¹»¼½¾ÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÖØÙÚÛÜÝÞß\ufffd\u25a0\u25a1\u25ae\u25af]+")
 _VN_START_VOWELS = set("aăâeêioôơuưy")
 # CHÚ Ý: Khối U+1EA0..U+1EF9 xen kẽ Hoa-Thường từng cặp (Ạ=1EA0, ạ=1EA1...), KHÔNG được viết dải [Ạ-Ỹ]!
 _UPPER_ACCENT_CHARS = (
@@ -231,6 +240,8 @@ class VietnameseLexicalScorer:
         cjk_chars = len(_CJK_RE.findall(text))
         cyrillic_chars = len(_CYRILLIC_RE.findall(text))
         ipa_chars = len(_IPA_RE.findall(text))
+        has_pinyin_context = cjk_chars >= 5 or bool(_PINYIN_EXCLUSIVE_CHAR_RE.search(text))
+        pinyin_tokens = 0
         has_german_umlauts = bool(re.search(r"[äöüÄÖÜ]", text))
         has_french_markers = bool(re.search(r"[çÇœŒëïÿ]", text))
         vn_marked_tokens: List[str] = []
@@ -259,6 +270,15 @@ class VietnameseLexicalScorer:
             if has_german_umlauts and re.fullmatch(r"[a-zäöüß]+", tok.lower()) and any(ch in tok.lower() for ch in "äöüß"):
                 continue
             if has_french_markers and _FRENCH_ACCENT_ONLY_RE.match(tok) and not any(ch in tok.lower() for ch in "ăâêôơưđảãạ"):
+                continue
+            if (
+                has_pinyin_context
+                and not _VN_EXCLUSIVE_PINYIN_GUARD_RE.search(tok)
+                and not any(ch in _MOJIBAKE_CHAR_SET for ch in tok.lower())
+                and not _PUA_CHAR_RE.search(tok)
+                and (_PINYIN_EXCLUSIVE_CHAR_RE.search(tok) or _PINYIN_SYLLABLE_RE.match(tok))
+            ):
+                pinyin_tokens += 1
                 continue
             if not _has_vietnamese_marker(tok):
                 continue
@@ -292,7 +312,7 @@ class VietnameseLexicalScorer:
 
         # Tầng 0: Cổng ngoại ngữ (tiếng Anh, Pháp, Đức, Nga, CJK, Toán/Code)
         # Nếu gần như không có dấu tiếng Việt / ký tự vỡ TCVN3, hoặc văn bản CJK / Cyrillic chiếm đa số -> BYPASS
-        if (cjk_chars > max(15, total_tokens // 2) or cyrillic_chars > max(15, total_tokens // 2)) and broken_count < 3:
+        if (cjk_chars > max(15, total_tokens // 2) or (has_pinyin_context and pinyin_tokens >= max(4, total_tokens // 3)) or cyrillic_chars > max(15, total_tokens // 2)) and broken_count < 3:
             return {
                 "is_foreign_or_ascii": True,
                 "total_tokens": total_tokens,
@@ -311,6 +331,40 @@ class VietnameseLexicalScorer:
             or _MIXED_CASE_ACCENT_RE.search(tok)
         )
         if (suspect_count < 3 and hard_glyph_broken < 2) or (suspect_count / max(1, total_tokens) < 0.04 and broken_count < 12 and hard_glyph_broken < 2):
+            # Bảo vệ chống PDF lỗi bảng CMap biến tiếng Việt thành chuỗi ASCII vô nghĩa giả (0 stopword ngoại ngữ, nhiều từ không nguyên âm hoặc 'q' lệch chuẩn)
+            if total_tokens >= 35 and suspect_count < 3:
+                _en_fr_de_stop = {
+                    "the", "and", "of", "in", "to", "is", "for", "with", "that", "this", "from", "are",
+                    "was", "not", "by", "on", "at", "as", "or", "an", "be", "can", "will", "have", "has",
+                    "chapter", "figure", "table", "section", "example", "exercise", "problem", "solution",
+                    "le", "la", "de", "et", "des", "les", "un", "une", "du", "est",
+                    "der", "die", "das", "und", "ist", "zu", "von", "mit",
+                }
+                low_tokens = [t.lower() for t in tokens]
+                foreign_stop_hits = sum(1 for lt in low_tokens if lt in _en_fr_de_stop)
+                code_sym_hits = len(re.findall(r"[={};\[\]<>\\]", text))
+                weird_ascii = [
+                    t for t in tokens
+                    if len(t) >= 3
+                    and not t.isupper()
+                    and re.fullmatch(r"[A-Za-z]+", t)
+                    and (
+                        not re.search(r"[aeiouyAEIOUY]", t)
+                        or bool(re.search(r"[qQ][^uU]", t))
+                        or (len(t) <= 7 and bool(re.search(r"[bcdfghjklmnpqrstvwxzBCDFGHJKLMNPQRSTVWXZ]{4,}", t)))
+                    )
+                ]
+                weird_ratio = len(weird_ascii) / max(1, total_tokens)
+                if foreign_stop_hits == 0 and code_sym_hits < total_tokens * 0.25 and len(weird_ascii) >= 7 and weird_ratio >= 0.18:
+                    return {
+                        "is_foreign_or_ascii": False,
+                        "total_tokens": total_tokens,
+                        "suspect_tokens": suspect_count,
+                        "broken_tokens": len(weird_ascii),
+                        "corrupted_ratio": round(min(1.0, weird_ratio), 4),
+                        "needs_ocr": True,
+                        "sample_broken": weird_ascii[:8],
+                    }
             return {
                 "is_foreign_or_ascii": True,
                 "total_tokens": total_tokens,
@@ -353,6 +407,31 @@ class VietnameseLexicalScorer:
                 "needs_ocr": False,
                 "sample_broken": [],
             }
+
+        # Nếu tất cả token lạ chỉ chứa ký hiệu toán/Hy Lạp `×` hoặc `µ` trên trang ngoại ngữ thuần (0 chữ Việt, có từ tiếng Anh/Âu) -> BYPASS
+        _strict_tcvn3_mojibake = set("®§¬¸¶¹»¼½¾ÆÇÐÑØÞß\ufffd\u25a0\u25a1\u25ae\u25af\u01a2\u01a3")
+        _eu_stop = {
+            "the", "and", "of", "in", "to", "is", "for", "with", "that", "this",
+            "from", "are", "was", "by", "on", "as", "an", "be", "can", "or",
+            "le", "la", "de", "et", "der", "die", "das", "und", "ist",
+        }
+        has_non_math_mojibake = (
+            any(ch in _strict_tcvn3_mojibake for ch in nfd_joined)
+            or bool(_PUA_CHAR_RE.search(nfd_joined))
+            or any(_MIXED_CASE_ACCENT_RE.search(t) for t in vn_marked_tokens)
+        )
+        if not has_non_math_mojibake and valid_vn_count == 0 and any(ch in nfd_joined for ch in ("×", "µ")):
+            eu_hits = sum(1 for tok in tokens if tok.lower() in _eu_stop)
+            if eu_hits >= 3 and not any(ch in nfd_joined for ch in "\u0306\u031b\u0309\u0323đ"):
+                return {
+                    "is_foreign_or_ascii": True,
+                    "total_tokens": total_tokens,
+                    "suspect_tokens": 0,
+                    "broken_tokens": 0,
+                    "corrupted_ratio": 0.0,
+                    "needs_ocr": False,
+                    "sample_broken": [],
+                }
 
         hard_glyph_broken = sum(
             1
@@ -400,9 +479,9 @@ class VietnameseLexicalScorer:
         if best_pair:
             return best_pair
 
-        # Trường hợp 3 âm tiết dính liền (vd: bêncạnhđó)
-        if depth < 1 and n >= 7:
-            for k in range(2, n - 3):
+        # Trường hợp 3-4 âm tiết dính liền (vd: bộxửlý, bêncạnhđó, dụvềhệthống)
+        if depth < 2 and n >= 5:
+            for k in range(2, n - 2):
                 left = tok[:k]
                 right = tok[k:]
                 if _is_valid_vietnamese_syllable(left):

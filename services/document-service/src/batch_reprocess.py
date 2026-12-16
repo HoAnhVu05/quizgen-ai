@@ -23,7 +23,14 @@ _ACTIVE_CANCEL_EVENT: Optional[threading.Event] = None
 _ACTIVE_RUN_ID: Optional[str] = None
 
 
-_EXCLUDED_BATCH_STATUSES = {"screening", "quarantined", "appealing", "rejected_final"}
+_EXCLUDED_BATCH_STATUSES = {
+    "screening",
+    "awaiting_ocr_confirm",
+    "cancelled",
+    "quarantined",
+    "appealing",
+    "rejected_final",
+}
 
 
 class BatchCancelledError(Exception):

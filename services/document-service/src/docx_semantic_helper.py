@@ -9,9 +9,12 @@ DOCX Semantic Helper (Pure CPU, 0 token):
 from __future__ import annotations
 
 import hashlib
+import io
 import re
+import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 _OMML_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math"
 _W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
@@ -252,17 +255,99 @@ def _omml_node_to_latex(node: Any) -> str:
     return "".join(_omml_node_to_latex(ch) for ch in node)
 
 
-def extract_docx_paragraph_with_omml(
-    para: Any,
+def _extract_rfonts_name(r_fonts_el: Any) -> str:
+    if r_fonts_el is None:
+        return ""
+    return (
+        _get_val_attr(r_fonts_el, "ascii")
+        or _get_val_attr(r_fonts_el, "hAnsi")
+        or _get_val_attr(r_fonts_el, "cs")
+        or ""
+    )
+
+
+def extract_docx_style_font_map(doc: Any) -> Tuple[Dict[str, str], str]:
+    """
+    Trích bảng ánh xạ style_id -> tên font (bao gồm kế thừa `basedOn` và `docDefaults`),
+    giúp giải mã đúng font cũ (VNI-Times / .VnTime) được gắn ở Paragraph/Normal Style thay vì từng run.
+    """
+    style_fonts: Dict[str, str] = {}
+    default_font = ""
+    styles_obj = getattr(doc, "styles", None)
+    styles_el = getattr(styles_obj, "element", None)
+    if styles_el is None:
+        return style_fonts, default_font
+
+    doc_defs = _find_child(styles_el, "docDefaults")
+    if doc_defs is not None:
+        r_pr_def = _find_child(doc_defs, "rPrDefault")
+        r_pr = _find_child(r_pr_def, "rPr") if r_pr_def is not None else None
+        r_fonts = _find_child(r_pr, "rFonts") if r_pr is not None else None
+        default_font = _extract_rfonts_name(r_fonts)
+
+    based_on: Dict[str, str] = {}
+    for st in styles_el:
+        if _local_tag(st) != "style":
+            continue
+        st_id = _get_val_attr(st, "styleId")
+        if not st_id:
+            continue
+        r_pr = _find_child(st, "rPr")
+        r_fonts = _find_child(r_pr, "rFonts") if r_pr is not None else None
+        fn = _extract_rfonts_name(r_fonts)
+        if fn:
+            style_fonts[st_id] = fn
+        b_el = _find_child(st, "basedOn")
+        b_val = _get_val_attr(b_el)
+        if b_val:
+            based_on[st_id] = b_val
+        if not default_font and _get_val_attr(st, "default") in ("1", "true", "True") and fn:
+            default_font = fn
+
+    # Giải quyết chuỗi kế thừa tối đa 6 tầng
+    for st_id in list(based_on.keys()):
+        if st_id in style_fonts:
+            continue
+        cur = based_on.get(st_id)
+        hops = 0
+        while cur and hops < 6:
+            if cur in style_fonts:
+                style_fonts[st_id] = style_fonts[cur]
+                break
+            cur = based_on.get(cur)
+            hops += 1
+
+    if not default_font and "Normal" in style_fonts:
+        default_font = style_fonts["Normal"]
+    return style_fonts, default_font
+
+
+def _extract_xml_p_element_with_omml(
+    p_el: Any,
     decode_run_fn: Callable[[str, str], str],
+    style_fonts: Optional[Dict[str, str]] = None,
+    default_font: str = "",
 ) -> str:
     """
-    Trích xuất 1 đoạn văn Word theo đúng thứ tự XML: kết hợp text thường (qua decode_run_fn),
-    công thức OMML (<m:oMath> -> $...$, <m:oMathPara> -> $$...$$), và nội dung TextBox (<w:txbxContent>).
+    Trích xuất 1 thẻ `<w:p>` (dùng chung cho body paragraph, khung TextBox `<w:txbxContent>` và Footnote/Endnote):
+    - Kế thừa font từ `<w:rPr>` -> `<w:rStyle>` -> `<w:pStyle>` -> `default_font`
+    - Dịch công thức OMML `<m:oMath>` / `<m:oMathPara>` sang LaTeX cả bên ngoài lẫn trong TextBox
     """
-    el = getattr(para, "_element", None)
-    if el is None:
+    if p_el is None:
         return ""
+
+    s_map = style_fonts or {}
+    p_pr = _find_child(p_el, "pPr")
+    p_style_id = _get_val_attr(_find_child(p_pr, "pStyle")) if p_pr is not None else ""
+    para_font = s_map.get(p_style_id, "") or default_font
+
+    # Nếu `<w:pPr><w:rPr><w:rFonts>` đặt font riêng cho đoạn
+    if p_pr is not None:
+        p_rpr = _find_child(p_pr, "rPr")
+        p_rfonts = _find_child(p_rpr, "rFonts") if p_rpr is not None else None
+        pf = _extract_rfonts_name(p_rfonts)
+        if pf:
+            para_font = pf
 
     parts: List[str] = []
     textbox_lines: List[str] = []
@@ -282,18 +367,28 @@ def extract_docx_paragraph_with_omml(
         if lname == "txbxContent":
             for t_p in node:
                 if _local_tag(t_p) == "p":
-                    t_txt = "".join(t_p.itertext() if hasattr(t_p, "itertext") else []).strip()
+                    t_txt = _extract_xml_p_element_with_omml(
+                        t_p,
+                        decode_run_fn=decode_run_fn,
+                        style_fonts=s_map,
+                        default_font=para_font,
+                    )
                     if t_txt:
                         textbox_lines.append(t_txt)
             return
         if lname == "r":
-            # Lấy font chữ nếu có khai báo ở <w:rPr><w:rFonts ...>
             font_name = ""
             r_pr = _find_child(node, "rPr")
             if r_pr is not None:
                 r_fonts = _find_child(r_pr, "rFonts")
-                if r_fonts is not None:
-                    font_name = _get_val_attr(r_fonts, "ascii") or _get_val_attr(r_fonts, "hAnsi") or ""
+                font_name = _extract_rfonts_name(r_fonts)
+                if not font_name:
+                    r_style_id = _get_val_attr(_find_child(r_pr, "rStyle"))
+                    if r_style_id and r_style_id in s_map:
+                        font_name = s_map[r_style_id]
+            if not font_name:
+                font_name = para_font
+
             txt_bits: List[str] = []
             for ch in node:
                 ctag = _local_tag(ch)
@@ -303,20 +398,27 @@ def extract_docx_paragraph_with_omml(
                     txt_bits.append(" ")
                 elif ctag == "br":
                     txt_bits.append("\n")
-                elif ctag in ("drawing", "pict"):
+                elif ctag in ("drawing", "pict", "AlternateContent"):
+                    # Chú ý: AlternateContent có cả mc:Choice và mc:Fallback dễ bị trùng TextBox; chỉ đọc node con drawing/pict trực tiếp hoặc Choice
                     _walk(ch)
             raw_r = "".join(txt_bits)
             if raw_r:
                 parts.append(decode_run_fn(raw_r, font_name))
             return
+        if lname == "AlternateContent":
+            # Chỉ lấy `<mc:Choice>` để tránh đọc lặp nội dung TextBox trong `<mc:Fallback>`
+            choice_el = _find_child(node, "Choice")
+            target_el = choice_el if choice_el is not None else node
+            for ch in target_el:
+                _walk(ch)
+            return
         for ch in node:
             _walk(ch)
 
-    _walk(el)
+    _walk(p_el)
     main_txt = "".join(parts).strip()
 
     # Nếu là mục liệt kê tự động (<w:numPr>) và chưa có tiền tố số/gạch đầu dòng -> thêm dấu • gọn
-    p_pr = _find_child(el, "pPr")
     if p_pr is not None and _find_child(p_pr, "numPr") is not None and main_txt:
         if not re.match(r"^(?:[•\-\*]|\d+[\.\)]|[a-zA-Z][\.\)]|Câu\s+\d+|Bài\s+\d+)", main_txt):
             main_txt = f"• {main_txt}"
@@ -326,6 +428,142 @@ def extract_docx_paragraph_with_omml(
         main_txt = f"{main_txt}\n{box_block}".strip() if main_txt else box_block
 
     return main_txt
+
+
+def extract_docx_paragraph_with_omml(
+    para: Any,
+    decode_run_fn: Callable[[str, str], str],
+    style_fonts: Optional[Dict[str, str]] = None,
+    default_font: str = "",
+) -> str:
+    """
+    Trích xuất 1 đoạn văn Word theo đúng thứ tự XML: kết hợp text thường (qua decode_run_fn),
+    công thức OMML (<m:oMath> -> $...$, <m:oMathPara> -> $$...$$), và nội dung TextBox (<w:txbxContent>).
+    """
+    el = getattr(para, "_element", None)
+    return _extract_xml_p_element_with_omml(
+        el,
+        decode_run_fn=decode_run_fn,
+        style_fonts=style_fonts,
+        default_font=default_font,
+    )
+
+
+def extract_docx_footnotes_and_endnotes(
+    file_bytes: bytes,
+    decode_run_fn: Callable[[str, str], str],
+    style_fonts: Optional[Dict[str, str]] = None,
+    default_font: str = "",
+) -> List[str]:
+    """Trích xuất nội dung Chú thích cuối trang (footnotes.xml) và cuối tài liệu (endnotes.xml) kèm giải mã font/OMML."""
+    notes: List[str] = []
+    if not file_bytes or not file_bytes.startswith(b"PK\x03\x04"):
+        return notes
+    try:
+        with zipfile.ZipFile(io.BytesIO(file_bytes)) as zf:
+            names = set(zf.namelist())
+            for xml_name, tag_name, prefix in (
+                ("word/footnotes.xml", "footnote", "[Chú thích]"),
+                ("word/endnotes.xml", "endnote", "[Chú thích cuối]"),
+            ):
+                if xml_name not in names:
+                    continue
+                try:
+                    root = ET.fromstring(zf.read(xml_name))
+                except Exception:
+                    continue
+                for note_el in root:
+                    if _local_tag(note_el) != tag_name:
+                        continue
+                    ntype = _get_val_attr(note_el, "type")
+                    nid = _get_val_attr(note_el, "id")
+                    if ntype in ("separator", "continuationSeparator") or nid in ("-1", "0"):
+                        continue
+                    note_paras = []
+                    for child in note_el:
+                        if _local_tag(child) == "p":
+                            pt = _extract_xml_p_element_with_omml(
+                                child,
+                                decode_run_fn=decode_run_fn,
+                                style_fonts=style_fonts,
+                                default_font=default_font,
+                            )
+                            if pt:
+                                note_paras.append(pt)
+                    joined = " ".join(note_paras).strip()
+                    if joined:
+                        label = f"{prefix} ({nid})" if nid else prefix
+                        notes.append(f"{label} {joined}")
+    except Exception:
+        return notes
+    return notes
+
+
+def extract_docx_smartart_blocks(file_bytes: bytes) -> List[str]:
+    """Trích xuất văn bản bên trong sơ đồ SmartArt (`word/diagrams/data*.xml`)."""
+    blocks: List[str] = []
+    if not file_bytes or not file_bytes.startswith(b"PK\x03\x04"):
+        return blocks
+    try:
+        with zipfile.ZipFile(io.BytesIO(file_bytes)) as zf:
+            diag_files = sorted(
+                n for n in zf.namelist() if n.lower().startswith("word/diagrams/data") and n.lower().endswith(".xml")
+            )
+            for df in diag_files[:20]:
+                try:
+                    root = ET.fromstring(zf.read(df))
+                except Exception:
+                    continue
+                node_texts: List[str] = []
+                seen = set()
+                for pt in root.iter():
+                    if _local_tag(pt) != "pt":
+                        continue
+                    if _get_val_attr(pt, "type") in ("pres", "parTrans", "sibTrans"):
+                        continue
+                    t_el = _find_child(pt, "t")
+                    if t_el is None:
+                        continue
+                    texts = [
+                        (el.text or "").strip()
+                        for el in t_el.iter()
+                        if _local_tag(el) == "t" and (el.text or "").strip()
+                    ]
+                    joined = re.sub(r"\s+", " ", " ".join(texts)).strip()
+                    if joined and joined not in seen:
+                        seen.add(joined)
+                        node_texts.append(joined)
+                if node_texts:
+                    blocks.append("[Sơ đồ SmartArt] " + " • ".join(node_texts))
+    except Exception:
+        return blocks
+    return blocks
+
+
+def count_docx_unsupported_mathtype(file_bytes: bytes) -> int:
+    """
+    Đếm công thức MathType cũ / OLE nhúng dạng `.wmf`/`.emf` không thể tự chuyển sang văn bản/LaTeX.
+    Dùng để cảnh báo minh bạch cho người dùng biết vùng công thức đó bị bỏ qua.
+    """
+    if not file_bytes or not file_bytes.startswith(b"PK\x03\x04"):
+        return 0
+    ole_eq_count = 0
+    wmf_emf_count = 0
+    try:
+        with zipfile.ZipFile(io.BytesIO(file_bytes)) as zf:
+            for info in zf.infolist():
+                low = (info.filename or "").lower()
+                if low.startswith("word/media/") and (low.endswith(".wmf") or low.endswith(".emf")):
+                    if info.file_size >= 400:
+                        wmf_emf_count += 1
+            if "word/document.xml" in zf.namelist():
+                doc_xml = zf.read("word/document.xml").decode("utf-8", errors="ignore")
+                ole_eq_count = len(re.findall(r'ProgID="Equation(?:\.[^"]*)?"', doc_xml, flags=re.IGNORECASE))
+    except Exception:
+        return 0
+    if ole_eq_count > 0:
+        return max(ole_eq_count, wmf_emf_count) if wmf_emf_count > 0 else ole_eq_count
+    return wmf_emf_count
 
 
 def extract_docx_embedded_images(

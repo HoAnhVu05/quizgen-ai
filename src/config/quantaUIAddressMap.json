@@ -281,6 +281,14 @@
       "openTriggerId": "textbook-my-appeal-item-btn",
       "openCheckSelector": "[data-testid=\"textbook-appeal-modal\"]"
     },
+    "textbook.ocr_confirm_modal": {
+      "screen": "upload",
+      "parentZone": "textbook.my_tab",
+      "label": "Hộp thoại cảnh báo giới hạn và xác nhận thời gian quét OCR cho tệp scan hoặc lỗi font",
+      "containerSelector": "[data-testid=\"textbook-ocr-confirm-modal\"]",
+      "openTriggerId": "textbook-my-ocr-confirm-item-btn",
+      "openCheckSelector": "[data-testid=\"textbook-ocr-confirm-modal\"]"
+    },
     "textbook.lineage_modal": {
       "screen": "upload",
       "parentZone": "textbook.main",
@@ -14585,6 +14593,48 @@
       "type": "button",
       "selector": "[data-testid=\"textbook-appeal-submit-btn\"]",
       "file": "src/components/textbook/TextbookAppealModal.tsx"
+    },
+    "textbook-upload-abort-btn": {
+      "zone": "textbook.my_tab",
+      "label": "Nút ngắt và hủy tiến trình đang tải tệp giáo trình lên máy chủ",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-upload-abort-btn\"]",
+      "file": "src/components/textbook/MyTextbooksTab.tsx"
+    },
+    "textbook-my-ocr-confirm-item-btn": {
+      "zone": "textbook.my_tab",
+      "label": "Nút mở hộp thoại xem ước lượng thời gian và xác nhận quét OCR trên dòng tài liệu scan",
+      "type": "dynamic_item",
+      "selector": "button[data-testid^=\"textbook-my-ocr-confirm-btn-\"]",
+      "file": "src/components/textbook/MyTextbooksTab.tsx"
+    },
+    "textbook-my-cancel-item-btn": {
+      "zone": "textbook.my_tab",
+      "label": "Nút dừng ngay tiến trình kiểm duyệt hoặc quét OCR đang chạy trên dòng tài liệu",
+      "type": "dynamic_item",
+      "selector": "button[data-testid^=\"textbook-my-cancel-btn-\"]",
+      "file": "src/components/textbook/MyTextbooksTab.tsx"
+    },
+    "textbook-ocr-confirm-close-btn": {
+      "zone": "textbook.ocr_confirm_modal",
+      "label": "Nút đóng tạm hộp thoại xác nhận quét OCR nhưng giữ nguyên tài liệu ở trạng thái chờ",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-ocr-confirm-close-btn\"]",
+      "file": "src/components/textbook/TextbookOcrConfirmModal.tsx"
+    },
+    "textbook-ocr-confirm-cancel-btn": {
+      "zone": "textbook.ocr_confirm_modal",
+      "label": "Nút hủy bỏ tệp scan hiện tại để chọn tệp giáo trình khác nhẹ và rõ hơn",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-ocr-confirm-cancel-btn\"]",
+      "file": "src/components/textbook/TextbookOcrConfirmModal.tsx"
+    },
+    "textbook-ocr-confirm-proceed-btn": {
+      "zone": "textbook.ocr_confirm_modal",
+      "label": "Nút chấp nhận rủi ro sai lệch công thức và đưa tệp scan vào hàng đợi quét OCR",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-ocr-confirm-proceed-btn\"]",
+      "file": "src/components/textbook/TextbookOcrConfirmModal.tsx"
     },
     "admin-subtab-academic-quarantine-btn": {
       "zone": "admin.portal",

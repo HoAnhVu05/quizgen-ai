@@ -15,6 +15,14 @@ import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+try:
+    from .font_engine import UniversalFontEngine as _PdfTblFontEngine
+except ImportError:
+    try:
+        from font_engine import UniversalFontEngine as _PdfTblFontEngine
+    except ImportError:
+        _PdfTblFontEngine = None  # type: ignore[assignment]
+
 _CAPTION_LINE_RE = re.compile(
     r"^(?:Hình|HÌNH|Sơ\s*đồ|Biểu\s*đồ|Đồ\s*thị|Figure|Fig\.?|Diagram|Chart)\s+[0-9A-Za-z\.\-]+",
     re.IGNORECASE,
@@ -46,6 +54,10 @@ def _format_table_rows_markdown(rows: List[List[Any]]) -> str:
         cells: List[str] = []
         for cell in row:
             txt = "" if cell is None else str(cell)
+            if _PdfTblFontEngine is not None and txt:
+                txt = _PdfTblFontEngine.normalize_vietnamese_text(txt)
+                txt = _PdfTblFontEngine.clean_symbol_font_chars(txt)
+                txt = _PdfTblFontEngine.sanitize_control_chars(txt)
             txt = re.sub(r"\s+", " ", txt.replace("\r", " ").replace("\n", " ")).strip()
             txt = txt.replace("|", "&#124;")
             cells.append(txt)
@@ -89,6 +101,14 @@ def extract_pdf_tables_with_bboxes(page: Any) -> List[Dict[str, Any]]:
     find_fn = getattr(page, "find_tables", None)
     if not callable(find_fn):
         return []
+    # Bảng có viền kẻ trên PDF tối thiểu cần >= 4 nét vẽ vector; bỏ qua trang thuần văn bản giúp giảm ~90% RAM/CPU của PyMuPDF
+    draw_fn = getattr(page, "get_drawings", None)
+    if callable(draw_fn):
+        try:
+            if len(draw_fn() or []) < 4:
+                return []
+        except Exception:
+            pass
     try:
         finder = find_fn()
         raw_tables = getattr(finder, "tables", None) or []

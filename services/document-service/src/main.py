@@ -1,3 +1,4 @@
+import gc
 import os
 import re
 import html
@@ -27,6 +28,7 @@ import sqlite3
 from .database import engine, Base, get_db, SessionLocal
 from .models import DocumentDB, DocumentChapterDB, DocumentChunkDB, DocumentAbuseLogDB, BlockedDocumentHashDB
 from .parser import DocumentParser, DocumentProcessingCancelled
+from .font_engine import UniversalFontEngine
 from .chunker import TextChunker, EmptyChunksException
 from .metadata_extractor import extract_textbook_metadata_with_ai, _heuristic_extract_metadata, is_valid_university
 from .cache import cache
@@ -35,6 +37,14 @@ from .pre_screener import (
     check_structural_gate,
     screen_fast_pre_ocr_gate,
     screen_document_stratified,
+)
+from .visual_scan_gate import (
+    CONFIRM_OCR_THRESHOLD_PAGES,
+    MAX_OCR_REQUIRED_PAGES,
+    estimate_ocr_duration,
+    extract_docx_media_profile,
+    inspect_pdf_ocr_and_visual_profile,
+    screen_visual_document_with_gemini,
 )
 from .text_fingerprint import build_text_fingerprint, is_similar_text
 from .policy_config import get_tier_policy, get_moderation_policy
@@ -60,7 +70,7 @@ if "rag-service" in RAG_SERVICE_URL and not os.path.exists("/.dockerenv"):
     RAG_SERVICE_URL = "http://127.0.0.1:8003"
 
 MAX_UPLOAD_SIZE_MB = int(os.getenv("MAX_UPLOAD_SIZE_MB", "100"))
-RAG_HTTP_TIMEOUT_SECONDS = float(os.getenv("RAG_HTTP_TIMEOUT_SECONDS", "300"))
+RAG_HTTP_TIMEOUT_SECONDS = float(os.getenv("RAG_HTTP_TIMEOUT_SECONDS", "600"))
 from .storage_helpers import (
     STORAGE_DIR, QUARANTINE_DIR, EXTRACTED_IMAGES_DIR, QUESTION_ATTACHMENTS_DIR,
     FORUM_ATTACHMENTS_DIR, QGROUP_ATTACHMENTS_DIR, _format_file_size,
@@ -76,11 +86,19 @@ from .share_email_helper import (
 )
 
 
-# [SCRUM-99] Bộ điều phối hàng đợi tác vụ bóc tách (Max 2 luồng OCR/parse nặng, Max 6 luồng Tiền kiểm nhanh)
-MAX_CONCURRENT_PIPELINES = int(os.getenv("MAX_CONCURRENT_PIPELINES", "2"))
+# [SCRUM-99] Tách làn điều phối bảo vệ server 2 vCPU:
+# - Làn Nhanh (`fast_semaphore`): DOCX/TXT/PDF văn bản chuẩn
+# - Làn OCR (`ocr_semaphore = 1`): Tối đa 1 job OCR nặng chạy tuần tự, luôn chừa 1 nhân CPU cho web/DB
+MAX_CONCURRENT_PIPELINES = int(os.getenv("MAX_CONCURRENT_PIPELINES", "3"))
+MAX_CONCURRENT_OCR_PIPELINES = int(os.getenv("MAX_CONCURRENT_OCR_PIPELINES", "1"))
 pipeline_semaphore = threading.Semaphore(MAX_CONCURRENT_PIPELINES)
+ocr_pipeline_semaphore = threading.Semaphore(MAX_CONCURRENT_OCR_PIPELINES)
 screening_semaphore = threading.Semaphore(int(os.getenv("MAX_CONCURRENT_SCREENINGS", "6")))
 _doc_id_alloc_lock = threading.Lock()
+_ocr_confirm_lock = threading.Lock()
+_ocr_active_counter_lock = threading.Lock()
+_ocr_jobs_in_flight = 0
+_last_lazy_ttl_cleanup_ts = 0.0
 
 
 
@@ -193,6 +211,7 @@ def startup_db():
             ("documents", "version_note", "VARCHAR(300)"),
             ("documents", "text_simhash", "VARCHAR(20)"),
             ("documents", "text_shingles", "TEXT"),
+            ("documents", "ocr_meta_json", "TEXT"),
             ("blocked_file_hashes", "text_simhash", "VARCHAR(20)"),
             ("blocked_file_hashes", "text_shingles", "TEXT"),
             ("document_chunks", "images_json", "TEXT"),
@@ -239,6 +258,30 @@ def startup_db():
             except Exception as q_clean_err:
                 db_rec.rollback()
                 logger.warning(f"[DOCUMENT-SERVICE] Quarantine TTL cleanup warning: {q_clean_err}")
+
+            # Tự động dọn các tệp `awaiting_ocr_confirm` bị bỏ quên quá 24 giờ
+            try:
+                ocr_wait_cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=24)
+                stale_waits = (
+                    db_rec.query(DocumentDB)
+                    .filter(
+                        DocumentDB.status == "awaiting_ocr_confirm",
+                        DocumentDB.created_at < ocr_wait_cutoff,
+                    )
+                    .all()
+                )
+                for sw in stale_waits:
+                    if sw.file_path and os.path.exists(sw.file_path):
+                        try:
+                            os.remove(sw.file_path)
+                        except Exception:
+                            pass
+                    db_rec.delete(sw)
+                if stale_waits:
+                    db_rec.commit()
+            except Exception as sw_err:
+                db_rec.rollback()
+                logger.warning(f"[DOCUMENT-SERVICE] Stale awaiting_ocr_confirm cleanup warning: {sw_err}")
 
             orphaned_docs = (
                 db_rec.query(DocumentDB)
@@ -372,6 +415,46 @@ def _mark_doc_error(document_id: str, error_msg: str, stage: str = "error"):
     cache.set_upload_progress(document_id, progress=0, status="error", stage=stage)
 
 
+def _parse_ocr_meta(raw: Optional[str]) -> Optional[Dict[str, Any]]:
+    if not raw:
+        return None
+    try:
+        parsed = json.loads(raw)
+        return parsed if isinstance(parsed, dict) else None
+    except Exception:
+        return None
+
+
+def _lazy_cleanup_stale_ocr_waits() -> None:
+    """Dọn định kỳ tối đa 30 phút/lần các tệp `awaiting_ocr_confirm` bỏ quên > 24h không cần chờ restart container."""
+    global _last_lazy_ttl_cleanup_ts
+    now_m = time.monotonic()
+    if (now_m - _last_lazy_ttl_cleanup_ts) < 1800.0:
+        return
+    _last_lazy_ttl_cleanup_ts = now_m
+    db_c = SessionLocal()
+    try:
+        cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=24)
+        stale_rows = (
+            db_c.query(DocumentDB)
+            .filter(DocumentDB.status == "awaiting_ocr_confirm", DocumentDB.created_at < cutoff)
+            .all()
+        )
+        for sw in stale_rows:
+            if sw.file_path and os.path.exists(sw.file_path):
+                try:
+                    os.remove(sw.file_path)
+                except Exception:
+                    pass
+            db_c.delete(sw)
+        if stale_rows:
+            db_c.commit()
+    except Exception:
+        db_c.rollback()
+    finally:
+        db_c.close()
+
+
 def process_document_pipeline(
     document_id: str,
     file_path: str,
@@ -387,50 +470,23 @@ def process_document_pipeline(
     user_email: Optional[str] = None,
     max_ocr_pages: Optional[int] = None,
     max_ocr_seconds: Optional[float] = None,
+    use_ocr_lane: bool = False,
+    skip_visual_confirm: bool = False,
 ):
     """
-    Quy trình 4 Bước 1 Lần Duy Nhất (Single-Pass Pipeline):
-    - Bước 1 (15-18%): Cổng tiền lọc siêu nhanh trước OCR (<0.2s, 0 ONNX, 0 OCR) — chặn file rỗng/bom 18+/manga thân sách/log rác.
-    - Bước 2 (20-48%, pipeline_semaphore): Bóc tách văn bản 1 lần duy nhất (PyMuPDF / python-docx + 8-ngôn ngữ OCR + CMap).
-    - Bước 3 (50-65%, screening_semaphore): Chạy ONNX + Gemini Policy Combiner 1 lần duy nhất trên văn bản sạch đã bóc tách + so trùng SimHash/Shingle với hash cấm.
-      Nếu không đạt -> xóa ảnh tạm vừa tách, cách ly vào uploads/quarantine/, ghi điểm Strike & cảnh báo leo thang rõ ràng.
-    - Bước 4 (68-100%): Phân đoạn ngữ nghĩa (TextChunker) -> Lưu DB -> Lập chỉ mục RAG ChromaDB -> Kích hoạt bản mặc định nếu thuộc Đời sách.
+    Quy trình xử lý tài liệu 2 làn (Fast Lane vs OCR Lane):
+    - Bước 1 (15-18%): Cổng tiền lọc nhanh + Nhận diện PDF scan / Hybrid / CMap lỗi (>300 trang scan -> từ chối).
+      Nếu cần OCR >= 10 trang (hoặc DOCX nhiều ảnh) -> Quét đặc trưng ảnh 100% trang + Gemini Vision ->
+      Đạt chuẩn -> dừng ở `awaiting_ocr_confirm` hỏi người dùng kèm ước lượng thời gian.
+    - Bước 2 (20-48%, fast_semaphore hoặc ocr_semaphore=1): Bóc tách văn bản / Tesseract OCR (100% trang <= 300).
+    - Bước 3 (50-65%, screening_semaphore): ONNX + Gemini Policy Combiner + SimHash/Shingle.
+    - Bước 4 (68-100%): TextChunker -> DB -> ChromaDB RAG.
     """
+    global _ocr_jobs_in_flight
     storage_file = Path(file_path)
     if not storage_file.exists():
         _mark_doc_error(document_id, "Tệp tài liệu vật lý không tồn tại trên máy chủ.", stage="file_missing")
         return
-
-    def _abort_if_cancelled() -> None:
-        if not (cancel_check and cancel_check()):
-            return
-        db_cancel = SessionLocal()
-        try:
-            c_doc = db_cancel.execute(select(DocumentDB).filter_by(id=document_id)).scalar_one_or_none()
-            if c_doc:
-                chunk_cnt = db_cancel.query(DocumentChunkDB).filter_by(document_id=document_id).count()
-                if chunk_cnt > 0 and int(c_doc.total_pages or 0) > 0:
-                    c_doc.status = "ready"
-                    c_doc.progress = 100
-                    c_doc.error_message = None
-                else:
-                    c_doc.status = "error"
-                    c_doc.progress = 0
-                    c_doc.error_message = "Đã dừng xử lý theo yêu cầu quản trị viên."
-                c_doc.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
-                db_cancel.commit()
-        except Exception:
-            db_cancel.rollback()
-        finally:
-            db_cancel.close()
-        try:
-            cache.clear_document_cache(document_id)
-        except Exception:
-            pass
-        raise DocumentProcessingCancelled("Đã dừng xử lý theo yêu cầu quản trị viên")
-
-    active_scan_lang = (scan_language or "auto").strip().lower()
-    screen_meta_ready = False
 
     def _cleanup_extracted_images() -> None:
         try:
@@ -442,6 +498,41 @@ def process_document_pipeline(
                         pass
         except Exception:
             pass
+
+    def _abort_if_cancelled() -> None:
+        if not (cancel_check and cancel_check()):
+            return
+        _cleanup_extracted_images()
+        db_cancel = SessionLocal()
+        try:
+            c_doc = db_cancel.execute(select(DocumentDB).filter_by(id=document_id)).scalar_one_or_none()
+            if c_doc:
+                chunk_cnt = db_cancel.query(DocumentChunkDB).filter_by(document_id=document_id).count()
+                if chunk_cnt > 0 and int(c_doc.total_pages or 0) > 0:
+                    c_doc.status = "ready"
+                    c_doc.progress = 100
+                    c_doc.error_message = None
+                else:
+                    c_doc.status = "cancelled"
+                    c_doc.progress = 0
+                    c_doc.error_message = "Đã dừng xử lý theo yêu cầu người dùng."
+                c_doc.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+                db_cancel.commit()
+        except Exception:
+            db_cancel.rollback()
+        finally:
+            db_cancel.close()
+        try:
+            cache.clear_document_cache(document_id)
+        except Exception:
+            pass
+        raise DocumentProcessingCancelled("Đã dừng xử lý theo yêu cầu")
+
+    active_scan_lang = (scan_language or "auto").strip().lower()
+    screen_meta_ready = False
+    is_heavy_ocr_lane = bool(use_ocr_lane)
+    visual_pre_meta: Optional[Dict[str, Any]] = None
+    visual_pre_lang: Optional[str] = None
 
     def _quarantine_failed_doc(res_obj: Dict[str, Any], text_fp: Optional[Dict[str, str]] = None) -> None:
         _cleanup_extracted_images()
@@ -509,8 +600,8 @@ def process_document_pipeline(
 
         cache.set_upload_progress(document_id, progress=0, status="quarantined", stage="quarantined")
 
-    # ─── BƯỚC 1: Lưới lọc nhanh trước OCR (<0.2s, 0 ONNX, 0 OCR) ──────────────
-    if not skip_screening:
+    # ─── BƯỚC 1 & 2A: Tiền lọc nhanh + Quét mật độ ảnh 100% trang & Hỏi xác nhận OCR ─
+    if not skip_screening and not skip_visual_confirm:
         cache.set_upload_progress(document_id, progress=16, status="screening", stage="fast_pre_ocr_gate")
         try:
             _abort_if_cancelled()
@@ -519,14 +610,201 @@ def process_document_pipeline(
             if not fast_res.get("passed", True):
                 _quarantine_failed_doc(fast_res)
                 return
+
+            fast_prof = fast_res.get("profile") or {}
+            if ext == "pdf":
+                pdf_vis = inspect_pdf_ocr_and_visual_profile(raw_bytes_pre)
+                if pdf_vis.get("exceedsOcrPageLimit"):
+                    _cleanup_extracted_images()
+                    if storage_file.exists():
+                        try:
+                            storage_file.unlink()
+                        except Exception:
+                            pass
+                    _mark_doc_error(
+                        document_id,
+                        f"Tài liệu PDF có {pdf_vis.get('ocrNeededPages', 0)} trang ảnh scan / lỗi mã hóa cần OCR, vượt quá giới hạn tối đa {pdf_vis.get('maxOcrLimit', MAX_OCR_REQUIRED_PAGES)} trang cho tác vụ OCR trên máy chủ. Vui lòng tách nhỏ tệp hoặc dùng bản PDF văn bản gốc.",
+                        stage="ocr_page_limit_exceeded",
+                    )
+                    return
+
+                if pdf_vis.get("requiresOcrConfirmation"):
+                    cache.set_upload_progress(
+                        document_id,
+                        progress=18,
+                        status="screening",
+                        stage="visual_defense_check",
+                        total_pages=int(pdf_vis.get("totalPages") or 0),
+                    )
+                    vis_res = screen_visual_document_with_gemini(filename=filename, visual_info=pdf_vis, skip_ai=skip_ai_metadata)
+                    if not vis_res.get("passed", True):
+                        _quarantine_failed_doc(vis_res)
+                        return
+
+                    with _ocr_active_counter_lock:
+                        q_ahead = _ocr_jobs_in_flight
+                    est = estimate_ocr_duration(int(pdf_vis.get("ocrNeededPages") or pdf_vis.get("totalPages") or 1), queue_ahead=q_ahead)
+                    ocr_meta_payload = {
+                        "kind": pdf_vis.get("kind") or "scanned_pdf",
+                        "totalPages": int(pdf_vis.get("totalPages") or 0),
+                        "textOkPages": int(pdf_vis.get("textOkPages") or 0),
+                        "imageScanPages": int(pdf_vis.get("imageScanPages") or 0),
+                        "brokenCmapPages": int(pdf_vis.get("brokenCmapPages") or 0),
+                        "ocrNeededPages": int(pdf_vis.get("ocrNeededPages") or 0),
+                        "maxOcrLimit": int(pdf_vis.get("maxOcrLimit") or MAX_OCR_REQUIRED_PAGES),
+                        **est,
+                        "verifiedMeta": vis_res.get("metadata") or {},
+                        "detectedLanguage": vis_res.get("detected_language") or "auto",
+                    }
+                    db_wait = SessionLocal()
+                    try:
+                        w_doc = db_wait.execute(select(DocumentDB).filter_by(id=document_id)).scalar_one_or_none()
+                        if w_doc:
+                            w_doc.status = "awaiting_ocr_confirm"
+                            w_doc.progress = 18
+                            w_doc.total_pages = int(pdf_vis.get("totalPages") or 0)
+                            w_doc.moderation_status = "visual_verified"
+                            w_doc.moderation_category = vis_res.get("moderation_category") or "academic_reference"
+                            w_doc.moderation_confidence = int(vis_res.get("moderation_confidence") or 85)
+                            w_doc.ocr_meta_json = json.dumps(ocr_meta_payload, ensure_ascii=False)
+                            w_meta = vis_res.get("metadata") or {}
+                            if w_meta:
+                                w_doc.subject = w_doc.subject or w_meta.get("subject")
+                                w_doc.major = w_doc.major or w_meta.get("major")
+                                w_doc.faculty = w_doc.faculty or w_meta.get("faculty")
+                                w_doc.university = w_doc.university or w_meta.get("university")
+                                w_doc.academic_level = w_doc.academic_level or w_meta.get("academicLevel")
+                            det_l = str(vis_res.get("detected_language") or "auto").strip().lower()
+                            if (w_doc.scan_language or "auto") == "auto" and det_l in ("vi", "en", "zh", "ja", "ko", "ru", "de", "fr"):
+                                w_doc.scan_language = det_l
+                            w_doc.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+                            db_wait.commit()
+                    except Exception:
+                        db_wait.rollback()
+                    finally:
+                        db_wait.close()
+                    cache.set_upload_progress(
+                        document_id,
+                        progress=18,
+                        status="awaiting_ocr_confirm",
+                        stage="awaiting_ocr_confirm",
+                        total_pages=int(pdf_vis.get("totalPages") or 0),
+                    )
+                    return
+
+                # Nếu là file PDF chữ sạch nhưng vẫn có >= 2 trang ảnh nghi vấn thực sự chưa đủ ngưỡng OCR
+                if len(pdf_vis.get("anomalyPageIndices") or []) >= 2 and pdf_vis.get("thumbnailsJpeg"):
+                    vis_res = screen_visual_document_with_gemini(filename=filename, visual_info=pdf_vis, skip_ai=skip_ai_metadata)
+                    if not vis_res.get("passed", True):
+                        # Chỉ giữ ngay nếu Vision thật sự kết luận vi phạm (hoặc không phải lỗi mạng/quota Vision tạm thời);
+                        # nếu chỉ do Vision tạm gián đoạn trên PDF chữ sạch thì chuyển tiếp cho bộ kiểm duyệt text+ONNX thẩm định.
+                        if not vis_res.get("visionUnavailable"):
+                            _quarantine_failed_doc(vis_res)
+                            return
+                        logger.warning(
+                            "[DocumentService] Vision verification unavailable for clean_text PDF %s; falling back to text/ONNX gate.",
+                            document_id,
+                        )
+                    else:
+                        visual_pre_meta = vis_res.get("metadata") or None
+                        visual_pre_lang = vis_res.get("detected_language") or None
+
+            elif ext == "docx":
+                docx_chars = int(fast_prof.get("total_chars") or 0)
+                docx_vis = extract_docx_media_profile(raw_bytes_pre, text_chars=docx_chars)
+                if docx_vis.get("exceedsOcrPageLimit"):
+                    if storage_file.exists():
+                        try:
+                            storage_file.unlink()
+                        except Exception:
+                            pass
+                    _mark_doc_error(
+                        document_id,
+                        f"Tệp Word chứa {docx_vis.get('largeImageCount', 0)} ảnh trang scan, vượt quá giới hạn tối đa {MAX_OCR_REQUIRED_PAGES} trang ảnh OCR.",
+                        stage="ocr_page_limit_exceeded",
+                    )
+                    return
+                if docx_vis.get("suspectedVisualHeavy") and docx_vis.get("thumbnailsJpeg"):
+                    large_cnt = int(docx_vis.get("largeImageCount") or 0)
+                    docx_vis_payload = {
+                        "totalPages": max(1, large_cnt),
+                        "ocrNeededPages": large_cnt,
+                        "anomalyPageIndices": [],
+                        "thumbnailsJpeg": docx_vis.get("thumbnailsJpeg") or [],
+                        "existingTextSample": str(fast_prof.get("sample_text") or "")[:2200],
+                    }
+                    vis_res = screen_visual_document_with_gemini(filename=filename, visual_info=docx_vis_payload, skip_ai=skip_ai_metadata)
+                    if not vis_res.get("passed", True):
+                        _quarantine_failed_doc(vis_res)
+                        return
+                    visual_pre_meta = vis_res.get("metadata") or None
+                    visual_pre_lang = vis_res.get("detected_language") or None
+                    is_hybrid_ocr_docx = large_cnt >= 2 and docx_chars < max(350, large_cnt * 140)
+                    if docx_chars < 50 or is_hybrid_ocr_docx:
+                        is_heavy_ocr_lane = True
+                        if large_cnt >= CONFIRM_OCR_THRESHOLD_PAGES:
+                            with _ocr_active_counter_lock:
+                                q_ahead = _ocr_jobs_in_flight
+                            est = estimate_ocr_duration(large_cnt, queue_ahead=q_ahead)
+                            docx_meta_payload = {
+                                "kind": "scanned_docx" if docx_chars < 50 else "hybrid_docx",
+                                "totalPages": max(1, large_cnt),
+                                "textOkPages": 0 if docx_chars < 50 else 1,
+                                "imageScanPages": large_cnt,
+                                "brokenCmapPages": 0,
+                                "ocrNeededPages": large_cnt,
+                                "maxOcrLimit": MAX_OCR_REQUIRED_PAGES,
+                                **est,
+                                "verifiedMeta": visual_pre_meta or {},
+                                "detectedLanguage": visual_pre_lang or "auto",
+                            }
+                            db_wait = SessionLocal()
+                            try:
+                                w_doc = db_wait.execute(select(DocumentDB).filter_by(id=document_id)).scalar_one_or_none()
+                                if w_doc:
+                                    w_doc.status = "awaiting_ocr_confirm"
+                                    w_doc.progress = 18
+                                    w_doc.total_pages = max(1, large_cnt)
+                                    w_doc.moderation_status = "visual_verified"
+                                    w_doc.moderation_category = vis_res.get("moderation_category") or "academic_reference"
+                                    w_doc.moderation_confidence = int(vis_res.get("moderation_confidence") or 85)
+                                    w_doc.ocr_meta_json = json.dumps(docx_meta_payload, ensure_ascii=False)
+                                    w_doc.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+                                    db_wait.commit()
+                            except Exception:
+                                db_wait.rollback()
+                            finally:
+                                db_wait.close()
+                            cache.set_upload_progress(
+                                document_id,
+                                progress=18,
+                                status="awaiting_ocr_confirm",
+                                stage="awaiting_ocr_confirm",
+                                total_pages=max(1, large_cnt),
+                            )
+                            return
         except DocumentProcessingCancelled:
-            raise
+            return
         except Exception as fast_err:
             logger.warning(f"[FastPreGate] Non-fatal error for {document_id}: {fast_err}")
+        finally:
+            raw_bytes_pre = b""
 
-    # ─── BƯỚC 2: Bóc tách văn bản 1 lần duy nhất (PyMuPDF / DOCX + OCR/CMap) ─
-    cache.set_upload_progress(document_id, progress=20, status="extracting", stage="queued_pipeline")
-    pipeline_semaphore.acquire()
+    if active_scan_lang == "auto" and visual_pre_lang in ("vi", "en", "zh", "ja", "ko", "ru", "de", "fr"):
+        active_scan_lang = visual_pre_lang
+
+    # ─── BƯỚC 2: Bóc tách văn bản 1 lần duy nhất (Tách Fast Lane vs OCR Lane) ─
+    active_sem = ocr_pipeline_semaphore if is_heavy_ocr_lane else pipeline_semaphore
+    cache.set_upload_progress(
+        document_id,
+        progress=20,
+        status="extracting",
+        stage="queued_ocr_lane" if is_heavy_ocr_lane else "queued_pipeline",
+    )
+    active_sem.acquire()
+    if is_heavy_ocr_lane:
+        with _ocr_active_counter_lock:
+            _ocr_jobs_in_flight += 1
     try:
         _abort_if_cancelled()
         try:
@@ -547,6 +825,8 @@ def process_document_pipeline(
                 last_db_write[0] = now_m
                 _update_doc_progress(document_id, progress=safe_pct, status="extracting")
 
+        docx_parse_warnings: List[str] = []
+        docx_parse_meta: Dict[str, Any] = {}
         try:
             if ext == "pdf":
                 pages = DocumentParser.parse_pdf(
@@ -568,6 +848,12 @@ def process_document_pipeline(
                     extract_images_dir=EXTRACTED_IMAGES_DIR,
                     document_id=document_id,
                     scan_language=active_scan_lang,
+                    progress_cb=_parse_progress,
+                    cancel_check=cancel_check,
+                    max_ocr_pages=max_ocr_pages,
+                    max_ocr_seconds=max_ocr_seconds,
+                    warnings_out=docx_parse_warnings,
+                    meta_out=docx_parse_meta,
                 )
         except DocumentProcessingCancelled:
             _abort_if_cancelled()
@@ -650,6 +936,7 @@ def process_document_pipeline(
                 }
             finally:
                 screening_semaphore.release()
+                content = b""
 
             if not screen_res.get("passed", True):
                 # Nguyên tắc công bằng: chỉ phạt tội đối phó nếu tương đồng tệp cấm VÀ tái thẩm định ONNX+Gemini vẫn FAIL
@@ -724,6 +1011,18 @@ def process_document_pipeline(
                         and _doc_row.subject
                         and _doc_row.major != "Đa ngành / Đại cương"
                     )
+                    if visual_pre_meta:
+                        _doc_row.subject = _doc_row.subject or visual_pre_meta.get("subject")
+                        _doc_row.major = (
+                            visual_pre_meta.get("major")
+                            if (not _doc_row.major or _doc_row.major == "Đa ngành / Đại cương") and visual_pre_meta.get("major")
+                            else _doc_row.major
+                        )
+                        _doc_row.faculty = _doc_row.faculty or visual_pre_meta.get("faculty")
+                        _doc_row.university = _doc_row.university or visual_pre_meta.get("university")
+                        _doc_row.academic_level = _doc_row.academic_level or visual_pre_meta.get("academicLevel")
+                        if visual_pre_meta.get("subject") and visual_pre_meta.get("major"):
+                            screen_meta_ready = True
                     if skip_ai_metadata or screen_meta_ready or already_tagged:
                         ai_meta = _heuristic_extract_metadata(_doc_row.name or storage_file.name, opening_sample)
                         _doc_row.subject = _doc_row.subject or ai_meta.get("subject")
@@ -795,7 +1094,7 @@ def process_document_pipeline(
                         id=f"ch-{document_id}-{ch['chapter_index']}",
                         document_id=document_id,
                         chapter_index=ch["chapter_index"],
-                        title=ch["title"],
+                        title=UniversalFontEngine.sanitize_control_chars(str(ch["title"] or "")),
                         page_start=ch["page_start"],
                         page_end=ch["page_end"]
                     )
@@ -808,9 +1107,9 @@ def process_document_pipeline(
                         id=c["chunk_id"],
                         document_id=document_id,
                         page_number=c["page_number"],
-                        chapter=c["chapter"],
+                        chapter=UniversalFontEngine.sanitize_control_chars(str(c["chapter"] or "")),
                         char_count=c["char_count"],
-                        text_snippet=c["text"],
+                        text_snippet=UniversalFontEngine.sanitize_control_chars(str(c["text"] or "")),
                         images_json=json.dumps(c.get("images", [])) if c.get("images") else None
                     )
                     for c in chunks
@@ -841,37 +1140,78 @@ def process_document_pipeline(
         if user_id:
             headers["X-User-Id"] = user_id
 
-        max_retries = 3
-        rag_success = False
+        # Chia lô 180 chunks/request để sách dày >1.000 trang (~2.500+ chunks) không bị ReadTimeout và retry lặp lại
+        rag_batch_size = 180
+        rag_success = True
         last_rag_error = ""
+        total_chunks_cnt = len(chunks)
 
-        for attempt in range(1, max_retries + 1):
-            _abort_if_cancelled()
-            try:
-                with httpx.Client(timeout=RAG_HTTP_TIMEOUT_SECONDS) as client:
-                    res = client.post(
-                        f"{RAG_SERVICE_URL}/index-chunks",
-                        headers=headers,
-                        json={
-                            "document_id": document_id,
-                            "chunks": chunks,
-                            "replace_existing": True
-                        }
-                    )
-                    if res.status_code == 200:
-                        rag_success = True
-                        logger.info(f"[DocumentService] True Readiness achieved: Vector indexing completed for document {document_id}")
-                        break
-                    else:
+        for batch_start in range(0, total_chunks_cnt, rag_batch_size):
+            batch_slice = chunks[batch_start:batch_start + rag_batch_size]
+            batch_ok = False
+            for attempt in range(1, 4):
+                _abort_if_cancelled()
+                try:
+                    with httpx.Client(timeout=RAG_HTTP_TIMEOUT_SECONDS) as client:
+                        res = client.post(
+                            f"{RAG_SERVICE_URL}/index-chunks",
+                            headers=headers,
+                            json={
+                                "document_id": document_id,
+                                "chunks": batch_slice,
+                                "replace_existing": (batch_start == 0),
+                            }
+                        )
+                        if res.status_code == 200:
+                            batch_ok = True
+                            break
                         last_rag_error = f"RAG Service phản hồi lỗi ({res.status_code}): {res.text}"
-            except Exception as e:
-                last_rag_error = f"Lỗi kết nối RAG Service ({RAG_SERVICE_URL}): {str(e)}"
+                except Exception as e:
+                    last_rag_error = f"Lỗi kết nối RAG Service ({RAG_SERVICE_URL}): {str(e)}"
+                if attempt < 3:
+                    time.sleep(2 ** (attempt - 1))
+            if not batch_ok:
+                rag_success = False
+                break
+            pct_now = min(98, 85 + int(((batch_start + len(batch_slice)) / max(1, total_chunks_cnt)) * 13))
+            cache.set_upload_progress(document_id, progress=pct_now, status="embedding", stage="indexing_vectors", total_pages=len(pages), chapters_count=len(chapters_metadata))
+            _update_doc_progress(document_id, progress=pct_now, status="embedding")
 
-            if attempt < max_retries:
-                time.sleep(2 ** (attempt - 1))  # 1s, 2s
+        if rag_success:
+            logger.info(f"[DocumentService] True Readiness achieved: Vector indexing completed for document {document_id}")
 
         # Pha 5: Hoàn tất Sẵn Sàng Thật Sự (Chỉ kích hoạt khi Vector RAG đã xong 100%)
         if rag_success:
+            should_save_ocr_or_parse_meta = (
+                bool(docx_parse_warnings)
+                or bool(docx_parse_meta)
+                or (not skip_screening and (is_heavy_ocr_lane or skip_visual_confirm))
+            )
+            if should_save_ocr_or_parse_meta:
+                db_ocr_done = SessionLocal()
+                try:
+                    od = db_ocr_done.execute(select(DocumentDB).filter_by(id=document_id)).scalar_one_or_none()
+                    if od:
+                        existing_om = _parse_ocr_meta(getattr(od, "ocr_meta_json", None)) or {}
+                        if is_heavy_ocr_lane or skip_visual_confirm or docx_parse_meta.get("docxOcrPages"):
+                            empty_pages = sum(1 for t in parsed_page_texts if len((t or "").strip()) < 20)
+                            existing_om["completedOcrPages"] = int(
+                                docx_parse_meta.get("docxOcrPages") or max(0, len(pages) - empty_pages)
+                            )
+                            existing_om["totalPages"] = len(pages)
+                            existing_om["ocrCompletedAt"] = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%d/%m/%Y %H:%M")
+                            if "ocrWarning" not in existing_om:
+                                existing_om["ocrWarning"] = True
+                        if docx_parse_meta.get("unsupportedMathTypeCount"):
+                            existing_om["unsupportedMathTypeCount"] = int(docx_parse_meta["unsupportedMathTypeCount"])
+                        if docx_parse_warnings:
+                            existing_om["parseWarnings"] = list(docx_parse_warnings)
+                        od.ocr_meta_json = json.dumps(existing_om, ensure_ascii=False)
+                        db_ocr_done.commit()
+                except Exception:
+                    db_ocr_done.rollback()
+                finally:
+                    db_ocr_done.close()
             _update_doc_progress(document_id, progress=100, status="ready", error_message=None)
             # Nếu là phiên bản mới trong Đời sách (Lineage), đặt bản mới làm mặc định chỉ sau khi sẵn sàng 100%
             db_lin = SessionLocal()
@@ -894,8 +1234,19 @@ def process_document_pipeline(
             cache.set_upload_progress(document_id, progress=100, status="ready", stage="completed", total_pages=len(pages), chapters_count=len(chapters_metadata))
         else:
             _mark_doc_error(document_id, last_rag_error, stage="rag_error")
+    except DocumentProcessingCancelled:
+        logger.info(f"[DocumentService] Pipeline stopped cleanly on cancel request: {document_id}")
+        return
     finally:
-        pipeline_semaphore.release()
+        if is_heavy_ocr_lane:
+            with _ocr_active_counter_lock:
+                _ocr_jobs_in_flight = max(0, _ocr_jobs_in_flight - 1)
+        active_sem.release()
+        try:
+            cache.clear_cancel_flag(document_id)
+        except Exception:
+            pass
+        gc.collect()
 
 
 def _get_system_max_upload_mb() -> Optional[int]:
@@ -954,16 +1305,28 @@ async def upload_document(
     max_quarantined_allowed = int(mod_policy.get("max_quarantined_files", 10))
     max_pdf_pages = int(mod_policy.get("max_pdf_pages", 2000))
 
-    # Không trừ lượt Free cho các tài liệu đã lỗi hoặc đang bị cách ly/từ chối
+    _lazy_cleanup_stale_ocr_waits()
+
+    # Không trừ lượt Free cho tài liệu đang lỗi, đã hủy, đang chờ xác nhận OCR hoặc đang cách ly/từ chối
     current_doc_count = db.query(DocumentDB).filter(
         DocumentDB.user_id == user_id,
-        ~DocumentDB.status.in_(["error", "quarantined", "rejected_final"]),
+        ~DocumentDB.status.in_(["error", "cancelled", "awaiting_ocr_confirm", "quarantined", "rejected_final"]),
     ).count()
 
     if current_doc_count >= max_allowed_docs:
         raise HTTPException(
             status_code=status.HTTP_402_PAYMENT_REQUIRED,
             detail=f"Tài khoản gói {plan_tier} đã đạt giới hạn tối đa {max_allowed_docs} giáo trình (hiện có: {current_doc_count} tài liệu). Vui lòng nâng cấp lên Gói PRO để nạp giáo trình không giới hạn!"
+        )
+
+    pending_ocr_waits = db.query(DocumentDB).filter(
+        DocumentDB.user_id == user_id,
+        DocumentDB.status == "awaiting_ocr_confirm",
+    ).count()
+    if pending_ocr_waits >= 3 and real_role not in EXEMPT_ROLES:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Bạn đang có 3 tệp scan chờ xác nhận quét OCR. Vui lòng bấm Chấp nhận hoặc Hủy bớt tệp đang chờ trước khi tải thêm tệp mới."
         )
 
     quarantined_cnt = db.query(DocumentDB).filter(
@@ -1104,7 +1467,7 @@ async def upload_document(
         db.query(DocumentDB)
         .filter(
             DocumentDB.file_hash == file_hash,
-            ~DocumentDB.status.in_(["error", "quarantined", "rejected_final"]),
+            ~DocumentDB.status.in_(["error", "cancelled", "awaiting_ocr_confirm", "quarantined", "rejected_final"]),
             or_(
                 DocumentDB.user_id == user_id,
                 DocumentDB.is_shared == 1,
@@ -1221,6 +1584,7 @@ async def upload_document(
         db.add(doc_record)
         db.commit()
 
+    cache.clear_cancel_flag(doc_id)
     cache.set_upload_progress(doc_id, progress=15, status="screening", stage="queued_screening")
 
     background_tasks.add_task(
@@ -1234,6 +1598,7 @@ async def upload_document(
         scan_language=clean_scan_lang,
         user_role=real_role,
         user_email=caller_email,
+        cancel_check=lambda d_id=doc_id: cache.is_cancel_requested(d_id),
     )
 
     return {
@@ -1276,21 +1641,37 @@ def get_document_progress(document_id: str, db: Session = Depends(get_db)):
             "total_pages": doc.total_pages,
             "chaptersCount": doc.chapters_count,
             "chapters_count": doc.chapters_count,
-            "errorMessage": None
+            "errorMessage": None,
+            "ocrMeta": _parse_ocr_meta(getattr(doc, "ocr_meta_json", None)),
         }
-    if doc.status == "error":
+    if doc.status in ("error", "cancelled"):
         return {
             "documentId": doc.id,
             "document_id": doc.id,
             "progress": 0,
-            "status": "error",
-            "stage": "error",
+            "status": doc.status,
+            "stage": "canceled" if doc.status == "cancelled" else "error",
             "totalPages": doc.total_pages,
             "total_pages": doc.total_pages,
             "chaptersCount": doc.chapters_count,
             "chapters_count": doc.chapters_count,
             "errorMessage": doc.error_message,
             "error_message": doc.error_message,
+            "ocrMeta": _parse_ocr_meta(getattr(doc, "ocr_meta_json", None)),
+        }
+    if doc.status == "awaiting_ocr_confirm":
+        return {
+            "documentId": doc.id,
+            "document_id": doc.id,
+            "progress": 18,
+            "status": "awaiting_ocr_confirm",
+            "stage": "awaiting_ocr_confirm",
+            "totalPages": doc.total_pages,
+            "total_pages": doc.total_pages,
+            "chaptersCount": doc.chapters_count,
+            "chapters_count": doc.chapters_count,
+            "errorMessage": None,
+            "ocrMeta": _parse_ocr_meta(getattr(doc, "ocr_meta_json", None)),
         }
     cached = cache.get_upload_progress(document_id)
     if cached and cached.get("status") != "error":
@@ -1313,16 +1694,100 @@ def get_document_progress(document_id: str, db: Session = Depends(get_db)):
     }
 
 
+def _extract_caller_identity(
+    user_info: Optional[Dict[str, Any]],
+    fallback_user_id: Optional[str] = None,
+) -> tuple:
+    uid = str(
+        ((user_info or {}).get("user_id") or (user_info or {}).get("id") or fallback_user_id or "")
+    ).strip()
+    role = str((user_info or {}).get("role") or "").strip().lower()
+    email = str((user_info or {}).get("email") or "").strip().lower()
+    return uid, role, email
+
+
+def _is_doc_owner_or_staff(
+    doc: DocumentDB,
+    user_info: Optional[Dict[str, Any]],
+    fallback_user_id: Optional[str] = None,
+) -> tuple:
+    uid, role, email = _extract_caller_identity(user_info, fallback_user_id)
+    is_staff = role in ("admin", "head_of_department") or uid in ("admin", "usr-adm-quizgen")
+    doc_uid = str(doc.user_id or "").strip()
+    dev_aliases = {"lec-001", "usr-lec-001", "usr-lec-003", "usr-lec-005"}
+    is_owner = bool(
+        uid
+        and doc_uid
+        and (
+            doc_uid == uid
+            or (email and doc_uid.lower() == email)
+            or ({doc_uid, uid}.issubset(dev_aliases))
+        )
+    )
+    return uid, is_staff, is_owner
+
+
+def _assert_doc_write_permission(
+    doc: DocumentDB,
+    user_info: Optional[Dict[str, Any]],
+    fallback_user_id: Optional[str] = None,
+    action_label: str = "thao tác trên",
+) -> str:
+    uid, is_staff, is_owner = _is_doc_owner_or_staff(doc, user_info, fallback_user_id)
+    if is_staff or is_owner:
+        return uid or str(doc.user_id or "system")
+    is_dev_env = os.getenv("ENVIRONMENT", "development").lower() in ("development", "dev", "local")
+    if not uid and is_dev_env and (not doc.user_id or doc.user_id in ("lec-001", "usr-lec-001", "usr-lec-003", "usr-lec-005", "admin")):
+        return "lec-001"
+    if not uid:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Vui lòng đăng nhập để thực hiện thao tác này.",
+        )
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail=f"Bạn không có quyền {action_label} tài liệu của giảng viên khác.",
+    )
+
+
+def _assert_doc_read_permission(
+    doc: DocumentDB,
+    user_info: Optional[Dict[str, Any]],
+    require_auth_for_private_in_prod: bool = False,
+) -> None:
+    is_shared_doc = bool(getattr(doc, "is_shared", 0)) or (
+        str(getattr(doc, "sharing_scope", "private") or "private").strip().lower() != "private"
+    )
+    uid, is_staff, is_owner = _is_doc_owner_or_staff(doc, user_info)
+    if is_staff or is_owner or is_shared_doc:
+        return
+    if uid:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Bạn không có quyền truy cập giáo trình riêng tư của giảng viên khác.",
+        )
+    is_dev_env = os.getenv("ENVIRONMENT", "development").lower() in ("development", "dev", "local")
+    if require_auth_for_private_in_prod and not is_dev_env:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Yêu cầu xác thực để tải tài liệu riêng tư.",
+        )
+
+
 @app.post("/documents/{document_id}/retry")
 @app.post("/documents/retry/{document_id}")
 def retry_document_pipeline(
     document_id: str,
     background_tasks: BackgroundTasks,
+    user_id: str = Depends(get_current_user_id),
+    user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
     db: Session = Depends(get_db)
 ):
     doc = db.query(DocumentDB).filter_by(id=document_id).first()
     if not doc:
         raise HTTPException(status_code=404, detail="Không tìm thấy giáo trình.")
+
+    _assert_doc_write_permission(doc, user_info, fallback_user_id=user_id, action_label="chạy lại")
 
     if doc.status in ("quarantined", "appealing", "rejected_final"):
         raise HTTPException(
@@ -1360,7 +1825,8 @@ def retry_document_pipeline(
         file_path=target_path,
         filename=doc.name,
         ext=ext,
-        user_id=doc.user_id
+        user_id=doc.user_id,
+        cancel_check=lambda d_id=doc.id: cache.is_cancel_requested(d_id),
     )
     return {
         "status": "success",
@@ -1465,23 +1931,153 @@ async def cancel_batch_reprocess_corrupted_documents(
     return cancel_batch_reprocess_job(cache)
 
 
+class OcrConfirmRequest(BaseModel):
+    action: str = "proceed"  # "proceed" | "cancel"
+
+
+@app.post("/{document_id}/confirm-ocr")
+@app.post("/documents/{document_id}/confirm-ocr")
+def confirm_document_ocr(
+    document_id: str,
+    payload: OcrConfirmRequest,
+    background_tasks: BackgroundTasks,
+    user_id: str = Depends(get_current_user_id),
+    user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
+    db: Session = Depends(get_db),
+):
+    """Người dùng xác nhận tiếp tục quét OCR (chấp nhận chậm & giới hạn công thức/bảng) hoặc hủy bỏ."""
+    clean_action = str(payload.action or "").strip().lower()
+    if clean_action not in ("proceed", "accept", "confirm", "cancel", "reject"):
+        raise HTTPException(status_code=400, detail="Hành động xác nhận OCR không hợp lệ (chỉ chấp nhận 'proceed' hoặc 'cancel').")
+
+    with _ocr_confirm_lock:
+        doc = db.query(DocumentDB).filter_by(id=document_id).first()
+        if not doc:
+            raise HTTPException(status_code=404, detail="Không tìm thấy giáo trình.")
+        _assert_doc_write_permission(doc, user_info, fallback_user_id=user_id, action_label="xác nhận quét OCR")
+
+        if doc.status != "awaiting_ocr_confirm":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Tài liệu hiện ở trạng thái '{doc.status}', không còn chờ xác nhận quét OCR.",
+            )
+
+        now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+        if clean_action in ("cancel", "reject"):
+            cache.set_cancel_flag(document_id)
+            doc.status = "cancelled"
+            doc.progress = 0
+            doc.error_message = "Bạn đã chọn hủy quét OCR cho tệp scan này."
+            doc.updated_at = now_utc
+            db.commit()
+            try:
+                if doc.file_path and os.path.exists(doc.file_path):
+                    os.remove(doc.file_path)
+            except Exception:
+                pass
+            cache.set_upload_progress(document_id, progress=0, status="cancelled", stage="canceled")
+            return {
+                "status": "cancelled",
+                "documentId": doc.id,
+                "message": f"Đã hủy quét OCR cho '{doc.name}'.",
+            }
+
+        # Action == proceed: kiểm tra lại quota thực tế tại thời điểm xác nhận
+        owner_uid = doc.user_id or user_id
+        owner_role = str((user_info or {}).get("role") or "").strip().lower()
+        owner_email = str((user_info or {}).get("email") or "").strip().lower() or None
+        plan_tier = get_user_plan_tier(owner_uid)
+        tier_policy = get_tier_policy(plan_tier, owner_role)
+        max_allowed_docs = int(tier_policy.get("max_docs", 3))
+        current_doc_count = db.query(DocumentDB).filter(
+            DocumentDB.user_id == owner_uid,
+            DocumentDB.id != doc.id,
+            ~DocumentDB.status.in_(["error", "cancelled", "awaiting_ocr_confirm", "quarantined", "rejected_final"]),
+        ).count()
+        if current_doc_count >= max_allowed_docs:
+            raise HTTPException(
+                status_code=status.HTTP_402_PAYMENT_REQUIRED,
+                detail=f"Tài khoản gói {plan_tier} đã đạt giới hạn tối đa {max_allowed_docs} giáo trình. Vui lòng xóa bớt hoặc nâng cấp gói PRO trước khi quét OCR.",
+            )
+
+        storage_path = Path(str(doc.file_path or ""))
+        if not storage_path.exists():
+            doc.status = "error"
+            doc.error_message = "Không tìm thấy tệp gốc để tiếp tục quét OCR (có thể đã hết hạn chờ 24 giờ)."
+            doc.updated_at = now_utc
+            db.commit()
+            raise HTTPException(status_code=404, detail=doc.error_message)
+
+        cache.clear_cancel_flag(document_id)
+        doc.status = "extracting"
+        doc.progress = 20
+        doc.error_message = None
+        doc.updated_at = now_utc
+        db.commit()
+
+        ext = Path(doc.name or storage_path.name).suffix.lstrip(".").lower() or "pdf"
+        ocr_max_sec = float(os.getenv("OCR_MAX_SECONDS_PER_DOC", "1800"))
+        cache.set_upload_progress(
+            document_id,
+            progress=20,
+            status="extracting",
+            stage="queued_ocr_lane",
+            total_pages=int(doc.total_pages or 0),
+        )
+        background_tasks.add_task(
+            process_document_pipeline,
+            document_id=doc.id,
+            file_path=str(storage_path),
+            filename=doc.name or storage_path.name,
+            ext=ext,
+            user_id=owner_uid,
+            cancel_check=lambda d_id=doc.id: cache.is_cancel_requested(d_id),
+            skip_screening=False,
+            scan_language=str(doc.scan_language or "auto"),
+            user_role=owner_role or "lecturer",
+            user_email=owner_email,
+            max_ocr_pages=MAX_OCR_REQUIRED_PAGES,
+            max_ocr_seconds=ocr_max_sec,
+            use_ocr_lane=True,
+            skip_visual_confirm=True,
+        )
+        return {
+            "status": "processing",
+            "documentId": doc.id,
+            "message": f"Đã xếp '{doc.name}' vào hàng đợi quét OCR.",
+            "ocrMeta": _parse_ocr_meta(getattr(doc, "ocr_meta_json", None)),
+        }
+
+
+@app.post("/{document_id}/cancel")
 @app.post("/documents/{document_id}/cancel")
 def cancel_document_pipeline(
     document_id: str,
+    user_id: str = Depends(get_current_user_id),
+    user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
     db: Session = Depends(get_db)
 ):
     doc = db.query(DocumentDB).filter_by(id=document_id).first()
     if not doc:
         raise HTTPException(status_code=404, detail="Không tìm thấy giáo trình.")
-    doc.status = "error"
-    doc.error_message = "Tác vụ đã được dừng bởi Quản trị viên."
+    _assert_doc_write_permission(doc, user_info, fallback_user_id=user_id, action_label="hủy tác vụ")
+    if doc.status == "ready":
+        raise HTTPException(status_code=400, detail="Giáo trình đã xử lý hoàn tất, không thể hủy tác vụ.")
+
+    cache.set_cancel_flag(document_id)
+    uid, role, _ = _extract_caller_identity(user_info, fallback_user_id=user_id)
+    is_staff_stop = role in ("admin", "head_of_department") and str(doc.user_id or "") != uid
+    doc.status = "cancelled"
+    doc.progress = 0
+    doc.error_message = "Tác vụ đã được dừng bởi Quản trị viên." if is_staff_stop else "Đã dừng quét theo yêu cầu của bạn."
     doc.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
     db.commit()
-    cache.set_upload_progress(document_id, progress=0, status="error", stage="canceled")
+    cache.set_upload_progress(document_id, progress=0, status="cancelled", stage="canceled")
     return {
-        "status": "success",
-        "message": f"Đã hủy tác vụ của giáo trình '{doc.name}'.",
-        "document_id": doc.id
+        "status": "cancelled",
+        "message": f"Đã dừng xử lý giáo trình '{doc.name}'.",
+        "document_id": doc.id,
+        "documentId": doc.id,
     }
 
 
@@ -1517,7 +2113,7 @@ def list_documents(
     if clean_scope == "shared":
         query = query.filter(
             DocumentDB.is_shared == 1,
-            ~DocumentDB.status.in_(["screening", "quarantined", "appealing", "rejected_final"]),
+            ~DocumentDB.status.in_(["screening", "awaiting_ocr_confirm", "cancelled", "quarantined", "appealing", "rejected_final"]),
         )
     elif clean_scope == "my":
         if is_admin:
@@ -1525,7 +2121,7 @@ def list_documents(
                 query = query.filter(DocumentDB.user_id == clean_user_id)
             else:
                 # Ở kho Admin thông thường không trộn tài liệu cách ly vào danh sách giáo trình sẵn sàng (có tab Kiểm duyệt Rác riêng)
-                query = query.filter(~DocumentDB.status.in_(["quarantined", "appealing", "rejected_final"]))
+                query = query.filter(~DocumentDB.status.in_(["awaiting_ocr_confirm", "quarantined", "appealing", "rejected_final"]))
         else:
             target_uids = [effective_user_id] if effective_user_id else []
             # Tra cứu thêm user_id theo phạm vi cổng (không gộp hồ sơ staff khi đang đăng nhập tư cách student)
@@ -1622,6 +2218,7 @@ def list_documents(
             "versionNumber": int(getattr(d, "version_number", 1) or 1),
             "isActiveVersion": bool(getattr(d, "is_active_version", 1)),
             "versionNote": getattr(d, "version_note", None) or "",
+            "ocrMeta": _parse_ocr_meta(getattr(d, "ocr_meta_json", None)),
             "uploadedAt": d.created_at.strftime("%d/%m/%Y, %H:%M") if d.created_at else "Hôm nay"
         }
         for d in docs
@@ -1644,10 +2241,11 @@ def toggle_document_share(
     if not doc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy tài liệu.")
 
-    # Tự do chuyển đổi trạng thái Riêng tư / Chia sẻ cho tài liệu trong kho
+    # Kiểm tra quyền chủ sở hữu hoặc Admin/Trưởng bộ môn trước khi đổi chế độ chia sẻ
     caller_id = current_user_info.get("id") or current_user_info.get("user_id") if current_user_info else None
     if caller_id and not doc.user_id:
         doc.user_id = caller_id
+    _assert_doc_write_permission(doc, current_user_info, fallback_user_id=caller_id, action_label="thay đổi chia sẻ")
 
     target_shared = payload.get("is_shared", not bool(doc.is_shared))
 
@@ -1787,6 +2385,9 @@ def update_document_metadata(
     if not doc:
         raise HTTPException(status_code=404, detail="Không tìm thấy tài liệu.")
 
+    caller_id = (current_user_info or {}).get("id") or (current_user_info or {}).get("user_id")
+    _assert_doc_write_permission(doc, current_user_info, fallback_user_id=caller_id, action_label="chỉnh sửa thông tin")
+
     if req.name is not None and req.name.strip():
         doc.name = req.name.strip()
     if req.is_shared is not None:
@@ -1830,12 +2431,16 @@ def update_document_metadata(
 @app.post("/documents/{document_id}/analyze-metadata")
 def analyze_document_metadata(
     document_id: str,
+    current_user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
     db: Session = Depends(get_db),
 ):
     """Dùng AI đọc các trang đầu giáo trình để đánh dấu Ngành, Khoa, Trường, Tác giả, Môn học."""
     doc = db.query(DocumentDB).filter(DocumentDB.id == document_id).first()
     if not doc:
         raise HTTPException(status_code=404, detail="Không tìm thấy tài liệu.")
+
+    caller_id = (current_user_info or {}).get("id") or (current_user_info or {}).get("user_id")
+    _assert_doc_write_permission(doc, current_user_info, fallback_user_id=caller_id, action_label="chỉnh sửa thông tin")
 
     chunks = (
         db.query(DocumentChunkDB.text_snippet)
@@ -1987,11 +2592,16 @@ async def upload_question_image(file: UploadFile = File(...)):
 
 @app.get("/{document_id}")
 @app.get("/documents/{document_id}")
-def get_document(document_id: str, db: Session = Depends(get_db)):
+def get_document(
+    document_id: str,
+    user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
+    db: Session = Depends(get_db),
+):
     """Lấy thông tin chi tiết một giáo trình kèm danh sách các chương mục đã nhận diện"""
     doc = db.execute(select(DocumentDB).filter_by(id=document_id)).scalar_one_or_none()
     if not doc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Không tìm thấy tài liệu có mã {document_id}")
+    _assert_doc_read_permission(doc, user_info, require_auth_for_private_in_prod=False)
 
     chapters = (
         db.query(DocumentChapterDB.title)
@@ -2028,6 +2638,7 @@ def get_document(document_id: str, db: Session = Depends(get_db)):
         "versionNumber": int(getattr(doc, "version_number", 1) or 1),
         "isActiveVersion": bool(getattr(doc, "is_active_version", 1)),
         "versionNote": getattr(doc, "version_note", None) or "",
+        "ocrMeta": _parse_ocr_meta(getattr(doc, "ocr_meta_json", None)),
         "uploadedAt": doc.created_at.strftime("%d/%m/%Y, %H:%M") if doc.created_at else "Hôm nay"
     }
 
@@ -2039,6 +2650,7 @@ def get_document(document_id: str, db: Session = Depends(get_db)):
 def download_document_file(
     document_id: str, 
     inline: Optional[bool] = Query(False),
+    user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
     db: Session = Depends(get_db)
 ):
     """Tải xuống hoặc xem trực tuyến (inline stream) tệp giáo trình gốc (PDF/Word) từ máy chủ lưu trữ"""
@@ -2046,10 +2658,12 @@ def download_document_file(
     if not doc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy bản ghi tài liệu.")
 
-    if doc.status in ("quarantined", "appealing", "rejected_final"):
+    _assert_doc_read_permission(doc, user_info, require_auth_for_private_in_prod=True)
+
+    if doc.status in ("quarantined", "appealing", "rejected_final", "cancelled", "awaiting_ocr_confirm"):
         raise HTTPException(
             status_code=400,
-            detail="Tài liệu đang bị cách ly hoặc chưa qua kiểm duyệt quy chuẩn, không thể chạy lại tự động — vui lòng dùng luồng Khiếu nại/Duyệt Admin.",
+            detail="Tài liệu đang bị cách ly, đã hủy hoặc chưa xác nhận kiểm duyệt/OCR — vui lòng hoàn tất xác nhận hoặc dùng luồng Khiếu nại/Duyệt Admin.",
         )
 
     target_path = doc.file_path if (doc.file_path and os.path.exists(doc.file_path)) else None
@@ -2085,6 +2699,7 @@ def get_document_chunks(
     keyword: Optional[str] = Query(None, description="Tìm kiếm từ khóa trong nội dung đoạn trích"),
     limit: int = Query(default=50, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
+    user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
     db: Session = Depends(get_db)
 ):
     """
@@ -2097,6 +2712,9 @@ def get_document_chunks(
     doc = db.execute(select(DocumentDB).filter_by(id=document_id)).scalar_one_or_none()
     if not doc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Không tìm thấy tài liệu có mã {document_id}")
+    _assert_doc_read_permission(doc, user_info, require_auth_for_private_in_prod=False)
+    if doc.status in ("quarantined", "appealing", "rejected_final", "cancelled", "awaiting_ocr_confirm"):
+        raise HTTPException(status_code=400, detail="Tài liệu chưa qua kiểm duyệt hoặc chưa hoàn tất xác nhận OCR.")
 
     query = db.query(DocumentChunkDB).filter_by(document_id=document_id)
 
@@ -2191,6 +2809,12 @@ async def delete_document(
             status_code=status.HTTP_403_FORBIDDEN, 
             detail="Bạn không có quyền xóa tài liệu của giảng viên khác."
         )
+
+    # Dựng cờ hủy ngay để nếu Tesseract/Pipeline đang chạy nền thì dừng ngay sau trang hiện tại
+    try:
+        cache.set_cancel_flag(document_id)
+    except Exception:
+        pass
 
     deleted_vectors = 0
     rag_warning = None
@@ -2528,10 +3152,15 @@ def _reprocess_single_document_sync(
         _update_doc_progress(doc_id, progress=85, status="embedding")
         try:
             with httpx.Client(timeout=RAG_HTTP_TIMEOUT_SECONDS) as client:
-                client.post(
-                    f"{RAG_SERVICE_URL}/index-chunks",
-                    json={"document_id": doc_id, "chunks": rag_payload_chunks, "replace_existing": True},
-                )
+                for b_start in range(0, len(rag_payload_chunks), 180):
+                    client.post(
+                        f"{RAG_SERVICE_URL}/index-chunks",
+                        json={
+                            "document_id": doc_id,
+                            "chunks": rag_payload_chunks[b_start:b_start + 180],
+                            "replace_existing": (b_start == 0),
+                        },
+                    )
         except Exception as rag_err:
             logger.warning(f"[Reprocess] RAG reindex warning for {doc_id}: {rag_err}")
 

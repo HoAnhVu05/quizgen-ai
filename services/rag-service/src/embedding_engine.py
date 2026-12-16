@@ -119,7 +119,7 @@ class MultilingualE5SmallONNX:
         self._tok_lock = threading.Lock()
         self._infer_lock = threading.Lock()
 
-    def _encode_prefixed(self, texts: Sequence[str], prefix: str, batch_size: int = 12) -> List[List[float]]:
+    def _encode_prefixed(self, texts: Sequence[str], prefix: str, batch_size: int = 6) -> List[List[float]]:
         items = [str(t or "").strip() for t in texts]
         if not items:
             return []
@@ -155,6 +155,7 @@ class MultilingualE5SmallONNX:
             norms = np.clip(np.linalg.norm(pooled, axis=1, keepdims=True), 1e-12, None)
             normalized = (pooled / norms).astype(np.float32)
             all_vecs.extend(normalized.tolist())
+            del encs, ids, mask, feeds, token_embs, mask_exp, summed, counts, pooled, norms, normalized
 
         return all_vecs
 

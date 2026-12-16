@@ -79,12 +79,17 @@ def resolve_tesseract_language(scan_language: Optional[str] = None) -> str:
         "auto": "vie+eng",
         "vi": "vie+eng",
         "vie": "vie+eng",
-        "en": "eng+vie",
+        "en": "eng",
         "eng": "eng",
         "zh": "chi_sim+eng",
         "zh-cn": "chi_sim+eng",
+        "zh-tw": "chi_tra+eng",
+        "zh-hk": "chi_tra+eng",
+        "zh-hant": "chi_tra+eng",
         "chi": "chi_sim+eng",
         "chi_sim": "chi_sim+eng",
+        "chi_tra": "chi_tra+eng",
+        "chi_sim+chi_tra": "chi_sim+chi_tra+eng",
         "ja": "jpn+eng",
         "jpn": "jpn+eng",
         "ko": "kor+eng",
@@ -98,6 +103,14 @@ def resolve_tesseract_language(scan_language: Optional[str] = None) -> str:
         "de_fr": "deu+fra+eng",
     }
     return mapping.get(code, "vie+eng")
+
+
+def _get_textpage_ocr_full(target_page: Any, language: str, dpi: int) -> Any:
+    """Chạy get_textpage_ocr(full=True) để OCR toàn trang render thay vì giữ nguyên lớp text PDF lỗi CMap."""
+    try:
+        return target_page.get_textpage_ocr(flags=0, language=language, dpi=dpi, full=True)
+    except TypeError:
+        return target_page.get_textpage_ocr(flags=0, language=language, dpi=dpi)
 
 
 def _tesseract_ocr_page_with_preprocess(
@@ -120,17 +133,17 @@ def _tesseract_ocr_page_with_preprocess(
     def _run_textpage(target_page: Any, dpi_val: int) -> str:
         nonlocal active_lang
         try:
-            tp = target_page.get_textpage_ocr(flags=0, language=active_lang, dpi=dpi_val)
+            tp = _get_textpage_ocr_full(target_page, active_lang, dpi_val)
             return target_page.get_text("text", textpage=tp) or ""
         except Exception:
             if active_lang != "vie+eng":
                 try:
                     active_lang = "vie+eng"
-                    tp = target_page.get_textpage_ocr(flags=0, language=active_lang, dpi=dpi_val)
+                    tp = _get_textpage_ocr_full(target_page, active_lang, dpi_val)
                     return target_page.get_text("text", textpage=tp) or ""
                 except Exception:
                     pass
-            tp = target_page.get_textpage_ocr(flags=0, language="eng", dpi=dpi_val)
+            tp = _get_textpage_ocr_full(target_page, "eng", dpi_val)
             return target_page.get_text("text", textpage=tp) or ""
 
     try:
@@ -143,13 +156,14 @@ def _tesseract_ocr_page_with_preprocess(
             score = (int(ev.get("broken_tokens", 0) or 0), float(ev.get("corrupted_ratio", 1.0) or 0.0))
             best_lines = clean_lines
             best_score = score
-            if pass1_chars >= 40 and score[1] <= 0.45 and not ev.get("needs_ocr"):
+            # Tiết kiệm 30-40% CPU trên VM 2 vCPU: không chạy lại Lượt 2 (220 DPI) nếu Lượt 1 đã lấy được văn bản rõ ràng
+            if pass1_chars >= 20 and score[1] <= 0.55 and int(score[0]) < 8:
                 return best_lines
     except Exception:
         pass
 
-    # Lượt 2 với ảnh tiền xử lý Pillow chỉ khi lượt 1 ra quá ít chữ (< 40 ký tự) hoặc còn vỡ > 45%
-    if not best_lines or pass1_chars < 40 or best_score[1] > 0.45:
+    # Lượt 2 với ảnh tiền xử lý Pillow chỉ khi lượt 1 ra quá ít chữ (< 20 ký tự) hoặc còn vỡ > 55%
+    if not best_lines or pass1_chars < 20 or best_score[1] > 0.55:
         img_doc = None
         try:
             import fitz
@@ -196,7 +210,7 @@ def _has_tesseract_binary() -> bool:
 
 
 def _select_page_indices(total_pages: int, max_pages: int) -> List[int]:
-    if total_pages <= max_pages:
+    if max_pages <= 0 or total_pages <= max_pages:
         return list(range(total_pages))
     # Ưu tiên giữ nguyên toàn bộ các trang đầu/mục lục (tối đa 30 trang đầu), sau đó rải đều phần còn lại
     head_count = min(30, max_pages // 2)
@@ -364,7 +378,12 @@ def ocr_pdf_pages(
                 except Exception:
                     pass
             time.sleep(0.02)
-            if count_idx % 15 == 0:
+            if count_idx % 10 == 0:
+                try:
+                    import fitz as _fitz
+                    _fitz.TOOLS.store_shrink(100)
+                except Exception:
+                    pass
                 gc.collect()
     else:
         remaining_indices = valid_indices
@@ -436,6 +455,7 @@ def ocr_scanned_pdf(
     progress_cb: Any = None,
     cancel_check: Optional[Callable[[], bool]] = None,
     max_seconds: Optional[float] = None,
+    max_ocr_pages: Optional[int] = None,
     scan_language: str = "auto",
 ) -> List[List[str]]:
     """
@@ -458,7 +478,11 @@ def ocr_scanned_pdf(
     stopped_early = False
 
     if _has_tesseract_binary():
-        max_tess_pages = int(os.getenv("TESSERACT_MAX_OCR_PAGES", "200"))
+        max_tess_pages = (
+            int(max_ocr_pages)
+            if max_ocr_pages is not None
+            else int(os.getenv("TESSERACT_MAX_OCR_PAGES", "300"))
+        )
         tess_indices = _select_page_indices(total_pages, max_tess_pages)
         total_t = max(1, len(tess_indices))
         for count_idx, page_idx in enumerate(tess_indices, start=1):
@@ -489,7 +513,12 @@ def ocr_scanned_pdf(
                 except Exception:
                     pass
             time.sleep(0.02)
-            if count_idx % 15 == 0:
+            if count_idx % 10 == 0:
+                try:
+                    import fitz as _fitz
+                    _fitz.TOOLS.store_shrink(100)
+                except Exception:
+                    pass
                 gc.collect()
         if stopped_early or sum(sum(len(l) for l in lines) for lines in ocr_pages_lines) > 50:
             return ocr_pages_lines
@@ -596,9 +625,12 @@ def ocr_image_blobs(
     image_blobs: List[tuple],
     clean_fn: Callable[[str], str],
     scan_language: str = "auto",
-    max_images: int = 20,
+    max_images: int = 300,
+    progress_cb: Any = None,
+    cancel_check: Optional[Callable[[], bool]] = None,
+    max_seconds: Optional[float] = None,
 ) -> List[str]:
-    """OCR fallback 0-token bằng Tesseract cho các file DOCX chỉ chứa ảnh scan (image-only Word)."""
+    """OCR fallback 0-token bằng Tesseract cho các file DOCX chỉ chứa ảnh scan hoặc hỗn hợp ít chữ nhiều ảnh."""
     if not image_blobs or not _has_tesseract_binary():
         return []
     try:
@@ -607,8 +639,18 @@ def ocr_image_blobs(
         return []
 
     ocr_lang = resolve_tesseract_language(scan_language)
+    start_mono = time.monotonic()
+    time_budget = _resolve_ocr_time_budget(max_seconds)
+    target_blobs = image_blobs[: max(1, int(max_images))] if int(max_images or 0) > 0 else image_blobs
+    total_b = max(1, len(target_blobs))
     extracted_blocks: List[str] = []
-    for blob, ext in image_blobs[:max_images]:
+    for idx_b, (blob, ext) in enumerate(target_blobs, start=1):
+        if cancel_check and cancel_check():
+            logger.info("[OCR] DOCX image OCR cancelled by request after %d/%d images.", idx_b - 1, total_b)
+            break
+        if time_budget > 0 and (time.monotonic() - start_mono) >= time_budget:
+            logger.warning("[OCR] DOCX image OCR time budget %.1fs reached after %d/%d images.", time_budget, idx_b - 1, total_b)
+            break
         img_doc = None
         try:
             img_doc = fitz.open(stream=blob, filetype=ext or "png")
@@ -616,13 +658,19 @@ def ocr_image_blobs(
                 continue
             pg = img_doc[0]
             try:
-                tp = pg.get_textpage_ocr(flags=0, language=ocr_lang, dpi=180)
+                tp = _get_textpage_ocr_full(pg, ocr_lang, 180)
             except Exception:
-                tp = pg.get_textpage_ocr(flags=0, language="vie+eng", dpi=180)
+                tp = _get_textpage_ocr_full(pg, "vie+eng", 180)
             raw = pg.get_text("text", textpage=tp) or ""
             cleaned = clean_fn(raw)
             if cleaned and len(cleaned.strip()) >= 10:
                 extracted_blocks.append(cleaned.strip())
+            if progress_cb and (idx_b == total_b or idx_b % 3 == 0):
+                try:
+                    pct = 26 + int((idx_b / total_b) * 20)
+                    progress_cb(min(48, pct), f"ocr_docx_image_{idx_b}_{total_b}")
+                except Exception:
+                    pass
         except Exception:
             continue
         finally:

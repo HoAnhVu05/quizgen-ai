@@ -617,6 +617,155 @@ class TestFontHealingAndShareEmail(unittest.TestCase):
             self.assertFalse(ocr_mod.is_selective_vision_ocr_enabled(force_ai_vision=False))
             self.assertTrue(ocr_mod.is_selective_vision_ocr_enabled(force_ai_vision=True))
 
+    def test_table_drawings_guard_cell_healing_and_clean_page_ocr_protection(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        pdf_sem = importlib.import_module("src.pdf_semantic_helper")
+        ocr_mod = importlib.import_module("src.ocr_helper")
+        parser_mod = importlib.import_module("src.parser")
+
+        # 1. Page without >=4 vector drawings must skip find_tables() cleanly
+        class _NoBorderPage:
+            def get_drawings(self):
+                return [{"rect": SimpleNamespace(x0=0, y0=0, x1=100, y1=1)}]
+
+            def find_tables(self):
+                raise AssertionError("find_tables should be skipped when <4 drawings")
+
+        self.assertEqual(pdf_sem.extract_pdf_tables_with_bboxes(_NoBorderPage()), [])
+
+        # 2. Bordered table heals TCVN3 and PUA bullet inside cells
+        class _BorderTable:
+            bbox = (40.0, 100.0, 420.0, 220.0)
+
+            def extract(self):
+                return [
+                    ["Bµi gi¶ng", "ChØ tiªu"],
+                    ["\uf0b7 Kinh tÕ l-îng", "100%"],
+                ]
+
+        class _BorderedPage:
+            def get_drawings(self):
+                return [{"rect": SimpleNamespace(x0=0, y0=0, x1=10, y1=10)} for _ in range(4)]
+
+            def find_tables(self):
+                return SimpleNamespace(tables=[_BorderTable()])
+
+        tbls = pdf_sem.extract_pdf_tables_with_bboxes(_BorderedPage())
+        self.assertEqual(len(tbls), 1)
+        self.assertIn("Bài giảng", tbls[0]["markdown"])
+        self.assertIn("Kinh tế lượng", tbls[0]["markdown"])
+        self.assertNotIn("\uf0b7", tbls[0]["markdown"])
+
+        # 3. _get_textpage_ocr_full passes full=True (and falls back cleanly on TypeError mocks)
+        seen_kwargs = []
+
+        class _PageWithFull:
+            def get_textpage_ocr(self, **kwargs):
+                seen_kwargs.append(kwargs)
+                return "tp-full"
+
+        class _LegacyMockPage:
+            def get_textpage_ocr(self, flags=0, language="eng", dpi=72):
+                seen_kwargs.append({"flags": flags, "language": language, "dpi": dpi})
+                return "tp-legacy"
+
+        self.assertEqual(ocr_mod._get_textpage_ocr_full(_PageWithFull(), "vie+eng", 150), "tp-full")
+        self.assertEqual(seen_kwargs[0].get("full"), True)
+        self.assertEqual(ocr_mod._get_textpage_ocr_full(_LegacyMockPage(), "vie+eng", 150), "tp-legacy")
+
+        # 4. parse_pdf never overwrites already-clean span-decoded page 0 with degraded OCR
+        class _FakeCleanPage:
+            rect = SimpleNamespace(width=595.0, height=842.0)
+
+            def __init__(self, idx: int):
+                self.idx = idx
+
+            def get_images(self, full=True):
+                return []
+
+            def get_drawings(self):
+                return []
+
+            def get_text(self, mode="text", **_kw):
+                if mode == "dict":
+                    if self.idx == 0:
+                        return {
+                            "blocks": [
+                                {
+                                    "type": 0,
+                                    "lines": [
+                                        {
+                                            "spans": [
+                                                {
+                                                    "text": "Bµi gi¶ng Kinh tÕ l-îng c¬ b¶n dµnh cho sinh viªn ®¹i häc",
+                                                    "bbox": (70.0, 100.0, 480.0, 120.0),
+                                                    "size": 14.0,
+                                                    "font": ".VnTimeH",
+                                                }
+                                            ]
+                                        }
+                                    ],
+                                }
+                            ]
+                        }
+                    return {
+                        "blocks": [
+                            {
+                                "type": 0,
+                                "lines": [
+                                    {
+                                        "spans": [
+                                            {
+                                                "text": "H\ue001i quy tuy\ue002n t\ue003nh b\ue004i s\ue005 \ufffd\ufffd",
+                                                "bbox": (70.0, 100.0, 480.0, 120.0),
+                                                "size": 12.0,
+                                                "font": "BrokenCMap",
+                                            }
+                                        ]
+                                    }
+                                ],
+                            }
+                        ]
+                    }
+                return ""
+
+        class _FakePdfDoc(list):
+            is_encrypted = False
+
+            def get_toc(self, simple=True):
+                return []
+
+            def close(self):
+                pass
+
+        fake_pages = [_FakeCleanPage(0)] + [_FakeCleanPage(i) for i in range(1, 10)]
+        fake_doc = _FakePdfDoc(fake_pages)
+        fake_fitz = SimpleNamespace(
+            open=lambda **_kw: fake_doc,
+            TEXTFLAGS_TEXT=195,
+            TOOLS=SimpleNamespace(store_shrink=lambda _n: None),
+        )
+
+        with (
+            patch.dict("sys.modules", {"fitz": fake_fitz}),
+            patch.object(
+                parser_mod,
+                "ocr_pdf_pages",
+                return_value={
+                    0: ["Bµi gi¶ng Kinh tÕ l-îng"],
+                    1: ["Hồi quy tuyến tính bội số hoàn chỉnh sau OCR"],
+                },
+            ) as mock_ocr,
+        ):
+            parsed = parser_mod.DocumentParser.parse_pdf(b"%PDF-1.4")
+
+        self.assertNotIn(0, mock_ocr.call_args[0][2])
+        self.assertIn("Bài giảng Kinh tế lượng", parsed[0]["text"])
+        self.assertNotIn("Bµi gi¶ng", parsed[0]["text"])
+        self.assertIn("Hồi quy tuyến tính bội số hoàn chỉnh sau OCR", parsed[1]["text"])
+
 
 if __name__ == "__main__":
     unittest.main()

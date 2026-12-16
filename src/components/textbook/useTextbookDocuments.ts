@@ -56,6 +56,7 @@ const normalizeTextbook = (item: any): TextbookFile => ({
   approvedBy: item.approvedBy || undefined,
   approvedAt: item.approvedAt || undefined,
   usageCount: typeof item.usageCount === 'number' ? item.usageCount : undefined,
+  ocrMeta: item.ocrMeta || item.ocr_meta || undefined,
 });
 
 const parseErrorMessage = async (res: Response): Promise<string> => {
@@ -146,6 +147,12 @@ export function useTextbookDocuments({
   const [scanLanguage, setScanLanguage] = useState<string>('auto');
   const [uploadGuardStatus, setUploadGuardStatus] = useState<UploadGuardStatus | null>(null);
   const [lineageModalBook, setLineageModalBook] = useState<TextbookFile | null>(null);
+  const [ocrConfirmBook, setOcrConfirmBook] = useState<TextbookFile | null>(null);
+  const [isSubmittingOcrConfirm, setIsSubmittingOcrConfirm] = useState(false);
+  const seenOcrConfirmIdsRef = useRef<Set<string>>(new Set());
+  const seenParseWarnIdsRef = useRef<Set<string>>(new Set());
+  const activeXhrRef = useRef<XMLHttpRequest | null>(null);
+  const uploadAbortedRef = useRef(false);
 
   const fetchUploadGuardStatus = useCallback(async () => {
     try {
@@ -185,7 +192,7 @@ export function useTextbookDocuments({
   const maxUploadMb = activeTierPolicy.max_mb || (isEnterprise ? 100 : isPro ? (sysMaxUploadMb || 50) : 15);
   const maxDocsLimit = isExemptRole ? 999999 : (activeTierPolicy.max_docs || (isPro ? 999999 : 3));
   const activeDocsCount = textbooks.filter(
-    (t) => !['error', 'quarantined', 'rejected_final'].includes(t.status)
+    (t) => !['error', 'cancelled', 'awaiting_ocr_confirm', 'quarantined', 'rejected_final'].includes(t.status)
   ).length;
   const userStorageKey = currentUser?.id ? `quizgen_uploaded_documents_${currentUser.id}` : 'quizgen_uploaded_documents';
 
@@ -268,13 +275,25 @@ export function useTextbookDocuments({
   );
 
   useEffect(() => {
+    const waitingBook = textbooks.find(
+      (b) => b.status === 'awaiting_ocr_confirm' && !seenOcrConfirmIdsRef.current.has(b.id)
+    );
+    if (waitingBook) {
+      seenOcrConfirmIdsRef.current.add(waitingBook.id);
+      setOcrConfirmBook(waitingBook);
+    }
+  }, [textbooks]);
+
+  useEffect(() => {
     if (!hasPendingDocs) {
       pendingPollCountRef.current = 0;
       return;
     }
     const interval = setInterval(async () => {
-      if (pendingPollCountRef.current >= 45) return;
+      if (pendingPollCountRef.current >= 450) return;
       pendingPollCountRef.current += 1;
+      // Sau 3 phút đầu (45 nhịp x 4s), giảm tần suất còn mỗi 8s cho file OCR dài
+      if (pendingPollCountRef.current > 45 && pendingPollCountRef.current % 2 === 1) return;
       const activePending = textbooksRef.current.filter(
         (b) => b.status === 'screening' || b.status === 'uploading' || b.status === 'extracting' || b.status === 'embedding'
       );
@@ -284,30 +303,47 @@ export function useTextbookDocuments({
           const progRes = await apiClient.fetch(`${API_BASE}/documents/documents/${book.id}/progress`);
           if (progRes.ok) {
             const progData = await progRes.json();
-            const nextStatus = progData?.status || book.status;
+            const nextStatus = (progData?.status || book.status) as TextbookFile['status'];
+            const nextOcrMeta = progData?.ocrMeta || progData?.ocr_meta || book.ocrMeta;
             if (
               nextStatus === 'ready' ||
               nextStatus === 'error' ||
+              nextStatus === 'cancelled' ||
+              nextStatus === 'awaiting_ocr_confirm' ||
               nextStatus === 'quarantined' ||
               nextStatus === 'rejected_final'
             ) {
               anyFinished = true;
             }
-            if (progData && (progData.progress !== book.progress || nextStatus !== book.status)) {
-              setTextbooks((prev) =>
-                prev.map((b) =>
-                  b.id === book.id
-                    ? {
-                        ...b,
-                        status: nextStatus,
-                        progress: progData.progress ?? b.progress,
-                        errorMessage: progData.errorMessage || progData.error_message || b.errorMessage,
-                        totalPages: progData.totalPages || b.totalPages,
-                        chaptersCount: progData.chaptersCount || b.chaptersCount,
-                      }
-                    : b
-                )
-              );
+            if (
+              progData &&
+              (progData.progress !== book.progress || nextStatus !== book.status || Boolean(progData.ocrMeta))
+            ) {
+              const patchedBook: TextbookFile = {
+                ...book,
+                status: nextStatus,
+                progress: progData.progress ?? book.progress,
+                errorMessage: progData.errorMessage || progData.error_message || book.errorMessage,
+                totalPages: progData.totalPages || book.totalPages,
+                chaptersCount: progData.chaptersCount || book.chaptersCount,
+                ocrMeta: nextOcrMeta,
+              };
+              setTextbooks((prev) => prev.map((b) => (b.id === book.id ? patchedBook : b)));
+              if (nextStatus === 'awaiting_ocr_confirm' && !seenOcrConfirmIdsRef.current.has(book.id)) {
+                seenOcrConfirmIdsRef.current.add(book.id);
+                setOcrConfirmBook(patchedBook);
+              }
+              if (
+                nextStatus === 'ready' &&
+                !seenParseWarnIdsRef.current.has(book.id) &&
+                (patchedBook.ocrMeta?.parseWarnings?.length || (patchedBook.ocrMeta?.unsupportedMathTypeCount || 0) > 0)
+              ) {
+                seenParseWarnIdsRef.current.add(book.id);
+                const warnMsg =
+                  patchedBook.ocrMeta?.parseWarnings?.[0] ||
+                  `Tệp "${patchedBook.name}" có ${patchedBook.ocrMeta?.unsupportedMathTypeCount} công thức MathType cũ (.wmf/.emf) không thể tự dịch sang chữ.`;
+                onShowToast('warning', 'Lưu ý công thức khi đọc Word', warnMsg);
+              }
             }
           }
         } catch {}
@@ -398,6 +434,8 @@ export function useTextbookDocuments({
 
         await new Promise<any>((resolve, reject) => {
           const xhr = new XMLHttpRequest();
+          activeXhrRef.current = xhr;
+          uploadAbortedRef.current = false;
           const startTime = Date.now();
           xhr.upload.onprogress = (event) => {
             if (event.lengthComputable && event.total > 0) {
@@ -415,11 +453,12 @@ export function useTextbookDocuments({
             }
           };
           xhr.onload = () => {
+            activeXhrRef.current = null;
             if (xhr.status >= 200 && xhr.status < 300) {
               try {
                 const resData = JSON.parse(xhr.responseText);
                 const doc = resData?.document || resData;
-                if (doc?.id) {
+                if (doc?.id && doc?.status === 'ready') {
                   localStorage.setItem('quizgen_selected_book_id', doc.id);
                   localStorage.setItem('quizgen_selected_book_name', doc.name || file.name);
                 }
@@ -444,8 +483,18 @@ export function useTextbookDocuments({
               reject(new Error(errorMsg));
             }
           };
-          xhr.onerror = () => reject(new Error(`Lỗi kết nối mạng khi tải tệp "${file.name}".`));
-          xhr.ontimeout = () => reject(new Error(`Quá thời gian kết nối tệp "${file.name}".`));
+          xhr.onabort = () => {
+            activeXhrRef.current = null;
+            reject(new Error('UPLOAD_ABORTED_BY_USER'));
+          };
+          xhr.onerror = () => {
+            activeXhrRef.current = null;
+            reject(new Error(`Lỗi kết nối mạng khi tải tệp "${file.name}".`));
+          };
+          xhr.ontimeout = () => {
+            activeXhrRef.current = null;
+            reject(new Error(`Quá thời gian kết nối tệp "${file.name}".`));
+          };
           xhr.open('POST', `${API_BASE}/documents/upload`);
           Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
           xhr.send(formData);
@@ -456,8 +505,13 @@ export function useTextbookDocuments({
 
       onShowToast('success', 'Nạp Giáo Trình Thành Công', `Đã tải lên thành công ${successCount}/${totalFiles} giáo trình.`);
     } catch (err: any) {
-      onShowToast('error', 'Nạp Giáo Trình Thất Bại', err.message || 'Lỗi không xác định.');
+      if (err?.message === 'UPLOAD_ABORTED_BY_USER' || uploadAbortedRef.current) {
+        onShowToast('info', 'Đã hủy tải tệp lên', 'Tiến trình truyền tệp đã được ngắt theo yêu cầu của bạn.');
+      } else {
+        onShowToast('error', 'Nạp Giáo Trình Thất Bại', err.message || 'Lỗi không xác định.');
+      }
     } finally {
+      activeXhrRef.current = null;
       setIsUploading(false);
       setTimeout(() => setUploadProgressState(null), 1600);
       await fetchDocuments(true);
@@ -673,6 +727,73 @@ export function useTextbookDocuments({
     }
   };
 
+  const handleAbortUpload = useCallback(() => {
+    if (activeXhrRef.current) {
+      uploadAbortedRef.current = true;
+      activeXhrRef.current.abort();
+    }
+  }, []);
+
+  const handleConfirmOcr = async (docId: string, action: 'proceed' | 'cancel') => {
+    setIsSubmittingOcrConfirm(true);
+    try {
+      const res = await apiClient.fetch(`${API_BASE}/documents/documents/${docId}/confirm-ocr`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action }),
+      });
+      if (!res.ok) {
+        const msg = await parseErrorMessage(res);
+        throw new Error(msg);
+      }
+      const data = await res.json();
+      setOcrConfirmBook(null);
+      onShowToast(
+        action === 'proceed' ? 'info' : 'warning',
+        action === 'proceed' ? 'Đã đưa vào hàng đợi OCR' : 'Đã hủy quét OCR',
+        data?.message || (action === 'proceed' ? 'Tài liệu đang được quét OCR.' : 'Tài liệu đã được hủy bỏ.')
+      );
+      await fetchDocuments(true);
+      await fetchUploadGuardStatus();
+    } catch (err: any) {
+      onShowToast('error', 'Xác nhận OCR thất bại', err?.message || 'Không thể cập nhật trạng thái OCR.');
+    } finally {
+      setIsSubmittingOcrConfirm(false);
+    }
+  };
+
+  const handleCancelProcessing = async (book: TextbookFile) => {
+    try {
+      const res = await apiClient.fetch(`${API_BASE}/documents/documents/${book.id}/cancel`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      if (!res.ok) {
+        const msg = await parseErrorMessage(res);
+        throw new Error(msg);
+      }
+      const data = await res.json();
+      setTextbooks((prev) =>
+        prev.map((item) =>
+          item.id === book.id
+            ? {
+                ...item,
+                status: 'cancelled',
+                progress: 0,
+                errorMessage: 'Đã dừng quét theo yêu cầu của bạn.',
+              }
+            : item
+        )
+      );
+      onShowToast('info', 'Đã dừng xử lý tài liệu', data?.message || `Đã dừng quét "${book.name}".`);
+      await fetchDocuments(true);
+      await fetchUploadGuardStatus();
+    } catch (err: any) {
+      onShowToast('error', 'Không thể dừng tác vụ', err?.message || 'Vui lòng thử lại sau giây lát.');
+    }
+  };
+
   return {
     textbooks, setTextbooks, libraryTextbooks, searchQuery, setSearchQuery,
     librarySearchQuery, setLibrarySearchQuery, inspectingBook, setInspectingBook,
@@ -683,7 +804,9 @@ export function useTextbookDocuments({
     duplicateModalData, setDuplicateModalData, fileInputRef, isEnterprise, isPro,
     maxUploadMb, maxDocsLimit, activeDocsCount, scanLanguage, setScanLanguage, uploadGuardStatus,
     lineageModalBook, setLineageModalBook,
-    fetchDocuments, fetchUploadGuardStatus, handleUploadFiles, handleSubmitAppeal, handleToggleShare,
+    ocrConfirmBook, setOcrConfirmBook, isSubmittingOcrConfirm,
+    fetchDocuments, fetchUploadGuardStatus, handleUploadFiles, handleAbortUpload, handleConfirmOcr, handleCancelProcessing,
+    handleSubmitAppeal, handleToggleShare,
     handleUseBook, handleDelete, handleInspectChunks, handleReprocessFont, handleViewOriginalDocument, handleSendDirectEmailShare
   };
 }

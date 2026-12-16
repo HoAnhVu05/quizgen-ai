@@ -8,6 +8,7 @@ import {
   InspectChunksModal,
   BookLineageModal,
   SmartDeduplicationModal,
+  TextbookOcrConfirmModal,
   TextbookQGroupTab,
   QGroupOwnerModal,
   QGroupAttachModals,
@@ -161,6 +162,9 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
           onSubmitAppeal={docState.handleSubmitAppeal}
           maxDocsLimit={docState.maxDocsLimit}
           onOpenLineage={(book) => docState.setLineageModalBook(book)}
+          onAbortUpload={docState.handleAbortUpload}
+          onOpenOcrConfirm={(book) => docState.setOcrConfirmBook(book)}
+          onCancelProcessing={docState.handleCancelProcessing}
         />
       )}
 
@@ -346,6 +350,13 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
         onUploadNewVersion={(files, opts) => docState.handleUploadFiles(files, opts)}
         onRefreshDocuments={() => docState.fetchDocuments(true)}
         onShowToast={onShowToast}
+      />
+
+      <TextbookOcrConfirmModal
+        book={docState.ocrConfirmBook}
+        isSubmitting={docState.isSubmittingOcrConfirm}
+        onClose={() => docState.setOcrConfirmBook(null)}
+        onDecision={docState.handleConfirmOcr}
       />
     </div>
   );

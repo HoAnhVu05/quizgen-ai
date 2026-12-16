@@ -6,11 +6,12 @@ WORKDIR /app
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
        ffmpeg tesseract-ocr tesseract-ocr-eng tesseract-ocr-vie \
-       tesseract-ocr-chi-sim tesseract-ocr-jpn tesseract-ocr-kor \
+       tesseract-ocr-chi-sim tesseract-ocr-chi-tra tesseract-ocr-jpn tesseract-ocr-kor \
        tesseract-ocr-rus tesseract-ocr-deu tesseract-ocr-fra \
     && rm -rf /var/lib/apt/lists/*
 
-ENV OMP_THREAD_LIMIT=1
+ENV OMP_THREAD_LIMIT=1 \
+    MALLOC_ARENA_MAX=2
 
 COPY services/document-service/requirements.lock .
 RUN pip install --no-cache-dir --default-timeout=1000 --retries 5 --require-hashes --only-binary :all: -r requirements.lock

@@ -1,6 +1,7 @@
 export * from './types';
 export * from './TextbookHeader';
 export * from './MyTextbooksTab';
+export * from './TextbookOcrConfirmModal';
 export * from './LibraryTextbooksTab';
 export * from './ShareEmailModal';
 export * from './InspectChunksModal';

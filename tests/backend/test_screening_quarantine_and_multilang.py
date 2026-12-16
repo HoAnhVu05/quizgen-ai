@@ -174,11 +174,30 @@ class TestFontAndMultilingualParsing(_DocServiceTestCase):
         ocr_mod = importlib.import_module("src.ocr_helper")
         self.assertEqual(ocr_mod.resolve_tesseract_language("auto"), "vie+eng")
         self.assertEqual(ocr_mod.resolve_tesseract_language("zh"), "chi_sim+eng")
+        self.assertEqual(ocr_mod.resolve_tesseract_language("zh-tw"), "chi_tra+eng")
+        self.assertEqual(ocr_mod.resolve_tesseract_language("chi_tra"), "chi_tra+eng")
         self.assertEqual(ocr_mod.resolve_tesseract_language("ja"), "jpn+eng")
         self.assertEqual(ocr_mod.resolve_tesseract_language("ko"), "kor+eng")
         self.assertEqual(ocr_mod.resolve_tesseract_language("ru"), "rus+eng")
         self.assertEqual(ocr_mod.resolve_tesseract_language("de"), "deu+eng")
         self.assertEqual(ocr_mod.resolve_tesseract_language("fr"), "fra+eng")
+
+    def test_chinese_pinyin_bypass_vs_broken_vietnamese(self):
+        scorer_mod = importlib.import_module("src.vietnamese_lexical_scorer")
+        scorer = scorer_mod.VietnameseLexicalScorer()
+        pinyin_sample = (
+            "学习 xué xí | 汉字 hàn zì | 飞机 fēi jī | 茄子 qié zi | 你好 nǐ hǎo "
+            "zhōng guó xué shēng féi pàng lǎo shī péng yǒu"
+        )
+        res_pinyin = scorer.assess_text(pinyin_sample)
+        self.assertEqual(res_pinyin["broken_tokens"], 0)
+        self.assertFalse(res_pinyin["needs_ocr"])
+        self.assertTrue(res_pinyin["is_foreign_or_ascii"])
+
+        broken_vn = "Đoợc phoơng pháp nuy đê thực hiên chuơng trinh giáo dục"
+        res_broken = scorer.assess_text(broken_vn)
+        self.assertGreaterEqual(res_broken["broken_tokens"], 2)
+        self.assertTrue(res_broken["needs_ocr"])
 
     @unittest.skipUnless(_HAS_REAL_DOCX, "python-docx not installed in slim CI")
     def test_docx_body_order_newlines_and_tables_preserved(self):
