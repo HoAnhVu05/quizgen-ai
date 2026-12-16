@@ -22,6 +22,7 @@ import {
   Cpu,
   AlertCircle,
   Clock,
+  Sliders,
   Square,
 } from 'lucide-react';
 import { TextbookFile } from '../../types';
@@ -35,6 +36,7 @@ import { normalizeValidUniversity } from '../textbook/universityUtils';
 import { DonutChartCard, LollipopChartCard } from './AdminMiniCharts';
 import { AdminModerationPanel } from './AdminModerationPanel';
 import { AdminQuarantineTab } from './AdminQuarantineTab';
+import { AdminUploadPolicyPanel } from './AdminUploadPolicyPanel';
 import { AdminPaginationBar } from './AdminPaginationBar';
 
 interface BatchProgressItem {
@@ -68,8 +70,8 @@ interface BatchReprocessStatus {
 export interface AdminLibraryTabProps {
   isLoading?: boolean;
   actorEmail?: string;
-  subViewOverride?: 'library' | 'moderation' | 'quarantine';
-  onSubViewChange?: (view: 'library' | 'moderation' | 'quarantine') => void;
+  subViewOverride?: 'library' | 'moderation' | 'quarantine' | 'policy';
+  onSubViewChange?: (view: 'library' | 'moderation' | 'quarantine' | 'policy') => void;
   hideViewTabs?: boolean;
   onBackToExams?: () => void;
   onShowToast?: (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => void;
@@ -86,9 +88,9 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
   onShowToast,
   onQuarantinePendingCountChange,
 }) => {
-  const [internalSubView, setInternalSubView] = useState<'library' | 'moderation' | 'quarantine'>(subViewOverride || 'library');
+  const [internalSubView, setInternalSubView] = useState<'library' | 'moderation' | 'quarantine' | 'policy'>(subViewOverride || 'library');
   const subView = subViewOverride || internalSubView;
-  const setSubView = (next: 'library' | 'moderation' | 'quarantine') => {
+  const setSubView = (next: 'library' | 'moderation' | 'quarantine' | 'policy') => {
     setInternalSubView(next);
     onSubViewChange?.(next);
   };
@@ -640,6 +642,17 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                 <AlertCircle className="w-3.5 h-3.5" />
                 <span>Kiểm duyệt Rác &amp; Khiếu nại</span>
               </button>
+              <button
+                type="button"
+                data-testid="admin-library-view-policy-btn"
+                onClick={() => setSubView('policy')}
+                className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                  subView === 'policy' ? 'bg-white text-[#008689] shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <Sliders className="w-3.5 h-3.5" />
+                <span>Chính sách Upload &amp; Bảo vệ</span>
+              </button>
             </div>
           )}
 
@@ -879,6 +892,8 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
           onPendingCountChange={onQuarantinePendingCountChange}
           onApprovedReingest={() => void fetchAllDocs()}
         />
+      ) : subView === 'policy' ? (
+        <AdminUploadPolicyPanel actorEmail={actorEmail} onShowToast={onShowToast} />
       ) : (
         <>
 

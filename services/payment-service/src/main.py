@@ -110,13 +110,23 @@ def init_db():
     );
     """)
 
-    # Migration an toàn cho DB hiện có: bổ sung cột token_limit liên kết trực tiếp với hệ thống Token AI
+    # Migration an toàn cho DB hiện có: bổ sung cột token_limit & hạn mức upload động theo từng gói
     cursor.execute("PRAGMA table_info(plans)")
     existing_plan_cols = {row[1] for row in cursor.fetchall()}
     added_token_col = False
     if "token_limit" not in existing_plan_cols:
         cursor.execute("ALTER TABLE plans ADD COLUMN token_limit INTEGER NOT NULL DEFAULT 200000")
         added_token_col = True
+    for col_name, col_type in (
+        ("max_upload_mb", "INTEGER"),
+        ("upload_burst_2m", "INTEGER"),
+        ("upload_hourly", "INTEGER"),
+    ):
+        if col_name not in existing_plan_cols:
+            try:
+                cursor.execute(f"ALTER TABLE plans ADD COLUMN {col_name} {col_type}")
+            except Exception:
+                pass
 
     # 2. Bảng gói đăng ký của người dùng
     cursor.execute("""
@@ -341,6 +351,9 @@ class PlanCreateRequest(BaseModel):
     max_questions_month: int = 500
     max_exams_month: int = 50
     token_limit: int = 200000
+    max_upload_mb: Optional[int] = None
+    upload_burst_2m: Optional[int] = None
+    upload_hourly: Optional[int] = None
     allow_qti_export: bool = True
     allow_full_bloom: bool = True
     features: Optional[List[str]] = None
@@ -355,11 +368,38 @@ class PlanUpdateRequest(BaseModel):
     max_questions_month: Optional[int] = None
     max_exams_month: Optional[int] = None
     token_limit: Optional[int] = None
+    max_upload_mb: Optional[int] = None
+    upload_burst_2m: Optional[int] = None
+    upload_hourly: Optional[int] = None
     allow_qti_export: Optional[bool] = None
     allow_full_bloom: Optional[bool] = None
     features: Optional[List[str]] = None
     is_popular: Optional[bool] = None
     is_active: Optional[bool] = None
+
+
+def _default_upload_limits_for_plan(code: str, price_vnd: int = 0) -> tuple[int, int, int]:
+    """Hạn mức upload mặc định khi gói động mới tạo chưa thiết lập riêng (không giáng gói trả phí về FREE)."""
+    c = (code or "FREE").strip().upper()
+    if c == "FREE":
+        return (15, 3, 10)
+    if c == "ENTERPRISE" or int(price_vnd or 0) >= 500000:
+        return (100, 15, 100)
+    return (50, 5, 25)
+
+
+def _enrich_plan_upload_fields(p: Dict[str, Any]) -> Dict[str, Any]:
+    def_mb, def_burst, def_hourly = _default_upload_limits_for_plan(
+        str(p.get("code") or "FREE"),
+        int(p.get("price_vnd") or 0),
+    )
+    mb = p.get("max_upload_mb")
+    b2 = p.get("upload_burst_2m")
+    hr = p.get("upload_hourly")
+    p["max_upload_mb"] = int(mb) if mb is not None and int(mb) > 0 else def_mb
+    p["upload_burst_2m"] = int(b2) if b2 is not None and int(b2) > 0 else def_burst
+    p["upload_hourly"] = int(hr) if hr is not None and int(hr) > 0 else def_hourly
+    return p
 
 # ─── BANK & PAYOS GATEWAY CONFIGURATION ─────────────────────────────────────
 BANK_ID = os.getenv("VIETQR_BANK_ID", "970422") # MB Bank VietQR PRO
@@ -414,6 +454,7 @@ def get_plans(include_all: bool = False):
     for r in rows:
         p = dict(r)
         p["features"] = json.loads(p["features_json"]) if p.get("features_json") else []
+        _enrich_plan_upload_fields(p)
         plans.append(p)
     return {"plans": plans}
 
@@ -440,14 +481,19 @@ def create_plan(payload: PlanCreateRequest):
     plan_id = f"plan_{clean_code.lower()}_{uuid.uuid4().hex[:6]}"
     features_list = [f.strip() for f in (payload.features or []) if f and f.strip()]
     tok_limit = max(0, int(payload.token_limit if payload.token_limit is not None else 200000))
+    def_mb, def_burst, def_hourly = _default_upload_limits_for_plan(clean_code, int(payload.price_vnd or 0))
+    eff_mb = max(1, min(500, int(payload.max_upload_mb))) if payload.max_upload_mb is not None else def_mb
+    eff_burst = max(1, min(200, int(payload.upload_burst_2m))) if payload.upload_burst_2m is not None else def_burst
+    eff_hourly = max(1, min(2000, int(payload.upload_hourly))) if payload.upload_hourly is not None else def_hourly
     cursor.execute(
         """
         INSERT INTO plans (
             id, name, code, price_vnd, duration_days,
             max_documents, max_questions_month, max_exams_month, token_limit,
+            max_upload_mb, upload_burst_2m, upload_hourly,
             allow_qti_export, allow_full_bloom, features_json,
             is_popular, is_active
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             plan_id,
@@ -459,6 +505,9 @@ def create_plan(payload: PlanCreateRequest):
             int(payload.max_questions_month),
             int(payload.max_exams_month),
             tok_limit,
+            eff_mb,
+            eff_burst,
+            eff_hourly,
             bool(payload.allow_qti_export),
             bool(payload.allow_full_bloom),
             json.dumps(features_list, ensure_ascii=False),
@@ -471,6 +520,7 @@ def create_plan(payload: PlanCreateRequest):
     created = dict(cursor.fetchone())
     conn.close()
     created["features"] = json.loads(created["features_json"]) if created.get("features_json") else []
+    _enrich_plan_upload_fields(created)
     return {"status": "created", "message": f"Đã tạo gói cước {clean_name} ({clean_code}) thành công!", "plan": created}
 
 @app.delete("/plans/{plan_id}")
@@ -549,6 +599,15 @@ def update_plan(plan_id: str, payload: PlanUpdateRequest):
     if payload.token_limit is not None:
         updates.append("token_limit = ?")
         values.append(max(0, int(payload.token_limit)))
+    if payload.max_upload_mb is not None:
+        updates.append("max_upload_mb = ?")
+        values.append(max(1, min(500, int(payload.max_upload_mb))))
+    if payload.upload_burst_2m is not None:
+        updates.append("upload_burst_2m = ?")
+        values.append(max(1, min(200, int(payload.upload_burst_2m))))
+    if payload.upload_hourly is not None:
+        updates.append("upload_hourly = ?")
+        values.append(max(1, min(2000, int(payload.upload_hourly))))
     if payload.allow_qti_export is not None:
         updates.append("allow_qti_export = ?")
         values.append(bool(payload.allow_qti_export))
@@ -577,6 +636,7 @@ def update_plan(plan_id: str, payload: PlanUpdateRequest):
     
     res = dict(updated_row)
     res["features"] = json.loads(res["features_json"]) if res.get("features_json") else []
+    _enrich_plan_upload_fields(res)
     print(f"[PAYMENT-SERVICE] Đã cập nhật gói cước {actual_id}: {res['name']} - {res['price_vnd']:,}đ")
     return {"message": "Cập nhật gói cước thành công", "plan": res}
 
@@ -828,9 +888,13 @@ def get_my_subscription(user_id: str = Query(...), email: Optional[str] = Query(
                         f"""
                         SELECT s.*,
                                COALESCE(p.name, s.plan_code) AS plan_name,
+                               COALESCE(p.price_vnd, 0) AS plan_price_vnd,
                                COALESCE(p.max_documents, 999999) AS max_documents,
                                COALESCE(p.max_questions_month, 1000) AS max_questions_month,
                                COALESCE(p.max_exams_month, 999999) AS max_exams_month,
+                               p.max_upload_mb AS max_upload_mb,
+                               p.upload_burst_2m AS upload_burst_2m,
+                               p.upload_hourly AS upload_hourly,
                                COALESCE(p.allow_qti_export, 1) AS allow_qti_export,
                                COALESCE(p.allow_full_bloom, 1) AS allow_full_bloom
                         FROM subscriptions s
@@ -868,6 +932,8 @@ def get_my_subscription(user_id: str = Query(...), email: Optional[str] = Query(
         cursor.execute("SELECT * FROM plans WHERE code = 'FREE' LIMIT 1")
         free_plan = cursor.fetchone()
         conn.close()
+        fp_dict = dict(free_plan) if free_plan else {"code": "FREE", "price_vnd": 0}
+        _enrich_plan_upload_fields(fp_dict)
         return {
             "user_id": user_id,
             "canonical_user_id": target_uid,
@@ -884,6 +950,9 @@ def get_my_subscription(user_id: str = Query(...), email: Optional[str] = Query(
                 "questions_used_month": quota_row["questions_used_month"],
                 "max_exams_month": free_plan["max_exams_month"] if free_plan else 2,
                 "exams_used_month": quota_row["exams_used_month"],
+                "max_upload_mb": fp_dict["max_upload_mb"],
+                "upload_burst_2m": fp_dict["upload_burst_2m"],
+                "upload_hourly": fp_dict["upload_hourly"],
                 "allow_qti_export": bool(free_plan["allow_qti_export"]) if free_plan else False,
                 "allow_full_bloom": bool(free_plan["allow_full_bloom"]) if free_plan else False
             }
@@ -898,6 +967,14 @@ def get_my_subscription(user_id: str = Query(...), email: Optional[str] = Query(
         exp_time = _parse_dt_naive(sub_data["expires_at"])
         if exp_time and now_naive > exp_time:
             is_expired = True
+
+    def_mb, def_burst, def_hourly = _default_upload_limits_for_plan(
+        str(sub_data.get("plan_code") or "FREE"),
+        int(sub_data.get("plan_price_vnd") or 0),
+    )
+    eff_mb = int(sub_data["max_upload_mb"]) if sub_data.get("max_upload_mb") else def_mb
+    eff_burst = int(sub_data["upload_burst_2m"]) if sub_data.get("upload_burst_2m") else def_burst
+    eff_hourly = int(sub_data["upload_hourly"]) if sub_data.get("upload_hourly") else def_hourly
 
     return {
         "user_id": user_id,
@@ -917,6 +994,9 @@ def get_my_subscription(user_id: str = Query(...), email: Optional[str] = Query(
             "questions_used_month": quota_row["questions_used_month"],
             "max_exams_month": sub_data["max_exams_month"],
             "exams_used_month": quota_row["exams_used_month"],
+            "max_upload_mb": eff_mb,
+            "upload_burst_2m": eff_burst,
+            "upload_hourly": eff_hourly,
             "allow_qti_export": bool(sub_data["allow_qti_export"]),
             "allow_full_bloom": bool(sub_data["allow_full_bloom"])
         }

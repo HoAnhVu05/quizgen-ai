@@ -552,6 +552,50 @@ def lock_user_endpoint(user_id: str, req: LockUserRequest, db: Session = Depends
         "lockedUntil": locked_until_str
     }
 
+def _clear_user_upload_guard_state(user_ids: List[str]) -> None:
+    """Dọn sạch Redis upload_cooldown + auth:session_barrier và đánh dấu đã xử lý các Strike 24h trong document_abuse_logs."""
+    clean_ids = [str(uid).strip() for uid in (user_ids or []) if str(uid).strip()]
+    if not clean_ids:
+        return
+
+    # 1. Xóa Redis upload_cooldown & auth:session_barrier
+    try:
+        import redis
+        redis_url = os.getenv("REDIS_URL")
+        if redis_url:
+            r_client = redis.from_url(redis_url, decode_responses=True, socket_connect_timeout=1.5, socket_timeout=1.5)
+        else:
+            r_client = redis.Redis(
+                host=os.getenv("REDIS_HOST", "localhost"),
+                port=int(os.getenv("REDIS_PORT", "6379")),
+                db=int(os.getenv("REDIS_DB", "0")),
+                password=os.getenv("REDIS_PASSWORD") or None,
+                decode_responses=True,
+                socket_connect_timeout=1.5,
+                socket_timeout=1.5,
+            )
+        keys_to_del: List[str] = []
+        for uid in clean_ids:
+            keys_to_del.append(f"upload_cooldown:{uid}")
+            keys_to_del.append(f"auth:session_barrier:{uid}")
+        if keys_to_del:
+            r_client.delete(*keys_to_del)
+    except Exception:
+        pass
+
+    # 2. Đánh dấu các bản ghi document_abuse_logs unresolved là resolved = 1
+    try:
+        with get_doc_connection() as d_conn:
+            for uid in clean_ids:
+                d_conn.execute(
+                    "UPDATE document_abuse_logs SET resolved = 1 WHERE user_id = ? AND resolved = 0",
+                    (uid,),
+                )
+            d_conn.commit()
+    except Exception:
+        pass
+
+
 @router.post("/users/{user_id}/unlock")
 def unlock_user_endpoint(user_id: str, db: Session = Depends(get_db)):
     """Quản trị viên mở khóa tài khoản bất cứ lúc nào"""
@@ -577,6 +621,8 @@ def unlock_user_endpoint(user_id: str, db: Session = Depends(get_db)):
         )
         conn.commit()
         user_email = user["email"]
+
+    _clear_user_upload_guard_state([user_id])
 
     db.add(AdminAuditLogDB(
         actor_email="quizgen.ai.team@gmail.com",
@@ -807,21 +853,29 @@ def review_lecturer_proof(user_id: str, req: Dict[str, Any], db: Session = Depen
         "message": f"Đã {'phê duyệt' if action == 'approve' else 'từ chối'} hồ sơ minh chứng cho {user_email}.",
     }
 
+def _normalize_granted_plan_tier(raw_plan: Optional[str]) -> str:
+    raw = (raw_plan or "FREE").strip().upper()
+    if raw in ["PRO", "STANDARD", "PRO_MONTH"]:
+        return "PRO_MONTH"
+    if raw in ["PRO_YEAR", "YEAR"]:
+        return "PRO_YEAR"
+    if raw == "ENTERPRISE":
+        return "ENTERPRISE"
+    if raw == "FREE":
+        return "FREE"
+    import re as _re
+    if _re.fullmatch(r"[A-Z0-9_-]{2,40}", raw):
+        return raw
+    return "FREE"
+
+
 @router.post("/users/{user_id}/grant-plan")
 def grant_user_plan_endpoint(user_id: str, req: GrantPlanRequest, db: Session = Depends(get_db)):
     """Cấp gói dịch vụ và tùy biến Quota đặc quyền cho người dùng, đồng bộ trực tiếp sang auth.db và payment.db"""
     clean_actor = (req.actor_email or "").strip().lower() or ROOT_ADMIN_EMAIL
 
-    # Chuẩn hóa mã gói cước về 4 mã chuẩn của hệ thống: FREE, PRO_MONTH, PRO_YEAR, ENTERPRISE
-    raw_tier = (req.plan_tier or "FREE").strip().upper()
-    if raw_tier in ["PRO", "STANDARD", "PRO_MONTH"]:
-        norm_tier = "PRO_MONTH"
-    elif raw_tier in ["PRO_YEAR", "YEAR"]:
-        norm_tier = "PRO_YEAR"
-    elif raw_tier in ["ENTERPRISE"]:
-        norm_tier = "ENTERPRISE"
-    else:
-        norm_tier = "FREE"
+    # Chuẩn hóa mã gói cước (giữ nguyên gói tùy biến như ULTRA, TEAM, v.v.)
+    norm_tier = _normalize_granted_plan_tier(req.plan_tier)
 
     now_dt = datetime.now(timezone.utc).replace(tzinfo=None)
     now_str = now_dt.strftime("%Y-%m-%d %H:%M:%S")
@@ -950,15 +1004,7 @@ def bulk_grant_plan_endpoint(req: BulkGrantPlanRequest, db: Session = Depends(ge
         raise HTTPException(status_code=400, detail="Danh sách người dùng không được để trống.")
     
     clean_actor = (req.actor_email or "").strip().lower() or ROOT_ADMIN_EMAIL
-    raw_tier = (req.plan_tier or "FREE").strip().upper()
-    if raw_tier in ["PRO", "STANDARD", "PRO_MONTH"]:
-        norm_tier = "PRO_MONTH"
-    elif raw_tier in ["PRO_YEAR", "YEAR"]:
-        norm_tier = "PRO_YEAR"
-    elif raw_tier in ["ENTERPRISE"]:
-        norm_tier = "ENTERPRISE"
-    else:
-        norm_tier = "FREE"
+    norm_tier = _normalize_granted_plan_tier(req.plan_tier)
 
     now_dt = datetime.now(timezone.utc).replace(tzinfo=None)
     now_str = now_dt.strftime("%Y-%m-%d %H:%M:%S")
@@ -1110,6 +1156,7 @@ def bulk_unlock_users_endpoint(req: BulkUnlockUsersRequest, db: Session = Depend
     clean_actor = (req.actor_email or "").strip().lower() or ROOT_ADMIN_EMAIL
     now_str = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
     unlocked_emails = []
+    unlocked_ids = []
 
     with get_auth_connection() as conn:
         for uid in req.user_ids:
@@ -1124,7 +1171,10 @@ def bulk_unlock_users_endpoint(req: BulkUnlockUsersRequest, db: Session = Depend
                 (now_str, uid)
             )
             unlocked_emails.append(u_email)
+            unlocked_ids.append(uid)
         conn.commit()
+
+    _clear_user_upload_guard_state(unlocked_ids)
 
     db.add(AdminAuditLogDB(
         actor_email=clean_actor,
@@ -1184,15 +1234,7 @@ def import_users_batch_endpoint(req: ImportUsersBatchRequest, db: Session = Depe
             if u_role == "admin" and clean_actor != ROOT_ADMIN_EMAIL:
                 u_role = "lecturer"  # Chỉ root admin mới được nạp admin
 
-            raw_tier = (item.plan_tier or req.default_plan_tier or "FREE").strip().upper()
-            if raw_tier in ["PRO", "STANDARD", "PRO_MONTH"]:
-                norm_tier = "PRO_MONTH"
-            elif raw_tier in ["PRO_YEAR", "YEAR"]:
-                norm_tier = "PRO_YEAR"
-            elif raw_tier in ["ENTERPRISE"]:
-                norm_tier = "ENTERPRISE"
-            else:
-                norm_tier = "FREE"
+            norm_tier = _normalize_granted_plan_tier(item.plan_tier or req.default_plan_tier or "FREE")
 
             uid = f"usr-{u_role[:3]}-{uuid.uuid4().hex[:8]}"
 

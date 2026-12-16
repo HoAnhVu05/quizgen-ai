@@ -29,6 +29,7 @@ try:
         clear_strikes_and_maybe_unlock,
         clear_user_cooldown_and_strikes,
         get_user_upload_guard_status,
+        get_users_cooldown_map,
     )
     from ..auth import get_current_user_id, get_optional_user_info
     from ..cache import cache
@@ -44,6 +45,7 @@ except ImportError:
         clear_strikes_and_maybe_unlock,
         clear_user_cooldown_and_strikes,
         get_user_upload_guard_status,
+        get_users_cooldown_map,
     )
     from auth import get_current_user_id, get_optional_user_info
     from cache import cache
@@ -210,6 +212,7 @@ def list_quarantine_queue(
     )
 
     users_map = _lookup_users_map([d.user_id for d in docs if d.user_id])
+    cooldown_map = get_users_cooldown_map(cache, [d.user_id for d in docs if d.user_id])
     cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=24)
     abuse_rows = (
         db.query(DocumentAbuseLogDB)
@@ -222,6 +225,7 @@ def list_quarantine_queue(
 
     appealing_cnt = sum(1 for d in docs if d.status == "appealing")
     quarantined_cnt = sum(1 for d in docs if d.status == "quarantined")
+    rejected_cnt = sum(1 for d in docs if d.status == "rejected_final")
     nsfw_cnt = sum(1 for d in docs if (d.moderation_category or "") in ("nsfw_explicit", "harmful_spam"))
     locked_users_cnt = sum(1 for u in users_map.values() if u.get("userStatus") == "locked")
 
@@ -240,6 +244,7 @@ def list_quarantine_queue(
             continue
 
         u_meta = users_map.get(d.user_id or "", {})
+        cd_meta = cooldown_map.get(d.user_id or "", {})
         phys = _resolve_quarantine_file(d)
         items.append({
             "id": d.id,
@@ -249,6 +254,9 @@ def list_quarantine_queue(
             "userRole": u_meta.get("role") or "lecturer",
             "userStatus": u_meta.get("userStatus") or "active",
             "strikePoints24h": strikes_by_user.get(d.user_id or "", 0),
+            "isCooldownActive": bool(cd_meta.get("isCooldownActive", False)),
+            "cooldownRemainingSeconds": int(cd_meta.get("cooldownRemainingSeconds", 0) or 0),
+            "cooldownUntil": cd_meta.get("cooldownUntil"),
             "name": d.name,
             "size": d.file_size,
             "status": d.status,
@@ -275,6 +283,7 @@ def list_quarantine_queue(
             "total": len(docs),
             "appealingCount": appealing_cnt,
             "quarantinedCount": quarantined_cnt,
+            "rejectedCount": rejected_cnt,
             "nsfwCount": nsfw_cnt,
             "lockedUsersCount": locked_users_cnt,
         },
@@ -462,16 +471,20 @@ def review_quarantined_document(
         }
 
     if decision == "unlock_user":
-        unlocked = clear_strikes_and_maybe_unlock(db, cache, doc.user_id, doc.id, actor_email=actor_email)
-        if getattr(doc, "file_hash", None):
-            try:
-                db.query(BlockedDocumentHashDB).filter(BlockedDocumentHashDB.file_hash == doc.file_hash).delete()
-            except Exception:
-                pass
+        # Mở khóa / Gỡ Cooldown & Strike cho tài khoản KHÔNG xóa BlockedDocumentHashDB của tệp rác;
+        # chỉ decision == "approve_reingest" mới gỡ hash chặn của tệp.
+        res = clear_user_cooldown_and_strikes(
+            db=db,
+            cache_client=cache,
+            user_id=doc.user_id,
+            actor_email=actor_email,
+            unlock_account=True,
+        )
+        unlocked = bool(res.get("unlocked"))
         return {
             "status": "success",
             "unlockedUser": unlocked,
-            "message": "Đã xóa điểm vi phạm và mở khóa quyền tải lên cho người dùng." if unlocked else "Đã gỡ tạm khóa tải lên cho người dùng.",
+            "message": "Đã xóa điểm vi phạm và mở khóa quyền tải lên cho người dùng." if unlocked else "Đã gỡ tạm khóa tải lên và xóa điểm vi phạm cho người dùng.",
         }
 
     raise HTTPException(status_code=400, detail="Hành động kiểm duyệt không hợp lệ.")

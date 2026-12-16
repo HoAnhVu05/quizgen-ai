@@ -833,6 +833,14 @@
       "openTriggerId": "admin-subtab-academic-library-btn",
       "openCheckSelector": "[data-testid=\"admin-library-refresh-btn\"]"
     },
+    "admin.library_policy": {
+      "screen": "admin_portal",
+      "parentZone": "admin.exams",
+      "label": "Tab Chính sách Upload theo Gói cước và Ngưỡng Kiểm duyệt Bảo vệ",
+      "containerSelector": "[data-testid=\"admin-upload-policy-save-btn\"]",
+      "openTriggerId": "admin-subtab-academic-policy-btn",
+      "openCheckSelector": "[data-testid=\"admin-upload-policy-save-btn\"]"
+    },
     "admin.quarantine": {
       "screen": "admin_portal",
       "parentZone": "admin.exams",
@@ -9122,26 +9130,33 @@
       "selector": "[data-testid=\"admin-overview-ai-model-select\"]",
       "file": "src/components/admin/AdminOverviewTab.tsx"
     },
-    "admin-overview-upload-25-btn": {
+    "admin-overview-upload-policy-link-btn": {
       "zone": "admin.overview",
-      "label": "Đặt hạn mức tải giáo trình tối đa 25MB",
+      "label": "Nút mở nhanh màn hình Chính sách Upload và Kiểm duyệt ở Kho Giáo trình",
       "type": "button",
-      "selector": "[data-testid=\"admin-overview-upload-25-btn\"]",
+      "selector": "[data-testid=\"admin-overview-upload-policy-link-btn\"]",
       "file": "src/components/admin/AdminOverviewTab.tsx"
     },
-    "admin-overview-upload-50-btn": {
-      "zone": "admin.overview",
-      "label": "Đặt hạn mức tải giáo trình tối đa 50MB",
+    "admin-subtab-academic-policy-btn": {
+      "zone": "admin.exams",
+      "label": "Nút chuyển sang phân mục Chính sách Upload và Bảo vệ tài nguyên",
       "type": "button",
-      "selector": "[data-testid=\"admin-overview-upload-50-btn\"]",
-      "file": "src/components/admin/AdminOverviewTab.tsx"
+      "selector": "[data-testid=\"admin-subtab-academic-policy-btn\"]",
+      "file": "src/components/AdminPortalScreen.tsx"
     },
-    "admin-overview-upload-100-btn": {
-      "zone": "admin.overview",
-      "label": "Đặt hạn mức tải giáo trình tối đa 100MB",
+    "admin-library-view-policy-btn": {
+      "zone": "admin.library",
+      "label": "Nút chuyển chế độ xem Chính sách Upload và Ngưỡng kiểm duyệt",
       "type": "button",
-      "selector": "[data-testid=\"admin-overview-upload-100-btn\"]",
-      "file": "src/components/admin/AdminOverviewTab.tsx"
+      "selector": "[data-testid=\"admin-library-view-policy-btn\"]",
+      "file": "src/components/admin/AdminLibraryTab.tsx"
+    },
+    "admin-quarantine-filter-rejected-btn": {
+      "zone": "admin.quarantine",
+      "label": "Nút lọc danh sách tài liệu đã từ chối vĩnh viễn trong Khu cách ly",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quarantine-filter-rejected-btn\"]",
+      "file": "src/components/admin/AdminQuarantineTab.tsx"
     },
     "admin-overview-peak-mode-btn": {
       "zone": "admin.overview",
@@ -9656,11 +9671,59 @@
       "file": "src/components/admin/AdminPaymentsTab.tsx",
       "inputMode": "replace"
     },
+    "admin-plan-create-max-upload-mb-input": {
+      "zone": "admin.plan_modals",
+      "label": "Ô nhập dung lượng tệp tối đa theo MB khi tạo gói cước mới",
+      "type": "input",
+      "selector": "[data-testid=\"admin-plan-create-max-upload-mb-input\"]",
+      "file": "src/components/admin/AdminPaymentsTab.tsx",
+      "inputMode": "replace"
+    },
+    "admin-plan-create-burst-2m-input": {
+      "zone": "admin.plan_modals",
+      "label": "Ô nhập số lần tải lên tối đa mỗi 2 phút khi tạo gói cước mới",
+      "type": "input",
+      "selector": "[data-testid=\"admin-plan-create-burst-2m-input\"]",
+      "file": "src/components/admin/AdminPaymentsTab.tsx",
+      "inputMode": "replace"
+    },
+    "admin-plan-create-hourly-input": {
+      "zone": "admin.plan_modals",
+      "label": "Ô nhập số lần tải lên tối đa mỗi giờ khi tạo gói cước mới",
+      "type": "input",
+      "selector": "[data-testid=\"admin-plan-create-hourly-input\"]",
+      "file": "src/components/admin/AdminPaymentsTab.tsx",
+      "inputMode": "replace"
+    },
     "admin-plan-edit-token-limit-input": {
       "zone": "admin.plan_modals",
       "label": "Ô chỉnh sửa hạn mức Token AI của gói cước",
       "type": "input",
       "selector": "[data-testid=\"admin-plan-edit-token-limit-input\"]",
+      "file": "src/components/AdminPortalScreen.tsx",
+      "inputMode": "replace"
+    },
+    "admin-plan-edit-max-upload-mb-input": {
+      "zone": "admin.plan_modals",
+      "label": "Ô chỉnh sửa dung lượng tệp tối đa theo MB của gói cước",
+      "type": "input",
+      "selector": "[data-testid=\"admin-plan-edit-max-upload-mb-input\"]",
+      "file": "src/components/AdminPortalScreen.tsx",
+      "inputMode": "replace"
+    },
+    "admin-plan-edit-burst-2m-input": {
+      "zone": "admin.plan_modals",
+      "label": "Ô chỉnh sửa số lần tải lên tối đa mỗi 2 phút của gói cước",
+      "type": "input",
+      "selector": "[data-testid=\"admin-plan-edit-burst-2m-input\"]",
+      "file": "src/components/AdminPortalScreen.tsx",
+      "inputMode": "replace"
+    },
+    "admin-plan-edit-hourly-input": {
+      "zone": "admin.plan_modals",
+      "label": "Ô chỉnh sửa số lần tải lên tối đa mỗi giờ của gói cước",
+      "type": "input",
+      "selector": "[data-testid=\"admin-plan-edit-hourly-input\"]",
       "file": "src/components/AdminPortalScreen.tsx",
       "inputMode": "replace"
     },
@@ -15250,14 +15313,14 @@
       "file": "src/components/textbook/BookLineageModal.tsx"
     },
     "admin-upload-policy-save-btn": {
-      "zone": "admin.overview",
+      "zone": "admin.library_policy",
       "label": "Nút lưu và áp dụng chính sách giới hạn gói tải lên và kiểm duyệt tài liệu",
       "type": "button",
       "selector": "[data-testid=\"admin-upload-policy-save-btn\"]",
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
     "admin-policy-free-max-mb-input": {
-      "zone": "admin.overview",
+      "zone": "admin.library_policy",
       "label": "Ô nhập dung lượng tệp tối đa theo MB cho gói Miễn Phí",
       "type": "input",
       "inputMode": "replace",
@@ -15265,7 +15328,7 @@
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
     "admin-policy-free-max-docs-input": {
-      "zone": "admin.overview",
+      "zone": "admin.library_policy",
       "label": "Ô nhập số giáo trình lưu trữ tối đa cho gói Miễn Phí",
       "type": "input",
       "inputMode": "replace",
@@ -15273,7 +15336,7 @@
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
     "admin-policy-free-burst-input": {
-      "zone": "admin.overview",
+      "zone": "admin.library_policy",
       "label": "Ô nhập số tệp tải lên tối đa trong 2 phút cho gói Miễn Phí",
       "type": "input",
       "inputMode": "replace",
@@ -15281,7 +15344,7 @@
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
     "admin-policy-free-hourly-input": {
-      "zone": "admin.overview",
+      "zone": "admin.library_policy",
       "label": "Ô nhập số tệp tải lên tối đa trong 1 giờ cho gói Miễn Phí",
       "type": "input",
       "inputMode": "replace",
@@ -15289,7 +15352,7 @@
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
     "admin-policy-pro-max-mb-input": {
-      "zone": "admin.overview",
+      "zone": "admin.library_policy",
       "label": "Ô nhập dung lượng tệp tối đa theo MB cho gói PRO",
       "type": "input",
       "inputMode": "replace",
@@ -15297,7 +15360,7 @@
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
     "admin-policy-pro-max-docs-input": {
-      "zone": "admin.overview",
+      "zone": "admin.library_policy",
       "label": "Ô nhập số giáo trình lưu trữ tối đa cho gói PRO",
       "type": "input",
       "inputMode": "replace",
@@ -15305,7 +15368,7 @@
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
     "admin-policy-pro-burst-input": {
-      "zone": "admin.overview",
+      "zone": "admin.library_policy",
       "label": "Ô nhập số tệp tải lên tối đa trong 2 phút cho gói PRO",
       "type": "input",
       "inputMode": "replace",
@@ -15313,7 +15376,7 @@
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
     "admin-policy-pro-hourly-input": {
-      "zone": "admin.overview",
+      "zone": "admin.library_policy",
       "label": "Ô nhập số tệp tải lên tối đa trong 1 giờ cho gói PRO",
       "type": "input",
       "inputMode": "replace",
@@ -15321,7 +15384,7 @@
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
     "admin-policy-enterprise-max-mb-input": {
-      "zone": "admin.overview",
+      "zone": "admin.library_policy",
       "label": "Ô nhập dung lượng tệp tối đa theo MB cho gói Enterprise và Bộ môn",
       "type": "input",
       "inputMode": "replace",
@@ -15329,7 +15392,7 @@
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
     "admin-policy-enterprise-max-docs-input": {
-      "zone": "admin.overview",
+      "zone": "admin.library_policy",
       "label": "Ô nhập số giáo trình lưu trữ tối đa cho gói Enterprise và Bộ môn",
       "type": "input",
       "inputMode": "replace",
@@ -15337,7 +15400,7 @@
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
     "admin-policy-enterprise-burst-input": {
-      "zone": "admin.overview",
+      "zone": "admin.library_policy",
       "label": "Ô nhập số tệp tải lên tối đa trong 2 phút cho gói Enterprise",
       "type": "input",
       "inputMode": "replace",
@@ -15345,7 +15408,7 @@
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
     "admin-policy-enterprise-hourly-input": {
-      "zone": "admin.overview",
+      "zone": "admin.library_policy",
       "label": "Ô nhập số tệp tải lên tối đa trong 1 giờ cho gói Enterprise",
       "type": "input",
       "inputMode": "replace",
@@ -15353,7 +15416,7 @@
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
     "admin-policy-max-pdf-pages-input": {
-      "zone": "admin.overview",
+      "zone": "admin.library_policy",
       "label": "Ô nhập trần số trang PDF tối đa trước khi chặn chống tấn công tài nguyên",
       "type": "input",
       "inputMode": "replace",
@@ -15361,7 +15424,7 @@
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
     "admin-policy-max-quarantine-input": {
-      "zone": "admin.overview",
+      "zone": "admin.library_policy",
       "label": "Ô nhập số lượng tệp cách ly tối đa trước khi tạm ngừng nhận tệp mới",
       "type": "input",
       "inputMode": "replace",
@@ -15369,7 +15432,7 @@
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
     "admin-policy-simhash-pct-input": {
-      "zone": "admin.overview",
+      "zone": "admin.library_policy",
       "label": "Ô nhập ngưỡng phần trăm tương đồng SimHash nhận diện tệp chỉnh sửa đối phó",
       "type": "input",
       "inputMode": "replace",
@@ -15377,7 +15440,7 @@
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
     "admin-policy-shingle-pct-input": {
-      "zone": "admin.overview",
+      "zone": "admin.library_policy",
       "label": "Ô nhập ngưỡng phần trăm trùng cụm Shingle nhận diện tệp chỉnh sửa đối phó",
       "type": "input",
       "inputMode": "replace",
@@ -15385,7 +15448,7 @@
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
     "admin-policy-cooldown-pts-input": {
-      "zone": "admin.overview",
+      "zone": "admin.library_policy",
       "label": "Ô nhập ngưỡng điểm phạt vi phạm kích hoạt tạm khóa quyền tải lên",
       "type": "input",
       "inputMode": "replace",
@@ -15393,7 +15456,7 @@
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
     "admin-policy-cooldown-mins-input": {
-      "zone": "admin.overview",
+      "zone": "admin.library_policy",
       "label": "Ô nhập thời gian tạm khóa quyền tải lên tính theo phút",
       "type": "input",
       "inputMode": "replace",
@@ -15401,7 +15464,7 @@
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
     "admin-policy-lock-pts-input": {
-      "zone": "admin.overview",
+      "zone": "admin.library_policy",
       "label": "Ô nhập ngưỡng điểm phạt vi phạm kích hoạt tự động tạm khóa tài khoản",
       "type": "input",
       "inputMode": "replace",
@@ -15409,7 +15472,7 @@
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
     "admin-policy-lock-hrs-input": {
-      "zone": "admin.overview",
+      "zone": "admin.library_policy",
       "label": "Ô nhập thời gian tự động tạm khóa tài khoản vi phạm tính theo giờ",
       "type": "input",
       "inputMode": "replace",

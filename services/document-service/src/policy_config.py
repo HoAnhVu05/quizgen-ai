@@ -15,9 +15,9 @@ import time
 from typing import Any, Dict
 
 try:
-    from .storage_helpers import ADMIN_DB_PATH
+    from .storage_helpers import ADMIN_DB_PATH, PAYMENT_DB_PATH
 except ImportError:
-    from storage_helpers import ADMIN_DB_PATH
+    from storage_helpers import ADMIN_DB_PATH, PAYMENT_DB_PATH
 
 _REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 
@@ -73,6 +73,15 @@ def _clamp_int(val: Any, default_val: int, min_val: int, max_val: int) -> int:
     return max(min_val, min(max_val, num))
 
 
+def _default_tier_values(tier_key: str) -> Dict[str, int]:
+    low = (tier_key or "free").strip().lower()
+    if low in DEFAULT_UPLOAD_POLICY["tiers"]:
+        return dict(DEFAULT_UPLOAD_POLICY["tiers"][low])
+    if "enterprise" in low:
+        return dict(DEFAULT_UPLOAD_POLICY["tiers"]["enterprise"])
+    return dict(DEFAULT_UPLOAD_POLICY["tiers"]["pro"])
+
+
 def _normalize_policy(raw_policy: Any) -> Dict[str, Any]:
     out = {
         "tiers": {k: dict(v) for k, v in DEFAULT_UPLOAD_POLICY["tiers"].items()},
@@ -83,7 +92,14 @@ def _normalize_policy(raw_policy: Any) -> Dict[str, Any]:
 
     raw_tiers = raw_policy.get("tiers")
     if isinstance(raw_tiers, dict):
-        for k, d in DEFAULT_UPLOAD_POLICY["tiers"].items():
+        keys = list(DEFAULT_UPLOAD_POLICY["tiers"].keys())
+        for raw_k in raw_tiers.keys():
+            if isinstance(raw_k, str):
+                ck = raw_k.strip()
+                if ck and ck not in keys:
+                    keys.append(ck)
+        for k in keys:
+            d = _default_tier_values(k)
             t = raw_tiers.get(k)
             if isinstance(t, dict):
                 out["tiers"][k] = {
@@ -152,11 +168,47 @@ def load_upload_policy(force_refresh: bool = False) -> Dict[str, Any]:
 
 def normalize_tier_key(plan_tier: str) -> str:
     t = (plan_tier or "FREE").strip().upper()
+    if t == "FREE":
+        return "free"
     if t == "ENTERPRISE":
         return "enterprise"
     if t in ("PRO", "PRO_MONTH", "PRO_YEAR", "STANDARD"):
         return "pro"
-    return "free"
+    return t
+
+
+def _lookup_plan_from_payments(plan_tier: str) -> Dict[str, Any]:
+    code_upper = (plan_tier or "").strip().upper()
+    if not code_upper:
+        return {}
+    try:
+        if _REPO_ROOT not in sys.path:
+            sys.path.insert(0, _REPO_ROOT)
+        from shared.db_compat import open_db_connection
+
+        conn = open_db_connection(PAYMENT_DB_PATH, search_path="payments,public", readonly=True, timeout=2.0)
+        if not conn:
+            return {}
+        try:
+            row = conn.execute(
+                """SELECT code, price_vnd, max_documents, max_upload_mb, upload_burst_2m, upload_hourly
+                   FROM plans WHERE UPPER(code) = ? LIMIT 1""",
+                (code_upper,),
+            ).fetchone()
+            if not row:
+                return {}
+            return {
+                "code": str(row[0] or code_upper).strip().upper(),
+                "price_vnd": int(row[1] or 0),
+                "max_documents": row[2],
+                "max_upload_mb": row[3],
+                "upload_burst_2m": row[4],
+                "upload_hourly": row[5],
+            }
+        finally:
+            conn.close()
+    except Exception:
+        return {}
 
 
 def get_tier_policy(plan_tier: str, role: str = "") -> Dict[str, int]:
@@ -166,8 +218,37 @@ def get_tier_policy(plan_tier: str, role: str = "") -> Dict[str, int]:
         ent = dict(policy["tiers"]["enterprise"])
         ent["max_docs"] = 999999
         return ent
-    tier_key = normalize_tier_key(plan_tier)
-    return dict(policy["tiers"][tier_key])
+
+    raw_code = (plan_tier or "FREE").strip()
+    code_upper = raw_code.upper()
+    tiers = policy["tiers"]
+    exact_tier = tiers.get(code_upper) or tiers.get(raw_code.lower()) or tiers.get(raw_code)
+    tier_key = normalize_tier_key(raw_code)
+    plan_row = _lookup_plan_from_payments(code_upper)
+
+    if isinstance(exact_tier, dict):
+        res = dict(exact_tier)
+        if plan_row and plan_row.get("max_documents") is not None and code_upper not in ("FREE", "PRO", "ENTERPRISE"):
+            res["max_docs"] = _clamp_int(plan_row["max_documents"], res["max_docs"], 1, 999999)
+        return res
+
+    if plan_row:
+        base_def = tiers["enterprise"] if int(plan_row.get("price_vnd") or 0) >= 500000 else tiers.get(tier_key, tiers["pro"])
+        res = dict(base_def)
+        if plan_row.get("max_documents") is not None:
+            res["max_docs"] = _clamp_int(plan_row["max_documents"], res["max_docs"], 1, 999999)
+        if plan_row.get("max_upload_mb") is not None:
+            res["max_mb"] = _clamp_int(plan_row["max_upload_mb"], res["max_mb"], 1, 500)
+        if plan_row.get("upload_burst_2m") is not None:
+            res["burst_2m"] = _clamp_int(plan_row["upload_burst_2m"], res["burst_2m"], 1, 200)
+        if plan_row.get("upload_hourly") is not None:
+            res["hourly"] = _clamp_int(plan_row["upload_hourly"], res["hourly"], 1, 2000)
+        return res
+
+    if tier_key in tiers:
+        return dict(tiers[tier_key])
+    # Fallback an toàn cho gói trả phí mới nếu chưa đồng bộ cấu hình
+    return dict(tiers["pro"] if code_upper not in ("", "FREE") else tiers["free"])
 
 
 def get_moderation_policy() -> Dict[str, int]:

@@ -336,6 +336,28 @@ def get_user_upload_guard_status(db: Any, user_id: str, role: Optional[str], cac
     }
 
 
+def get_users_cooldown_map(cache_client: Any, user_ids: List[str]) -> Dict[str, Dict[str, Any]]:
+    """Tra cứu trạng thái Cooldown Redis hiện hành theo danh sách user_id để hiển thị trên Admin Portal."""
+    out: Dict[str, Dict[str, Any]] = {}
+    now_ts = time.time()
+    for uid in {str(u).strip() for u in (user_ids or []) if str(u).strip()}:
+        cd_raw = _get_redis_kv(cache_client, f"upload_cooldown:{uid}")
+        if not cd_raw:
+            continue
+        try:
+            cd_data = json.loads(cd_raw)
+            until_ts = float(cd_data.get("until", 0))
+            if until_ts > now_ts:
+                out[uid] = {
+                    "isCooldownActive": True,
+                    "cooldownRemainingSeconds": max(1, int(until_ts - now_ts)),
+                    "cooldownUntil": datetime.fromtimestamp(until_ts).strftime("%H:%M %d/%m"),
+                }
+        except Exception:
+            pass
+    return out
+
+
 def record_violation_and_enforce(
     db: Any,
     cache_client: Any,
@@ -396,7 +418,7 @@ def record_violation_and_enforce(
             "warningMessage": f"Cảnh báo nội dung (+{pts} điểm, tổng 24h: {total_points}/{lock_pts} — tài khoản quản trị/trưởng bộ môn được miễn khóa).",
         }
 
-    if total_points >= lock_pts or high_count >= 2 or severity == "critical":
+    if total_points >= lock_pts or severity == "critical":
         reason = f"Hệ thống tự động tạm khóa {lock_hrs} giờ do tích lũy {total_points}/{lock_pts} điểm vi phạm ({violation_type})."
         was_locked = _auto_lock_user_account(user_id, cache_client, reason, lock_hours=lock_hrs)
         if was_locked:
@@ -537,9 +559,10 @@ def clear_strikes_and_maybe_unlock(
         .all()
     )
     rem_points = sum(int(getattr(r, "strike_points", 0) or 0) for r in remaining_logs)
+    lock_pts = int(get_moderation_policy().get("lock_strike_points", 5))
     unlocked = False
 
-    if rem_points < 5:
+    if rem_points < lock_pts:
         try:
             conn = _open_compat_conn(AUTH_DB_PATH, "auth,public", readonly=False)
             if conn:
