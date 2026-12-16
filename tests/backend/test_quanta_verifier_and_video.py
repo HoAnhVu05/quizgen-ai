@@ -59,6 +59,8 @@ def _ensure_optional_stubs() -> None:
         docx_enum_table.WD_TABLE_ALIGNMENT = mock.MagicMock()  # type: ignore[attr-defined]
         docx_enum_text = types.ModuleType("docx.enum.text")
         docx_enum_text.WD_ALIGN_PARAGRAPH = mock.MagicMock()  # type: ignore[attr-defined]
+        docx_enum_text.WD_TAB_ALIGNMENT = mock.MagicMock()  # type: ignore[attr-defined]
+        docx_enum_text.WD_TAB_LEADER = mock.MagicMock()  # type: ignore[attr-defined]
         docx_enum.table = docx_enum_table  # type: ignore[attr-defined]
         docx_enum.text = docx_enum_text  # type: ignore[attr-defined]
         docx_oxml = types.ModuleType("docx.oxml")

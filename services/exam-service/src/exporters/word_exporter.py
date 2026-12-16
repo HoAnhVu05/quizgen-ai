@@ -7,7 +7,12 @@ from typing import List, Dict, Any, Optional, Tuple
 from PIL import Image as PILImage
 from docx import Document
 from docx.shared import Inches, Pt, RGBColor
-from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT, WD_TAB_LEADER
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+try:
+    from docx.enum.text import WD_TAB_ALIGNMENT, WD_TAB_LEADER
+except ImportError:
+    WD_TAB_ALIGNMENT = None
+    WD_TAB_LEADER = None
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.oxml import parse_xml
 from docx.oxml.ns import nsdecls
@@ -952,12 +957,16 @@ class WordExamExporter:
                         p_sa = doc.add_paragraph()
                         p_sa.paragraph_format.left_indent = Inches(0.25)
                         p_sa.paragraph_format.space_after = Pt(4)
-                        p_sa.paragraph_format.tab_stops.add_tab_stop(
-                            Inches(max(2.2, tab_pos_in)),
-                            WD_TAB_ALIGNMENT.RIGHT,
-                            WD_TAB_LEADER.LINES,
-                        )
-                        p_sa.add_run(f"{lbl} ________\t")
+                        if WD_TAB_ALIGNMENT is not None and WD_TAB_LEADER is not None:
+                            p_sa.paragraph_format.tab_stops.add_tab_stop(
+                                Inches(max(2.2, tab_pos_in)),
+                                WD_TAB_ALIGNMENT.RIGHT,
+                                WD_TAB_LEADER.LINES,
+                            )
+                            p_sa.add_run(f"{lbl} ________\t")
+                        else:
+                            under_len = max(14, int(52 * (width_pct / 100.0)))
+                            p_sa.add_run(f"{lbl} {'_' * under_len}")
                     else:
                         p_sa_lbl = doc.add_paragraph()
                         p_sa_lbl.paragraph_format.left_indent = Inches(0.25)
@@ -969,12 +978,16 @@ class WordExamExporter:
                             p_line.paragraph_format.left_indent = Inches(0.25)
                             p_line.paragraph_format.space_before = Pt(0)
                             p_line.paragraph_format.space_after = Pt(gap_pt)
-                            p_line.paragraph_format.tab_stops.add_tab_stop(
-                                Inches(max(2.2, tab_pos_in)),
-                                WD_TAB_ALIGNMENT.RIGHT,
-                                WD_TAB_LEADER.DOTS,
-                            )
-                            p_line.add_run("........\t")
+                            if WD_TAB_ALIGNMENT is not None and WD_TAB_LEADER is not None:
+                                p_line.paragraph_format.tab_stops.add_tab_stop(
+                                    Inches(max(2.2, tab_pos_in)),
+                                    WD_TAB_ALIGNMENT.RIGHT,
+                                    WD_TAB_LEADER.DOTS,
+                                )
+                                p_line.add_run("........\t")
+                            else:
+                                dot_len = max(30, int(122 * (width_pct / 100.0)))
+                                p_line.add_run("." * dot_len)
             elif q_type == "ESSAY" or (q_type == "MULTIPLE_RESPONSE" and q_mode == "WRITTEN"):
                 line_cnt, spacing_mode, width_pct = resolve_essay_line_config(q)
                 tab_pos_in = 0.25 + 6.82 * (width_pct / 100.0)
@@ -984,12 +997,16 @@ class WordExamExporter:
                     p_line.paragraph_format.left_indent = Inches(0.25)
                     p_line.paragraph_format.space_before = Pt(0)
                     p_line.paragraph_format.space_after = Pt(gap_pt)
-                    p_line.paragraph_format.tab_stops.add_tab_stop(
-                        Inches(max(2.2, tab_pos_in)),
-                        WD_TAB_ALIGNMENT.RIGHT,
-                        WD_TAB_LEADER.DOTS,
-                    )
-                    p_line.add_run("........\t")
+                    if WD_TAB_ALIGNMENT is not None and WD_TAB_LEADER is not None:
+                        p_line.paragraph_format.tab_stops.add_tab_stop(
+                            Inches(max(2.2, tab_pos_in)),
+                            WD_TAB_ALIGNMENT.RIGHT,
+                            WD_TAB_LEADER.DOTS,
+                        )
+                        p_line.add_run("........\t")
+                    else:
+                        dot_len = max(30, int(122 * (width_pct / 100.0)))
+                        p_line.add_run("." * dot_len)
             elif q_mode == "MCQ_OMR" and options:
                 if should_use_two_col_options(options):
                     num_rows = (len(options) + 1) // 2
