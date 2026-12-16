@@ -539,7 +539,7 @@ export function useStudentSocialWorkspace(
         attachments: [opts.optimisticAtt],
         replyTo: replyPayload,
         deliveryStatus: 'uploading',
-        uploadStage: opts.optimisticAtt.type === 'audio' ? 'Đang gửi tin nhắn thoại...' : 'Đang tải tệp...',
+        uploadStage: 'Đang gửi...',
         _clientSentAt: Date.now(),
       };
 

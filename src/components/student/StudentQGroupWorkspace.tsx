@@ -565,8 +565,8 @@ export const StudentQGroupWorkspace: React.FC<StudentQGroupWorkspaceProps> = ({
               onStartRecording={() => void media.startRecording()}
               onSelectFile={(f) => void media.attachments.handleFilesSelect([f])}
               onSelectFiles={(files) => void media.attachments.handleFilesSelect(files)}
-              isUploading={media.isUploadingToServer}
-              uploadProgressText={media.uploadProgressText}
+              isUploading={false}
+              uploadProgressText=""
               onOpenTextbookModal={() => {}}
             />
           </>
