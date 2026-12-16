@@ -14529,7 +14529,7 @@
       "label": "Ô nhập mã lớp học tập ở trang tổng quan sinh viên",
       "type": "input",
       "selector": "[data-testid=\"student-overview-join-code-input\"]",
-      "file": "src/components/student/StudentPortalScreen.tsx",
+      "file": "src/components/student/StudentOverviewDashboard.tsx",
       "inputMode": "replace"
     },
     "student-overview-join-btn": {
@@ -14537,7 +14537,77 @@
       "label": "Nút xác nhận tham gia nhóm học tập bằng mã lớp",
       "type": "button",
       "selector": "[data-testid=\"student-overview-join-btn\"]",
-      "file": "src/components/student/StudentPortalScreen.tsx"
+      "file": "src/components/student/StudentOverviewDashboard.tsx"
+    },
+    "student-overview-quick-groups-btn": {
+      "zone": "student.portal",
+      "label": "Nút chuyển nhanh sang kênh học tập từ trang tổng quan sinh viên",
+      "type": "button",
+      "selector": "[data-testid=\"student-overview-quick-groups-btn\"]",
+      "file": "src/components/student/StudentOverviewDashboard.tsx"
+    },
+    "student-overview-quick-history-btn": {
+      "zone": "student.portal",
+      "label": "Nút xem nhanh lịch sử làm bài và điểm số của sinh viên",
+      "type": "button",
+      "selector": "[data-testid=\"student-overview-quick-history-btn\"]",
+      "file": "src/components/student/StudentOverviewDashboard.tsx"
+    },
+    "student-overview-quick-ai-btn": {
+      "zone": "student.portal",
+      "label": "Nút hỏi nhanh gia sư AI Quanta về lộ trình ôn tập",
+      "type": "button",
+      "selector": "[data-testid=\"student-overview-quick-ai-btn\"]",
+      "file": "src/components/student/StudentOverviewDashboard.tsx"
+    },
+    "student-overview-goto-group-btn": {
+      "zone": "student.portal",
+      "label": "Nút vào nhóm học tập từ danh sách bài đang mở",
+      "type": "button",
+      "selector": "[data-testid=\"student-overview-goto-group-btn\"]",
+      "file": "src/components/student/StudentOverviewDashboard.tsx"
+    },
+    "student-overview-start-asg-btn": {
+      "zone": "student.portal",
+      "label": "Nút bắt đầu làm bài ôn tập hoặc thi thử từ trang tổng quan sinh viên",
+      "type": "button",
+      "selector": "[data-testid=\"student-overview-start-asg-btn\"]",
+      "file": "src/components/student/StudentOverviewDashboard.tsx"
+    },
+    "student-overview-upcoming-group-btn": {
+      "zone": "student.portal",
+      "label": "Nút vào nhóm học tập từ danh sách bài kiểm tra sắp mở",
+      "type": "button",
+      "selector": "[data-testid=\"student-overview-upcoming-group-btn\"]",
+      "file": "src/components/student/StudentOverviewDashboard.tsx"
+    },
+    "student-overview-all-groups-btn": {
+      "zone": "student.portal",
+      "label": "Nút xem tất cả lớp học tập đang tham gia của sinh viên",
+      "type": "button",
+      "selector": "[data-testid=\"student-overview-all-groups-btn\"]",
+      "file": "src/components/student/StudentOverviewDashboard.tsx"
+    },
+    "student-overview-group-card-btn": {
+      "zone": "student.portal",
+      "label": "Thẻ mở nhanh lớp học tập từ trang tổng quan sinh viên",
+      "type": "button",
+      "selector": "[data-testid=\"student-overview-group-card-btn\"]",
+      "file": "src/components/student/StudentOverviewDashboard.tsx"
+    },
+    "student-overview-all-history-btn": {
+      "zone": "student.portal",
+      "label": "Nút mở lịch sử làm bài đầy đủ từ trang tổng quan sinh viên",
+      "type": "button",
+      "selector": "[data-testid=\"student-overview-all-history-btn\"]",
+      "file": "src/components/student/StudentOverviewDashboard.tsx"
+    },
+    "student-overview-review-attempt-btn": {
+      "zone": "student.portal",
+      "label": "Nút xem chi tiết kết quả lượt làm bài gần nhất",
+      "type": "button",
+      "selector": "[data-testid=\"student-overview-review-attempt-btn\"]",
+      "file": "src/components/student/StudentOverviewDashboard.tsx"
     },
     "student-groups-join-code-input": {
       "zone": "student.portal",

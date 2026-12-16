@@ -25,6 +25,7 @@ import { formatOpenCountdown } from '../../utils/countdownUtils';
 import { SebAttemptPayload, SebExamRunnerModal } from './SebExamRunnerModal';
 import { StudyGroupChatPanel } from './StudyGroupChatPanel';
 import { StudentQGroupWorkspace } from './StudentQGroupWorkspace';
+import { StudentOverviewDashboard } from './StudentOverviewDashboard';
 import {
   IncomingAssignmentPopupData,
   StudentAssignmentPopupModal,
@@ -429,51 +430,31 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
           </div>
         ) : activeTab === 'overview' ? (
           /* 3. Overview Tab */
-          <div className="space-y-5">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs">
-                <div className="text-xs text-slate-500">Nhóm học tập đang tham gia</div>
-                <div className="text-2xl font-black text-slate-900 mt-1">{myGroups.length}</div>
-              </div>
-              <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs">
-                <div className="text-xs text-slate-500">Số bài đã hoàn thành</div>
-                <div className="text-2xl font-black text-[#008689] mt-1">{myAttempts.length}</div>
-              </div>
-              <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs">
-                <div className="text-xs text-slate-500">Điểm trung bình</div>
-                <div className="text-2xl font-black text-emerald-600 mt-1 flex items-center gap-1.5">
-                  <Award className="w-5 h-5" />
-                  <span>{avgScore}</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3">
-              <h3 className="text-sm font-extrabold text-slate-900">Tham gia nhanh Lớp học tập bằng Mã lớp</h3>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <input
-                  data-testid="student-overview-join-code-input"
-                  type="text"
-                  value={joinCode}
-                  onChange={(e) => setJoinCode(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') void handleJoinByCode();
-                  }}
-                  placeholder="Nhập mã lớp 6 ký tự (VD: 9X79NP) hoặc dán link mời..."
-                  className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-mono outline-none focus:border-[#008689]"
-                />
-                <button
-                  type="button"
-                  data-testid="student-overview-join-btn"
-                  disabled={joining || !joinCode.trim()}
-                  onClick={() => void handleJoinByCode()}
-                  className="px-4 py-2.5 rounded-xl bg-[#008689] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
-                >
-                  {joining ? 'Đang tham gia...' : 'Tham gia nhóm'}
-                </button>
-              </div>
-            </div>
-          </div>
+          <StudentOverviewDashboard
+            currentUser={currentUser}
+            myGroups={myGroups}
+            myAttempts={myAttempts}
+            avgScore={avgScore}
+            nowMs={nowMs}
+            joinCode={joinCode}
+            setJoinCode={setJoinCode}
+            joining={joining}
+            onJoinByCode={() => void handleJoinByCode()}
+            onOpenGroup={(gid) => {
+              setSelectedGroupId(gid);
+              try {
+                sessionStorage.setItem('quizgen_pending_study_group_id', gid);
+              } catch {}
+              setActiveTab('groups');
+              window.setTimeout(() => {
+                window.dispatchEvent(new CustomEvent('quizgen:student-open-study-group', { detail: { groupId: gid } }));
+              }, 60);
+            }}
+            onStartAssignment={(asgId) => void handleStartAssignment(asgId)}
+            onOpenReview={(attId) => void handleOpenReview(attId)}
+            onGoToHistory={() => setActiveTab('history')}
+            onGoToGroupsTab={() => setActiveTab('groups')}
+          />
         ) : activeTab === 'groups' ? (
           /* 4. Groups Tab */
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
