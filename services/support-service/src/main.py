@@ -608,9 +608,17 @@ def get_attachment_file(file_name: str):
     if not safe_name or safe_name in {".", ".."}:
         raise HTTPException(status_code=400, detail="Tên tệp đính kèm không hợp lệ.")
     base_dir = os.path.realpath(ATTACHMENTS_DIR)
-    target_path = os.path.realpath(os.path.join(base_dir, safe_name))
-    if os.path.commonpath([base_dir, target_path]) != base_dir or not os.path.isfile(target_path):
+    if not os.path.isdir(base_dir):
         raise HTTPException(status_code=404, detail="Tệp đính kèm không tồn tại.")
+    existing_files = {
+        entry: entry
+        for entry in os.listdir(base_dir)
+        if os.path.isfile(os.path.join(base_dir, entry))
+    }
+    matched_entry = existing_files.get(safe_name)
+    if not matched_entry:
+        raise HTTPException(status_code=404, detail="Tệp đính kèm không tồn tại.")
+    target_path = os.path.realpath(os.path.join(base_dir, matched_entry))
     mime_type, _ = mimetypes.guess_type(target_path)
     ext = os.path.splitext(safe_name)[1].lower()
     disp = "attachment" if ext in {".html", ".htm", ".svg", ".xhtml", ".xml", ".js", ".mjs"} else "inline"

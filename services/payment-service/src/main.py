@@ -835,11 +835,15 @@ def get_my_subscription(user_id: str = Query(...), email: Optional[str] = Query(
         f"""
         SELECT s.*,
                COALESCE(p.name, s.plan_code) AS plan_name,
+               COALESCE(p.price_vnd, 0) AS plan_price_vnd,
                COALESCE(p.max_documents, 999999) AS max_documents,
                COALESCE(p.max_questions_month, 1000) AS max_questions_month,
                COALESCE(p.max_exams_month, 999999) AS max_exams_month,
-               COALESCE(p.allow_qti_export, 1) AS allow_qti_export,
-               COALESCE(p.allow_full_bloom, 1) AS allow_full_bloom
+               p.max_upload_mb AS max_upload_mb,
+               p.upload_burst_2m AS upload_burst_2m,
+               p.upload_hourly AS upload_hourly,
+               COALESCE(p.allow_qti_export, TRUE) AS allow_qti_export,
+               COALESCE(p.allow_full_bloom, TRUE) AS allow_full_bloom
         FROM subscriptions s
         LEFT JOIN plans p ON s.plan_id = p.id OR UPPER(s.plan_code) = UPPER(p.code)
         WHERE s.user_id IN ({ph}) AND s.status = 'active'
@@ -859,7 +863,7 @@ def get_my_subscription(user_id: str = Query(...), email: Optional[str] = Query(
             if auth_email == "quizgen.ai.team@gmail.com" and not raw_tier:
                 raw_tier = "PRO_YEAR"
 
-            if raw_tier in ["PRO_MONTH", "PRO_YEAR", "ENTERPRISE"]:
+            if raw_tier and raw_tier != "FREE":
                 plan_exp = a_user.get("plan_expires_at")
                 not_expired = True
                 if plan_exp:
@@ -873,7 +877,8 @@ def get_my_subscription(user_id: str = Query(...), email: Optional[str] = Query(
                     p_id = p_match["id"] if p_match else (
                         "plan_pro_monthly" if raw_tier == "PRO_MONTH"
                         else "plan_pro_yearly" if raw_tier == "PRO_YEAR"
-                        else "plan_enterprise"
+                        else "plan_enterprise" if raw_tier == "ENTERPRISE"
+                        else f"plan_{raw_tier.lower()}"
                     )
                     auto_sub_id = f"sub_auto_sync_{uuid.uuid4().hex[:10]}"
                     now_str = now_naive.strftime("%Y-%m-%d %H:%M:%S")
@@ -895,8 +900,8 @@ def get_my_subscription(user_id: str = Query(...), email: Optional[str] = Query(
                                p.max_upload_mb AS max_upload_mb,
                                p.upload_burst_2m AS upload_burst_2m,
                                p.upload_hourly AS upload_hourly,
-                               COALESCE(p.allow_qti_export, 1) AS allow_qti_export,
-                               COALESCE(p.allow_full_bloom, 1) AS allow_full_bloom
+                               COALESCE(p.allow_qti_export, TRUE) AS allow_qti_export,
+                               COALESCE(p.allow_full_bloom, TRUE) AS allow_full_bloom
                         FROM subscriptions s
                         LEFT JOIN plans p ON s.plan_id = p.id OR UPPER(s.plan_code) = UPPER(p.code)
                         WHERE s.user_id IN ({ph}) AND s.status = 'active'

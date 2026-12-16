@@ -1530,8 +1530,9 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Tối đa MB / tệp</label>
+                  <label htmlFor="admin-plan-edit-max-upload-mb-input" className="block font-bold text-slate-700 mb-1">Tối đa MB / tệp</label>
                   <input
+                    id="admin-plan-edit-max-upload-mb-input"
                     type="number"
                     data-testid="admin-plan-edit-max-upload-mb-input"
                     min="1"
@@ -1542,8 +1543,9 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Tối đa / 2 phút</label>
+                  <label htmlFor="admin-plan-edit-burst-2m-input" className="block font-bold text-slate-700 mb-1">Tối đa / 2 phút</label>
                   <input
+                    id="admin-plan-edit-burst-2m-input"
                     type="number"
                     data-testid="admin-plan-edit-burst-2m-input"
                     min="1"
@@ -1554,8 +1556,9 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Tối đa / 1 giờ</label>
+                  <label htmlFor="admin-plan-edit-hourly-input" className="block font-bold text-slate-700 mb-1">Tối đa / 1 giờ</label>
                   <input
+                    id="admin-plan-edit-hourly-input"
                     type="number"
                     data-testid="admin-plan-edit-hourly-input"
                     min="1"
