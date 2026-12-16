@@ -93,7 +93,10 @@ class StudyAssignmentDB(Base):
     shuffle_questions = Column(Boolean, default=True)
     shuffle_options = Column(Boolean, default=False)
     result_policy = Column(String(24), nullable=False, default="after_submit")  # after_submit | after_close | score_only
+    essay_grading_mode = Column(String(20), nullable=False, default="ai")  # ai | manual
     allow_ai_hint = Column(Boolean, default=True)
+    is_pinned = Column(Boolean, default=False)
+    reminder_30m_sent = Column(Boolean, default=False)
     created_at = Column(DateTime, default=_utc_now)
 
 

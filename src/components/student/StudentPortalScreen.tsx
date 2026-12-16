@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Award,
   BookOpen,
@@ -16,6 +16,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { apiClient, API_BASE } from '../../services/apiClient';
+import { realtimeClient } from '../../services/realtimeClient';
 import { useTheme } from '../../context/ThemeContext';
 import { UserProfile } from '../../types';
 import { SupportCenterScreen } from '../SupportCenterScreen';
@@ -24,6 +25,10 @@ import { formatOpenCountdown } from '../../utils/countdownUtils';
 import { SebAttemptPayload, SebExamRunnerModal } from './SebExamRunnerModal';
 import { StudyGroupChatPanel } from './StudyGroupChatPanel';
 import { StudentQGroupWorkspace } from './StudentQGroupWorkspace';
+import {
+  IncomingAssignmentPopupData,
+  StudentAssignmentPopupModal,
+} from './StudentAssignmentPopupModal';
 
 interface StudentPortalScreenProps {
   currentUser: UserProfile;
@@ -65,11 +70,80 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
   const [reviewData, setReviewData] = useState<any | null>(null);
   const [reviewFilter, setReviewFilter] = useState<'all' | 'wrong' | 'correct'>('all');
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [incomingAssignmentPopup, setIncomingAssignmentPopup] = useState<IncomingAssignmentPopupData | null>(null);
+  const seenPopupAssignmentIdsRef = useRef<Set<string>>(new Set());
+
+  const assignmentPopupEl = (
+    <StudentAssignmentPopupModal
+      data={incomingAssignmentPopup}
+      nowMs={nowMs}
+      onClose={() => setIncomingAssignmentPopup(null)}
+      onGoToGroup={(gid) => {
+        setIncomingAssignmentPopup(null);
+        setActiveAttempt(null);
+        setReviewData(null);
+        setSelectedGroupId(gid);
+        try {
+          sessionStorage.setItem('quizgen_pending_study_group_id', gid);
+        } catch {}
+        setActiveTab('groups');
+        window.setTimeout(() => {
+          window.dispatchEvent(new CustomEvent('quizgen:student-open-study-group', { detail: { groupId: gid } }));
+        }, 60);
+      }}
+    />
+  );
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    const unsub = realtimeClient.subscribe((ev) => {
+      if (ev?.type === 'qgroup.updated') {
+        window.dispatchEvent(new CustomEvent('quizgen:study-groups-refresh'));
+        void loadStudentHome();
+        if (selectedGroupId) void loadGroupDetails(selectedGroupId);
+        return;
+      }
+      if (ev?.type !== 'study.assignment.created' || !ev?.payload) return;
+      const p = ev.payload as IncomingAssignmentPopupData;
+      const asgId = String(p.assignmentId || '');
+      if (!asgId || seenPopupAssignmentIdsRef.current.has(asgId)) return;
+      seenPopupAssignmentIdsRef.current.add(asgId);
+      setIncomingAssignmentPopup(p);
+      window.dispatchEvent(new CustomEvent('quizgen:study-groups-refresh'));
+    });
+    return () => unsub();
+  }, [selectedGroupId]);
+
+  useEffect(() => {
+    if (!currentUser?.email) return;
+    try {
+      const url = new URL(window.location.href);
+      const targetGroup = (url.searchParams.get('openStudyGroup') || '').trim();
+      const targetAsg = (url.searchParams.get('openAssignment') || '').trim();
+      if (!targetGroup) return;
+      url.searchParams.delete('openStudyGroup');
+      url.searchParams.delete('openAssignment');
+      window.history.replaceState({}, '', url.toString());
+      setActiveAttempt(null);
+      setReviewData(null);
+      setSelectedGroupId(targetGroup);
+      try {
+        sessionStorage.setItem('quizgen_pending_study_group_id', targetGroup);
+      } catch {}
+      setActiveTab('groups');
+      window.setTimeout(() => {
+        window.dispatchEvent(
+          new CustomEvent('quizgen:student-open-study-group', {
+            detail: { groupId: targetGroup, assignmentId: targetAsg },
+          })
+        );
+      }, 120);
+    } catch {}
+  }, [currentUser?.email]);
 
   const loadStudentHome = useCallback(async () => {
     if (!currentUser?.email) return;
@@ -207,7 +281,9 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
           }}
           onShowToast={onShowToast}
         />
-        <StudentCopilot currentUser={currentUser} />
+        {assignmentPopupEl}
+
+      <StudentCopilot currentUser={currentUser} />
       </div>
     );
   }
@@ -220,6 +296,7 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
           <SebExamRunnerModal
             attempt={activeAttempt}
             onShowToast={onShowToast}
+            onExited={() => setActiveAttempt(null)}
             onSubmitted={async (attemptId) => {
               setActiveAttempt(null);
               await Promise.all([
@@ -662,6 +739,8 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
           </div>
         )}
       </div>
+
+      {assignmentPopupEl}
 
       <StudentCopilot currentUser={currentUser} />
     </div>

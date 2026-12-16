@@ -34,7 +34,7 @@ interface PublicProfileModalProps {
   onClose: () => void;
   currentUser?: UserProfile | null;
   onStartDirectChat?: (targetEmail: string, targetName?: string) => void;
-  onSendFriendRequest?: (targetEmail: string, targetName?: string) => void;
+  onSendFriendRequest?: (targetEmail: string, targetName?: string, targetRole?: string) => void;
   onUnfriend?: (targetEmail: string, targetName?: string) => void;
   onCancelFriendRequest?: (targetEmail: string) => void;
   isFriend?: boolean;
@@ -89,8 +89,9 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
     }
 
     const isMe = Boolean(
-      (currentUser?.email && currentUser.email.toLowerCase() === email) ||
-      (currentUser?.fullName && userName && currentUser.fullName.toLowerCase() === cleanUName)
+      email
+        ? currentUser?.email && currentUser.email.toLowerCase() === email
+        : currentUser?.fullName && userName && currentUser.fullName.toLowerCase() === cleanUName
     );
 
     // Load public shared textbooks
@@ -121,7 +122,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
       // Add any custom shared books matching email
       const localBooks = JSON.parse(localStorage.getItem('quizgen_uploaded_documents') || '[]');
       const userBooks = localBooks
-        .filter((b: any) => b && (b.isShared || b.is_shared) && (!b.authorEmail || b.authorEmail.toLowerCase() === email))
+        .filter((b: any) => b && (b.isShared || b.is_shared) && b.authorEmail && b.authorEmail.toLowerCase() === email)
         .map((b: any) => ({
           id: b.id,
           name: b.name,
@@ -169,7 +170,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
       department = 'Tổ Bộ Môn Lý Luận Chính Trị';
       subjects = 'Triết học Mác - Lênin, Tư tưởng Hồ Chí Minh';
       researchFocus = 'Đổi mới Phương pháp Giảng dạy Học phần Đại cương';
-    } else if (email.includes('tan') || (userName && userName.includes('Tân'))) {
+    } else if (email === 'nguyentann0804@gmail.com') {
       academicTitle = 'ThS.';
       department = 'Bộ môn Khoa học Dữ liệu & AI';
       subjects = 'Cơ sở Dữ liệu Phân tán, Machine Learning, RAG Pipeline';
@@ -185,23 +186,27 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
       bio = currentUser.bio || bio;
     }
 
+    const initialIsStudent = isMe && currentUser?.role === 'student';
+    setActiveTab('info');
     setProfile({
       id: `usr-${email}`,
       email,
-      fullName: isMe ? (currentUser?.fullName || userName || 'Giảng viên') : (userName || email.split('@')[0]),
-      academicTitle,
+      fullName: isMe ? (currentUser?.fullName || userName || (initialIsStudent ? 'Sinh viên' : 'Giảng viên')) : (userName || email.split('@')[0]),
+      academicTitle: initialIsStudent ? 'Sinh viên' : academicTitle,
       role: isMe ? (currentUser?.role || 'lecturer') : 'lecturer',
-      faculty,
-      department,
-      office,
-      subjects,
-      researchFocus,
-      bio,
+      faculty: initialIsStudent ? (currentUser?.faculty || currentUser?.university || '') : faculty,
+      department: initialIsStudent ? (currentUser?.department || '') : department,
+      office: initialIsStudent ? '' : office,
+      subjects: initialIsStudent ? '' : subjects,
+      researchFocus: initialIsStudent ? '' : researchFocus,
+      bio: initialIsStudent
+        ? (currentUser?.bio || 'Học sinh / Sinh viên tham gia học tập, ôn luyện và thi thử trên QuizGen AI.')
+        : bio,
       avatarUrl: isMe ? (currentUser?.avatarUrl || '') : (getUserAvatarUrl(email, userName) || ''),
       avatarColor: 'bg-gradient-to-tr from-purple-600 to-indigo-600',
       isFriend: isFriend,
       hasPendingRequest: hasSentRequest,
-      sharedTextbooks: publicBooks,
+      sharedTextbooks: initialIsStudent ? [] : publicBooks,
       forumPosts: userPosts,
     });
 
@@ -209,7 +214,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
     let isMounted = true;
     if (!isMe && email && email.includes('@')) {
       apiClient
-        .fetch(`${API_BASE}/auth/users/lookup?email=${encodeURIComponent(email)}`)
+        .fetch(`${API_BASE}/auth/users/lookup?email=${encodeURIComponent(email)}&for_profile=1`)
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
           if (!isMounted || !data?.exists || !data?.user) return;
@@ -220,17 +225,66 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
           }
           setProfile((prev) => {
             if (!prev || prev.email.toLowerCase() !== email) return prev;
+            const resolvedRole = String(u.role || prev.role || 'lecturer').toLowerCase();
+            if (resolvedRole === 'student') {
+              return {
+                ...prev,
+                fullName: u.fullName || prev.fullName,
+                role: 'student',
+                academicTitle: u.academicTitle || 'Sinh viên',
+                faculty: u.faculty || u.department || '',
+                department: u.department || '',
+                university: u.university || prev.university || '',
+                office: u.officeRoom || u.office || '',
+                subjects: u.primarySubjects || u.subjects || '',
+                researchFocus: u.researchInterests || u.researchFocus || '',
+                bio: u.bio || 'Học sinh / Sinh viên tham gia học tập, ôn luyện và thi thử trên QuizGen AI.',
+                avatarUrl: serverAvatar || prev.avatarUrl,
+                sharedTextbooks: [],
+              };
+            }
             return {
               ...prev,
               fullName: u.fullName || prev.fullName,
-              academicTitle: u.academicTitle || prev.academicTitle,
+              role: resolvedRole as any,
+              academicTitle: u.academicTitle !== undefined ? u.academicTitle : prev.academicTitle,
+              faculty: u.faculty || prev.faculty,
               department: u.department || prev.department,
               university: u.university || prev.university,
+              office: u.officeRoom || u.office || prev.office,
+              subjects: u.primarySubjects || u.subjects || prev.subjects,
+              researchFocus: u.researchInterests || u.researchFocus || prev.researchFocus,
+              bio: u.bio || prev.bio,
               avatarUrl: serverAvatar || prev.avatarUrl,
             };
           });
         })
         .catch(() => {});
+
+      // Đồng bộ trạng thái kết bạn thực tế từ student-service (kể cả khi mở từ Diễn đàn / thông báo / avatar)
+      if (!initialIsFriend && currentUser?.email) {
+        apiClient
+          .fetch(`${API_BASE}/student/social/overview`)
+          .then((res) => (res.ok ? res.json() : null))
+          .then((sData) => {
+            if (!isMounted || !sData) return;
+            const contacts: any[] = Array.isArray(sData.contacts) ? sData.contacts : [];
+            const sentReqs: any[] = Array.isArray(sData.sentRequests) ? sData.sentRequests : [];
+            if (contacts.some((c) => String(c.partnerEmail || '').trim().toLowerCase() === email)) {
+              setIsFriend(true);
+              setHasSentRequest(false);
+            } else if (
+              sentReqs.some(
+                (r) =>
+                  String(r.receiverEmail || r.targetEmail || '').trim().toLowerCase() === email &&
+                  (!r.status || r.status === 'pending')
+              )
+            ) {
+              setHasSentRequest(true);
+            }
+          })
+          .catch(() => {});
+      }
     }
 
     return () => {
@@ -244,7 +298,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
 
   const handleSendFriendAction = () => {
     if (onSendFriendRequest && profile) {
-      onSendFriendRequest(profile.email, profile.fullName);
+      onSendFriendRequest(profile.email, profile.fullName, profile.role);
       setHasSentRequest(true);
       setIsFriend(false);
     }
@@ -282,7 +336,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Cover Banner */}
-        <div className="h-28 sm:h-32 bg-gradient-to-br from-[#008689] via-[#0d6e7a] to-[#142B45] relative shrink-0 overflow-hidden">
+        <div className="h-24 sm:h-28 bg-gradient-to-br from-[#008689] via-[#0d6e7a] to-[#142B45] relative shrink-0 overflow-hidden">
           <svg
             viewBox="0 0 600 140"
             preserveAspectRatio="none"
@@ -309,49 +363,40 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
 
         {/* Header with Avatar & Basic Info */}
         <div className="px-5 sm:px-6 pb-4 border-b border-slate-100 relative bg-white shrink-0">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 -mt-11 sm:-mt-12 mb-3.5">
-            <div className="flex items-end gap-3.5 min-w-0">
-              <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-white p-1 shadow-lg ring-1 ring-slate-200/70 shrink-0">
-                <UserAvatar
-                  avatarUrl={isMe ? currentUser?.avatarUrl : profile.avatarUrl}
-                  name={profile.fullName}
-                  email={profile.email}
-                  size="2xl"
-                  rounded="rounded-xl"
-                  className="w-full h-full"
-                />
-              </div>
-              <div className="pb-0.5 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h3 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight truncate">
-                    {profile.academicTitle ? `${profile.academicTitle} ` : ''}{profile.fullName}
-                  </h3>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-50 text-[#008689] border border-teal-200/80">
-                    Giảng viên
-                  </span>
-                </div>
-                <p className="text-xs text-slate-500 font-mono mt-0.5 truncate">{profile.email}</p>
-                {profile.department && (
-                  <p className="text-[11px] text-slate-400 truncate mt-0.5">{profile.department}</p>
-                )}
-              </div>
+          {/* Row 1: Overlapping Avatar on left + Action Buttons cleanly on right */}
+          <div className="flex flex-wrap items-end justify-between gap-3 -mt-10 sm:-mt-12">
+            <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-white p-1 shadow-lg ring-1 ring-slate-200/80 shrink-0">
+              <UserAvatar
+                avatarUrl={isMe ? currentUser?.avatarUrl : profile.avatarUrl}
+                name={profile.fullName}
+                email={profile.email}
+                size="2xl"
+                rounded="rounded-xl"
+                className="w-full h-full"
+              />
             </div>
 
             {/* Actions for other users */}
             {!isMe && (
-              <div className="flex items-center gap-2 shrink-0 self-start sm:self-end flex-wrap">
+              <div className="flex items-center gap-2 shrink-0 flex-wrap pt-2">
                 {isFriend ? (
                   <>
                     <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 font-bold text-xs border border-emerald-200">
                       <UserCheck className="w-3.5 h-3.5 text-emerald-600" />
-                      Đồng nghiệp
+                      {currentUser?.role === 'student'
+                        ? profile.role === 'student'
+                          ? 'Bạn bè'
+                          : 'Giảng viên'
+                        : profile.role === 'student'
+                        ? 'Sinh viên'
+                        : 'Đồng nghiệp'}
                     </span>
                     <button
                       type="button"
                       data-testid="public-profile-unfriend-btn"
                       onClick={handleUnfriendAction}
                       className="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold flex items-center gap-1.5 border border-rose-200 transition-colors cursor-pointer"
-                      title="Hủy kết nối đồng nghiệp với người này"
+                      title="Hủy kết bạn với người này"
                     >
                       <UserMinus className="w-3.5 h-3.5 text-rose-600" />
                       Hủy kết bạn
@@ -380,7 +425,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                     data-testid="public-profile-add-friend-btn"
                     onClick={handleSendFriendAction}
                     className="px-3.5 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006d70] text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
-                    title="Gửi lời mời kết bạn đồng nghiệp"
+                    title="Gửi lời mời kết bạn"
                   >
                     <UserPlus className="w-3.5 h-3.5" />
                     Kết bạn
@@ -400,6 +445,40 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
             )}
           </div>
 
+          {/* Row 2: Full-width Name, Role Badge, Email & Department (100% on white background, no overlap) */}
+          <div className="mt-3 mb-3.5 space-y-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight break-words">
+                {profile.role !== 'student' && profile.academicTitle ? `${profile.academicTitle} ` : ''}
+                {profile.fullName}
+              </h3>
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${
+                  profile.role === 'student'
+                    ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                    : 'bg-teal-50 text-[#008689] border-teal-200/80'
+                }`}
+              >
+                {profile.role === 'student'
+                  ? 'Học sinh / Sinh viên'
+                  : profile.role === 'head_of_department'
+                  ? 'Trưởng bộ môn'
+                  : profile.role === 'admin'
+                  ? 'Quản trị viên'
+                  : 'Giảng viên'}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
+              <span className="font-mono break-all">{profile.email}</span>
+              {profile.department && (
+                <>
+                  <span className="text-slate-300">•</span>
+                  <span className="text-slate-600 font-medium">{profile.department}</span>
+                </>
+              )}
+            </div>
+          </div>
+
           {/* Bio snippet */}
           {profile.bio && (
             <p className="text-xs text-slate-600 leading-relaxed bg-slate-50/80 px-3.5 py-2.5 rounded-xl border border-slate-100 border-l-3 border-l-[#008689]">
@@ -408,7 +487,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
           )}
 
           {/* Segmented Navigation Tabs */}
-          <div className="grid grid-cols-3 gap-1 bg-slate-100/90 p-1 rounded-xl mt-3.5">
+          <div className={`grid ${profile.role === 'student' ? 'grid-cols-2' : 'grid-cols-3'} gap-1 bg-slate-100/90 p-1 rounded-xl mt-3.5`}>
             <button
               type="button"
               data-testid="public-profile-tab-info-btn"
@@ -421,19 +500,21 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
             >
               Hồ sơ công khai
             </button>
-            <button
-              type="button"
-              data-testid="public-profile-tab-textbooks-btn"
-              onClick={() => setActiveTab('textbooks')}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer truncate ${
-                activeTab === 'textbooks'
-                  ? 'bg-white text-[#008689] shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <BookOpen className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">Giáo trình ({profile.sharedTextbooks.length})</span>
-            </button>
+            {profile.role !== 'student' && (
+              <button
+                type="button"
+                data-testid="public-profile-tab-textbooks-btn"
+                onClick={() => setActiveTab('textbooks')}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer truncate ${
+                  activeTab === 'textbooks'
+                    ? 'bg-white text-[#008689] shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Giáo trình ({profile.sharedTextbooks.length})</span>
+              </button>
+            )}
             <button
               type="button"
               data-testid="public-profile-tab-posts-btn"
@@ -454,35 +535,69 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
         <div className="p-5 sm:p-6 overflow-y-auto space-y-3.5 flex-1 min-h-[260px] bg-slate-50/40">
           {activeTab === 'info' && (
             <div className="space-y-3.5">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-xl bg-teal-50 text-[#008689] flex items-center justify-center shrink-0">
-                    <Building2 className="w-4 h-4" />
+              {profile.role === 'student' ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex items-start gap-3">
+                    <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                      <GraduationCap className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0 space-y-0.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        Trường / Đơn vị học tập
+                      </span>
+                      <p className="text-xs font-bold text-slate-800 leading-snug">
+                        {profile.university || profile.faculty || 'Thành viên QuizGen AI'}
+                      </p>
+                      {profile.department && (
+                        <p className="text-[11px] text-slate-500 leading-snug">{profile.department}</p>
+                      )}
+                    </div>
                   </div>
-                  <div className="min-w-0 space-y-0.5">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      Đơn vị công tác
-                    </span>
-                    <p className="text-xs font-bold text-slate-800 leading-snug">
-                      {profile.faculty || 'Đại học Giao thông Vận tải TP.HCM'}
-                    </p>
-                    <p className="text-[11px] text-slate-500 leading-snug">{profile.department}</p>
-                  </div>
-                </div>
 
-                <div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
-                    <MapPin className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0 space-y-0.5">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      Phòng làm việc / Lab
-                    </span>
-                    <p className="text-xs font-bold text-slate-800 leading-snug">{profile.office || 'P. A2-304'}</p>
-                    <p className="text-[11px] text-slate-500 leading-snug">Cơ sở 1 (Số 2, Võ Oanh, P.25, Bình Thạnh)</p>
+                  <div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex items-start gap-3">
+                    <div className="w-8 h-8 rounded-xl bg-teal-50 text-[#008689] flex items-center justify-center shrink-0">
+                      <User className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0 space-y-0.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        Vai trò tài khoản
+                      </span>
+                      <p className="text-xs font-bold text-slate-800 leading-snug">Học sinh / Sinh viên</p>
+                      <p className="text-[11px] text-slate-500 leading-snug">Tham gia kênh học tập, ôn luyện &amp; thi thử</p>
+                    </div>
                   </div>
                 </div>
-              </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex items-start gap-3">
+                    <div className="w-8 h-8 rounded-xl bg-teal-50 text-[#008689] flex items-center justify-center shrink-0">
+                      <Building2 className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0 space-y-0.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        Đơn vị công tác
+                      </span>
+                      <p className="text-xs font-bold text-slate-800 leading-snug">
+                        {profile.faculty || 'Đại học Giao thông Vận tải TP.HCM'}
+                      </p>
+                      <p className="text-[11px] text-slate-500 leading-snug">{profile.department}</p>
+                    </div>
+                  </div>
+
+                  <div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex items-start gap-3">
+                    <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+                      <MapPin className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0 space-y-0.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        Phòng làm việc / Lab
+                      </span>
+                      <p className="text-xs font-bold text-slate-800 leading-snug">{profile.office || 'P. A2-304'}</p>
+                      <p className="text-[11px] text-slate-500 leading-snug">Cơ sở 1 (Số 2, Võ Oanh, P.25, Bình Thạnh)</p>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {profile.subjects && (
                 <div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-2">

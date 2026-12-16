@@ -38,8 +38,20 @@ export function useStudentSocialWorkspace(
   const [friendRequests, setFriendRequests] = useState<FriendRequest[]>([]);
   const [sentFriendRequests, setSentFriendRequests] = useState<FriendRequest[]>([]);
 
-  const [selectedKind, setSelectedKind] = useState<'study' | 'dm' | null>(null);
-  const [selectedTargetId, setSelectedTargetId] = useState<string>('');
+  const [selectedKind, setSelectedKind] = useState<'study' | 'dm' | null>(() => {
+    try {
+      return (sessionStorage.getItem('quizgen_pending_study_group_id') || '').trim() ? 'study' : null;
+    } catch {
+      return null;
+    }
+  });
+  const [selectedTargetId, setSelectedTargetId] = useState<string>(() => {
+    try {
+      return (sessionStorage.getItem('quizgen_pending_study_group_id') || '').trim();
+    } catch {
+      return '';
+    }
+  });
   const [messagesByKey, setMessagesByKey] = useState<Record<string, QGroupMessage[]>>({});
   const [membersByGroupId, setMembersByGroupId] = useState<Record<string, string[]>>({});
   const [memberProfilesByGroupId, setMemberProfilesByGroupId] = useState<Record<string, PeerDirectoryItem[]>>({});
@@ -109,7 +121,17 @@ export function useStudentSocialWorkspace(
         setPeers((await dirRes.json())?.peers || []);
       }
 
-      if (!selectedRef.current.id) {
+      let pendingGid = '';
+      try {
+        pendingGid = (sessionStorage.getItem('quizgen_pending_study_group_id') || '').trim();
+        if (pendingGid) sessionStorage.removeItem('quizgen_pending_study_group_id');
+      } catch {}
+
+      if (pendingGid) {
+        setSelectedKind('study');
+        setSelectedTargetId(pendingGid);
+        void loadStudyMessages(pendingGid);
+      } else if (!selectedRef.current.id) {
         const firstApproved = nextStudy.find((g) => g.myStatus !== 'pending') || nextStudy[0];
         if (firstApproved) {
           setSelectedKind('study');
@@ -233,15 +255,25 @@ export function useStudentSocialWorkspace(
       void loadOverview();
       void loadDmMessages(targetEmail);
     };
+    const onOpenStudyGroup = (ev: Event) => {
+      const gid = String((ev as CustomEvent)?.detail?.groupId || '').trim();
+      if (!gid) return;
+      setSelectedKind('study');
+      setSelectedTargetId(gid);
+      void loadOverview();
+      void loadStudyMessages(gid);
+    };
     const unsubRt = realtimeClient.subscribe((ev) => {
-      if (ev?.type === 'qgroup.updated') onStudyRefresh();
+      if (ev?.type === 'qgroup.updated' || ev?.type === 'study.assignment.created') onStudyRefresh();
     });
     window.addEventListener('quizgen:study-groups-refresh', onStudyRefresh);
     window.addEventListener('quizgen:student-open-dm', onOpenDm);
+    window.addEventListener('quizgen:student-open-study-group', onOpenStudyGroup);
     return () => {
       unsubRt();
       window.removeEventListener('quizgen:study-groups-refresh', onStudyRefresh);
       window.removeEventListener('quizgen:student-open-dm', onOpenDm);
+      window.removeEventListener('quizgen:student-open-study-group', onOpenStudyGroup);
     };
   }, [loadDmMessages, loadOverview, loadStudyMessages]);
 

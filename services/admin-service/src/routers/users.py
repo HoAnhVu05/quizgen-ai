@@ -20,6 +20,7 @@ from ..shared import (
     PAYMENT_DB_PATH,
     ROOT_ADMIN_EMAIL,
     SERVICES_CONFIG,
+    is_postgres_active,
     get_from_analytics_cache,
     set_to_analytics_cache,
     get_auth_connection,
@@ -48,7 +49,15 @@ router = APIRouter()
 def _ensure_user_columns(conn):
     """Đảm bảo bảng users có đủ các cột gói cước và xóa mềm (an toàn transaction cho cả PostgreSQL và SQLite)."""
     try:
-        existing_cols = {str(r[1]).lower() for r in conn.execute("PRAGMA table_info(users)").fetchall()}
+        if is_postgres_active():
+            existing_cols = {
+                str(r[0]).lower()
+                for r in conn.execute(
+                    "SELECT column_name FROM information_schema.columns WHERE table_name = 'users'"
+                ).fetchall()
+            }
+        else:
+            existing_cols = {str(r[1]).lower() for r in conn.execute("PRAGMA table_info(users)").fetchall()}
     except Exception:
         try:
             conn.rollback()

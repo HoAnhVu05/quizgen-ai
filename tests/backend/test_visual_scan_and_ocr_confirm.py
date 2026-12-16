@@ -28,34 +28,56 @@ from fastapi.testclient import TestClient
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DOC_SVC_DIR = REPO_ROOT / "services" / "document-service"
-DOC_SRC_DIR = DOC_SVC_DIR / "src"
 
-# Đảm bảo `src` trỏ đúng tới `services/document-service/src` ngay cả khi chạy `unittest discover` chung với auth/exam-service
-for _existing_name in list(sys.modules.keys()):
-    if _existing_name == "src" or _existing_name.startswith("src."):
-        _mod_obj = sys.modules.get(_existing_name)
-        _mod_file = str(getattr(_mod_obj, "__file__", "") or "").replace("\\", "/")
-        if "document-service" not in _mod_file:
-            sys.modules.pop(_existing_name, None)
-
-for p in (str(REPO_ROOT), str(DOC_SRC_DIR), str(DOC_SVC_DIR)):
-    if p in sys.path:
-        sys.path.remove(p)
-    sys.path.insert(0, p)
-
-# Cô lập DB test trước khi import `src.main`
+# Cô lập module `src.*`, `sys.path`, và env khi import document-service để không ghi đè `ai-service`/`auth-service` trong `unittest discover`
 _TMP_TEST_DIR = tempfile.mkdtemp(prefix="quizgen_vis_ocr_test_")
-os.environ.setdefault("ENVIRONMENT", "development")
-os.environ["DATABASE_URL"] = f"sqlite:///{Path(_TMP_TEST_DIR, 'test_docs.db').as_posix()}"
-os.environ["AUTH_DB_PATH"] = str(Path(_TMP_TEST_DIR, "test_auth.db"))
-os.environ["REDIS_URL"] = ""
+_PREV_SRC_MODULES = {
+    k: sys.modules.pop(k)
+    for k in list(sys.modules.keys())
+    if k == "src" or k.startswith("src.")
+}
+_PREV_SYS_PATH = list(sys.path)
+_PREV_ENV = {
+    k: os.environ.get(k)
+    for k in ("ENVIRONMENT", "DATABASE_URL", "AUTH_DB_PATH", "REDIS_URL")
+}
+_DOC_SRC_MODULES = {}
 
-import src.visual_scan_gate as vsg
-import src.ocr_helper as ocr_helper
-import src.pre_screener as pre_screener
-import src.embedding_moderator as emb_mod
-import src.parser as doc_parser
-import src.main as doc_main
+for _p in (str(REPO_ROOT), str(DOC_SVC_DIR)):
+    if _p in sys.path:
+        sys.path.remove(_p)
+    sys.path.insert(0, _p)
+
+try:
+    os.environ.setdefault("ENVIRONMENT", "development")
+    os.environ["DATABASE_URL"] = f"sqlite:///{Path(_TMP_TEST_DIR, 'test_docs.db').as_posix()}"
+    os.environ["AUTH_DB_PATH"] = str(Path(_TMP_TEST_DIR, "test_auth.db"))
+    os.environ["REDIS_URL"] = ""
+
+    import src.visual_scan_gate as vsg
+    import src.ocr_helper as ocr_helper
+    import src.pre_screener as pre_screener
+    import src.embedding_moderator as emb_mod
+    import src.parser as doc_parser
+    import src.main as doc_main
+    from src.vietnamese_lexical_scorer import VietnameseLexicalScorer
+
+    _DOC_SRC_MODULES = {
+        k: v
+        for k, v in sys.modules.items()
+        if k == "src" or k.startswith("src.")
+    }
+finally:
+    for _k in list(sys.modules.keys()):
+        if _k == "src" or _k.startswith("src."):
+            sys.modules.pop(_k, None)
+    sys.modules.update(_PREV_SRC_MODULES)
+    sys.path[:] = _PREV_SYS_PATH
+    for _k, _v in _PREV_ENV.items():
+        if _v is None:
+            os.environ.pop(_k, None)
+        else:
+            os.environ[_k] = _v
 
 
 def _make_jpeg_bytes(bg_color=(250, 250, 250), stripe_color=None, width=220, height=300) -> bytes:
@@ -111,9 +133,31 @@ def _build_docx_bytes(text_body: str, image_blobs) -> bytes:
 
 
 class TestVisualScanAndOcrConfirm(unittest.TestCase):
+    _cls_prev_src = None
+    _cls_prev_path = None
+
     @classmethod
     def setUpClass(cls) -> None:
+        cls._cls_prev_path = list(sys.path)
+        cls._cls_prev_src = {
+            k: sys.modules.pop(k)
+            for k in list(sys.modules.keys())
+            if k == "src" or k.startswith("src.")
+        }
+        sys.modules.update(_DOC_SRC_MODULES)
+        if str(DOC_SVC_DIR) not in sys.path:
+            sys.path.insert(0, str(DOC_SVC_DIR))
         doc_main.Base.metadata.create_all(bind=doc_main.engine)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        for k in list(sys.modules.keys()):
+            if k == "src" or k.startswith("src."):
+                sys.modules.pop(k, None)
+        if cls._cls_prev_src:
+            sys.modules.update(cls._cls_prev_src)
+        if cls._cls_prev_path is not None:
+            sys.path[:] = cls._cls_prev_path
 
     def test_scan_limit_only_applies_to_ocr_pages_not_clean_text(self):
         # PDF thuần chữ 350 trang (> 300 trang) PHẢI không bị chặn bởi ngưỡng scan 300 trang
@@ -493,8 +537,6 @@ class TestVisualScanAndOcrConfirm(unittest.TestCase):
         self.assertLess(txt.index("Cot2 hang 6"), txt.index("Cot3 hang 0"))
 
     def test_fake_ascii_cmap_gibberish_vs_real_english_textbook(self):
-        from src.vietnamese_lexical_scorer import VietnameseLexicalScorer
-
         fake_ascii = " ".join(
             ["ngqn", "tqc", "trng", "khg", "chc", "phqng", "thc", "bng", "dng", "nhg"] * 5
         )
@@ -521,11 +563,9 @@ class TestVisualScanAndOcrConfirm(unittest.TestCase):
         self.assertFalse(ev_stem["needs_ocr"])
 
     def test_gemini_503_retry_and_lite_fallback(self):
-        import importlib
         from types import SimpleNamespace
         from unittest.mock import patch
 
-        vg = importlib.import_module("src.visual_scan_gate")
         seen_urls = []
 
         class _FakeResp:
@@ -555,8 +595,8 @@ class TestVisualScanAndOcrConfirm(unittest.TestCase):
                 return _FakeResp(503)
 
         fake_httpx = SimpleNamespace(Client=_FakeClient)
-        with patch.object(vg.time, "sleep", return_value=None):
-            res = list(vg.iter_gemini_generate_responses(["k0", "k1"], {"contents": []}, fake_httpx))
+        with patch.object(vsg.time, "sleep", return_value=None):
+            res = list(vsg.iter_gemini_generate_responses(["k0", "k1"], {"contents": []}, fake_httpx))
 
         self.assertEqual(len(res), 1)
         self.assertTrue(any("gemini-2.5-flash-lite" in u and "key=k0" in u for u in seen_urls))

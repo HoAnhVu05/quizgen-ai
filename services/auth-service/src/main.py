@@ -2178,6 +2178,7 @@ def admin_reset_user_password(user_id: str, req_data: AdminDirectResetPasswordRe
 def lookup_user_by_email(
     email: str = Query(...),
     role: Optional[str] = Query(None),
+    for_profile: bool = Query(False),
     x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
     db: Session = Depends(get_db),
 ):
@@ -2193,8 +2194,8 @@ def lookup_user_by_email(
             }
         u_role = (user.role or "lecturer").strip().lower()
         # Học sinh/Sinh viên không thể tra cứu tài khoản Giảng viên qua tìm kiếm toàn cục
-        # (chỉ nhìn thấy Giảng viên dạy lớp mình qua danh bạ Kênh học tập).
-        if caller_role == "student" and u_role in ("lecturer", "head_of_department", "admin", "super_admin"):
+        # (nhưng vẫn được xem hồ sơ công khai khi mở từ Kênh học tập / Diễn đàn với for_profile=1).
+        if not for_profile and caller_role == "student" and u_role in ("lecturer", "head_of_department", "admin", "super_admin"):
             return {
                 "exists": False,
                 "message": "Sinh viên chỉ có thể tìm kiếm bạn học hoặc liên hệ Giảng viên thông qua Kênh học tập."

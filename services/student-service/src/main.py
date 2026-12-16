@@ -1,3 +1,4 @@
+import asyncio
 import os
 from datetime import datetime, timezone
 from fastapi import FastAPI
@@ -5,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from .database import Base, engine
+from .assignment_notifier import run_30m_reminder_sweep
 from .routers import assignments, attempts, groups, social, student_ai
 
 Base.metadata.create_all(bind=engine)
@@ -35,6 +37,18 @@ def _ensure_attempt_columns():
                 except Exception:
                     try:
                         conn.execute(text(f"ALTER TABLE study_group_members ADD COLUMN {col_name} {col_def}"))
+                    except Exception:
+                        pass
+            for col_name, col_def in [
+                ("essay_grading_mode", "VARCHAR(20) NOT NULL DEFAULT 'ai'"),
+                ("is_pinned", "BOOLEAN NOT NULL DEFAULT FALSE"),
+                ("reminder_30m_sent", "BOOLEAN NOT NULL DEFAULT FALSE"),
+            ]:
+                try:
+                    conn.execute(text(f"ALTER TABLE study_assignments ADD COLUMN IF NOT EXISTS {col_name} {col_def}"))
+                except Exception:
+                    try:
+                        conn.execute(text(f"ALTER TABLE study_assignments ADD COLUMN {col_name} {col_def}"))
                     except Exception:
                         pass
             for col_name, col_def in [
@@ -77,6 +91,19 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.on_event("startup")
+async def _start_assignment_reminder_worker():
+    async def _loop():
+        while True:
+            try:
+                await asyncio.to_thread(run_30m_reminder_sweep)
+            except Exception as err:
+                print(f"[STUDENT REMINDER LOOP] Error: {err}")
+            await asyncio.sleep(30)
+
+    asyncio.create_task(_loop())
 
 
 @app.get("/health")
