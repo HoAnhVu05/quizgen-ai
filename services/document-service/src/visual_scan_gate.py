@@ -643,7 +643,7 @@ def screen_visual_document_with_gemini(
                 continue
 
             raw_text = (candidates[0].get("content", {}).get("parts", [{}])[0].get("text", "")).strip()
-            raw_text = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text, flags=re.IGNORECASE).strip()
+            raw_text = re.sub(r"(?:^```(?:json)?\s*)|(?:\s*```$)", "", raw_text, flags=re.IGNORECASE).strip()
             parsed = json.loads(raw_text)
             if not isinstance(parsed, dict):
                 continue

@@ -24,7 +24,7 @@ except ImportError:
         _PdfTblFontEngine = None  # type: ignore[assignment]
 
 _CAPTION_LINE_RE = re.compile(
-    r"^(?:Hình|HÌNH|Sơ\s*đồ|Biểu\s*đồ|Đồ\s*thị|Figure|Fig\.?|Diagram|Chart)\s+[0-9A-Za-z\.\-]+",
+    r"^(?:Hình|Sơ\s*đồ|Biểu\s*đồ|Đồ\s*thị|Figure|Fig\.?|Diagram|Chart)\s+[0-9A-Za-z\.\-]+",
     re.IGNORECASE,
 )
 

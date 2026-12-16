@@ -78,7 +78,7 @@ _FILENAME_NSFW_RE = re.compile(
 )
 
 _FILENAME_COMIC_FICTION_RE = re.compile(
-    r"(?:comic(?:s|book|screen)?|manga|manhwa|manhua|webtoon|boylove|boy\s*love|dam\s*my|ngon\s*tinh|bach\s*hop|tien\s*hiep|xuyen\s*khong|truyen\s*tranh|light\s*novel|oneshot|fanfic)",
+    r"(?:comic(?:s|book|screen)?|manga|manhwa|manhua|webtoon|boy\s*love|dam\s*my|ngon\s*tinh|bach\s*hop|tien\s*hiep|xuyen\s*khong|truyen\s*tranh|light\s*novel|oneshot|fanfic)",
     re.IGNORECASE,
 )
 

@@ -138,8 +138,10 @@ export const InlineSourceDocReader: React.FC<InlineSourceDocReaderProps> = ({
         const exact = chunks.find((c) => c.pageNumber === targetPage);
         const nearest =
           exact ||
-          chunks.reduce((best, cur) =>
-            Math.abs(cur.pageNumber - targetPage) < Math.abs(best.pageNumber - targetPage) ? cur : best
+          chunks.reduce(
+            (best, cur) =>
+              Math.abs(cur.pageNumber - targetPage) < Math.abs(best.pageNumber - targetPage) ? cur : best,
+            chunks[0]
           );
         if (nearest && chunkListRef.current) {
           const el = chunkListRef.current.querySelector<HTMLElement>(`[data-chunk-id="${nearest.id}"]`);

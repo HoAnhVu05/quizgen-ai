@@ -284,7 +284,7 @@ class UniversalFontEngine:
         r'|(?:[®§¶·¹¨»¾¼½©¬÷\xad\xb5\u03bc][a-zA-Z\xa1-\xfe®§])'
     )
     _TCVN3_MIXED_HYPHEN_CHECK_RE = re.compile(r'[®§¸¶·¹¨»¾¼½Æ©ª«¬¡¢£¤¥¦ø÷þßÐÑØÞÜÕÖÇËÎÏåæëîïñû]')
-    _UNIT_WORD_RE = re.compile(r'^(?:μ|µ)?(?:m|s|g|A|V|F|l|L|m[23]?|kg|cm|mm|nm|km)$')
+    _UNIT_WORD_RE = re.compile(r'^(?:μ|µ)?(?:s|g|A|V|F|l|L|m[23]?|kg|cm|mm|nm|km)$')
 
     @classmethod
     def _is_valid_vn_syllable(cls, token: str) -> bool:

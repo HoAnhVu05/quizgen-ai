@@ -75,11 +75,14 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
   const isPracticeMode = (attempt.mode || 'practice').toLowerCase() === 'practice';
 
   const requestSebFullscreen = useCallback(() => {
-    try {
-      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-        void document.documentElement.requestFullscreen().catch(() => {});
-      }
-    } catch {}
+    void Promise.resolve()
+      .then(() => {
+        if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+          return document.documentElement.requestFullscreen();
+        }
+        return undefined;
+      })
+      .catch(() => {});
   }, []);
 
   const syncProgressToServer = useCallback(
@@ -202,11 +205,14 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
       }
       window.removeEventListener('beforeunload', onBeforeUnload);
       window.clearInterval(heartbeat);
-      try {
-        if (document.fullscreenElement && document.exitFullscreen) {
-          void document.exitFullscreen().catch(() => {});
-        }
-      } catch {}
+      void Promise.resolve()
+        .then(() => {
+          if (document.fullscreenElement && document.exitFullscreen) {
+            return document.exitFullscreen();
+          }
+          return undefined;
+        })
+        .catch(() => {});
     };
   }, [isPracticeMode, requestSebFullscreen, syncProgressToServer]);
 
