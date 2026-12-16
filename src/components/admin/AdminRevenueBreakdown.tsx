@@ -1,5 +1,6 @@
 import React from 'react';
-import { BarChart3, TrendingUp, PieChart, Calendar, Download, DollarSign, Ban } from 'lucide-react';
+import { BarChart3, TrendingUp, Download, DollarSign, Ban } from 'lucide-react';
+import { AreaTrendChartCard, DonutChartCard } from './AdminMiniCharts';
 import { RevenueBreakdownData, OrderItem } from './adminTypes';
 import { exportPaymentsToExcel } from '../../utils/paymentExcelHelper';
 
@@ -129,67 +130,38 @@ export const AdminRevenueBreakdown: React.FC<AdminRevenueBreakdownProps> = ({
         </div>
       </div>
 
-      {/* Grid: Revenue By Plan + Daily Trends */}
+      {/* Grid: Revenue By Plan (Donut) + Daily Trends (Smooth Area Chart) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Revenue by Plan */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-3">
-          <h5 className="text-xs font-bold text-slate-800 flex items-center gap-2">
-            <PieChart className="w-4 h-4 text-[#008689]" />
-            <span>Doanh Thu Theo Từng Gói Cước</span>
-          </h5>
-          <div className="space-y-3 pt-1">
-            {data.byPlan && data.byPlan.length > 0 ? (
-              data.byPlan.map((p) => {
-                const pct = totalRevenue > 0 ? Math.round((p.subtotalVnd / totalRevenue) * 100) : 0;
-                return (
-                  <div key={p.planCode} className="space-y-1">
-                    <div className="flex justify-between text-xs">
-                      <span className="font-bold text-slate-800">{p.planName} ({p.orderCount} đơn)</span>
-                      <span className="font-extrabold text-[#008689]">
-                        {p.subtotalVnd.toLocaleString('vi-VN')} VNĐ ({pct}%)
-                      </span>
-                    </div>
-                    <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
-                      <div
-                        className="bg-gradient-to-r from-[#008689] to-teal-400 h-full rounded-full transition-all duration-500"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })
-            ) : (
-              <p className="text-xs text-slate-400 italic py-2">Chưa có dữ liệu giao dịch theo gói.</p>
-            )}
-          </div>
-        </div>
+        <DonutChartCard
+          title="Doanh Thu Theo Từng Gói Cước"
+          subtitle="Tỷ trọng doanh thu thực tế theo từng gói"
+          centerLabel="Tổng thu"
+          valueFormatter={(v) => `${v.toLocaleString('vi-VN')}đ`}
+          emptyText="Chưa có dữ liệu giao dịch theo gói."
+          data={(data.byPlan || []).map((p, idx) => {
+            const palette = ['#008689', '#0ea5e9', '#10b981', '#f59e0b', '#6366f1'];
+            return {
+              label: `${p.planName} (${p.orderCount} đơn)`,
+              value: Number(p.subtotalVnd || 0),
+              color: palette[idx % palette.length],
+            };
+          })}
+        />
 
-        {/* 7-Day Revenue Trends */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-3">
-          <h5 className="text-xs font-bold text-slate-800 flex items-center gap-2">
-            <Calendar className="w-4 h-4 text-emerald-600" />
-            <span>Xu Hướng Doanh Thu 7 Ngày Gần Nhất</span>
-          </h5>
-          <div className="space-y-2 pt-1">
-            {data.dailyTrends && data.dailyTrends.length > 0 ? (
-              data.dailyTrends.map((t) => (
-                <div key={t.date} className="flex items-center justify-between text-xs p-2 rounded-xl bg-slate-50 border border-slate-100">
-                  <span className="font-mono font-semibold text-slate-700">{t.date}</span>
-                  <div className="flex items-center gap-3">
-                    <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200">
-                      {t.orders} đơn
-                    </span>
-                    <span className="font-bold text-emerald-600 min-w-[90px] text-right">
-                      {t.revenueVnd.toLocaleString('vi-VN')} đ
-                    </span>
-                  </div>
-                </div>
-              ))
-            ) : (
-              <p className="text-xs text-slate-400 italic py-2">Chưa có giao dịch hoàn tất trong 7 ngày qua.</p>
-            )}
-          </div>
-        </div>
+        <AreaTrendChartCard
+          title="Xu Hướng Doanh Thu 7 Ngày Gần Nhất"
+          subtitle="Đưa chuột vào từng ngày để xem chi tiết doanh thu & số đơn"
+          color="#10b981"
+          secondaryColor="#0ea5e9"
+          primaryLabel="Doanh thu (đ)"
+          secondaryLabel="Số đơn"
+          emptyText="Chưa có giao dịch hoàn tất trong 7 ngày qua."
+          points={(data.dailyTrends || []).map((t) => ({
+            label: String(t.date || '').slice(5) || t.date,
+            value: Number(t.revenueVnd || 0),
+            secondaryValue: Number(t.orders || 0),
+          }))}
+        />
       </div>
     </div>
   );

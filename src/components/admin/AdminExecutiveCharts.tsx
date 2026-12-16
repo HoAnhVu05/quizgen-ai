@@ -181,6 +181,8 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
   onChangeHeatPeriod,
 }) => {
   const [trendMetric, setTrendMetric] = useState<'totalActions' | 'questions' | 'aiJobs' | 'revenueVnd'>('totalActions');
+  const [trendHoverIdx, setTrendHoverIdx] = useState<number | null>(null);
+  const [bloomHoverIdx, setBloomHoverIdx] = useState<number | null>(null);
   const [heatMode, setHeatMode] = useState<'week' | 'month' | 'year'>('week');
   const [bookSortBy, setBookSortBy] = useState<'usage' | 'questions' | 'pages'>('usage');
   const [userSortBy, setUserSortBy] = useState<'score' | 'exams' | 'documents' | 'sessions'>('score');
@@ -773,13 +775,67 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
                 );
               })}
               <line x1={padLeft} y1={padTop} x2={padLeft} y2={baselineY} stroke="#cbd5e1" strokeWidth="1.2" />
+              {trendHoverIdx !== null && points[trendHoverIdx] && (
+                <line
+                  x1={points[trendHoverIdx].x}
+                  y1={padTop}
+                  x2={points[trendHoverIdx].x}
+                  y2={baselineY}
+                  stroke="#008689"
+                  strokeOpacity="0.4"
+                  strokeWidth="1.3"
+                  strokeDasharray="3 3"
+                />
+              )}
               {areaPath && <path d={areaPath} fill="url(#adminTrendGrad)" />}
-              {linePath && <path d={linePath} fill="none" stroke="#008689" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />}
-              {points.map((p, i) => (
-                <circle key={i} cx={p.x} cy={p.y} r="3.5" fill="#ffffff" stroke="#008689" strokeWidth="2">
-                  <title>{`${p.label}: ${p.v.toLocaleString('vi-VN')}`}</title>
-                </circle>
-              ))}
+              {linePath && (
+                <path
+                  d={linePath}
+                  fill="none"
+                  stroke="#008689"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  style={{ filter: trendHoverIdx !== null ? 'drop-shadow(0 2px 6px rgba(0,134,137,0.32))' : 'none' }}
+                />
+              )}
+              {points.map((p, i) => {
+                const isHovered = trendHoverIdx === i;
+                return (
+                  <g
+                    key={i}
+                    onMouseEnter={() => setTrendHoverIdx(i)}
+                    onMouseLeave={() => setTrendHoverIdx(null)}
+                  >
+                    {isHovered && (
+                      <circle cx={p.x} cy={p.y} r="10" fill="#008689" fillOpacity="0.18" className="transition-all duration-150" />
+                    )}
+                    <circle
+                      cx={p.x}
+                      cy={p.y}
+                      r={isHovered ? '5.5' : '3.5'}
+                      fill="#ffffff"
+                      stroke="#008689"
+                      strokeWidth={isHovered ? '2.6' : '2'}
+                      className="transition-all duration-150"
+                    />
+                    <rect x={p.x - 14} y={padTop} width="28" height={plotH} fill="transparent" />
+                  </g>
+                );
+              })}
+              {trendHoverIdx !== null && points[trendHoverIdx] && (() => {
+                const hp = points[trendHoverIdx];
+                const tx = Math.min(w - 118, Math.max(padLeft + 4, hp.x - 56));
+                const ty = Math.max(4, hp.y - 34);
+                return (
+                  <g transform={`translate(${tx}, ${ty})`} className="pointer-events-none">
+                    <rect width="112" height="24" rx="7" fill="#0f172a" fillOpacity="0.93" />
+                    <text x="56" y="15.5" textAnchor="middle" fill="#ffffff" fontSize="10" fontWeight="700">
+                      {`${hp.label}: ${hp.v.toLocaleString('vi-VN')}`}
+                    </text>
+                  </g>
+                );
+              })()}
               {points.map((p, idx) => {
                 const showTick =
                   points.length <= 12 ||
@@ -1097,16 +1153,54 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
             <p className="text-[11px] text-slate-500">Chuẩn mực ngân hàng đề thi toàn trường</p>
           </div>
           <div className="space-y-2">
-            {bloomEntries.map(([label, cnt]) => {
+            {bloomEntries.map(([label, cnt], bIdx) => {
               const pct = bloomTotal > 0 ? Math.round((cnt / bloomTotal) * 100) : 0;
+              const bloomColors = ['#008689', '#10b981', '#f59e0b', '#da1c2d', '#6366f1'];
+              const barColor = bloomColors[bIdx % bloomColors.length];
+              const isHovered = bloomHoverIdx === bIdx;
+              const isDimmed = bloomHoverIdx !== null && !isHovered;
               return (
-                <div key={label} className="space-y-1">
+                <div
+                  key={label}
+                  onMouseEnter={() => setBloomHoverIdx(bIdx)}
+                  onMouseLeave={() => setBloomHoverIdx(null)}
+                  style={{ opacity: isDimmed ? 0.48 : 1 }}
+                  className={`space-y-1 px-2 py-1 -mx-2 rounded-xl transition-all duration-200 ${
+                    isHovered ? 'bg-slate-50 translate-x-1 shadow-2xs ring-1 ring-slate-200/70' : ''
+                  }`}
+                >
                   <div className="flex justify-between text-[11px]">
-                    <span className="font-semibold text-slate-700">{label}</span>
-                    <span className="font-mono text-slate-500">{cnt} ({pct}%)</span>
+                    <span className="font-semibold text-slate-700 flex items-center gap-1.5">
+                      <span
+                        className={`w-2 h-2 rounded-full transition-transform ${isHovered ? 'scale-125' : ''}`}
+                        style={{ backgroundColor: barColor }}
+                      />
+                      {label}
+                    </span>
+                    <span className="font-mono font-bold tabular-nums" style={{ color: isHovered ? barColor : '#475569' }}>
+                      {cnt} ({pct}%)
+                    </span>
                   </div>
-                  <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                    <div className="h-full bg-indigo-500 rounded-full" style={{ width: cnt > 0 ? `${Math.max(4, pct)}%` : '0%' }} />
+                  <div className="relative h-2 bg-slate-100 rounded-full flex items-center">
+                    <div
+                      className="h-full rounded-full transition-all duration-300"
+                      style={{
+                        width: cnt > 0 ? `${Math.max(4, pct)}%` : '0%',
+                        background: `linear-gradient(90deg, ${barColor}99 0%, ${barColor} 100%)`,
+                        boxShadow: isHovered ? `0 0 8px ${barColor}66` : 'none',
+                      }}
+                    />
+                    {cnt > 0 && (
+                      <span
+                        className={`absolute w-3 h-3 rounded-full border-2 border-white shadow-2xs transition-transform duration-200 ${
+                          isHovered ? 'scale-125' : ''
+                        }`}
+                        style={{
+                          left: `calc(${Math.max(4, pct)}% - 6px)`,
+                          backgroundColor: barColor,
+                        }}
+                      />
+                    )}
                   </div>
                 </div>
               );

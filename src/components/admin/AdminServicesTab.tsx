@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -49,6 +49,7 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
   pipelineSummary = null,
   pipelineTasks = [],
 }) => {
+  const [vmHoverIdx, setVmHoverIdx] = useState<number | null>(null);
   const history = vmMetrics?.history || [];
   const chartW = 640;
   const chartH = 155;
@@ -338,6 +339,52 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
                   {lastCpuPt && (
                     <circle cx={lastCpuPt.x} cy={lastCpuPt.y} r="4" fill="#008689" stroke="#ffffff" strokeWidth="1.5" />
                   )}
+
+                  {vmHoverIdx !== null && cpuPts[vmHoverIdx] && memPts[vmHoverIdx] && history[vmHoverIdx] && (
+                    <g className="pointer-events-none">
+                      <line
+                        x1={cpuPts[vmHoverIdx].x}
+                        y1={padY}
+                        x2={cpuPts[vmHoverIdx].x}
+                        y2={padY + plotH}
+                        stroke="#008689"
+                        strokeOpacity="0.4"
+                        strokeWidth="1.2"
+                        strokeDasharray="3 3"
+                      />
+                      <circle cx={memPts[vmHoverIdx].x} cy={memPts[vmHoverIdx].y} r="7.5" fill="#6366f1" fillOpacity="0.2" />
+                      <circle cx={memPts[vmHoverIdx].x} cy={memPts[vmHoverIdx].y} r="4" fill="#ffffff" stroke="#6366f1" strokeWidth="2.2" />
+                      <circle cx={cpuPts[vmHoverIdx].x} cy={cpuPts[vmHoverIdx].y} r="8.5" fill="#008689" fillOpacity="0.22" />
+                      <circle cx={cpuPts[vmHoverIdx].x} cy={cpuPts[vmHoverIdx].y} r="4.5" fill="#ffffff" stroke="#008689" strokeWidth="2.4" />
+                      <g
+                        transform={`translate(${Math.min(
+                          chartW - 166,
+                          Math.max(padX + 4, cpuPts[vmHoverIdx].x - 80)
+                        )}, ${Math.max(2, Math.min(cpuPts[vmHoverIdx].y, memPts[vmHoverIdx].y) - 30)})`}
+                      >
+                        <rect width="160" height="22" rx="6" fill="#0f172a" fillOpacity="0.93" />
+                        <text x="80" y="14.5" textAnchor="middle" fill="#ffffff" fontSize="9.5" fontWeight="700">
+                          {`${history[vmHoverIdx].timeLabel} · CPU ${history[vmHoverIdx].cpuPercent.toFixed(0)}% · RAM ${history[vmHoverIdx].memoryPercent.toFixed(0)}%`}
+                        </text>
+                      </g>
+                    </g>
+                  )}
+
+                  {history.length > 0 && cpuPts.map((pt, idx) => {
+                    const hitW = Math.max(12, plotW / Math.max(history.length, 1));
+                    return (
+                      <rect
+                        key={`vm-hit-${idx}`}
+                        x={Math.max(padX, pt.x - hitW / 2)}
+                        y={padY}
+                        width={hitW}
+                        height={plotH}
+                        fill="transparent"
+                        onMouseEnter={() => setVmHoverIdx(idx)}
+                        onMouseLeave={() => setVmHoverIdx(null)}
+                      />
+                    );
+                  })}
 
                   {history.length > 0 && (
                     <>
