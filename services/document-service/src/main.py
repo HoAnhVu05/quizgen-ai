@@ -1416,6 +1416,10 @@ async def upload_document(
     try:
         global_blocked = db.execute(select(BlockedDocumentHashDB).filter_by(file_hash=file_hash)).scalar_one_or_none()
     except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
         global_blocked = None
     if global_blocked and real_role != "admin":
         enf = await asyncio.to_thread(
