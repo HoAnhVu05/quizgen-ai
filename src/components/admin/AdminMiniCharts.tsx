@@ -74,13 +74,17 @@ export const DonutChartCard: React.FC<{
   const activeSeg = hoverIdx !== null ? segments.find((s) => s.idx === hoverIdx) : null;
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs hover:shadow-md transition-shadow duration-300 flex flex-col justify-between h-full min-h-[252px]">
+    <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-300 flex flex-col justify-between h-full min-h-[224px]">
+      <style>{`
+        @keyframes adminChartFadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes adminStripeMove { from { background-position: 0 0; } to { background-position: 24px 0; } }
+      `}</style>
       <ChartCardHeader
         title={title}
         subtitle={activeSeg ? `${activeSeg.label}: ${activeSeg.value.toLocaleString('vi-VN')}` : subtitle}
         rightSlot={
           total > 0 ? (
-            <span className="px-2.5 py-0.5 rounded-full bg-teal-50 text-[10px] font-extrabold text-[#008689] border border-teal-200/70 tabular-nums">
+            <span className="px-2 py-0.5 rounded-full bg-teal-50 text-[10px] font-extrabold text-[#008689] border border-teal-200/70 tabular-nums">
               {valueFormatter(total)}
             </span>
           ) : null
@@ -90,8 +94,8 @@ export const DonutChartCard: React.FC<{
       {total === 0 ? (
         <div className="flex-1 flex items-center justify-center text-xs text-slate-400">{emptyText}</div>
       ) : (
-        <div className="flex-1 flex items-center gap-5">
-          <div className="relative w-34 h-34 shrink-0">
+        <div className="flex-1 flex items-center gap-4">
+          <div className="relative w-28 h-28 shrink-0">
             <svg viewBox="0 0 116 116" className="w-full h-full -rotate-90 overflow-visible">
               <defs>
                 {segments.map((seg) => (
@@ -206,13 +210,13 @@ export const RadialRingsCard: React.FC<{
   const hoveredItem = hoverIdx !== null ? visible[hoverIdx] : null;
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs hover:shadow-md transition-shadow duration-300 flex flex-col justify-between h-full min-h-[252px]">
+    <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-300 flex flex-col justify-between h-full min-h-[224px]">
       <ChartCardHeader
         title={title}
         subtitle={hoveredItem ? `${hoveredItem.label}: ${hoveredItem.value.toLocaleString('vi-VN')}` : subtitle}
         rightSlot={
           total > 0 ? (
-            <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-[10px] font-extrabold text-slate-700 tabular-nums">
+            <span className="px-2 py-0.5 rounded-full bg-slate-100 text-[10px] font-extrabold text-slate-700 tabular-nums">
               {valueFormatter(total)}
             </span>
           ) : null
@@ -222,8 +226,8 @@ export const RadialRingsCard: React.FC<{
       {total === 0 ? (
         <div className="flex-1 flex items-center justify-center text-xs text-slate-400">{emptyText}</div>
       ) : (
-        <div className="flex-1 flex items-center gap-5">
-          <div className="relative w-34 h-34 shrink-0">
+        <div className="flex-1 flex items-center gap-4">
+          <div className="relative w-28 h-28 shrink-0">
             <svg viewBox="0 0 116 116" className="w-full h-full -rotate-90 overflow-visible">
               {visible.map((item, idx) => {
                 const r = radii[idx] ?? 16;
@@ -353,7 +357,7 @@ export const VerticalBarChartCard: React.FC<{
   });
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs hover:shadow-md transition-shadow duration-300 flex flex-col justify-between h-full min-h-[252px]">
+    <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-300 flex flex-col justify-between h-full min-h-[224px]">
       <ChartCardHeader
         title={title}
         subtitle={
@@ -518,7 +522,7 @@ export const HorizontalBarChartCard: React.FC<{
   const total = data.reduce((s, d) => s + Math.max(0, d.value), 0);
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs hover:shadow-md transition-shadow duration-300 flex flex-col justify-between h-full min-h-[252px]">
+    <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-300 flex flex-col justify-between h-full min-h-[224px]">
       <ChartCardHeader
         title={title}
         subtitle={
@@ -586,7 +590,9 @@ export const HorizontalBarChartCard: React.FC<{
                     className="h-full rounded-lg transition-all duration-300 ease-out relative"
                     style={{
                       width: `${pct}%`,
-                      backgroundImage: `repeating-linear-gradient(-45deg, rgba(255,255,255,0.22) 0px, rgba(255,255,255,0.22) 4px, transparent 4px, transparent 8px), linear-gradient(90deg, ${item.color}aa 0%, ${item.color} 100%)`,
+                      backgroundImage: `repeating-linear-gradient(-45deg, rgba(255,255,255,0.24) 0px, rgba(255,255,255,0.24) 4px, transparent 4px, transparent 8px), linear-gradient(90deg, ${item.color}aa 0%, ${item.color} 100%)`,
+                      backgroundSize: '24px 24px, 100% 100%',
+                      animation: isHovered ? 'adminStripeMove 0.9s linear infinite' : 'none',
                       boxShadow: isHovered ? `0 2px 10px ${item.color}55` : 'none',
                     }}
                   />
@@ -672,7 +678,7 @@ export const AreaTrendChartCard: React.FC<{
   const activeSecCoord = hoverIdx !== null && secondary ? secondary.coords[hoverIdx] : null;
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs hover:shadow-md transition-shadow duration-300 flex flex-col justify-between h-full min-h-[252px]">
+    <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-300 flex flex-col justify-between h-full min-h-[224px]">
       <ChartCardHeader
         title={title}
         subtitle={
@@ -880,7 +886,7 @@ export const SemiGaugeCard: React.FC<{
 
   return (
     <div
-      className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs hover:shadow-md transition-shadow duration-300 flex flex-col justify-between h-full min-h-[252px]"
+      className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-300 flex flex-col justify-between h-full min-h-[224px]"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => {
         setHovered(false);
@@ -904,7 +910,7 @@ export const SemiGaugeCard: React.FC<{
       />
 
       <div className="relative flex-1 flex flex-col items-center justify-center pt-1">
-        <svg viewBox="0 0 200 104" className="w-56 h-28 overflow-visible">
+        <svg viewBox="0 0 200 104" className="w-44 h-24 overflow-visible">
           {Array.from({ length: totalTicks }).map((_, idx) => {
             const angle = Math.PI - (idx / (totalTicks - 1)) * Math.PI;
             const isActive = idx < activeTicks;
@@ -1006,7 +1012,7 @@ export const RadarBloomCard: React.FC<{
   ];
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs hover:shadow-md transition-shadow duration-300 flex flex-col justify-between h-full min-h-[252px]">
+    <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-300 flex flex-col justify-between h-full min-h-[224px]">
       <ChartCardHeader
         title={title}
         subtitle={hoverIdx !== null ? `${rows[hoverIdx].tag} · ${rows[hoverIdx].label}: ${rows[hoverIdx].value}%` : subtitle}
@@ -1117,7 +1123,7 @@ export const LollipopChartCard: React.FC<{
   const maxVal = Math.max(...data.map((d) => d.value), 1);
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs hover:shadow-md transition-shadow duration-300 flex flex-col justify-between h-full min-h-[252px]">
+    <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-300 flex flex-col justify-between h-full min-h-[224px]">
       <ChartCardHeader
         title={title}
         subtitle={hoverIdx !== null && data[hoverIdx] ? `${data[hoverIdx].label}: ${data[hoverIdx].value.toLocaleString('vi-VN')}` : subtitle}
