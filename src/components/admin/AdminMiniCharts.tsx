@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { Y_AXIS_RATIOS, computeNiceYAxisMax, formatYAxisTick } from './chartAxisUtils';
 
 export interface ChartSlice {
@@ -27,7 +27,7 @@ const ChartCardHeader: React.FC<{
 }> = ({ title, subtitle, rightSlot }) => (
   <div className="flex items-start justify-between gap-2 mb-3.5 shrink-0">
     <div className="min-w-0">
-      <h4 className="text-xs font-bold text-slate-800 tracking-tight truncate">{title}</h4>
+      <h4 className="text-[13px] font-extrabold text-slate-900 tracking-tight truncate">{title}</h4>
       {subtitle && <p className="text-[11px] text-slate-400 mt-0.5 truncate">{subtitle}</p>}
     </div>
     {rightSlot && <div className="shrink-0">{rightSlot}</div>}
@@ -35,7 +35,7 @@ const ChartCardHeader: React.FC<{
 );
 
 /**
- * Biểu đồ Donut SVG chuẩn Executive (100% dữ liệu thật) kèm hiệu ứng nổi khối, glow & hover tương tác.
+ * Biểu đồ Donut SVG chuẩn Executive — hiệu ứng gradient, nổi khối & glow khi rê chuột.
  */
 export const DonutChartCard: React.FC<{
   title: string;
@@ -54,6 +54,7 @@ export const DonutChartCard: React.FC<{
   emptyText = 'Chưa có dữ liệu thực tế',
   valueFormatter = fmtCompact,
 }) => {
+  const uid = useId().replace(/:/g, '');
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const total = data.reduce((acc, item) => acc + Math.max(0, item.value), 0);
   const radius = 44;
@@ -64,7 +65,7 @@ export const DonutChartCard: React.FC<{
     .filter((d) => d.value > 0)
     .map((d, idx) => {
       const pct = total > 0 ? d.value / total : 0;
-      const strokeDasharray = `${Math.max(0, pct * circumference - 2.5)} ${circumference}`;
+      const strokeDasharray = `${Math.max(0, pct * circumference - 3)} ${circumference}`;
       const strokeDashoffset = -cumulativePct * circumference;
       cumulativePct += pct;
       return { ...d, idx, pct, strokeDasharray, strokeDashoffset };
@@ -73,13 +74,13 @@ export const DonutChartCard: React.FC<{
   const activeSeg = hoverIdx !== null ? segments.find((s) => s.idx === hoverIdx) : null;
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs hover:shadow-md transition-shadow duration-300 flex flex-col justify-between h-full min-h-[244px]">
+    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs hover:shadow-md transition-shadow duration-300 flex flex-col justify-between h-full min-h-[252px]">
       <ChartCardHeader
         title={title}
         subtitle={activeSeg ? `${activeSeg.label}: ${activeSeg.value.toLocaleString('vi-VN')}` : subtitle}
         rightSlot={
           total > 0 ? (
-            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-[10px] font-bold text-slate-600 tabular-nums">
+            <span className="px-2.5 py-0.5 rounded-full bg-teal-50 text-[10px] font-extrabold text-[#008689] border border-teal-200/70 tabular-nums">
               {valueFormatter(total)}
             </span>
           ) : null
@@ -90,9 +91,17 @@ export const DonutChartCard: React.FC<{
         <div className="flex-1 flex items-center justify-center text-xs text-slate-400">{emptyText}</div>
       ) : (
         <div className="flex-1 flex items-center gap-5">
-          <div className="relative w-32 h-32 shrink-0">
+          <div className="relative w-34 h-34 shrink-0">
             <svg viewBox="0 0 116 116" className="w-full h-full -rotate-90 overflow-visible">
-              <circle cx="58" cy="58" r={radius} fill="none" stroke="#f1f5f9" strokeWidth="13" />
+              <defs>
+                {segments.map((seg) => (
+                  <linearGradient key={seg.idx} id={`donutGrad_${uid}_${seg.idx}`} x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor={seg.color} stopOpacity="1" />
+                    <stop offset="100%" stopColor={seg.color} stopOpacity="0.65" />
+                  </linearGradient>
+                ))}
+              </defs>
+              <circle cx="58" cy="58" r={radius} fill="none" stroke="#f1f5f9" strokeWidth="14" />
               {segments.map((seg) => {
                 const isHovered = hoverIdx === seg.idx;
                 const isDimmed = hoverIdx !== null && !isHovered;
@@ -103,16 +112,16 @@ export const DonutChartCard: React.FC<{
                     cy="58"
                     r={radius}
                     fill="none"
-                    stroke={seg.color}
-                    strokeWidth={isHovered ? '17.5' : '13'}
+                    stroke={`url(#donutGrad_${uid}_${seg.idx})`}
+                    strokeWidth={isHovered ? '18.5' : '14'}
                     strokeLinecap="round"
                     strokeDasharray={seg.strokeDasharray}
                     strokeDashoffset={seg.strokeDashoffset}
                     style={{
-                      opacity: isDimmed ? 0.42 : 1,
-                      filter: isHovered ? `drop-shadow(0 0 6px ${seg.color}88)` : 'none',
+                      opacity: isDimmed ? 0.36 : 1,
+                      filter: isHovered ? `drop-shadow(0 0 8px ${seg.color}88)` : 'none',
                       transformOrigin: '58px 58px',
-                      transform: isHovered ? 'scale(1.035)' : 'scale(1)',
+                      transform: isHovered ? 'scale(1.04)' : 'scale(1)',
                     }}
                     className="transition-all duration-300 ease-out"
                     onMouseEnter={() => setHoverIdx(seg.idx)}
@@ -123,12 +132,12 @@ export const DonutChartCard: React.FC<{
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center px-2">
               <span
-                className="text-sm font-black leading-none tabular-nums transition-all duration-200"
+                className="text-base font-black leading-none tabular-nums transition-all duration-200"
                 style={{ color: activeSeg ? activeSeg.color : '#0f172a' }}
               >
                 {activeSeg ? valueFormatter(activeSeg.value) : centerValue || valueFormatter(total)}
               </span>
-              <span className="text-[10px] font-semibold text-slate-400 mt-1 truncate max-w-[78px]">
+              <span className="text-[10px] font-bold text-slate-400 mt-1 truncate max-w-[78px]">
                 {activeSeg ? `${Math.round(activeSeg.pct * 100)}%` : centerLabel}
               </span>
             </div>
@@ -143,9 +152,9 @@ export const DonutChartCard: React.FC<{
                 <div
                   key={item.label}
                   className={`flex items-center justify-between gap-2 text-[11px] px-2.5 py-1.5 rounded-xl transition-all duration-200 cursor-default ${
-                    isHovered ? 'bg-slate-50 translate-x-1 shadow-2xs ring-1 ring-slate-200/70' : ''
+                    isHovered ? 'bg-slate-50 translate-x-1 shadow-2xs ring-1 ring-slate-200/80' : ''
                   }`}
-                  style={{ opacity: isDimmed ? 0.5 : 1 }}
+                  style={{ opacity: isDimmed ? 0.48 : 1 }}
                   onMouseEnter={() => setHoverIdx(i)}
                   onMouseLeave={() => setHoverIdx(null)}
                 >
@@ -156,11 +165,11 @@ export const DonutChartCard: React.FC<{
                       }`}
                       style={{ backgroundColor: item.color }}
                     />
-                    <span className="text-slate-600 font-medium truncate">{item.label}</span>
+                    <span className="text-slate-600 font-semibold truncate">{item.label}</span>
                   </div>
-                  <span className="font-bold text-slate-800 shrink-0 tabular-nums">
+                  <span className="font-extrabold text-slate-800 shrink-0 tabular-nums">
                     {valueFormatter(item.value)}{' '}
-                    <span className="text-[10px] font-medium text-slate-400">({pct}%)</span>
+                    <span className="text-[10px] font-semibold text-slate-400">({pct}%)</span>
                   </span>
                 </div>
               );
@@ -197,13 +206,13 @@ export const RadialRingsCard: React.FC<{
   const hoveredItem = hoverIdx !== null ? visible[hoverIdx] : null;
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs hover:shadow-md transition-shadow duration-300 flex flex-col justify-between h-full min-h-[244px]">
+    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs hover:shadow-md transition-shadow duration-300 flex flex-col justify-between h-full min-h-[252px]">
       <ChartCardHeader
         title={title}
         subtitle={hoveredItem ? `${hoveredItem.label}: ${hoveredItem.value.toLocaleString('vi-VN')}` : subtitle}
         rightSlot={
           total > 0 ? (
-            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-[10px] font-bold text-slate-600 tabular-nums">
+            <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-[10px] font-extrabold text-slate-700 tabular-nums">
               {valueFormatter(total)}
             </span>
           ) : null
@@ -214,7 +223,7 @@ export const RadialRingsCard: React.FC<{
         <div className="flex-1 flex items-center justify-center text-xs text-slate-400">{emptyText}</div>
       ) : (
         <div className="flex-1 flex items-center gap-5">
-          <div className="relative w-32 h-32 shrink-0">
+          <div className="relative w-34 h-34 shrink-0">
             <svg viewBox="0 0 116 116" className="w-full h-full -rotate-90 overflow-visible">
               {visible.map((item, idx) => {
                 const r = radii[idx] ?? 16;
@@ -228,22 +237,22 @@ export const RadialRingsCard: React.FC<{
                     key={item.label}
                     onMouseEnter={() => setHoverIdx(idx)}
                     onMouseLeave={() => setHoverIdx(null)}
-                    style={{ opacity: isDimmed ? 0.4 : 1 }}
+                    style={{ opacity: isDimmed ? 0.36 : 1 }}
                     className="transition-opacity duration-200"
                   >
-                    <circle cx="58" cy="58" r={r} fill="none" stroke="#f1f5f9" strokeWidth="6.5" />
+                    <circle cx="58" cy="58" r={r} fill="none" stroke="#f1f5f9" strokeWidth="6.8" />
                     <circle
                       cx="58"
                       cy="58"
                       r={r}
                       fill="none"
                       stroke={item.color}
-                      strokeWidth={isHovered ? '8.5' : '6.5'}
+                      strokeWidth={isHovered ? '9' : '6.8'}
                       strokeLinecap="round"
                       strokeDasharray={circ}
                       strokeDashoffset={offset}
                       style={{
-                        filter: isHovered ? `drop-shadow(0 0 5px ${item.color}80)` : 'none',
+                        filter: isHovered ? `drop-shadow(0 0 6px ${item.color}88)` : 'none',
                       }}
                       className="transition-all duration-300 ease-out"
                     />
@@ -253,12 +262,12 @@ export const RadialRingsCard: React.FC<{
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center">
               <span
-                className="text-xs font-black leading-none tabular-nums transition-colors duration-200"
+                className="text-sm font-black leading-none tabular-nums transition-colors duration-200"
                 style={{ color: hoveredItem ? hoveredItem.color : '#1e293b' }}
               >
                 {hoveredItem ? valueFormatter(hoveredItem.value) : valueFormatter(total)}
               </span>
-              <span className="text-[9px] font-semibold text-slate-400 mt-0.5">
+              <span className="text-[9px] font-bold text-slate-400 mt-0.5">
                 {hoveredItem ? `${Math.round((hoveredItem.value / total) * 100)}%` : centerLabel}
               </span>
             </div>
@@ -274,9 +283,9 @@ export const RadialRingsCard: React.FC<{
                   key={item.label}
                   onMouseEnter={() => setHoverIdx(idx)}
                   onMouseLeave={() => setHoverIdx(null)}
-                  style={{ opacity: isDimmed ? 0.5 : 1 }}
+                  style={{ opacity: isDimmed ? 0.48 : 1 }}
                   className={`flex items-center justify-between gap-2 text-[11px] px-2.5 py-1.5 rounded-xl transition-all duration-200 ${
-                    isHovered ? 'bg-slate-50 translate-x-1 shadow-2xs ring-1 ring-slate-200/70' : ''
+                    isHovered ? 'bg-slate-50 translate-x-1 shadow-2xs ring-1 ring-slate-200/80' : ''
                   }`}
                 >
                   <span className="flex items-center gap-2 min-w-0">
@@ -286,11 +295,11 @@ export const RadialRingsCard: React.FC<{
                       }`}
                       style={{ backgroundColor: item.color }}
                     />
-                    <span className="font-medium text-slate-600 truncate">{item.label}</span>
+                    <span className="font-semibold text-slate-600 truncate">{item.label}</span>
                   </span>
-                  <span className="font-bold text-slate-800 shrink-0 tabular-nums">
+                  <span className="font-extrabold text-slate-800 shrink-0 tabular-nums">
                     {valueFormatter(item.value)}{' '}
-                    <span className="text-[10px] font-medium text-slate-400">({pct}%)</span>
+                    <span className="text-[10px] font-semibold text-slate-400">({pct}%)</span>
                   </span>
                 </div>
               );
@@ -303,7 +312,7 @@ export const RadialRingsCard: React.FC<{
 };
 
 /**
- * Biểu đồ Cột Capsule kết hợp Đường Xu Hướng (Combo Gradient Pill-Column + Spline Overlay) — thay thế cột đơn giản, có tooltip động khi rê chuột.
+ * Biểu đồ Cột Kẻ Sọc Chéo & Nhãn Pill Nổi (Salesly-style Hatched Gradient Columns + Floating Badges).
  */
 export const VerticalBarChartCard: React.FC<{
   title: string;
@@ -318,17 +327,19 @@ export const VerticalBarChartCard: React.FC<{
   emptyText = 'Chưa có dữ liệu thực tế',
   valueFormatter = fmtCompact,
 }) => {
+  const uid = useId().replace(/:/g, '');
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const maxVal = Math.max(...data.map((d) => d.value), 0);
   const total = data.reduce((s, d) => s + Math.max(0, d.value), 0);
+  const peakIdx = data.reduce((best, d, i) => (d.value > (data[best]?.value ?? -1) ? i : best), 0);
+  const activeIdx = hoverIdx !== null ? hoverIdx : peakIdx;
   const hovered = hoverIdx !== null ? data[hoverIdx] : null;
 
-  // Build SVG spline overlay across column centers
-  const w = 320;
-  const h = 136;
-  const padX = 24;
-  const padTop = 22;
-  const padBottom = 22;
+  const w = 340;
+  const h = 152;
+  const padX = 28;
+  const padTop = 30;
+  const padBottom = 24;
   const plotW = w - padX * 2;
   const plotH = h - padTop - padBottom;
   const baselineY = h - padBottom;
@@ -341,19 +352,8 @@ export const VerticalBarChartCard: React.FC<{
     return { ...d, idx, x, y, ratio };
   });
 
-  let splinePath = '';
-  if (points.length > 1) {
-    splinePath = `M${points[0].x.toFixed(1)},${points[0].y.toFixed(1)}`;
-    for (let i = 0; i < points.length - 1; i++) {
-      const p0 = points[i];
-      const p1 = points[i + 1];
-      const cx = ((p0.x + p1.x) / 2).toFixed(1);
-      splinePath += ` C${cx},${p0.y.toFixed(1)} ${cx},${p1.y.toFixed(1)} ${p1.x.toFixed(1)},${p1.y.toFixed(1)}`;
-    }
-  }
-
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs hover:shadow-md transition-shadow duration-300 flex flex-col justify-between h-full min-h-[244px]">
+    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs hover:shadow-md transition-shadow duration-300 flex flex-col justify-between h-full min-h-[252px]">
       <ChartCardHeader
         title={title}
         subtitle={
@@ -363,7 +363,7 @@ export const VerticalBarChartCard: React.FC<{
         }
         rightSlot={
           total > 0 ? (
-            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-[10px] font-bold text-slate-600 tabular-nums">
+            <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-[10px] font-extrabold text-slate-700 tabular-nums">
               {valueFormatter(total)}
             </span>
           ) : null
@@ -374,17 +374,19 @@ export const VerticalBarChartCard: React.FC<{
         <div className="flex-1 flex items-center justify-center text-xs text-slate-400">{emptyText}</div>
       ) : (
         <div className="flex-1 flex flex-col justify-end pt-1 relative">
-          <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-36 overflow-visible">
+          <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-40 overflow-visible">
             <defs>
+              <pattern id={`hatch_${uid}`} width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+                <line x1="0" y1="0" x2="0" y2="6" stroke="#ffffff" strokeWidth="2.2" strokeOpacity="0.28" />
+              </pattern>
               {points.map((p) => (
-                <linearGradient key={`barGrad_${p.idx}`} id={`barGrad_${title.replace(/[^a-zA-Z0-9]/g, '')}_${p.idx}`} x1="0" y1="0" x2="0" y2="1">
+                <linearGradient key={p.idx} id={`colGrad_${uid}_${p.idx}`} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor={p.color} stopOpacity="1" />
-                  <stop offset="100%" stopColor={p.color} stopOpacity="0.28" />
+                  <stop offset="100%" stopColor={p.color} stopOpacity="0.55" />
                 </linearGradient>
               ))}
             </defs>
 
-            {/* Horizontal dashed guides */}
             {[0, 0.5, 1].map((r) => {
               const gy = baselineY - r * plotH;
               return (
@@ -401,14 +403,16 @@ export const VerticalBarChartCard: React.FC<{
               );
             })}
 
-            {/* Capsule columns */}
             {points.map((p) => {
+              const isFocus = activeIdx === p.idx;
               const isHovered = hoverIdx === p.idx;
               const isDimmed = hoverIdx !== null && !isHovered;
-              const barW = Math.min(28, Math.max(12, Math.floor(plotW / Math.max(data.length * 2.1, 3))));
-              const barH = Math.max(6, baselineY - p.y);
+              const barW = Math.min(34, Math.max(16, Math.floor(plotW / Math.max(data.length * 1.85, 3))));
+              const barH = Math.max(10, baselineY - p.y);
               const barY = baselineY - barH;
-              const gradId = `barGrad_${title.replace(/[^a-zA-Z0-9]/g, '')}_${p.idx}`;
+              const badgeText = valueFormatter(p.value);
+              const badgeW = Math.max(30, badgeText.length * 6.4 + 12);
+
               return (
                 <g
                   key={p.label}
@@ -417,86 +421,71 @@ export const VerticalBarChartCard: React.FC<{
                   style={{ opacity: isDimmed ? 0.42 : 1 }}
                   className="transition-opacity duration-200"
                 >
-                  {/* Hover column spotlight backdrop */}
-                  {isHovered && (
-                    <rect
-                      x={p.x - barW / 2 - 5}
-                      y={padTop - 4}
-                      width={barW + 10}
-                      height={plotH + 8}
-                      rx="10"
-                      fill={p.color}
-                      fillOpacity="0.08"
-                    />
-                  )}
+                  {/* Base gradient column */}
                   <rect
                     x={p.x - barW / 2}
                     y={barY}
                     width={barW}
                     height={barH}
-                    rx={Math.min(8, barW / 2)}
-                    fill={`url(#${gradId})`}
+                    rx="7"
+                    fill={`url(#colGrad_${uid}_${p.idx})`}
+                    fillOpacity={isFocus ? 1 : 0.35}
                     style={{
                       transformOrigin: `${p.x}px ${baselineY}px`,
-                      transform: isHovered ? 'scaleY(1.04) scaleX(1.08)' : 'scale(1)',
-                      filter: isHovered ? `drop-shadow(0 4px 10px ${p.color}55)` : 'none',
+                      transform: isHovered ? 'scaleY(1.05) scaleX(1.08)' : 'scale(1)',
+                      filter: isFocus ? `drop-shadow(0 6px 12px ${p.color}44)` : 'none',
                     }}
                     className="transition-all duration-300 ease-out"
                   />
-                  {/* Value badge */}
-                  <text
-                    x={p.x}
-                    y={Math.max(12, barY - 7)}
-                    textAnchor="middle"
-                    fontSize={isHovered ? '10.5' : '9.5'}
-                    fontWeight="800"
-                    fill={isHovered ? p.color : '#334155'}
-                    className="transition-all duration-200"
+                  {/* Diagonal hatched stripe overlay */}
+                  <rect
+                    x={p.x - barW / 2}
+                    y={barY}
+                    width={barW}
+                    height={barH}
+                    rx="7"
+                    fill={`url(#hatch_${uid})`}
+                    className="pointer-events-none"
+                  />
+
+                  {/* Floating pill badge above column */}
+                  <g
+                    transform={`translate(${p.x - badgeW / 2}, ${Math.max(2, barY - 24)})`}
+                    className="transition-transform duration-300 pointer-events-none"
                   >
-                    {valueFormatter(p.value)}
-                  </text>
+                    <rect
+                      width={badgeW}
+                      height="18"
+                      rx="9"
+                      fill={isFocus ? p.color : '#f1f5f9'}
+                      stroke={isFocus ? p.color : '#e2e8f0'}
+                      strokeWidth="1"
+                    />
+                    <text
+                      x={badgeW / 2}
+                      y="12.5"
+                      textAnchor="middle"
+                      fontSize="9"
+                      fontWeight="800"
+                      fill={isFocus ? '#ffffff' : '#334155'}
+                    >
+                      {badgeText}
+                    </text>
+                  </g>
+
                   {/* X-axis label */}
                   <text
                     x={p.x}
-                    y={h - 5}
+                    y={h - 6}
                     textAnchor="middle"
                     fontSize="9.5"
-                    fontWeight={isHovered ? '700' : '600'}
-                    fill={isHovered ? '#0f172a' : '#64748b'}
+                    fontWeight={isFocus ? '800' : '600'}
+                    fill={isFocus ? '#0f172a' : '#64748b'}
                   >
                     {p.label.length > 10 ? `${p.label.slice(0, 9)}…` : p.label}
                   </text>
-                  {/* Invisible wider hit zone */}
-                  <rect x={p.x - 22} y={0} width={44} height={h} fill="transparent" />
+                  <rect x={p.x - 24} y={0} width={48} height={h} fill="transparent" />
                 </g>
-              );
-            })}
-
-            {/* Connecting smooth trend spline */}
-            {splinePath && (
-              <path
-                d={splinePath}
-                fill="none"
-                stroke="#0f172a"
-                strokeOpacity="0.18"
-                strokeWidth="1.6"
-                strokeDasharray="3 3"
-                className="pointer-events-none"
-              />
-            )}
-            {points.map((p) => {
-              const isHovered = hoverIdx === p.idx;
-              return (
-                <circle
-                  key={`dot-${p.idx}`}
-                  cx={p.x}
-                  cy={p.y}
-                  r={isHovered ? 4.5 : 2.6}
-                  fill="#ffffff"
-                  stroke={p.color}
-                  strokeWidth={isHovered ? 2.5 : 1.8}
-                  className="pointer-events-none transition-all duration-200"
-                />
               );
             })}
           </svg>
@@ -507,7 +496,7 @@ export const VerticalBarChartCard: React.FC<{
 };
 
 /**
- * Biểu đồ Thanh Capsule Nổi & Chấm Đích (Interactive Spotlight Lollipop-Capsule Chart) — thay thế thanh ngang đơn giản.
+ * Biểu đồ Thanh Kẻ Sọc Chéo Dày & Badge % (Salesly-style Hatched Gradient Progress Bars).
  */
 export const HorizontalBarChartCard: React.FC<{
   title: string;
@@ -529,7 +518,7 @@ export const HorizontalBarChartCard: React.FC<{
   const total = data.reduce((s, d) => s + Math.max(0, d.value), 0);
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs hover:shadow-md transition-shadow duration-300 flex flex-col justify-between h-full min-h-[244px]">
+    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs hover:shadow-md transition-shadow duration-300 flex flex-col justify-between h-full min-h-[252px]">
       <ChartCardHeader
         title={title}
         subtitle={
@@ -541,7 +530,7 @@ export const HorizontalBarChartCard: React.FC<{
         }
         rightSlot={
           total > 0 ? (
-            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-[10px] font-bold text-slate-600 tabular-nums">
+            <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-[10px] font-extrabold text-slate-700 tabular-nums">
               {valueFormatter(total)}
             </span>
           ) : null
@@ -553,7 +542,7 @@ export const HorizontalBarChartCard: React.FC<{
       ) : (
         <div className="flex-1 flex flex-col justify-center space-y-2.5">
           {data.map((item, idx) => {
-            const pct = Math.max(6, Math.min(100, Math.round((item.value / maxVal) * 100)));
+            const pct = Math.max(8, Math.min(100, Math.round((item.value / maxVal) * 100)));
             const sharePct = total > 0 ? Math.round((item.value / total) * 100) : 0;
             const interactive = Boolean(onItemClick);
             const isHovered = hoverIdx === idx;
@@ -564,14 +553,14 @@ export const HorizontalBarChartCard: React.FC<{
                 onClick={interactive ? () => onItemClick?.(item) : undefined}
                 onMouseEnter={() => setHoverIdx(idx)}
                 onMouseLeave={() => setHoverIdx(null)}
-                style={{ opacity: isDimmed ? 0.48 : 1 }}
-                className={`px-2 py-1.5 -mx-2 rounded-xl transition-all duration-200 ${
+                style={{ opacity: isDimmed ? 0.45 : 1 }}
+                className={`px-2.5 py-1.5 -mx-2.5 rounded-xl transition-all duration-200 ${
                   interactive ? 'cursor-pointer' : ''
-                } ${isHovered ? 'bg-slate-50/90 translate-x-1 shadow-2xs ring-1 ring-slate-200/70' : ''}`}
+                } ${isHovered ? 'bg-slate-50 translate-x-1 shadow-2xs ring-1 ring-slate-200/80' : ''}`}
               >
                 <div className="flex items-center justify-between text-[11px] mb-1.5 gap-2">
                   <span
-                    className={`font-semibold truncate transition-colors ${
+                    className={`font-bold truncate transition-colors ${
                       isHovered ? 'text-slate-950' : 'text-slate-700'
                     }`}
                     title={item.label}
@@ -579,29 +568,26 @@ export const HorizontalBarChartCard: React.FC<{
                     {item.label}
                     {item.sublabel && <span className="text-[10px] font-normal text-slate-400 ml-1.5">{item.sublabel}</span>}
                   </span>
-                  <span className="font-bold shrink-0 tabular-nums flex items-center gap-1.5" style={{ color: isHovered ? item.color : '#1e293b' }}>
+                  <span className="font-extrabold shrink-0 tabular-nums flex items-center gap-1.5" style={{ color: isHovered ? item.color : '#0f172a' }}>
                     {valueFormatter(item.value)}
-                    <span className="text-[9.5px] font-semibold px-1.5 py-0.2 rounded bg-slate-100 text-slate-500">
+                    <span
+                      className="text-[9.5px] font-bold px-1.5 py-0.5 rounded-full"
+                      style={{
+                        backgroundColor: `${item.color}18`,
+                        color: item.color,
+                      }}
+                    >
                       {sharePct}%
                     </span>
                   </span>
                 </div>
-                <div className="relative w-full h-2.5 rounded-full bg-slate-100 flex items-center">
+                <div className="relative w-full h-3.5 rounded-lg bg-slate-100 overflow-hidden">
                   <div
-                    className="h-full rounded-full transition-all duration-300 ease-out"
+                    className="h-full rounded-lg transition-all duration-300 ease-out relative"
                     style={{
                       width: `${pct}%`,
-                      background: `linear-gradient(90deg, ${item.color}88 0%, ${item.color} 100%)`,
-                      boxShadow: isHovered ? `0 0 10px ${item.color}66` : 'none',
-                    }}
-                  />
-                  <span
-                    className={`absolute w-3.5 h-3.5 rounded-full border-2 border-white shadow-xs transition-all duration-300 ${
-                      isHovered ? 'scale-125' : 'scale-100'
-                    }`}
-                    style={{
-                      left: `calc(${pct}% - 7px)`,
-                      backgroundColor: item.color,
+                      backgroundImage: `repeating-linear-gradient(-45deg, rgba(255,255,255,0.22) 0px, rgba(255,255,255,0.22) 4px, transparent 4px, transparent 8px), linear-gradient(90deg, ${item.color}aa 0%, ${item.color} 100%)`,
+                      boxShadow: isHovered ? `0 2px 10px ${item.color}55` : 'none',
                     }}
                   />
                 </div>
@@ -636,12 +622,13 @@ export const AreaTrendChartCard: React.FC<{
   secondaryLabel,
   emptyText = 'Chưa có chuỗi thời gian thực tế',
 }) => {
+  const uid = useId().replace(/:/g, '');
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const w = 320;
-  const h = 144;
+  const h = 148;
   const padLeft = 40;
   const padRight = 10;
-  const padTop = 14;
+  const padTop = 16;
   const padBottom = 14;
   const plotW = w - padLeft - padRight;
   const plotH = h - padTop - padBottom;
@@ -678,14 +665,14 @@ export const AreaTrendChartCard: React.FC<{
   const primary = buildSmoothPath(points.map((p) => p.value));
   const hasSecondary = Boolean(secondaryLabel) && points.some((p) => p.secondaryValue !== undefined);
   const secondary = hasSecondary ? buildSmoothPath(points.map((p) => p.secondaryValue ?? 0)) : null;
-  const gradId = `areaGrad_${title.replace(/[^a-zA-Z0-9]/g, '')}`;
+  const gradId = `areaGrad_${uid}`;
 
   const activePoint = hoverIdx !== null ? points[hoverIdx] : null;
   const activeCoord = hoverIdx !== null ? primary.coords[hoverIdx] : null;
   const activeSecCoord = hoverIdx !== null && secondary ? secondary.coords[hoverIdx] : null;
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs hover:shadow-md transition-shadow duration-300 flex flex-col justify-between h-full min-h-[244px]">
+    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs hover:shadow-md transition-shadow duration-300 flex flex-col justify-between h-full min-h-[252px]">
       <ChartCardHeader
         title={title}
         subtitle={
@@ -698,7 +685,7 @@ export const AreaTrendChartCard: React.FC<{
             : subtitle
         }
         rightSlot={
-          <div className="flex items-center gap-2.5 text-[10px] font-semibold">
+          <div className="flex items-center gap-2.5 text-[10px] font-bold">
             <span className="flex items-center gap-1 text-slate-600">
               <span className="w-2 h-2 rounded-full" style={{ backgroundColor: color }} />
               {primaryLabel}
@@ -720,8 +707,8 @@ export const AreaTrendChartCard: React.FC<{
           <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-36 overflow-visible">
             <defs>
               <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={color} stopOpacity="0.28" />
-                <stop offset="100%" stopColor={color} stopOpacity="0.01" />
+                <stop offset="0%" stopColor={color} stopOpacity="0.32" />
+                <stop offset="100%" stopColor={color} stopOpacity="0.02" />
               </linearGradient>
             </defs>
             {Y_AXIS_RATIOS.map((r) => {
@@ -756,7 +743,6 @@ export const AreaTrendChartCard: React.FC<{
             })}
             <line x1={padLeft} y1={padTop} x2={padLeft} y2={baselineY} stroke="#e2e8f0" strokeWidth="1.2" />
 
-            {/* Vertical hover crosshair */}
             {activeCoord && (
               <line
                 x1={activeCoord.x}
@@ -764,8 +750,8 @@ export const AreaTrendChartCard: React.FC<{
                 x2={activeCoord.x}
                 y2={baselineY}
                 stroke={color}
-                strokeOpacity="0.35"
-                strokeWidth="1.2"
+                strokeOpacity="0.4"
+                strokeWidth="1.3"
                 strokeDasharray="3 3"
               />
             )}
@@ -776,9 +762,9 @@ export const AreaTrendChartCard: React.FC<{
                 d={primary.line}
                 fill="none"
                 stroke={color}
-                strokeWidth="2.5"
+                strokeWidth="2.6"
                 strokeLinecap="round"
-                style={{ filter: hoverIdx !== null ? `drop-shadow(0 2px 6px ${color}44)` : 'none' }}
+                style={{ filter: hoverIdx !== null ? `drop-shadow(0 2px 8px ${color}44)` : 'none' }}
               />
             )}
             {secondary?.line && (
@@ -804,19 +790,19 @@ export const AreaTrendChartCard: React.FC<{
                     <circle
                       cx={c.x}
                       cy={c.y}
-                      r="9"
+                      r="9.5"
                       fill={color}
-                      fillOpacity="0.18"
+                      fillOpacity="0.2"
                       className="transition-all duration-150"
                     />
                   )}
                   <circle
                     cx={c.x}
                     cy={c.y}
-                    r={isHovered ? '5' : '3.2'}
+                    r={isHovered ? '5.2' : '3.2'}
                     fill="#ffffff"
                     stroke={color}
-                    strokeWidth={isHovered ? '2.5' : '2'}
+                    strokeWidth={isHovered ? '2.6' : '2'}
                     className="transition-all duration-150"
                   />
                   {activeSecCoord && isHovered && (
@@ -834,17 +820,16 @@ export const AreaTrendChartCard: React.FC<{
               );
             })}
 
-            {/* Floating SVG Tooltip on hover */}
             {activePoint && activeCoord && (
               <g
-                transform={`translate(${Math.min(w - 94, Math.max(padLeft + 4, activeCoord.x - 42))}, ${Math.max(
+                transform={`translate(${Math.min(w - 98, Math.max(padLeft + 4, activeCoord.x - 44))}, ${Math.max(
                   2,
                   activeCoord.y - 30
                 )})`}
                 className="pointer-events-none"
               >
-                <rect width="88" height="22" rx="6" fill="#0f172a" fillOpacity="0.92" />
-                <text x="44" y="14" textAnchor="middle" fill="#ffffff" fontSize="9" fontWeight="700">
+                <rect width="92" height="22" rx="7" fill="#0f172a" fillOpacity="0.93" />
+                <text x="46" y="14" textAnchor="middle" fill="#ffffff" fontSize="9" fontWeight="700">
                   {`${activePoint.label}: ${fmtCompact(activePoint.value)}`}
                 </text>
               </g>
@@ -862,7 +847,7 @@ export const AreaTrendChartCard: React.FC<{
 };
 
 /**
- * Biểu đồ Đồng hồ Bán Nguyệt (Semi-Circle Arc Gauge) — có điểm sáng cuối cung & hiệu ứng phóng nhẹ khi hover.
+ * Biểu đồ Đồng hồ Vạch Khối Chia Tách 28 Thanh (Salesly-style Segmented Radial Arc Gauge) — tương tác từng vạch khi rê chuột.
  */
 export const SemiGaugeCard: React.FC<{
   title: string;
@@ -882,87 +867,90 @@ export const SemiGaugeCard: React.FC<{
   footerStats = [],
 }) => {
   const [hovered, setHovered] = useState(false);
+  const [hoverTick, setHoverTick] = useState<number | null>(null);
   const clamped = Math.max(0, Math.min(100, percent));
-  const r = 48;
-  const halfCirc = Math.PI * r;
-  const dashOffset = halfCirc * (1 - clamped / 100);
-  const gId = `gauge_${title.replace(/[^a-zA-Z0-9]/g, '')}`;
-  const angleRad = Math.PI * (1 - clamped / 100);
-  const tipX = 64 + r * Math.cos(angleRad);
-  const tipY = 64 - r * Math.sin(angleRad);
+  const totalTicks = 28;
+  const activeTicks = Math.round((clamped / 100) * totalTicks);
+  const cx = 100;
+  const cy = 94;
+  const rInner = 56;
+  const rOuter = 78;
+
+  const tickPalette = ['#0284c7', '#008689', '#0d9488', '#10b981', '#34d399'];
 
   return (
     <div
-      className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs hover:shadow-md transition-shadow duration-300 flex flex-col justify-between h-full min-h-[244px]"
+      className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs hover:shadow-md transition-shadow duration-300 flex flex-col justify-between h-full min-h-[252px]"
       onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
+      onMouseLeave={() => {
+        setHovered(false);
+        setHoverTick(null);
+      }}
     >
       <ChartCardHeader
         title={title}
         subtitle={subtitle}
         rightSlot={
           <span
-            className="px-2 py-0.5 rounded-md text-[10px] font-bold tabular-nums transition-colors duration-200"
+            className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums transition-colors duration-200"
             style={{
-              backgroundColor: hovered ? `${color}18` : '#f1f5f9',
-              color: hovered ? color : '#475569',
+              backgroundColor: hovered ? `${color}20` : '#f1f5f9',
+              color: hovered ? color : '#334155',
             }}
           >
-            {clamped}%
+            {hoverTick !== null ? `${Math.round(((hoverTick + 1) / totalTicks) * 100)}%` : `${clamped}%`}
           </span>
         }
       />
 
-      <div className="relative flex-1 flex flex-col items-center justify-center">
-        <svg viewBox="0 0 128 74" className="w-44 h-28 overflow-visible">
-          <defs>
-            <linearGradient id={gId} x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor={color} stopOpacity="0.65" />
-              <stop offset="100%" stopColor={color} stopOpacity="1" />
-            </linearGradient>
-          </defs>
-          <path
-            d="M 16 64 A 48 48 0 0 1 112 64"
-            fill="none"
-            stroke="#f1f5f9"
-            strokeWidth="12"
-            strokeLinecap="round"
-          />
-          <path
-            d="M 16 64 A 48 48 0 0 1 112 64"
-            fill="none"
-            stroke={`url(#${gId})`}
-            strokeWidth={hovered ? '14' : '12'}
-            strokeLinecap="round"
-            strokeDasharray={halfCirc}
-            strokeDashoffset={dashOffset}
-            style={{ filter: hovered ? `drop-shadow(0 0 6px ${color}66)` : 'none' }}
-            className="transition-all duration-500 ease-out"
-          />
-          {hovered && (
-            <circle cx={tipX} cy={tipY} r="9" fill={color} fillOpacity="0.2" className="transition-all duration-300" />
-          )}
-          <circle
-            cx={tipX}
-            cy={tipY}
-            r={hovered ? '5' : '3.8'}
-            fill="#ffffff"
-            stroke={color}
-            strokeWidth="2.4"
-            className="transition-all duration-300"
-          />
+      <div className="relative flex-1 flex flex-col items-center justify-center pt-1">
+        <svg viewBox="0 0 200 104" className="w-56 h-28 overflow-visible">
+          {Array.from({ length: totalTicks }).map((_, idx) => {
+            const angle = Math.PI - (idx / (totalTicks - 1)) * Math.PI;
+            const isActive = idx < activeTicks;
+            const isTickHovered = hoverTick === idx;
+            const extraOut = isTickHovered ? 6 : hovered && isActive ? 2 : 0;
+            const x1 = cx + rInner * Math.cos(angle);
+            const y1 = cy - rInner * Math.sin(angle);
+            const x2 = cx + (rOuter + extraOut) * Math.cos(angle);
+            const y2 = cy - (rOuter + extraOut) * Math.sin(angle);
+            const segColor = isActive
+              ? tickPalette[Math.min(tickPalette.length - 1, Math.floor((idx / totalTicks) * tickPalette.length))]
+              : '#e2e8f0';
+
+            return (
+              <line
+                key={idx}
+                x1={x1.toFixed(1)}
+                y1={y1.toFixed(1)}
+                x2={x2.toFixed(1)}
+                y2={y2.toFixed(1)}
+                stroke={isTickHovered ? color : segColor}
+                strokeWidth={isTickHovered ? '5.6' : '4.4'}
+                strokeLinecap="round"
+                style={{
+                  opacity: isActive ? 1 : 0.65,
+                  filter: isTickHovered || (hovered && isActive && idx === activeTicks - 1) ? `drop-shadow(0 0 5px ${color}88)` : 'none',
+                }}
+                className="transition-all duration-200"
+                onMouseEnter={() => setHoverTick(idx)}
+              />
+            );
+          })}
         </svg>
-        <div className="absolute bottom-2 text-center">
-          <div className="text-lg font-black text-slate-900 leading-none tabular-nums">{displayValue}</div>
-          {displaySub && <div className="text-[10px] font-medium text-slate-400 mt-1">{displaySub}</div>}
+        <div className="absolute bottom-1 text-center pointer-events-none">
+          <div className="text-2xl font-black text-slate-900 leading-none tabular-nums tracking-tight">
+            {displayValue}
+          </div>
+          {displaySub && <div className="text-[10.5px] font-semibold text-slate-400 mt-1">{displaySub}</div>}
         </div>
       </div>
 
       {footerStats.length > 0 && (
         <div className="grid grid-cols-2 gap-2.5 pt-3 mt-2 border-t border-slate-100 shrink-0">
           {footerStats.map((st) => (
-            <div key={st.label} className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-slate-50/80">
-              <span className="text-[10px] text-slate-500 truncate">{st.label}</span>
+            <div key={st.label} className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-slate-50/90 border border-slate-100">
+              <span className="text-[10px] font-medium text-slate-500 truncate">{st.label}</span>
               <span className={`text-xs font-extrabold tabular-nums ${st.tone || 'text-slate-800'}`}>{st.value}</span>
             </div>
           ))}
@@ -973,7 +961,7 @@ export const SemiGaugeCard: React.FC<{
 };
 
 /**
- * Biểu đồ Phân Bổ Gọn (Grid Progress Cards — nâng cấp sang Capsule + Spline Combo Chart).
+ * Biểu đồ Phân Bổ Gọn (Grid Progress Cards — dùng Hatched Gradient Columns + Floating Badges).
  */
 export const StackedSegmentBarCard: React.FC<{
   title: string;
@@ -1018,7 +1006,7 @@ export const RadarBloomCard: React.FC<{
   ];
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs hover:shadow-md transition-shadow duration-300 flex flex-col justify-between h-full min-h-[244px]">
+    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs hover:shadow-md transition-shadow duration-300 flex flex-col justify-between h-full min-h-[252px]">
       <ChartCardHeader
         title={title}
         subtitle={hoverIdx !== null ? `${rows[hoverIdx].tag} · ${rows[hoverIdx].label}: ${rows[hoverIdx].value}%` : subtitle}
@@ -1044,9 +1032,9 @@ export const RadarBloomCard: React.FC<{
           <polygon
             points={polyPoints}
             fill="#008689"
-            fillOpacity={hoverIdx !== null ? '0.26' : '0.18'}
+            fillOpacity={hoverIdx !== null ? '0.28' : '0.18'}
             stroke="#008689"
-            strokeWidth="2.2"
+            strokeWidth="2.4"
             className="transition-all duration-300"
           />
           {rows.map((node, idx) => {
@@ -1058,11 +1046,11 @@ export const RadarBloomCard: React.FC<{
                 onMouseEnter={() => setHoverIdx(idx)}
                 onMouseLeave={() => setHoverIdx(null)}
               >
-                {isHovered && <circle cx={x} cy={y} r="9" fill={node.color} fillOpacity="0.22" />}
+                {isHovered && <circle cx={x} cy={y} r="9.5" fill={node.color} fillOpacity="0.24" />}
                 <circle
                   cx={x}
                   cy={y}
-                  r={isHovered ? '5.2' : '3.6'}
+                  r={isHovered ? '5.4' : '3.8'}
                   fill={node.color}
                   stroke="#fff"
                   strokeWidth="1.6"
@@ -1089,17 +1077,17 @@ export const RadarBloomCard: React.FC<{
                 onMouseLeave={() => setHoverIdx(null)}
                 style={{ opacity: isDimmed ? 0.48 : 1 }}
                 className={`flex items-center justify-between gap-2 px-2 py-1 rounded-lg transition-all duration-200 ${
-                  isHovered ? 'bg-slate-50 translate-x-1 ring-1 ring-slate-200/70' : ''
+                  isHovered ? 'bg-slate-50 translate-x-1 ring-1 ring-slate-200/80' : ''
                 }`}
               >
-                <span className="flex items-center gap-1.5 text-slate-600 font-medium truncate">
+                <span className="flex items-center gap-1.5 text-slate-600 font-semibold truncate">
                   <span
                     className={`w-2 h-2 rounded-full shrink-0 transition-transform ${isHovered ? 'scale-125' : ''}`}
                     style={{ backgroundColor: row.color }}
                   />
                   {row.label}
                 </span>
-                <span className="font-bold text-slate-800 tabular-nums shrink-0">{row.value}%</span>
+                <span className="font-extrabold text-slate-800 tabular-nums shrink-0">{row.value}%</span>
               </div>
             );
           })}
@@ -1129,7 +1117,7 @@ export const LollipopChartCard: React.FC<{
   const maxVal = Math.max(...data.map((d) => d.value), 1);
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs hover:shadow-md transition-shadow duration-300 flex flex-col justify-between h-full min-h-[244px]">
+    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs hover:shadow-md transition-shadow duration-300 flex flex-col justify-between h-full min-h-[252px]">
       <ChartCardHeader
         title={title}
         subtitle={hoverIdx !== null && data[hoverIdx] ? `${data[hoverIdx].label}: ${data[hoverIdx].value.toLocaleString('vi-VN')}` : subtitle}
@@ -1162,22 +1150,22 @@ export const LollipopChartCard: React.FC<{
                     className="absolute left-0 rounded-full transition-all duration-300"
                     style={{
                       width: `${pct}%`,
-                      height: isHovered ? '4px' : '3px',
+                      height: isHovered ? '4.5px' : '3px',
                       backgroundColor: item.color,
                       boxShadow: isHovered ? `0 0 8px ${item.color}66` : 'none',
                     }}
                   />
                   <span
-                    className={`absolute w-3 h-3 rounded-full border-2 border-white shadow-xs transition-all duration-300 ${
+                    className={`absolute w-3.5 h-3.5 rounded-full border-2 border-white shadow-xs transition-all duration-300 ${
                       isHovered ? 'scale-125' : ''
                     }`}
                     style={{
-                      left: `calc(${pct}% - 6px)`,
+                      left: `calc(${pct}% - 7px)`,
                       backgroundColor: item.color,
                     }}
                   />
                 </div>
-                <span className="w-16 text-right font-bold shrink-0 tabular-nums" style={{ color: isHovered ? item.color : '#1e293b' }}>
+                <span className="w-16 text-right font-extrabold shrink-0 tabular-nums" style={{ color: isHovered ? item.color : '#1e293b' }}>
                   {valueFormatter(item.value)}
                 </span>
               </div>

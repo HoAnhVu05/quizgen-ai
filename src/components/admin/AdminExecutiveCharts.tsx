@@ -684,17 +684,24 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
           <div className="space-y-3 my-auto">
             {(chartsData.funnel || []).map((f, idx) => {
               const pct = Math.max(10, Math.round((f.count / funnelMax) * 100));
-              const colors = ['bg-sky-500', 'bg-teal-500', 'bg-[#008689]', 'bg-indigo-500', 'bg-emerald-500'];
+              const colors = ['#0ea5e9', '#14b8a6', '#008689', '#6366f1', '#10b981'];
+              const barColor = colors[idx % colors.length];
               return (
-                <div key={f.stage} className="space-y-1">
+                <div key={f.stage} className="space-y-1.5 group px-2 py-1 -mx-2 rounded-xl hover:bg-slate-50 transition-all duration-200">
                   <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-semibold text-slate-700 truncate">{f.stage}</span>
-                    <span className="font-mono font-bold text-slate-900">
+                    <span className="font-bold text-slate-700 group-hover:text-slate-950 truncate">{f.stage}</span>
+                    <span className="font-mono font-extrabold text-slate-900">
                       {f.count.toLocaleString('vi-VN')} <span className="text-slate-400 font-normal">{f.unit}</span>
                     </span>
                   </div>
-                  <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
-                    <div className={`h-full rounded-full transition-all duration-500 ${colors[idx % colors.length]}`} style={{ width: `${pct}%` }} />
+                  <div className="h-3.5 w-full bg-slate-100 rounded-lg overflow-hidden">
+                    <div
+                      className="h-full rounded-lg transition-all duration-500 group-hover:brightness-105"
+                      style={{
+                        width: `${pct}%`,
+                        backgroundImage: `repeating-linear-gradient(-45deg, rgba(255,255,255,0.22) 0px, rgba(255,255,255,0.22) 4px, transparent 4px, transparent 8px), linear-gradient(90deg, ${barColor}aa 0%, ${barColor} 100%)`,
+                      }}
+                    />
                   </div>
                 </div>
               );
