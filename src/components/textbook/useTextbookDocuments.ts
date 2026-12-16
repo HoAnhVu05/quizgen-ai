@@ -152,6 +152,7 @@ export function useTextbookDocuments({
   const [lineageModalBook, setLineageModalBook] = useState<TextbookFile | null>(null);
   const [ocrConfirmBook, setOcrConfirmBook] = useState<TextbookFile | null>(null);
   const [isSubmittingOcrConfirm, setIsSubmittingOcrConfirm] = useState(false);
+  const [retryingDocId, setRetryingDocId] = useState<string | null>(null);
   const seenOcrConfirmIdsRef = useRef<Set<string>>(new Set());
   const seenParseWarnIdsRef = useRef<Set<string>>(new Set());
   const activeXhrRef = useRef<XMLHttpRequest | null>(null);
@@ -798,6 +799,38 @@ export function useTextbookDocuments({
     }
   };
 
+  const handleRetryScan = async (book: TextbookFile) => {
+    setRetryingDocId(book.id);
+    try {
+      const res = await apiClient.fetch(`${API_BASE}/documents/documents/${book.id}/retry-scan`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.detail || 'Không thể chạy quét lại tài liệu này.');
+      }
+      setTextbooks((prev) =>
+        prev.map((item) =>
+          item.id === book.id
+            ? {
+                ...item,
+                status: 'screening',
+                progress: 10,
+                errorMessage: undefined,
+              }
+            : item
+        )
+      );
+      onShowToast('success', 'Đã khởi động quét lại', data?.message || `Đang quét lại giáo trình "${book.name}".`);
+      await fetchDocuments(true);
+    } catch (err: any) {
+      onShowToast('error', 'Không thể quét lại', err?.message || 'Tệp gốc không còn trên máy chủ, vui lòng tải lên lại.');
+    } finally {
+      setRetryingDocId(null);
+    }
+  };
+
   return {
     textbooks, setTextbooks, libraryTextbooks, searchQuery, setSearchQuery,
     librarySearchQuery, setLibrarySearchQuery, inspectingBook, setInspectingBook,
@@ -808,8 +841,8 @@ export function useTextbookDocuments({
     duplicateModalData, setDuplicateModalData, fileInputRef, isEnterprise, isPro,
     maxUploadMb, maxDocsLimit, activeDocsCount, scanLanguage, setScanLanguage, uploadGuardStatus,
     lineageModalBook, setLineageModalBook,
-    ocrConfirmBook, setOcrConfirmBook, isSubmittingOcrConfirm,
-    fetchDocuments, fetchUploadGuardStatus, handleUploadFiles, handleAbortUpload, handleConfirmOcr, handleCancelProcessing,
+    ocrConfirmBook, setOcrConfirmBook, isSubmittingOcrConfirm, retryingDocId,
+    fetchDocuments, fetchUploadGuardStatus, handleUploadFiles, handleAbortUpload, handleConfirmOcr, handleCancelProcessing, handleRetryScan,
     handleSubmitAppeal, handleToggleShare,
     handleUseBook, handleDelete, handleInspectChunks, handleReprocessFont, handleViewOriginalDocument, handleSendDirectEmailShare
   };

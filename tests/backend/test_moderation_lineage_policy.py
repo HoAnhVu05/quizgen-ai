@@ -1094,6 +1094,116 @@ class TestAdminDynamicPlanRouting(_IsolatedServiceTestCase):
         self.assertEqual(users._normalize_granted_plan_tier("PRO"), "PRO_MONTH")
         self.assertEqual(users._normalize_granted_plan_tier("free"), "FREE")
 
+    def test_system_config_merges_configurable_strike_points(self):
+        sc = importlib.import_module("src.routers.system_config")
+        merged = sc._merge_upload_policy({
+            "moderation": {
+                "strike_points_low": 2,
+                "strike_points_high": 4,
+                "strike_points_critical": 9,
+                "cooldown_strike_points": 6,
+                "lock_strike_points": 12,
+            }
+        })
+        mod = merged["moderation"]
+        self.assertEqual(mod["strike_points_low"], 2)
+        self.assertEqual(mod["strike_points_high"], 4)
+        self.assertEqual(mod["strike_points_critical"], 9)
+        self.assertEqual(mod["cooldown_strike_points"], 6)
+        self.assertEqual(mod["lock_strike_points"], 12)
+
+
+class TestConfigurableStrikeAndPaymentsSot(_IsolatedServiceTestCase):
+    SVC_DIR = DOC_SVC
+
+    def test_custom_strike_points_and_payments_plan_single_source_of_truth(self):
+        models = importlib.import_module("src.models")
+        pc = importlib.import_module("src.policy_config")
+        ag = importlib.import_module("src.abuse_guard")
+
+        engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
+        models.Base.metadata.create_all(bind=engine)
+        SessionLocal = sessionmaker(bind=engine)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            admin_db = Path(tmpdir) / "admin.db"
+            payment_db = Path(tmpdir) / "payment.db"
+            auth_db = Path(tmpdir) / "auth.db"
+
+            conn_adm = sqlite3.connect(admin_db)
+            conn_adm.execute("CREATE TABLE admin_configs (key TEXT PRIMARY KEY, value TEXT, description TEXT, updated_at TEXT)")
+            conn_adm.execute("CREATE TABLE admin_audit_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, actor_email TEXT, action TEXT, detail TEXT, severity TEXT, created_at TEXT)")
+            policy_payload = {
+                "upload_policy": {
+                    # Stale legacy tiers block inside system_config MUST lose to payments.plans
+                    "tiers": {
+                        "PRO_MONTH": {"max_mb": 50, "max_docs": 10, "burst_2m": 5, "hourly": 25},
+                    },
+                    "moderation": {
+                        "strike_points_low": 2,
+                        "strike_points_high": 4,
+                        "strike_points_critical": 7,
+                        "cooldown_strike_points": 6,
+                        "cooldown_minutes": 30,
+                        "lock_strike_points": 10,
+                        "lock_hours": 24,
+                    },
+                }
+            }
+            conn_adm.execute("INSERT INTO admin_configs (key, value) VALUES (?, ?)", ("system_master_config", json.dumps(policy_payload)))
+            conn_adm.commit()
+            conn_adm.close()
+
+            conn_pay = sqlite3.connect(payment_db)
+            conn_pay.execute(
+                "CREATE TABLE plans (id TEXT PRIMARY KEY, code TEXT, price_vnd INTEGER, max_documents INTEGER, max_upload_mb INTEGER, upload_burst_2m INTEGER, upload_hourly INTEGER)"
+            )
+            conn_pay.execute(
+                "INSERT INTO plans VALUES ('plan_pro_m', 'PRO_MONTH', 99000, 456, 123, 12, 88)"
+            )
+            conn_pay.commit()
+            conn_pay.close()
+
+            conn_auth = sqlite3.connect(auth_db)
+            conn_auth.execute("CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT, full_name TEXT, role TEXT, plan_tier TEXT, status TEXT, is_active INTEGER, lock_type TEXT, lock_reason TEXT, locked_until TEXT, locked_at TEXT, updated_at TEXT)")
+            conn_auth.execute("CREATE TABLE user_tokens (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT, revoked INTEGER)")
+            conn_auth.execute("INSERT INTO users VALUES ('u-2', 'u2@uth.edu.vn', 'User 2', 'lecturer', 'PRO_MONTH', 'active', 1, NULL, NULL, NULL, NULL, NULL)")
+            conn_auth.commit()
+            conn_auth.close()
+
+            cache = _DummyCache()
+            db = SessionLocal()
+            try:
+                with patch.object(pc, "ADMIN_DB_PATH", str(admin_db)), \
+                     patch.object(pc, "PAYMENT_DB_PATH", str(payment_db)), \
+                     patch.object(ag, "ADMIN_DB_PATH", str(admin_db)), \
+                     patch.object(ag, "AUTH_DB_PATH", str(auth_db)):
+                    pc.clear_policy_cache()
+
+                    # payments.plans wins over stale upload_policy.tiers["PRO_MONTH"]
+                    pro_pol = pc.get_tier_policy("PRO_MONTH", "lecturer")
+                    self.assertEqual(pro_pol["max_mb"], 123)
+                    self.assertEqual(pro_pol["max_docs"], 456)
+                    self.assertEqual(pro_pol["burst_2m"], 12)
+                    self.assertEqual(pro_pol["hourly"], 88)
+
+                    # Configured strike_points_low=2, strike_points_high=4, strike_points_critical=7
+                    e_low = ag.record_violation_and_enforce(db, cache, "u-2", "u2@uth.edu.vn", "lecturer", "tb-s1", "s1.docx", "unrelated_junk", "low", "low test")
+                    self.assertEqual(e_low["points24h"], 2)
+                    self.assertFalse(e_low["locked"])
+
+                    e_high = ag.record_violation_and_enforce(db, cache, "u-2", "u2@uth.edu.vn", "lecturer", "tb-s2", "s2.docx", "unrelated_junk", "high", "high test")
+                    self.assertEqual(e_high["points24h"], 6)
+                    self.assertEqual(e_high["action"], "upload_cooldown")
+                    self.assertFalse(e_high["locked"])
+
+                    e_crit = ag.record_violation_and_enforce(db, cache, "u-2", "u2@uth.edu.vn", "lecturer", "tb-s3", "s3.docx", "nsfw_explicit", "critical", "crit test")
+                    self.assertEqual(e_crit["points24h"], 13)
+                    self.assertEqual(e_crit["action"], "account_locked")
+                    self.assertTrue(e_crit["locked"])
+            finally:
+                db.close()
+
 
 if __name__ == "__main__":
     unittest.main()

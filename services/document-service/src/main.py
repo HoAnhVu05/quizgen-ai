@@ -2101,6 +2101,94 @@ def cancel_document_pipeline(
     }
 
 
+@app.post("/{document_id}/retry-scan")
+@app.post("/documents/{document_id}/retry-scan")
+def retry_scan_document(
+    document_id: str,
+    background_tasks: BackgroundTasks,
+    user_id: str = Depends(get_current_user_id),
+    user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
+    db: Session = Depends(get_db),
+):
+    """Chạy quét lại giáo trình đã bị dừng (`cancelled`) hoặc lỗi (`error`) nếu tệp gốc vẫn còn trên máy chủ."""
+    doc = db.query(DocumentDB).filter_by(id=document_id).first()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Không tìm thấy giáo trình.")
+    _assert_doc_write_permission(doc, user_info, fallback_user_id=user_id, action_label="quét lại tài liệu")
+
+    if doc.status not in ("cancelled", "error"):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Tài liệu hiện ở trạng thái '{doc.status}', chỉ có thể quét lại khi đã hủy hoặc gặp lỗi.",
+        )
+
+    owner_uid = doc.user_id or user_id
+    owner_role = str((user_info or {}).get("role") or "").strip().lower()
+    owner_email = str((user_info or {}).get("email") or "").strip().lower() or None
+    check_upload_allowed(owner_uid, owner_role or "lecturer", cache, plan_tier=get_user_plan_tier(owner_uid))
+
+    plan_tier = get_user_plan_tier(owner_uid)
+    tier_policy = get_tier_policy(plan_tier, owner_role)
+    max_allowed_docs = int(tier_policy.get("max_docs", 3))
+    current_doc_count = db.query(DocumentDB).filter(
+        DocumentDB.user_id == owner_uid,
+        DocumentDB.id != doc.id,
+        ~DocumentDB.status.in_(["error", "cancelled", "awaiting_ocr_confirm", "quarantined", "rejected_final"]),
+    ).count()
+    if current_doc_count >= max_allowed_docs:
+        raise HTTPException(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            detail=f"Tài khoản gói {plan_tier} đã đạt giới hạn tối đa {max_allowed_docs} giáo trình. Vui lòng xóa bớt hoặc nâng cấp gói trước khi quét lại.",
+        )
+
+    storage_path = Path(str(doc.file_path or ""))
+    if not storage_path.exists():
+        raise HTTPException(
+            status_code=400,
+            detail="Tệp gốc không còn trên máy chủ (có thể đã bị dọn dẹp sau khi hủy). Vui lòng tải lên lại tệp giáo trình.",
+        )
+
+    cache.clear_cancel_flag(document_id)
+    now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+    doc.status = "screening"
+    doc.progress = 10
+    doc.error_message = None
+    doc.updated_at = now_utc
+    db.commit()
+
+    ext = Path(doc.name or storage_path.name).suffix.lstrip(".").lower() or "pdf"
+    ocr_max_sec = float(os.getenv("OCR_MAX_SECONDS_PER_DOC", "1800"))
+    cache.set_upload_progress(
+        document_id,
+        progress=10,
+        status="screening",
+        stage="retry_scan",
+        total_pages=int(doc.total_pages or 0),
+    )
+    background_tasks.add_task(
+        process_document_pipeline,
+        document_id=doc.id,
+        file_path=str(storage_path),
+        filename=doc.name or storage_path.name,
+        ext=ext,
+        user_id=owner_uid,
+        cancel_check=lambda d_id=doc.id: cache.is_cancel_requested(d_id),
+        skip_screening=False,
+        scan_language=str(doc.scan_language or "auto"),
+        user_role=owner_role or "lecturer",
+        user_email=owner_email,
+        max_ocr_pages=MAX_OCR_REQUIRED_PAGES,
+        max_ocr_seconds=ocr_max_sec,
+        use_ocr_lane=False,
+        skip_visual_confirm=False,
+    )
+    return {
+        "status": "processing",
+        "documentId": doc.id,
+        "message": f"Đã khởi động quét lại giáo trình '{doc.name}'.",
+    }
+
+
 @app.get("/")
 def root_list_documents(db: Session = Depends(get_db)):
     """Tương thích chuyển hướng root sang danh sách tài liệu"""

@@ -372,7 +372,11 @@ def record_violation_and_enforce(
 ) -> Dict[str, Any]:
     """Ghi nhận vi phạm, cộng điểm Strike 24h theo cấu hình Admin và trả thông điệp cảnh báo rõ ràng."""
     real_role = _resolve_real_role(user_id, role)
-    pts = 5 if severity == "critical" else (3 if severity == "high" else 1)
+    mod_policy = get_moderation_policy()
+    pts_low = int(mod_policy.get("strike_points_low", 1) or 1)
+    pts_high = int(mod_policy.get("strike_points_high", 3) or 3)
+    pts_critical = int(mod_policy.get("strike_points_critical", 5) or 5)
+    pts = pts_critical if severity == "critical" else (pts_high if severity == "high" else pts_low)
 
     log_row = DocumentAbuseLogDB(
         id=f"ab-{uuid4().hex[:12]}",
@@ -401,9 +405,6 @@ def record_violation_and_enforce(
         .all()
     )
     total_points = sum(int(getattr(r, "strike_points", 0) or 0) for r in recent_logs)
-    high_count = sum(1 for r in recent_logs if getattr(r, "severity", "") in ("high", "critical"))
-
-    mod_policy = get_moderation_policy()
     cd_pts = int(mod_policy.get("cooldown_strike_points", 3))
     cd_mins = int(mod_policy.get("cooldown_minutes", 30))
     lock_pts = int(mod_policy.get("lock_strike_points", 5))

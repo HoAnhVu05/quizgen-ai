@@ -168,6 +168,8 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
           onAbortUpload={docState.handleAbortUpload}
           onOpenOcrConfirm={(book) => docState.setOcrConfirmBook(book)}
           onCancelProcessing={docState.handleCancelProcessing}
+          onRetryScan={docState.handleRetryScan}
+          retryingDocId={docState.retryingDocId}
         />
       )}
 

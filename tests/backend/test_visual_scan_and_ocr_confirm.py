@@ -421,6 +421,26 @@ class TestVisualScanAndOcrConfirm(unittest.TestCase):
             r_cancel = client.post(f"/documents/{doc_wait_id}/cancel")
             self.assertEqual(r_cancel.status_code, 200)
             self.assertEqual(r_cancel.json().get("status"), "cancelled")
+
+            # Bấm Quét lại (retry-scan) trên tài liệu đã hủy -> khởi động lại pipeline về trạng thái screening
+            with patch.object(doc_main, "get_user_plan_tier", return_value="PRO_MONTH"), \
+                 patch.object(doc_main, "check_upload_allowed", return_value={"allowed": True}), \
+                 patch.object(doc_main, "get_tier_policy", return_value={"max_docs": 100, "max_mb": 50}), \
+                 patch.object(doc_main, "process_document_pipeline") as mock_retry_pipe:
+                r_retry_scan = client.post(f"/documents/{doc_wait_id}/retry-scan")
+                self.assertEqual(r_retry_scan.status_code, 200)
+                self.assertEqual(r_retry_scan.json().get("status"), "processing")
+                self.assertTrue(mock_retry_pipe.called)
+
+            # Nếu hủy lại rồi xóa file gốc trên đĩa -> retry-scan phải từ chối (400) vì file gốc không còn trên máy chủ
+            r_cancel2 = client.post(f"/documents/{doc_wait_id}/cancel")
+            self.assertEqual(r_cancel2.status_code, 200)
+            sample_pdf.unlink(missing_ok=True)
+            with patch.object(doc_main, "get_user_plan_tier", return_value="PRO_MONTH"), \
+                 patch.object(doc_main, "check_upload_allowed", return_value={"allowed": True}), \
+                 patch.object(doc_main, "get_tier_policy", return_value={"max_docs": 100, "max_mb": 50}):
+                r_retry_missing = client.post(f"/documents/{doc_wait_id}/retry-scan")
+                self.assertEqual(r_retry_missing.status_code, 400)
         finally:
             doc_main.app.dependency_overrides.clear()
 

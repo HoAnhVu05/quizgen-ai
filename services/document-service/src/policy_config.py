@@ -47,6 +47,9 @@ DEFAULT_UPLOAD_POLICY: Dict[str, Any] = {
         "max_quarantined_files": 10,
         "simhash_threshold_pct": 85,
         "shingle_threshold_pct": 75,
+        "strike_points_low": 1,
+        "strike_points_high": 3,
+        "strike_points_critical": 5,
         "cooldown_strike_points": 3,
         "cooldown_minutes": 30,
         "lock_strike_points": 5,
@@ -117,6 +120,9 @@ def _normalize_policy(raw_policy: Any) -> Dict[str, Any]:
             "max_quarantined_files": _clamp_int(raw_mod.get("max_quarantined_files"), m_def["max_quarantined_files"], 1, 100),
             "simhash_threshold_pct": _clamp_int(raw_mod.get("simhash_threshold_pct"), m_def["simhash_threshold_pct"], 50, 99),
             "shingle_threshold_pct": _clamp_int(raw_mod.get("shingle_threshold_pct"), m_def["shingle_threshold_pct"], 50, 99),
+            "strike_points_low": _clamp_int(raw_mod.get("strike_points_low"), m_def["strike_points_low"], 1, 20),
+            "strike_points_high": _clamp_int(raw_mod.get("strike_points_high"), m_def["strike_points_high"], 1, 20),
+            "strike_points_critical": _clamp_int(raw_mod.get("strike_points_critical"), m_def["strike_points_critical"], 1, 20),
             "cooldown_strike_points": _clamp_int(raw_mod.get("cooldown_strike_points"), m_def["cooldown_strike_points"], 1, 20),
             "cooldown_minutes": _clamp_int(raw_mod.get("cooldown_minutes"), m_def["cooldown_minutes"], 1, 1440),
             "lock_strike_points": _clamp_int(raw_mod.get("lock_strike_points"), m_def["lock_strike_points"], 2, 30),
@@ -226,24 +232,25 @@ def get_tier_policy(plan_tier: str, role: str = "") -> Dict[str, int]:
     tier_key = normalize_tier_key(raw_code)
     plan_row = _lookup_plan_from_payments(code_upper)
 
-    if isinstance(exact_tier, dict):
-        res = dict(exact_tier)
-        if plan_row and plan_row.get("max_documents") is not None and code_upper not in ("FREE", "PRO", "ENTERPRISE"):
-            res["max_docs"] = _clamp_int(plan_row["max_documents"], res["max_docs"], 1, 999999)
-        return res
-
+    # Ưu tiên Single Source of Truth từ payments.plans nếu gói đã được cấu hình trong Quản lý Gói cước
     if plan_row:
-        base_def = tiers["enterprise"] if int(plan_row.get("price_vnd") or 0) >= 500000 else tiers.get(tier_key, tiers["pro"])
-        res = dict(base_def)
+        base_def = (
+            dict(exact_tier)
+            if isinstance(exact_tier, dict)
+            else (dict(tiers["enterprise"]) if int(plan_row.get("price_vnd") or 0) >= 500000 else dict(tiers.get(tier_key, tiers["pro"])))
+        )
         if plan_row.get("max_documents") is not None:
-            res["max_docs"] = _clamp_int(plan_row["max_documents"], res["max_docs"], 1, 999999)
+            base_def["max_docs"] = _clamp_int(plan_row["max_documents"], base_def["max_docs"], 1, 999999)
         if plan_row.get("max_upload_mb") is not None:
-            res["max_mb"] = _clamp_int(plan_row["max_upload_mb"], res["max_mb"], 1, 500)
+            base_def["max_mb"] = _clamp_int(plan_row["max_upload_mb"], base_def["max_mb"], 1, 500)
         if plan_row.get("upload_burst_2m") is not None:
-            res["burst_2m"] = _clamp_int(plan_row["upload_burst_2m"], res["burst_2m"], 1, 200)
+            base_def["burst_2m"] = _clamp_int(plan_row["upload_burst_2m"], base_def["burst_2m"], 1, 200)
         if plan_row.get("upload_hourly") is not None:
-            res["hourly"] = _clamp_int(plan_row["upload_hourly"], res["hourly"], 1, 2000)
-        return res
+            base_def["hourly"] = _clamp_int(plan_row["upload_hourly"], base_def["hourly"], 1, 2000)
+        return base_def
+
+    if isinstance(exact_tier, dict):
+        return dict(exact_tier)
 
     if tier_key in tiers:
         return dict(tiers[tier_key])

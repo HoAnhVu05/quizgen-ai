@@ -76,6 +76,7 @@ export interface AdminLibraryTabProps {
   onBackToExams?: () => void;
   onShowToast?: (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => void;
   onQuarantinePendingCountChange?: (count: number) => void;
+  onOpenPaymentsPlans?: () => void;
 }
 
 export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
@@ -87,6 +88,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
   onBackToExams,
   onShowToast,
   onQuarantinePendingCountChange,
+  onOpenPaymentsPlans,
 }) => {
   const [internalSubView, setInternalSubView] = useState<'library' | 'moderation' | 'quarantine' | 'policy'>(subViewOverride || 'library');
   const subView = subViewOverride || internalSubView;
@@ -893,7 +895,11 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
           onApprovedReingest={() => void fetchAllDocs()}
         />
       ) : subView === 'policy' ? (
-        <AdminUploadPolicyPanel actorEmail={actorEmail} onShowToast={onShowToast} />
+        <AdminUploadPolicyPanel
+          actorEmail={actorEmail}
+          onShowToast={onShowToast}
+          onOpenPaymentsPlans={onOpenPaymentsPlans}
+        />
       ) : (
         <>
 

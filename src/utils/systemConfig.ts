@@ -22,6 +22,9 @@ export interface UploadModerationPolicy {
   max_quarantined_files: number;
   simhash_threshold_pct: number;
   shingle_threshold_pct: number;
+  strike_points_low: number;
+  strike_points_high: number;
+  strike_points_critical: number;
   cooldown_strike_points: number;
   cooldown_minutes: number;
   lock_strike_points: number;
@@ -59,6 +62,9 @@ export const DEFAULT_UPLOAD_POLICY: UploadPolicyConfig = {
     max_quarantined_files: 10,
     simhash_threshold_pct: 85,
     shingle_threshold_pct: 75,
+    strike_points_low: 1,
+    strike_points_high: 3,
+    strike_points_critical: 5,
     cooldown_strike_points: 3,
     cooldown_minutes: 30,
     lock_strike_points: 5,
@@ -114,6 +120,9 @@ function normalizeUploadPolicy(raw: any): UploadPolicyConfig {
       max_quarantined_files: Number(m?.max_quarantined_files) > 0 ? Number(m.max_quarantined_files) : dm.max_quarantined_files,
       simhash_threshold_pct: Number(m?.simhash_threshold_pct) > 0 ? Number(m.simhash_threshold_pct) : dm.simhash_threshold_pct,
       shingle_threshold_pct: Number(m?.shingle_threshold_pct) > 0 ? Number(m.shingle_threshold_pct) : dm.shingle_threshold_pct,
+      strike_points_low: Number(m?.strike_points_low) > 0 ? Number(m.strike_points_low) : dm.strike_points_low,
+      strike_points_high: Number(m?.strike_points_high) > 0 ? Number(m.strike_points_high) : dm.strike_points_high,
+      strike_points_critical: Number(m?.strike_points_critical) > 0 ? Number(m.strike_points_critical) : dm.strike_points_critical,
       cooldown_strike_points: Number(m?.cooldown_strike_points) > 0 ? Number(m.cooldown_strike_points) : dm.cooldown_strike_points,
       cooldown_minutes: Number(m?.cooldown_minutes) > 0 ? Number(m.cooldown_minutes) : dm.cooldown_minutes,
       lock_strike_points: Number(m?.lock_strike_points) > 0 ? Number(m.lock_strike_points) : dm.lock_strike_points,
