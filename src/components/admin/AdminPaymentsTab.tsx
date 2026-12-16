@@ -92,6 +92,9 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
     max_documents: 30,
     max_questions_month: 500,
     max_exams_month: 50,
+    max_upload_mb: 50,
+    upload_burst_2m: 5,
+    upload_hourly: 25,
     token_limit: 500000,
     featuresText: 'Sinh đề AI ưu tiên\nXuất DOCX & PDF OMR\nHỗ trợ kỹ thuật ưu tiên',
     is_popular: false,
@@ -120,6 +123,9 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
           max_documents: Number(newPlanDraft.max_documents) || 10,
           max_questions_month: Number(newPlanDraft.max_questions_month) || 500,
           max_exams_month: Number(newPlanDraft.max_exams_month) || 50,
+          max_upload_mb: Math.max(1, Number(newPlanDraft.max_upload_mb) || 50),
+          upload_burst_2m: Math.max(1, Number(newPlanDraft.upload_burst_2m) || 5),
+          upload_hourly: Math.max(1, Number(newPlanDraft.upload_hourly) || 25),
           token_limit: Math.max(0, Number(newPlanDraft.token_limit) || 200000),
           allow_qti_export: true,
           allow_full_bloom: true,
@@ -140,6 +146,9 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
         max_documents: 30,
         max_questions_month: 500,
         max_exams_month: 50,
+        max_upload_mb: 50,
+        upload_burst_2m: 5,
+        upload_hourly: 25,
         token_limit: 500000,
         featuresText: 'Sinh đề AI ưu tiên\nXuất DOCX & PDF OMR\nHỗ trợ kỹ thuật ưu tiên',
         is_popular: false,
@@ -849,6 +858,45 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                         min="1"
                         value={newPlanDraft.max_exams_month}
                         onChange={(e) => setNewPlanDraft({ ...newPlanDraft, max_exams_month: parseInt(e.target.value) || 1 })}
+                        className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#008689] outline-none font-semibold"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-3">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Tối đa MB/tệp</label>
+                      <input
+                        type="number"
+                        data-testid="admin-plan-create-max-upload-mb-input"
+                        min="1"
+                        max="500"
+                        value={newPlanDraft.max_upload_mb}
+                        onChange={(e) => setNewPlanDraft({ ...newPlanDraft, max_upload_mb: Math.max(1, parseInt(e.target.value, 10) || 1) })}
+                        className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#008689] outline-none font-semibold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Tối đa / 2 phút</label>
+                      <input
+                        type="number"
+                        data-testid="admin-plan-create-burst-2m-input"
+                        min="1"
+                        max="200"
+                        value={newPlanDraft.upload_burst_2m}
+                        onChange={(e) => setNewPlanDraft({ ...newPlanDraft, upload_burst_2m: Math.max(1, parseInt(e.target.value, 10) || 1) })}
+                        className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#008689] outline-none font-semibold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Tối đa / 1 giờ</label>
+                      <input
+                        type="number"
+                        data-testid="admin-plan-create-hourly-input"
+                        min="1"
+                        max="2000"
+                        value={newPlanDraft.upload_hourly}
+                        onChange={(e) => setNewPlanDraft({ ...newPlanDraft, upload_hourly: Math.max(1, parseInt(e.target.value, 10) || 1) })}
                         className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#008689] outline-none font-semibold"
                       />
                     </div>

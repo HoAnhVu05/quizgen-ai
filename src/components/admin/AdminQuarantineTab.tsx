@@ -23,6 +23,9 @@ export interface QuarantineItem {
   userRole: string;
   userStatus: string;
   strikePoints24h: number;
+  isCooldownActive?: boolean;
+  cooldownRemainingSeconds?: number;
+  cooldownUntil?: string | null;
   name: string;
   size: string;
   status: string;
@@ -44,6 +47,7 @@ export interface QuarantineSummary {
   total: number;
   appealingCount: number;
   quarantinedCount: number;
+  rejectedCount?: number;
   nsfwCount: number;
   lockedUsersCount: number;
 }
@@ -77,7 +81,7 @@ export const AdminQuarantineTab: React.FC<AdminQuarantineTabProps> = ({
   onPendingCountChange,
   onApprovedReingest,
 }) => {
-  const [filterStatus, setFilterStatus] = useState<'all' | 'appealing' | 'quarantined' | 'nsfw'>('all');
+  const [filterStatus, setFilterStatus] = useState<'all' | 'appealing' | 'quarantined' | 'rejected_final' | 'nsfw'>('all');
   const [loading, setLoading] = useState(true);
   const [items, setItems] = useState<QuarantineItem[]>([]);
   const [summary, setSummary] = useState<QuarantineSummary>({
@@ -255,6 +259,7 @@ export const AdminQuarantineTab: React.FC<AdminQuarantineTabProps> = ({
                 { id: 'appealing', label: `Đang khiếu nại (${summary.appealingCount})`, testId: 'admin-quarantine-filter-appealing-btn' },
                 { id: 'nsfw', label: `18+ / Spam nặng (${summary.nsfwCount})`, testId: 'admin-quarantine-filter-nsfw-btn' },
                 { id: 'quarantined', label: `Mới bị chặn (${summary.quarantinedCount})`, testId: 'admin-quarantine-filter-quarantined-btn' },
+                { id: 'rejected_final', label: `Đã từ chối (${summary.rejectedCount ?? 0})`, testId: 'admin-quarantine-filter-rejected-btn' },
               ] as const
             ).map((f) => (
               <button
@@ -299,6 +304,9 @@ export const AdminQuarantineTab: React.FC<AdminQuarantineTabProps> = ({
             {items.map((item) => {
               const cat = CATEGORY_LABELS[item.moderationCategory] || CATEGORY_LABELS.unrelated_junk;
               const isLocked = item.userStatus === 'locked';
+              const isCooldown = Boolean(item.isCooldownActive && (item.cooldownRemainingSeconds || 0) > 0);
+              const cdMinsLeft = Math.max(1, Math.ceil((item.cooldownRemainingSeconds || 0) / 60));
+              const hasActivePenalty = isLocked || isCooldown || item.strikePoints24h > 0;
               return (
                 <div
                   key={item.id}
@@ -328,9 +336,9 @@ export const AdminQuarantineTab: React.FC<AdminQuarantineTabProps> = ({
                       )}
                     </div>
 
-                    <p className="text-sm font-extrabold text-slate-900 break-all">
-                      {item.name}{' '}
-                      <span className="text-[11px] font-mono font-normal text-slate-400">
+                    <p className="text-sm font-extrabold text-slate-900 break-words">
+                      <span className="break-all">{item.name}</span>{' '}
+                      <span className="inline-block whitespace-nowrap text-[11px] font-mono font-normal text-slate-400">
                         ({item.id} • {item.size} • {item.createdAt})
                       </span>
                     </p>
@@ -342,14 +350,22 @@ export const AdminQuarantineTab: React.FC<AdminQuarantineTabProps> = ({
                       <span>•</span>
                       <span
                         className={`font-bold ${
-                          item.strikePoints24h >= 3 ? 'text-rose-600' : 'text-amber-700'
+                          item.strikePoints24h >= 3 ? 'text-rose-600' : item.strikePoints24h > 0 ? 'text-amber-700' : 'text-slate-500'
                         }`}
                       >
                         Strike 24h: {item.strikePoints24h} điểm
                       </span>
-                      {isLocked && (
-                        <span className="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold">
-                          Tài khoản đang bị KHÓA
+                      {isLocked ? (
+                        <span className="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-bold">
+                          TK đang bị KHÓA
+                        </span>
+                      ) : isCooldown ? (
+                        <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                          Cooldown tải lên: {cdMinsLeft} phút
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                          TK Đang mở
                         </span>
                       )}
                     </div>
@@ -371,92 +387,112 @@ export const AdminQuarantineTab: React.FC<AdminQuarantineTabProps> = ({
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {item.hasPhysicalFile && (
-                      <>
-                        <button
-                          type="button"
-                          data-testid={`admin-quarantine-preview-btn-${item.id}`}
-                          data-doc-id={item.id}
-                          onClick={() => handleRequestPreview(item)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                          <span>Xem file gốc</span>
-                        </button>
+                  <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 shrink-0">
+                    {/* Nhóm xử lý Tài liệu */}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {item.hasPhysicalFile && (
+                        <>
+                          <button
+                            type="button"
+                            data-testid={`admin-quarantine-preview-btn-${item.id}`}
+                            data-doc-id={item.id}
+                            onClick={() => handleRequestPreview(item)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer whitespace-nowrap"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Xem</span>
+                          </button>
 
+                          <button
+                            type="button"
+                            data-testid={`admin-quarantine-approve-btn-${item.id}`}
+                            data-doc-id={item.id}
+                            disabled={busyId === item.id}
+                            onClick={() => void runReviewAction(item, 'approve_reingest')}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006b6e] text-white text-xs font-bold cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                          >
+                            {busyId === item.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                            )}
+                            <span>Duyệt &amp; Nạp</span>
+                          </button>
+                        </>
+                      )}
+
+                      {item.status !== 'rejected_final' && (
                         <button
                           type="button"
-                          data-testid={`admin-quarantine-approve-btn-${item.id}`}
+                          data-testid={`admin-quarantine-reject-btn-${item.id}`}
                           data-doc-id={item.id}
                           disabled={busyId === item.id}
-                          onClick={() => void runReviewAction(item, 'approve_reingest')}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006b6e] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                          onClick={() => {
+                            setReviewNote('');
+                            setReviewModal({ item, decision: 'reject_purge' });
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold cursor-pointer disabled:opacity-50 whitespace-nowrap"
                         >
-                          {busyId === item.id ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : (
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                          )}
-                          <span>Duyệt &amp; Nạp lại</span>
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Từ chối</span>
                         </button>
-                      </>
-                    )}
+                      )}
+                    </div>
 
-                    {item.status !== 'rejected_final' && (
+                    <span className="hidden sm:inline-block h-5 w-px bg-slate-200" aria-hidden="true" />
+
+                    {/* Nhóm xử lý Tài khoản & Strike */}
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         type="button"
-                        data-testid={`admin-quarantine-reject-btn-${item.id}`}
+                        data-testid={`admin-quarantine-lock-btn-${item.id}`}
                         data-doc-id={item.id}
                         disabled={busyId === item.id}
                         onClick={() => {
-                          setReviewNote('');
-                          setReviewModal({ item, decision: 'reject_purge' });
+                          if (isLocked) {
+                            void runReviewAction(item, 'unlock_user');
+                          } else {
+                            setReviewNote('');
+                            setReviewModal({ item, decision: 'reject_and_lock' });
+                          }
                         }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold cursor-pointer disabled:opacity-50"
+                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-bold cursor-pointer disabled:opacity-50 whitespace-nowrap ${
+                          isLocked
+                            ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
+                            : 'bg-slate-800 hover:bg-slate-900 text-white border-slate-800'
+                        }`}
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>Từ chối &amp; Xóa</span>
+                        {isLocked ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+                        <span>{isLocked ? 'Mở khóa TK' : 'Khóa TK'}</span>
                       </button>
-                    )}
 
-                    <button
-                      type="button"
-                      data-testid={`admin-quarantine-lock-btn-${item.id}`}
-                      data-doc-id={item.id}
-                      disabled={busyId === item.id}
-                      onClick={() => {
-                        if (isLocked) {
-                          void runReviewAction(item, 'unlock_user');
-                        } else {
-                          setReviewNote('');
-                          setReviewModal({ item, decision: 'reject_and_lock' });
-                        }
-                      }}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-bold cursor-pointer disabled:opacity-50 ${
-                        isLocked
-                          ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
-                          : 'bg-slate-800 hover:bg-slate-900 text-white border-slate-800'
-                      }`}
-                    >
-                      {isLocked ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-                      <span>{isLocked ? 'Mở khóa TK' : 'Khóa TK'}</span>
-                    </button>
-
-                    {item.userId && (
-                      <button
-                        type="button"
-                        data-testid={`admin-quarantine-clear-cooldown-btn-${item.id}`}
-                        data-doc-id={item.id}
-                        disabled={busyId === item.id}
-                        onClick={() => void handleClearUserCooldown(item)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold cursor-pointer disabled:opacity-50"
-                        title="Gỡ Cooldown Upload & Xóa sạch điểm Strike 24h cho người dùng này"
-                      >
-                        <RefreshCw className="w-3.5 h-3.5" />
-                        <span>Gỡ Cooldown / Strike</span>
-                      </button>
-                    )}
+                      {item.userId && (
+                        <button
+                          type="button"
+                          data-testid={`admin-quarantine-clear-cooldown-btn-${item.id}`}
+                          data-doc-id={item.id}
+                          disabled={busyId === item.id || !hasActivePenalty}
+                          onClick={() => void handleClearUserCooldown(item)}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-bold whitespace-nowrap transition-colors ${
+                            hasActivePenalty
+                              ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200 cursor-pointer'
+                              : 'bg-slate-50 text-slate-400 border-slate-200 cursor-not-allowed'
+                          } disabled:opacity-70`}
+                          title={
+                            hasActivePenalty
+                              ? 'Gỡ Cooldown Upload & Xóa sạch điểm Strike 24h cho người dùng này'
+                              : 'Tài khoản đang mở và không còn điểm Strike/Cooldown cần gỡ'
+                          }
+                        >
+                          {hasActivePenalty ? (
+                            <RefreshCw className="w-3.5 h-3.5" />
+                          ) : (
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                          )}
+                          <span>{hasActivePenalty ? 'Gỡ Cooldown / Strike' : 'Đã sạch Strike'}</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               );

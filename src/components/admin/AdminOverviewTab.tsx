@@ -38,7 +38,6 @@ import {
 } from '../../utils/systemConfig';
 import { AdminGlobalFilterBar, AdminTimeRange } from './AdminGlobalFilterBar';
 import { AdminExecutiveCharts, DashboardChartsData } from './AdminExecutiveCharts';
-import { AdminUploadPolicyPanel } from './AdminUploadPolicyPanel';
 import { DEFAULT_UPLOAD_POLICY, UploadPolicyConfig } from '../../utils/systemConfig';
 
 export interface AdminOverviewTabProps {
@@ -50,6 +49,7 @@ export interface AdminOverviewTabProps {
   isLoading: boolean;
   loadAllRealData: () => void;
   setActiveTab: (tab: any) => void;
+  onOpenLibraryPolicy?: () => void;
   onOpenSecretCommand?: () => void;
   onInspectUserEmailOrId?: (userIdOrEmail: string) => void;
   actorEmail?: string;
@@ -64,6 +64,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
   isLoading,
   loadAllRealData,
   setActiveTab,
+  onOpenLibraryPolicy,
   onOpenSecretCommand,
   onInspectUserEmailOrId,
   actorEmail,
@@ -97,9 +98,6 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
   const [defaultModel, setDefaultModel] = useState<string>(() => {
     return getCachedSystemConfig().default_ai_model;
   });
-  const [maxUploadMb, setMaxUploadMb] = useState<number>(() => {
-    return getCachedSystemConfig().max_upload_mb;
-  });
   const [peakExamMode, setPeakExamMode] = useState<boolean>(() => {
     return getCachedSystemConfig().peak_exam_mode;
   });
@@ -116,7 +114,6 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
     const synced = broadcastSystemConfig(cfg);
     setAllowRegistration(synced.allow_registration);
     setDefaultModel(synced.default_ai_model);
-    setMaxUploadMb(synced.max_upload_mb);
     setPeakExamMode(synced.peak_exam_mode);
     setFeatureFlags({ ...synced.feature_flags });
     if (synced.upload_policy) setUploadPolicy(synced.upload_policy);
@@ -213,15 +210,6 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
     void persistSystemConfig(
       { default_ai_model: model },
       `Đã đổi mô hình AI mặc định toàn trường sang: ${model} (đã lưu admin.db).`
-    );
-  };
-
-  const handleUploadLimitChange = (mb: number) => {
-    setMaxUploadMb(mb);
-    broadcastSystemConfig({ max_upload_mb: mb });
-    void persistSystemConfig(
-      { max_upload_mb: mb },
-      `Đã cập nhật hạn mức tải giáo trình tối đa: ${mb}MB/tệp (đã áp dụng cho backend upload).`
     );
   };
 
@@ -610,35 +598,26 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                 </select>
               </div>
 
-              {/* Control 3: Hạn mức tệp giáo trình */}
+              {/* Control 3: Chính sách Upload & Kiểm duyệt (chuyển sang trang Đề thi & Giáo trình) */}
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col justify-between space-y-3">
                 <div>
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-800">Hạn mức tải giáo trình</span>
+                    <span className="text-xs font-bold text-slate-800">Hạn mức &amp; Kiểm duyệt</span>
                     <HardDrive className="w-4 h-4 text-teal-600" />
                   </div>
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    Dung lượng tối đa cho mỗi tệp tài liệu
+                  <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
+                    Free {uploadPolicy.tiers.free.max_mb}MB • PRO {uploadPolicy.tiers.pro.max_mb}MB • Lock{' '}
+                    {uploadPolicy.moderation.lock_strike_points}đ
                   </p>
                 </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {[25, 50, 100].map((mb) => (
-                    <button
-                      key={mb}
-                      type="button"
-                      data-testid={`admin-overview-upload-${mb}-btn`}
-                      disabled={savingConfig}
-                      onClick={() => handleUploadLimitChange(mb)}
-                      className={`py-1 rounded-lg text-xs font-bold transition-all cursor-pointer disabled:opacity-60 ${
-                        maxUploadMb === mb
-                          ? 'bg-[#008689] text-white shadow-2xs'
-                          : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
-                      }`}
-                    >
-                      {mb}MB
-                    </button>
-                  ))}
-                </div>
+                <button
+                  type="button"
+                  data-testid="admin-overview-upload-policy-link-btn"
+                  onClick={() => (onOpenLibraryPolicy ? onOpenLibraryPolicy() : setActiveTab('library'))}
+                  className="w-full py-1.5 px-2.5 rounded-lg bg-white hover:bg-teal-50 text-[#008689] border border-teal-200 text-xs font-bold transition-colors cursor-pointer"
+                >
+                  Cấu hình ở Kho Giáo trình →
+                </button>
               </div>
 
               {/* Control 4: Giờ cao điểm khảo thí */}
@@ -726,17 +705,6 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
               </div>
             </div>
           </div>
-
-          <AdminUploadPolicyPanel
-            initialPolicy={uploadPolicy}
-            actorEmail={actorEmail}
-            onSaved={(nextPolicy) => {
-              setUploadPolicy(nextPolicy);
-              if (nextPolicy?.tiers?.pro?.max_mb) {
-                setMaxUploadMb(nextPolicy.tiers.pro.max_mb);
-              }
-            }}
-          />
 
           {/* Quick Microservices Overview Grid */}
           <div className="bg-white border border-[#E5EDF5] rounded-[20px] p-6 sm:p-7 space-y-4 shadow-[0_4px_18px_rgba(25,70,100,0.04)]">

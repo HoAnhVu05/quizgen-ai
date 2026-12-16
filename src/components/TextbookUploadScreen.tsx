@@ -125,6 +125,9 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
       <TextbookHeader
         isEnterprise={docState.isEnterprise}
         isPro={docState.isPro}
+        maxUploadMb={docState.maxUploadMb}
+        maxDocsLimit={docState.maxDocsLimit}
+        planName={subscriptionInfo?.plan_name}
         isLoadingDocuments={docState.isLoadingDocuments}
         onRefresh={() => void docState.fetchDocuments(false)}
         activeTab={activeTab}

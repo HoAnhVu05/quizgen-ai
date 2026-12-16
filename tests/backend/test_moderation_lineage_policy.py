@@ -94,6 +94,7 @@ class _IsolatedServiceTestCase(unittest.TestCase):
                     "HTTPException": _DummyHTTPException,
                     "APIRouter": _DummyRouter,
                     "Depends": lambda x=None: x,
+                    "Security": lambda x=None: x,
                     "Header": lambda *a, **kw: None,
                     "Query": lambda *a, **kw: None,
                     "Body": lambda *a, **kw: None,
@@ -102,15 +103,19 @@ class _IsolatedServiceTestCase(unittest.TestCase):
                         "status",
                         (),
                         {
+                            "HTTP_201_CREATED": 201,
                             "HTTP_400_BAD_REQUEST": 400,
+                            "HTTP_401_UNAUTHORIZED": 401,
                             "HTTP_403_FORBIDDEN": 403,
                             "HTTP_404_NOT_FOUND": 404,
                             "HTTP_429_TOO_MANY_REQUESTS": 429,
+                            "HTTP_500_INTERNAL_SERVER_ERROR": 500,
                         },
                     ),
                 },
             ),
             ("fastapi.responses", {"FileResponse": object}),
+            ("fastapi.security", {"HTTPBearer": lambda *a, **kw: None, "HTTPAuthorizationCredentials": object}),
         ):
             try:
                 importlib.import_module(opt_pkg)
@@ -902,6 +907,192 @@ class TestQGroupDirectIsolation(_IsolatedServiceTestCase):
             embed_fn=lambda _texts, _doc: [[0.0] * 384],
         )
         self.assertTrue(law_res["passed"])
+
+
+class TestDynamicPlanAndStrikeFixes(_IsolatedServiceTestCase):
+    SVC_DIR = DOC_SVC
+
+    def test_dynamic_ultra_plan_and_strike_threshold_fixes(self):
+        models = importlib.import_module("src.models")
+        pc = importlib.import_module("src.policy_config")
+        ag = importlib.import_module("src.abuse_guard")
+
+        engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
+        models.Base.metadata.create_all(bind=engine)
+        SessionLocal = sessionmaker(bind=engine)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            admin_db = Path(tmpdir) / "admin.db"
+            payment_db = Path(tmpdir) / "payment.db"
+            auth_db = Path(tmpdir) / "auth.db"
+
+            conn_adm = sqlite3.connect(admin_db)
+            conn_adm.execute("CREATE TABLE admin_configs (key TEXT PRIMARY KEY, value TEXT, description TEXT, updated_at TEXT)")
+            conn_adm.execute("CREATE TABLE admin_audit_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, actor_email TEXT, action TEXT, detail TEXT, severity TEXT, created_at TEXT)")
+            policy_payload = {
+                "upload_policy": {
+                    "tiers": {
+                        "free": {"max_mb": 15, "max_docs": 3, "burst_2m": 3, "hourly": 10},
+                        "pro": {"max_mb": 50, "max_docs": 999999, "burst_2m": 5, "hourly": 25},
+                        "enterprise": {"max_mb": 100, "max_docs": 999999, "burst_2m": 15, "hourly": 100},
+                        "ULTRA": {"max_mb": 200, "max_docs": 500, "burst_2m": 20, "hourly": 120},
+                    },
+                    "moderation": {
+                        "max_pdf_pages": 2000,
+                        "max_quarantined_files": 10,
+                        "simhash_threshold_pct": 85,
+                        "shingle_threshold_pct": 75,
+                        "cooldown_strike_points": 8,
+                        "cooldown_minutes": 30,
+                        "lock_strike_points": 10,
+                        "lock_hours": 24,
+                    },
+                }
+            }
+            conn_adm.execute("INSERT INTO admin_configs (key, value) VALUES (?, ?)", ("system_master_config", json.dumps(policy_payload)))
+            conn_adm.commit()
+            conn_adm.close()
+
+            conn_pay = sqlite3.connect(payment_db)
+            conn_pay.execute(
+                "CREATE TABLE plans (id TEXT PRIMARY KEY, code TEXT, price_vnd INTEGER, max_documents INTEGER, max_upload_mb INTEGER, upload_burst_2m INTEGER, upload_hourly INTEGER)"
+            )
+            conn_pay.execute(
+                "INSERT INTO plans VALUES ('plan_ultra', 'ULTRA', 599000, 500, 200, 20, 120)"
+            )
+            conn_pay.execute(
+                "INSERT INTO plans VALUES ('plan_vip', 'VIP_CUSTOM', 399000, 120, 80, 9, 45)"
+            )
+            conn_pay.commit()
+            conn_pay.close()
+
+            conn_auth = sqlite3.connect(auth_db)
+            conn_auth.execute("CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT, full_name TEXT, role TEXT, plan_tier TEXT, status TEXT, is_active INTEGER, lock_type TEXT, lock_reason TEXT, locked_until TEXT, locked_at TEXT, updated_at TEXT)")
+            conn_auth.execute("CREATE TABLE user_tokens (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT, revoked INTEGER)")
+            conn_auth.execute("INSERT INTO users VALUES ('u-1', 'u1@uth.edu.vn', 'User 1', 'lecturer', 'ULTRA', 'active', 1, NULL, NULL, NULL, NULL, NULL)")
+            conn_auth.commit()
+            conn_auth.close()
+
+            cache = _DummyCache()
+            db = SessionLocal()
+            try:
+                with patch.object(pc, "ADMIN_DB_PATH", str(admin_db)), \
+                     patch.object(pc, "PAYMENT_DB_PATH", str(payment_db)), \
+                     patch.object(ag, "ADMIN_DB_PATH", str(admin_db)), \
+                     patch.object(ag, "AUTH_DB_PATH", str(auth_db)):
+                    pc.clear_policy_cache()
+
+                    # 1. Dynamic plans never fall back to FREE
+                    ultra_pol = pc.get_tier_policy("ULTRA", "lecturer")
+                    self.assertEqual(ultra_pol["max_mb"], 200)
+                    self.assertEqual(ultra_pol["max_docs"], 500)
+                    self.assertEqual(ultra_pol["burst_2m"], 20)
+
+                    vip_pol = pc.get_tier_policy("VIP_CUSTOM", "lecturer")
+                    self.assertEqual(vip_pol["max_mb"], 80)
+                    self.assertEqual(vip_pol["max_docs"], 120)
+                    self.assertEqual(vip_pol["hourly"], 45)
+
+                    # 2. high_count == 2 (6/10 points) MUST NOT lock when lock_strike_points == 10
+                    e1 = ag.record_violation_and_enforce(db, cache, "u-1", "u1@uth.edu.vn", "lecturer", "tb-1", "f1.docx", "unrelated_junk", "high", "test 1")
+                    self.assertFalse(e1["locked"])
+                    self.assertEqual(e1["points24h"], 3)
+
+                    e2 = ag.record_violation_and_enforce(db, cache, "u-1", "u1@uth.edu.vn", "lecturer", "tb-2", "f2.docx", "unrelated_junk", "high", "test 2")
+                    self.assertFalse(e2["locked"])
+                    self.assertEqual(e2["action"], "quarantined")
+                    self.assertEqual(e2["points24h"], 6)
+
+                    # 3rd high -> 9 pts (>= 8 cooldown, < 10 lock)
+                    e3 = ag.record_violation_and_enforce(db, cache, "u-1", "u1@uth.edu.vn", "lecturer", "tb-3", "f3.docx", "unrelated_junk", "high", "test 3")
+                    self.assertFalse(e3["locked"])
+                    self.assertEqual(e3["action"], "upload_cooldown")
+
+                    # 4th high -> 12 pts (>= 10 lock)
+                    e4 = ag.record_violation_and_enforce(db, cache, "u-1", "u1@uth.edu.vn", "lecturer", "tb-4", "f4.docx", "unrelated_junk", "high", "test 4")
+                    self.assertTrue(e4["locked"])
+                    self.assertEqual(e4["action"], "account_locked")
+
+                    # 3. Clearing tb-4 leaves 9 pts (< dynamic lock_pts 10 -> MUST unlock immediately!)
+                    unlocked = ag.clear_strikes_and_maybe_unlock(db, cache, "u-1", "tb-4", actor_email="admin@quizgen.ai")
+                    self.assertTrue(unlocked)
+            finally:
+                db.close()
+
+    def test_quarantine_unlock_preserves_blocked_hash_and_exposes_cooldown(self):
+        import time
+        models = importlib.import_module("src.models")
+        ag = importlib.import_module("src.abuse_guard")
+        q_mod = importlib.import_module("src.routers.quarantine")
+
+        engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
+        models.Base.metadata.create_all(bind=engine)
+        SessionLocal = sessionmaker(bind=engine)
+        db = SessionLocal()
+        try:
+            doc = models.DocumentDB(
+                id="tb-q1",
+                user_id="u-q1",
+                name="bad_file.docx",
+                file_path="/tmp/bad_file.docx",
+                file_size="12 KB",
+                status="quarantined",
+                moderation_status="quarantined",
+                moderation_category="nsfw_explicit",
+                moderation_reason="Nội dung 18+",
+                file_hash="deadbeef" * 8,
+            )
+            db.add(doc)
+            db.add(models.BlockedDocumentHashDB(
+                file_hash="deadbeef" * 8,
+                filename="bad_file.docx",
+                category="nsfw_explicit",
+                reason="Nội dung 18+",
+            ))
+            db.commit()
+
+            dummy_cache = _DummyCache()
+            dummy_cache._mem_set("upload_cooldown:u-q1", json.dumps({"until": time.time() + 600, "reason": "test"}), ttl=600)
+            with patch.object(q_mod, "cache", dummy_cache), \
+                 patch.object(q_mod, "_lookup_users_map", return_value={"u-q1": {"email": "q1@uth.edu.vn", "fullName": "Q1", "role": "lecturer", "userStatus": "active"}}):
+                listed = q_mod.list_quarantine_queue(filter_status="all", user_info={"user_id": "adm", "role": "admin"}, db=db)
+                self.assertEqual(len(listed["items"]), 1)
+                self.assertTrue(listed["items"][0]["isCooldownActive"])
+                self.assertGreater(listed["items"][0]["cooldownRemainingSeconds"], 0)
+                self.assertIn("rejectedCount", listed["summary"])
+
+                # decision == "unlock_user" clears cooldown & strikes WITHOUT deleting BlockedDocumentHashDB
+                res = q_mod.review_quarantined_document(
+                    document_id="tb-q1",
+                    payload={"decision": "unlock_user"},
+                    user_info={"user_id": "adm", "role": "admin", "email": "admin@quizgen.ai"},
+                    db=db,
+                )
+                self.assertEqual(res["status"], "success")
+                still_blocked = db.query(models.BlockedDocumentHashDB).filter(models.BlockedDocumentHashDB.file_hash == "deadbeef" * 8).first()
+                self.assertIsNotNone(still_blocked)
+        finally:
+            db.close()
+
+
+class TestAdminDynamicPlanRouting(_IsolatedServiceTestCase):
+    SVC_DIR = ADMIN_SVC
+
+    def test_system_config_and_users_preserve_custom_plan_codes(self):
+        sc = importlib.import_module("src.routers.system_config")
+        users = importlib.import_module("src.routers.users")
+
+        merged = sc._merge_upload_policy({
+            "tiers": {
+                "free": {"max_mb": 15, "max_docs": 3, "burst_2m": 3, "hourly": 10},
+                "ULTRA": {"max_mb": 250, "max_docs": 800, "burst_2m": 25, "hourly": 150},
+            }
+        })
+        self.assertIn("ULTRA", merged["tiers"])
+        self.assertEqual(merged["tiers"]["ULTRA"]["max_mb"], 250)
+        self.assertEqual(users._normalize_granted_plan_tier("ultra"), "ULTRA")
+        self.assertEqual(users._normalize_granted_plan_tier("PRO"), "PRO_MONTH")
+        self.assertEqual(users._normalize_granted_plan_tier("free"), "FREE")
 
 
 if __name__ == "__main__":

@@ -29,7 +29,7 @@ export interface UploadModerationPolicy {
 }
 
 export interface UploadPolicyConfig {
-  tiers: {
+  tiers: Record<string, UploadTierPolicy> & {
     free: UploadTierPolicy;
     pro: UploadTierPolicy;
     enterprise: UploadTierPolicy;
@@ -83,24 +83,32 @@ export const DEFAULT_SYSTEM_CONFIG: SystemOperationalConfig = {
 
 function normalizeUploadPolicy(raw: any): UploadPolicyConfig {
   const def = DEFAULT_UPLOAD_POLICY;
-  const pickTier = (key: 'free' | 'pro' | 'enterprise'): UploadTierPolicy => {
+  const pickTier = (key: string, fallback: UploadTierPolicy): UploadTierPolicy => {
     const src = raw?.tiers?.[key];
-    const d = def.tiers[key];
     return {
-      max_mb: Number(src?.max_mb) > 0 ? Number(src.max_mb) : d.max_mb,
-      max_docs: Number(src?.max_docs) > 0 ? Number(src.max_docs) : d.max_docs,
-      burst_2m: Number(src?.burst_2m) > 0 ? Number(src.burst_2m) : d.burst_2m,
-      hourly: Number(src?.hourly) > 0 ? Number(src.hourly) : d.hourly,
+      max_mb: Number(src?.max_mb) > 0 ? Number(src.max_mb) : fallback.max_mb,
+      max_docs: Number(src?.max_docs) > 0 ? Number(src.max_docs) : fallback.max_docs,
+      burst_2m: Number(src?.burst_2m) > 0 ? Number(src.burst_2m) : fallback.burst_2m,
+      hourly: Number(src?.hourly) > 0 ? Number(src.hourly) : fallback.hourly,
     };
   };
+  const tiers: UploadPolicyConfig['tiers'] = {
+    free: pickTier('free', def.tiers.free),
+    pro: pickTier('pro', def.tiers.pro),
+    enterprise: pickTier('enterprise', def.tiers.enterprise),
+  };
+  if (raw?.tiers && typeof raw.tiers === 'object') {
+    for (const key of Object.keys(raw.tiers)) {
+      if (key === 'free' || key === 'pro' || key === 'enterprise') continue;
+      if (!/^[A-Za-z0-9_-]{2,40}$/.test(key)) continue;
+      const fallback = key.toUpperCase().includes('ENTERPRISE') ? def.tiers.enterprise : def.tiers.pro;
+      tiers[key] = pickTier(key, fallback);
+    }
+  }
   const m = raw?.moderation;
   const dm = def.moderation;
   return {
-    tiers: {
-      free: pickTier('free'),
-      pro: pickTier('pro'),
-      enterprise: pickTier('enterprise'),
-    },
+    tiers,
     moderation: {
       max_pdf_pages: Number(m?.max_pdf_pages) > 0 ? Number(m.max_pdf_pages) : dm.max_pdf_pages,
       max_quarantined_files: Number(m?.max_quarantined_files) > 0 ? Number(m.max_quarantined_files) : dm.max_quarantined_files,
@@ -111,6 +119,52 @@ function normalizeUploadPolicy(raw: any): UploadPolicyConfig {
       lock_strike_points: Number(m?.lock_strike_points) > 0 ? Number(m.lock_strike_points) : dm.lock_strike_points,
       lock_hours: Number(m?.lock_hours) > 0 ? Number(m.lock_hours) : dm.lock_hours,
     },
+  };
+}
+
+export function resolveUploadTierPolicy(
+  policy: UploadPolicyConfig | undefined,
+  planCode?: string | null,
+  planQuotas?: {
+    max_documents?: number;
+    max_upload_mb?: number;
+    upload_burst_2m?: number;
+    upload_hourly?: number;
+  } | null,
+  isExemptRole = false
+): UploadTierPolicy {
+  const safePolicy = policy || DEFAULT_UPLOAD_POLICY;
+  if (isExemptRole) {
+    return { ...safePolicy.tiers.enterprise, max_docs: 999999 };
+  }
+  const codeUpper = String(planCode || 'FREE').trim().toUpperCase();
+  const baseKey =
+    codeUpper === 'FREE'
+      ? 'free'
+      : codeUpper === 'ENTERPRISE'
+      ? 'enterprise'
+      : codeUpper === 'PRO' || codeUpper === 'PRO_MONTH' || codeUpper === 'PRO_YEAR' || codeUpper === 'STANDARD'
+      ? 'pro'
+      : '';
+  const directTier = safePolicy.tiers[codeUpper] || safePolicy.tiers[codeUpper.toLowerCase()];
+  const baseTier = directTier || (baseKey ? safePolicy.tiers[baseKey] : safePolicy.tiers.pro);
+  return {
+    max_mb:
+      typeof planQuotas?.max_upload_mb === 'number' && planQuotas.max_upload_mb > 0 && !directTier
+        ? planQuotas.max_upload_mb
+        : directTier?.max_mb ?? (typeof planQuotas?.max_upload_mb === 'number' && planQuotas.max_upload_mb > 0 ? planQuotas.max_upload_mb : baseTier.max_mb),
+    max_docs:
+      typeof planQuotas?.max_documents === 'number' && planQuotas.max_documents > 0
+        ? planQuotas.max_documents
+        : baseTier.max_docs,
+    burst_2m:
+      typeof planQuotas?.upload_burst_2m === 'number' && planQuotas.upload_burst_2m > 0 && !directTier
+        ? planQuotas.upload_burst_2m
+        : directTier?.burst_2m ?? baseTier.burst_2m,
+    hourly:
+      typeof planQuotas?.upload_hourly === 'number' && planQuotas.upload_hourly > 0 && !directTier
+        ? planQuotas.upload_hourly
+        : directTier?.hourly ?? baseTier.hourly,
   };
 }
 
@@ -150,7 +204,7 @@ export function getCachedSystemConfig(): SystemOperationalConfig {
     const storedModel = localStorage.getItem('quizgen_cfg_ai_model');
     if (storedModel) aiModel = storedModel;
     const storedMb = parseInt(localStorage.getItem('quizgen_cfg_max_upload_mb') || '', 10);
-    if ([15, 25, 50, 100].includes(storedMb)) maxUploadMb = storedMb;
+    if (Number.isFinite(storedMb) && storedMb >= 1 && storedMb <= 500) maxUploadMb = storedMb;
     peakMode = localStorage.getItem('quizgen_cfg_peak_mode') === 'true';
     const storedPolicy = localStorage.getItem('quizgen_cfg_upload_policy');
     if (storedPolicy) {
@@ -190,7 +244,7 @@ export function broadcastSystemConfig(cfg: Partial<SystemOperationalConfig>): Sy
     ),
     default_ai_model: normalizedModel,
     max_upload_mb:
-      typeof cfg.max_upload_mb === 'number' && [15, 25, 50, 100].includes(cfg.max_upload_mb)
+      typeof cfg.max_upload_mb === 'number' && cfg.max_upload_mb >= 1 && cfg.max_upload_mb <= 500
         ? cfg.max_upload_mb
         : current.max_upload_mb,
     peak_exam_mode: Boolean(

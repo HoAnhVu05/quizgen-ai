@@ -5,6 +5,9 @@ import { ScreenId } from '../../types';
 interface TextbookHeaderProps {
   isEnterprise: boolean;
   isPro: boolean;
+  maxUploadMb?: number;
+  maxDocsLimit?: number;
+  planName?: string;
   isLoadingDocuments: boolean;
   onRefresh: () => void;
   activeTab: 'my' | 'library' | 'qgroup';
@@ -17,6 +20,9 @@ interface TextbookHeaderProps {
 export const TextbookHeader: React.FC<TextbookHeaderProps> = ({
   isEnterprise,
   isPro,
+  maxUploadMb = 15,
+  maxDocsLimit = 3,
+  planName,
   isLoadingDocuments,
   onRefresh,
   activeTab,
@@ -45,15 +51,15 @@ export const TextbookHeader: React.FC<TextbookHeaderProps> = ({
             </p>
             {isEnterprise ? (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
-                <Crown className="w-3 h-3 text-purple-600" /> Đặc quyền Gói Khoa &amp; Bộ Môn: Tối đa 100MB/tài liệu
+                <Crown className="w-3 h-3 text-purple-600" /> Đặc quyền {planName || 'Gói Khoa & Bộ Môn'}: Tối đa {maxUploadMb}MB/tài liệu
               </span>
             ) : isPro ? (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                <Crown className="w-3 h-3 text-amber-600" /> Gói PRO: Tối đa 50MB/tài liệu
+                <Crown className="w-3 h-3 text-amber-600" /> {planName || 'Gói PRO'}: Tối đa {maxUploadMb}MB/tài liệu
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
-                Gói Miễn Phí (Tối đa 3 tài liệu, 50MB/file)
+                Gói Miễn Phí (Tối đa {maxDocsLimit >= 999999 ? 'không giới hạn' : `${maxDocsLimit} tài liệu`}, {maxUploadMb}MB/file)
               </span>
             )}
           </div>

@@ -6,6 +6,7 @@ import {
   DEFAULT_UPLOAD_POLICY,
   fetchPublicSystemConfig,
   getCachedSystemConfig,
+  resolveUploadTierPolicy,
   SYSTEM_CONFIG_EVENT,
   SystemOperationalConfig,
   UploadPolicyConfig,
@@ -138,8 +139,10 @@ export function useTextbookDocuments({
   const textbooksRef = useRef<TextbookFile[]>(textbooks);
   textbooksRef.current = textbooks;
   const pendingPollCountRef = useRef<number>(0);
-  const isEnterprise = subscriptionInfo?.plan_code === 'ENTERPRISE';
-  const isPro = subscriptionInfo?.plan_code === 'PRO_MONTH' || subscriptionInfo?.plan_code === 'PRO_YEAR' || isEnterprise;
+  const planCodeUpper = String(subscriptionInfo?.plan_code || 'FREE').trim().toUpperCase();
+  const isFreePlan = subscriptionInfo ? Boolean(subscriptionInfo.is_free) || planCodeUpper === 'FREE' : true;
+  const isEnterprise = planCodeUpper === 'ENTERPRISE';
+  const isPro = !isFreePlan || isEnterprise;
   const [sysMaxUploadMb, setSysMaxUploadMb] = useState<number>(() => getCachedSystemConfig().max_upload_mb);
   const [uploadPolicy, setUploadPolicy] = useState<UploadPolicyConfig>(
     () => getCachedSystemConfig().upload_policy || DEFAULT_UPLOAD_POLICY
@@ -184,11 +187,12 @@ export function useTextbookDocuments({
   }, []);
 
   const isExemptRole = currentUser?.role === 'admin' || currentUser?.role === 'head_of_department';
-  const activeTierPolicy = isEnterprise || isExemptRole
-    ? uploadPolicy.tiers.enterprise
-    : isPro
-    ? uploadPolicy.tiers.pro
-    : uploadPolicy.tiers.free;
+  const activeTierPolicy = resolveUploadTierPolicy(
+    uploadPolicy,
+    planCodeUpper,
+    subscriptionInfo?.quotas,
+    isExemptRole
+  );
   const maxUploadMb = activeTierPolicy.max_mb || (isEnterprise ? 100 : isPro ? (sysMaxUploadMb || 50) : 15);
   const maxDocsLimit = isExemptRole ? 999999 : (activeTierPolicy.max_docs || (isPro ? 999999 : 3));
   const activeDocsCount = textbooks.filter(

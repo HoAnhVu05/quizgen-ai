@@ -1,4 +1,5 @@
 import json
+import re
 from datetime import datetime, timezone
 from typing import Optional, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException
@@ -102,6 +103,18 @@ def _clamp_int(val: Any, default_val: int, min_val: int, max_val: int) -> int:
     return max(min_val, min(max_val, num))
 
 
+_VALID_TIER_KEY_RE = re.compile(r"^[A-Za-z0-9_-]{2,40}$")
+
+
+def _default_tier_values(tier_key: str) -> Dict[str, int]:
+    low = tier_key.strip().lower()
+    if low in DEFAULT_UPLOAD_POLICY["tiers"]:
+        return dict(DEFAULT_UPLOAD_POLICY["tiers"][low])
+    if "enterprise" in low:
+        return dict(DEFAULT_UPLOAD_POLICY["tiers"]["enterprise"])
+    return dict(DEFAULT_UPLOAD_POLICY["tiers"]["pro"])
+
+
 def _merge_upload_policy(raw_policy: Any) -> Dict[str, Any]:
     merged = {
         "tiers": {k: dict(v) for k, v in DEFAULT_UPLOAD_POLICY["tiers"].items()},
@@ -112,7 +125,12 @@ def _merge_upload_policy(raw_policy: Any) -> Dict[str, Any]:
 
     raw_tiers = raw_policy.get("tiers")
     if isinstance(raw_tiers, dict):
-        for tier_key, defaults in DEFAULT_UPLOAD_POLICY["tiers"].items():
+        candidate_keys = list(DEFAULT_UPLOAD_POLICY["tiers"].keys())
+        for raw_k in raw_tiers.keys():
+            if isinstance(raw_k, str) and raw_k not in candidate_keys and _VALID_TIER_KEY_RE.match(raw_k.strip()):
+                candidate_keys.append(raw_k.strip())
+        for tier_key in candidate_keys:
+            defaults = _default_tier_values(tier_key)
             t_in = raw_tiers.get(tier_key)
             if not isinstance(t_in, dict):
                 continue
@@ -253,11 +271,17 @@ def update_system_config(req: SystemConfigUpdateRequest, db: Session = Depends(g
 
     if isinstance(req.upload_policy, dict):
         prev_policy = current.get("upload_policy") or _merge_upload_policy(None)
+        req_tiers = req.upload_policy.get("tiers") if isinstance(req.upload_policy.get("tiers"), dict) else {}
+        all_tier_keys = set(DEFAULT_UPLOAD_POLICY["tiers"].keys()) | set(prev_policy.get("tiers", {}).keys()) | {
+            k.strip() for k in req_tiers.keys() if isinstance(k, str) and _VALID_TIER_KEY_RE.match(k.strip())
+        }
+        merged_tiers = {}
+        for k in all_tier_keys:
+            base_t = prev_policy.get("tiers", {}).get(k, _default_tier_values(k))
+            inc_t = req_tiers.get(k) if isinstance(req_tiers.get(k), dict) else {}
+            merged_tiers[k] = {**base_t, **inc_t}
         merged_input = {
-            "tiers": {
-                k: {**prev_policy["tiers"].get(k, {}), **((req.upload_policy.get("tiers") or {}).get(k) or {})}
-                for k in DEFAULT_UPLOAD_POLICY["tiers"]
-            },
+            "tiers": merged_tiers,
             "moderation": {
                 **prev_policy.get("moderation", {}),
                 **(req.upload_policy.get("moderation") or {}),
