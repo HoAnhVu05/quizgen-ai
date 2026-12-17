@@ -240,7 +240,7 @@ export const AdminWorkerPanel: React.FC<AdminWorkerPanelProps> = ({ onShowToast 
       onShowToast?.(
         'success',
         'Đã tải gói GPU/CPU Worker (.zip)',
-        'Giải nén trên máy bất kỳ và chạy `start_worker.bat` (Windows) hoặc `start_worker.sh` (Linux/Mac).'
+        'Nên giải nén sang ổ trống rộng (VD: D:\\QuizGenWorker, cần ~6–8 GB) rồi chạy start_worker.bat — thư viện & cache tự gom vào .venv tại đó, không tốn ổ C:.'
       );
       void loadStatus();
     } catch (err: any) {
@@ -317,6 +317,22 @@ export const AdminWorkerPanel: React.FC<AdminWorkerPanelProps> = ({ onShowToast 
             <span>Làm mới</span>
           </button>
         </div>
+      </div>
+
+      {/* Hướng dẫn cài đặt & di chuyển ổ đĩa nhanh */}
+      <div className="rounded-xl bg-teal-50/50 border border-[#008689]/20 p-3.5 text-xs text-slate-700 space-y-1">
+        <p className="font-bold text-[#008689]">Hướng dẫn cài đặt &amp; tối ưu dung lượng ổ đĩa:</p>
+        <ul className="list-disc pl-4 space-y-0.5 text-[11px] leading-relaxed text-slate-600">
+          <li>
+            <strong>Đặt thư mục:</strong> Nên giải nén sang ổ còn rộng (VD: <code className="px-1 py-0.5 rounded bg-white border border-slate-200 font-mono text-[10px]">D:\QuizGenWorker</code>, cần ~6–8 GB cho gói CUDA &amp; model OCR), tránh đặt ở ổ <code className="px-1 py-0.5 rounded bg-white border border-slate-200 font-mono text-[10px]">C:\</code> nếu sắp đầy.
+          </li>
+          <li>
+            <strong>Chạy 1 chạm:</strong> Bấm đúp <code className="px-1 py-0.5 rounded bg-white border border-slate-200 font-mono text-[10px]">start_worker.bat</code> (Windows) hoặc <code className="px-1 py-0.5 rounded bg-white border border-slate-200 font-mono text-[10px]">./start_worker.sh</code> (Linux/Mac). Script tự tạo <code className="px-1 py-0.5 rounded bg-white border border-slate-200 font-mono text-[10px]">.venv</code> + <code className="px-1 py-0.5 rounded bg-white border border-slate-200 font-mono text-[10px]">.cache</code> ngay bên trong thư mục giải nén (không ghi vào ổ C: nếu đặt ở ổ D:).
+          </li>
+          <li>
+            <strong>Chuyển sang ổ khác:</strong> Chuyển trước khi chạy thì không mất gì. Nếu đã cài xong <code className="px-1 py-0.5 rounded bg-white border border-slate-200 font-mono text-[10px]">.venv</code> mới chuyển ổ, chỉ cần xóa thư mục <code className="px-1 py-0.5 rounded bg-white border border-slate-200 font-mono text-[10px]">.venv</code> rồi chạy lại <code className="px-1 py-0.5 rounded bg-white border border-slate-200 font-mono text-[10px]">start_worker.bat</code> (cấu hình &amp; token trong <code className="px-1 py-0.5 rounded bg-white border border-slate-200 font-mono text-[10px]">worker_config.json</code> vẫn giữ nguyên).
+          </li>
+        </ul>
       </div>
 
       {/* Hàng đợi tóm tắt */}

@@ -76,14 +76,17 @@ def _bootstrap_dependencies() -> None:
     req_file = Path(__file__).resolve().parent / "requirements_worker.txt"
     if req_file.exists():
         print("[Bootstrap] Phát hiện thiếu thư viện OCR/LaTeX -> đang tự động cài đặt...")
-        subprocess.run([sys.executable, "-m", "pip", "install", "-r", str(req_file)], check=False)
+        subprocess.run(
+            [sys.executable, "-m", "pip", "install", "--no-cache-dir", "-r", str(req_file)],
+            check=False,
+        )
 
 
 def _ensure_gpu_packages(force_retry: bool = False) -> bool:
     """
     Khi máy có GPU NVIDIA: tự kiểm tra & nâng cấp `onnxruntime-gpu` + `paddlepaddle-gpu`.
-    Tải wheel về thư mục tạm trước khi gỡ bản CPU để tuyệt đối không làm hỏng môi trường nếu mạng lỗi;
-    nếu không tải được hoặc máy không hỗ trợ -> tự fallback về CPU đa nhân an toàn.
+    Tải wheel vào thư mục tạm ngay trên ổ chứa Worker (kèm `--no-cache-dir`) để tránh làm tràn ổ C:,
+    tuyệt đối không làm hỏng môi trường CPU nếu mạng lỗi.
     """
     gpu_info = _detect_nvidia_gpu()
     if not gpu_info:
@@ -94,10 +97,12 @@ def _ensure_gpu_packages(force_retry: bool = False) -> bool:
     print(f"[Hardware] Phát hiện GPU NVIDIA: {gpu_name} (Driver {drv or 'N/A'})")
 
     paddle_ok = False
+    paddle_cpu_ok = False
     ort_ok = False
     try:
         import paddle
 
+        paddle_cpu_ok = True
         paddle_ok = bool(paddle.device.is_compiled_with_cuda())
     except Exception:
         pass
@@ -111,8 +116,9 @@ def _ensure_gpu_packages(force_retry: bool = False) -> bool:
     if paddle_ok and ort_ok:
         return True
 
-    marker = Path(__file__).resolve().parent / ".gpu_bootstrap_attempted"
-    if marker.exists() and not force_retry:
+    kit_dir = Path(__file__).resolve().parent
+    marker = kit_dir / ".gpu_bootstrap_attempted"
+    if marker.exists() and not force_retry and paddle_cpu_ok:
         print("[GPU Setup] Trước đó đã thử cài CUDA nhưng giữ CPU dự phòng (dùng `--setup-gpu` để thử lại).")
         return paddle_ok
 
@@ -120,23 +126,21 @@ def _ensure_gpu_packages(force_retry: bool = False) -> bool:
     if not ort_ok:
         print("[GPU Setup] Đang cài `onnxruntime-gpu` cho RapidLaTeXOCR...")
         res_ort = subprocess.run(
-            [sys.executable, "-m", "pip", "install", "--upgrade", "--default-timeout=25", "onnxruntime-gpu"],
+            [sys.executable, "-m", "pip", "install", "--no-cache-dir", "--upgrade", "--default-timeout=25", "onnxruntime-gpu"],
             check=False,
         )
         if res_ort.returncode == 0:
             ort_ok = True
 
-    # 2. Thử tải wheel `paddlepaddle-gpu>=3.0.0` vào thư mục tạm trước khi đụng bản CPU
+    # 2. Thử tải wheel `paddlepaddle-gpu>=3.0.0` vào thư mục tạm trên chính ổ chứa Worker
     if not paddle_ok:
-        import tempfile
-
         for cuda_tag in ("cu126", "cu123", "cu118"):
             idx_url = f"https://www.paddlepaddle.org.cn/packages/stable/{cuda_tag}/"
             print(f"[GPU Setup] Đang kiểm tra & tải `paddlepaddle-gpu>=3.0.0` ({cuda_tag})...")
-            with tempfile.TemporaryDirectory() as tmp_whl:
+            with tempfile.TemporaryDirectory(prefix="qgw_whl_", dir=str(kit_dir)) as tmp_whl:
                 dl = subprocess.run(
                     [
-                        sys.executable, "-m", "pip", "download",
+                        sys.executable, "-m", "pip", "download", "--no-cache-dir",
                         "--dest", tmp_whl,
                         "--default-timeout=25", "--retries=1",
                         "--no-deps", "paddlepaddle-gpu>=3.0.0", "-i", idx_url,
@@ -145,20 +149,33 @@ def _ensure_gpu_packages(force_retry: bool = False) -> bool:
                 )
                 if dl.returncode == 0 and any(Path(tmp_whl).glob("*.whl")):
                     subprocess.run([sys.executable, "-m", "pip", "uninstall", "-y", "paddlepaddle"], check=False)
+                    paddle_cpu_ok = False
                     inst = subprocess.run(
-                        [sys.executable, "-m", "pip", "install", "--find-links", tmp_whl, "paddlepaddle-gpu>=3.0.0", "-i", idx_url],
+                        [
+                            sys.executable, "-m", "pip", "install", "--no-cache-dir",
+                            "--find-links", tmp_whl, "paddlepaddle-gpu>=3.0.0", "-i", idx_url,
+                        ],
                         check=False,
                     )
                     if inst.returncode == 0:
                         paddle_ok = True
+                        paddle_cpu_ok = True
                         break
         if not paddle_ok:
-            print("[GPU Setup] Không tải được wheel CUDA cho PaddlePaddle (mạng/mirror chậm) -> tự động giữ CPU chạy ổn định!")
+            if not paddle_cpu_ok:
+                print("[GPU Setup] Cài CUDA chưa thành công -> đang khôi phục `paddlepaddle` CPU dự phòng...")
+                reinst = subprocess.run(
+                    [sys.executable, "-m", "pip", "install", "--no-cache-dir", "paddlepaddle>=2.6.0"],
+                    check=False,
+                )
+                paddle_cpu_ok = reinst.returncode == 0
+            print("[GPU Setup] Không tải/cài được CUDA cho PaddlePaddle -> tự động giữ CPU chạy ổn định!")
 
-    try:
-        marker.write_text(f"checked={int(time.time())} paddle_ok={paddle_ok} ort_ok={ort_ok}\n", encoding="utf-8")
-    except Exception:
-        pass
+    if paddle_ok or paddle_cpu_ok:
+        try:
+            marker.write_text(f"checked={int(time.time())} paddle_ok={paddle_ok} ort_ok={ort_ok}\n", encoding="utf-8")
+        except Exception:
+            pass
     return paddle_ok
 
 
