@@ -39,7 +39,7 @@ export interface InspectChunksModalProps {
   onRefresh?: () => void | Promise<void>;
 }
 
-const renderFormattedBlock = (rawBlock: string, keyPrefix: string): React.ReactNode => {
+export const renderFormattedBlock = (rawBlock: string, keyPrefix: string): React.ReactNode => {
   const lines = rawBlock.split('\n');
   const out: React.ReactNode[] = [];
   let i = 0;
@@ -113,8 +113,8 @@ const renderFormattedBlock = (rawBlock: string, keyPrefix: string): React.ReactN
             </table>
           </div>
         );
-        continue;
       }
+      continue;
     }
 
     // Tiêu đề Markdown (# Chương / ## Mục)
@@ -133,7 +133,11 @@ const renderFormattedBlock = (rawBlock: string, keyPrefix: string): React.ReactN
     const paraLines: string[] = [];
     while (i < lines.length) {
       const cur = lines[i].trim();
-      if (!cur || cur.startsWith('|') || cur.startsWith('[HÌNH VẼ:') || /^#{1,3}\s+/.test(cur)) {
+      if (!cur || cur.startsWith('[HÌNH VẼ:') || /^#{1,3}\s+/.test(cur)) {
+        break;
+      }
+      // Chỉ ngắt đoạn khi gặp BẢNG Markdown thực sự (>= 2 dòng liên tiếp bắt đầu bằng '|')
+      if (cur.startsWith('|') && i + 1 < lines.length && lines[i + 1].trim().startsWith('|')) {
         break;
       }
       paraLines.push(cur);
@@ -145,6 +149,14 @@ const renderFormattedBlock = (rawBlock: string, keyPrefix: string): React.ReactN
           <MathRenderer content={paraLines.join('\n')} />
         </div>
       );
+    } else {
+      // Bảo vệ tuyệt đối: luôn tiến con trỏ i để không bao giờ kẹt vòng lặp vô hạn
+      out.push(
+        <div key={`${keyPrefix}-line-${i}`} className="text-[12.5px] text-slate-700 leading-relaxed whitespace-pre-line break-words">
+          <MathRenderer content={trimmed} />
+        </div>
+      );
+      i += 1;
     }
   }
 

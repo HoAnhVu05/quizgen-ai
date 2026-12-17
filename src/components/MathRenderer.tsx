@@ -29,6 +29,10 @@ export const parseMathSegments = (rawText: string): MathSegment[] => {
   let match: RegExpExecArray | null;
 
   while ((match = mathRegex.exec(rawText)) !== null) {
+    if (match[0].length === 0) {
+      mathRegex.lastIndex += 1;
+      continue;
+    }
     if (match.index > lastIndex) {
       segments.push({
         type: 'text',
@@ -56,6 +60,10 @@ export const parseMathSegments = (rawText: string): MathSegment[] => {
         let subLast = 0;
         let subMatch: RegExpExecArray | null;
         while ((subMatch = subRegex.exec(inner)) !== null) {
+          if (subMatch[0].length === 0) {
+            subRegex.lastIndex += 1;
+            continue;
+          }
           if (subMatch.index > subLast) {
             const prose = inner.substring(subLast, subMatch.index);
             if (prose) {

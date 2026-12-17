@@ -729,21 +729,38 @@ def screen_visual_document_with_gemini(
     for data in iter_gemini_generate_responses(keys, payload, httpx, timeout=24.0):
         try:
             candidates = data.get("candidates") or []
+            block_reason = str((data.get("promptFeedback") or {}).get("blockReason") or "").upper()
+            finish_reason = str((candidates[0] if candidates else {}).get("finishReason") or "").upper()
+            safety_ratings = (candidates[0] if candidates else {}).get("safetyRatings") or []
+            is_sexual_rating_blocked = any(
+                isinstance(sr, dict)
+                and (
+                    bool(sr.get("blocked"))
+                    or (
+                        "SEXUALLY_EXPLICIT" in str(sr.get("category") or "").upper()
+                        and str(sr.get("probability") or "").upper() in ("HIGH", "MEDIUM")
+                    )
+                )
+                for sr in safety_ratings
+            )
+            if (
+                block_reason in ("SAFETY", "PROHIBITED_CONTENT", "SEXUALLY_EXPLICIT", "IMAGE_SAFETY", "BLOCKLIST")
+                or finish_reason in ("SAFETY", "PROHIBITED_CONTENT", "SEXUALLY_EXPLICIT", "IMAGE_SAFETY", "BLOCKLIST", "SPII")
+                or is_sexual_rating_blocked
+            ):
+                return {
+                    "passed": False,
+                    "flagged_review": False,
+                    "skip_strike": False,
+                    "moderation_status": "quarantined",
+                    "moderation_category": "nsfw_explicit",
+                    "moderation_reason": "Bộ lọc an toàn AI Vision phát hiện hình ảnh nhạy cảm 18+/anime vi phạm chính sách trong tệp scan.",
+                    "moderation_confidence": 95,
+                    "severity": "high",
+                    "detected_language": "auto",
+                    "metadata": {},
+                }
             if not candidates:
-                block_reason = str((data.get("promptFeedback") or {}).get("blockReason") or "")
-                if block_reason in ("SAFETY", "PROHIBITED_CONTENT", "SEXUALLY_EXPLICIT"):
-                    return {
-                        "passed": False,
-                        "flagged_review": False,
-                        "skip_strike": False,
-                        "moderation_status": "quarantined",
-                        "moderation_category": "nsfw_explicit",
-                        "moderation_reason": "Bộ lọc an toàn AI Vision phát hiện hình ảnh nhạy cảm 18+ hoặc vi phạm chính sách trong tệp scan.",
-                        "moderation_confidence": 95,
-                        "severity": "high",
-                        "detected_language": "auto",
-                        "metadata": {},
-                    }
                 continue
 
             raw_text = (candidates[0].get("content", {}).get("parts", [{}])[0].get("text", "")).strip()

@@ -6,6 +6,7 @@ import {
   normalizeVietnameseLegacyFont,
   repairLatexControlChars,
 } from '../../src/utils/vietnameseFontUtils';
+import { renderFormattedBlock } from '../../src/components/textbook/InspectChunksModal';
 
 describe('vietnameseFontUtils', () => {
   it('repairs swallowed LaTeX control sequences without breaking normal prose', () => {
@@ -65,5 +66,14 @@ describe('vietnameseFontUtils', () => {
     ]);
     expect(report14.isCorrupted).toBe(true);
     expect(report14.brokenCount).toBeGreaterThanOrEqual(3);
+  });
+
+  it('never hangs renderFormattedBlock on standalone pipe lines or malformed tables', () => {
+    const blocks = renderFormattedBlock(
+      'Đoạn mở đầu\n|AB| = 5 cm\n|---|---|\nKết thúc phương trình hóa học HH2-10.',
+      'hh2-test'
+    );
+    expect(Array.isArray(blocks)).toBe(true);
+    expect((blocks as any[]).length).toBeGreaterThanOrEqual(2);
   });
 });
