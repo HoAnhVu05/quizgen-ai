@@ -653,6 +653,139 @@ class TestWorkerNsfwAnnotsAndReports(unittest.TestCase):
             self.assertIn(figs[0]["file"], rz.namelist())
             self.assertGreaterEqual(len(rz.read(figs[0]["file"])), 150)
 
+    def test_08_worker_cropped_figure_nsfw_revoke(self) -> None:
+        if not (_HAS_FASTAPI and _HAS_PIL):
+            self.skipTest("FastAPI + Pillow required for worker image post-screening test")
+        from PIL import Image, ImageDraw
+        from datetime import datetime, timedelta, timezone
+
+        # 1. Verify white-margin anime slide heuristic does not dilute out small anime panel
+        slide = Image.new("RGB", (640, 480), (255, 255, 255))
+        d = ImageDraw.Draw(slide)
+        d.rectangle([20, 20, 210, 450], fill=(242, 232, 228))
+        d.rectangle([45, 70, 185, 360], fill=(235, 196, 178))
+        d.rectangle([45, 70, 185, 140], fill=(25, 25, 35))
+        _, anime_sc = self.nsfw_guard._compute_visual_skin_and_scene_scores(slide)
+        self.assertGreaterEqual(anime_sc, 0.38)
+
+        fig_buf = io.BytesIO()
+        slide.save(fig_buf, format="PNG")
+
+        # 2. Verify worker submit quarantines doc immediately if returned cropped figure fails NSFW check
+        db = self.doc_db.SessionLocal()
+        try:
+            doc = self.doc_models.DocumentDB(
+                id="tb-wrk-nsfw",
+                user_id="lec-wrk-nsfw",
+                name="Chem_Hidden_Page63.pdf",
+                file_path="Chem_Hidden_Page63.pdf",
+                file_size="2.3 MB",
+                total_pages=63,
+                chapters_count=5,
+                status="ready",
+                progress=100,
+                is_shared=1,
+                sharing_scope="public",
+                active_run_id="run-wrk-nsfw",
+            )
+            db.add(doc)
+            db.commit()
+
+            docx_bio = io.BytesIO()
+            with zipfile.ZipFile(docx_bio, "w") as zf:
+                zf.writestr("word/media/fig1.png", fig_buf.getvalue())
+                zf.writestr(
+                    "word/_rels/document.xml.rels",
+                    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                    '<Relationship Id="rId1" Target="media/fig1.png"/>'
+                    "</Relationships>",
+                )
+                zf.writestr(
+                    "word/document.xml",
+                    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
+                    'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+                    'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+                    '<w:body><w:p><w:r><w:t>Chuong 7 Dong hoa hoc</w:t></w:r>'
+                    '<w:drawing><a:blip r:embed="rId1"/></w:drawing></w:p></w:body></w:document>',
+                )
+
+            b_res = self.bundle_builder.build_and_save_worker_bundle(
+                document_id="tb-wrk-nsfw",
+                run_id="run-wrk-nsfw",
+                ext="docx",
+                file_bytes=docx_bio.getvalue(),
+                parsed_pages=[
+                    {"page_number": 1, "text": "Chuong 7 Dong hoa hoc\nNoi dung giang day hoa hoc dai cuong.", "images": []},
+                ],
+                scan_language="vi",
+            )
+            self.assertTrue(b_res["hasBundle"])
+            with zipfile.ZipFile(b_res["bundlePath"], "r") as bz:
+                manifest = json.loads(bz.read("manifest.json").decode("utf-8"))
+                slot_id = manifest["slots"][0]["slotId"]
+            job = self.worker_queue.enqueue_worker_upgrade_job(
+                db=db,
+                document_id="tb-wrk-nsfw",
+                run_id="run-wrk-nsfw",
+                bundle_path=b_res["bundlePath"],
+                scan_language="vi",
+                total_slots=b_res["totalSlots"],
+            )
+            job.status = "claimed"
+            job.worker_id = "wrk-gpu-2"
+            job.lease_token = "lease-nsfw-test"
+            job.lease_expires_at = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(seconds=60)
+            db.commit()
+
+            class _FakeResp:
+                status_code = 200
+                content = b"{}"
+
+                def json(self):
+                    return {"status": "ok"}
+
+            class _FakeHttpx:
+                def __init__(self, *a, **kw):
+                    pass
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *a):
+                    return False
+
+                def delete(self, url, headers=None):
+                    return _FakeResp()
+
+            fake_nsfw_fail = {
+                "passed": False,
+                "skip_strike": False,
+                "moderation_status": "quarantined",
+                "moderation_category": "nsfw_explicit",
+                "moderation_reason": "Phát hiện ảnh 18+/anime nhạy cảm sau khi Worker cắt khung.",
+                "moderation_confidence": 95,
+                "severity": "high",
+            }
+            with (
+                patch.object(self.worker_queue, "screen_document_stratified", return_value={"passed": True}),
+                patch.object(self.worker_queue, "screen_raw_image_blobs", return_value=fake_nsfw_fail),
+                patch.object(self.worker_queue.httpx, "Client", _FakeHttpx),
+            ):
+                out = self.worker_queue._atomic_zero_downtime_swap_and_moderate(
+                    db=db,
+                    job=db.query(self.doc_models.WorkerUpgradeJobDB).filter_by(id=job.id).first(),
+                    doc=db.query(self.doc_models.DocumentDB).filter_by(id="tb-wrk-nsfw").first(),
+                    slot_results={slot_id: {"text": "Hinh minh hoa", "latex": "", "figures": [{"file": "figures/p63.png", "caption": ""}]}},
+                    cropped_figures_map={"figures/p63.png": fig_buf.getvalue()},
+                )
+            self.assertEqual(out["action"], "revoked")
+            db.expire_all()
+            rev_doc = db.query(self.doc_models.DocumentDB).filter_by(id="tb-wrk-nsfw").first()
+            self.assertEqual(rev_doc.status, "quarantined")
+            self.assertEqual(rev_doc.is_shared, 0)
+        finally:
+            db.close()
+
 
 if __name__ == "__main__":
     unittest.main()
