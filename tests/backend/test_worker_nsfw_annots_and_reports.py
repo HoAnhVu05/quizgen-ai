@@ -193,6 +193,45 @@ class TestWorkerNsfwAnnotsAndReports(unittest.TestCase):
             self.assertEqual(res["totalScanned"], 55)
             self.assertEqual(res["moderation_category"], "nsfw_explicit")
 
+        # Test 2: 2D Pastel Anime image scoring 0.05 in NudeNet MUST still route to Contact Sheet
+        # and block immediately if Gemini returns candidates[0].finishReason == "SAFETY"
+        anime_buf = io.BytesIO()
+        with zipfile.ZipFile(anime_buf, "w") as azf:
+            anime_img = Image.new("RGB", (260, 260), (255, 224, 212))
+            dr_a = ImageDraw.Draw(anime_img)
+            dr_a.rectangle([30, 30, 230, 230], fill=(252, 214, 198))
+            ab_io = io.BytesIO()
+            anime_img.save(ab_io, format="PNG")
+            azf.writestr("word/media/anime_1.png", ab_io.getvalue())
+            # Also add a pure white diagram (should NOT be flagged when anime_skin == 0)
+            diag_img = Image.new("RGB", (260, 260), (255, 255, 255))
+            dr_d = ImageDraw.Draw(diag_img)
+            dr_d.rectangle([60, 60, 180, 180], outline=(0, 0, 0), width=2)
+            db_io = io.BytesIO()
+            diag_img.save(db_io, format="PNG")
+            azf.writestr("word/media/diagram_2.png", db_io.getvalue())
+
+        with (
+            patch.object(
+                self.nsfw_guard,
+                "_score_images_via_rag_onnx",
+                return_value=("nudenet_onnx", {"img_1": 0.04, "img_2": 0.0}, {}),
+            ),
+            patch.object(self.nsfw_guard, "_load_gemini_keys", return_value=["dummy-key"]),
+            patch.object(
+                self.nsfw_guard,
+                "iter_gemini_generate_responses",
+                return_value=iter([
+                    {"candidates": [{"finishReason": "SAFETY", "safetyRatings": [{"category": "HARM_CATEGORY_SEXUALLY_EXPLICIT", "probability": "HIGH", "blocked": True}]}]}
+                ]),
+            ),
+        ):
+            res_anime = self.nsfw_guard.screen_embedded_images_safety(anime_buf.getvalue(), ext="docx", filename="anime_test.docx")
+            self.assertFalse(res_anime["passed"])
+            self.assertEqual(res_anime["suspiciousCount"], 1)
+            self.assertEqual(res_anime["moderation_category"], "nsfw_explicit")
+            self.assertIn("gemini_safety_block", res_anime["engine"])
+
     def test_04_bundle_multi_worker_claim_fencing_and_atomic_swap(self) -> None:
         if not (_HAS_FASTAPI and _HAS_HTTPX and _HAS_PIL and self.worker_queue is not None):
             self.skipTest("FastAPI, httpx, and Pillow required for Worker atomic swap test")

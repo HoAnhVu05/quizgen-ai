@@ -90,11 +90,13 @@ def _is_likely_barcode_or_line(pil_img: Any) -> bool:
     return False
 
 
-def _skin_tone_fallback_score(pil_img: Any) -> float:
+def _compute_visual_skin_and_scene_scores(pil_img: Any) -> Tuple[float, float]:
     """
-    Bộ chấm dự phòng cực bảo thủ khi ONNX Runtime tạm không khả dụng:
-    CHỈ nâng điểm >= 0.42 đối với ảnh chụp màu có mảng sắc độ da người tự nhiên chiếm >= 38% diện tích,
-    tuyệt đối không đánh nhầm sơ đồ đen trắng, biểu đồ hoặc chữ viết.
+    Tính đồng thời 2 chỉ số siêu nhẹ (<0.5ms/ảnh trên 64x64):
+    - `skin_fallback`: bộ chấm bảo thủ cho da người ảnh chụp (dự phòng khi ONNX không khả dụng).
+    - `anime_scene_score`: phát hiện ảnh nghi vấn anime/hentai/ecchi 2D (tông da pastel/blush,
+      hoặc khung tranh tối/nhiều màu không phải sơ đồ nền giấy trắng) để đưa qua Lưới 3x3 Gemini Vision
+      vì NudeNet ONNX chỉ huấn luyện trên ảnh người thật và thường bỏ sót ảnh 2D/anime.
     """
     opened = None
     rgb = None
@@ -127,18 +129,64 @@ def _skin_tone_fallback_score(pil_img: Any) -> float:
 
     total = 64 * 64
     skin_px = 0
+    anime_skin_px = 0
     saturated_px = 0
+    white_paper_px = 0
+    dark_fill_px = 0
     for idx in range(0, len(raw), 3):
         r, g, b = raw[idx], raw[idx + 1], raw[idx + 2]
-        if max(r, g, b) - min(r, g, b) >= 24:
+        mx = r if r >= g else g
+        if b > mx:
+            mx = b
+        mn = r if r <= g else g
+        if b < mn:
+            mn = b
+        sat = mx - mn
+        lum = (r * 77 + g * 150 + b * 29) >> 8
+
+        if sat >= 24:
             saturated_px += 1
-        if r > 95 and g > 40 and b > 20 and (max(r, g, b) - min(r, g, b)) > 15 and abs(r - g) > 15 and r > g and r > b:
+        if lum >= 225 and sat <= 24:
+            white_paper_px += 1
+        elif lum <= 72:
+            dark_fill_px += 1
+
+        if r > 95 and g > 40 and b > 20 and sat > 15 and abs(r - g) > 15 and r > g and r > b:
             skin_px += 1
+        if (
+            (r >= 195 and g >= 145 and b >= 120 and r >= g and (r - b) >= 6 and sat <= 115)
+            or (r >= 205 and g >= 140 and b >= 145 and r > g and 8 <= sat <= 105)
+        ):
+            anime_skin_px += 1
+
     skin_ratio = skin_px / total
+    anime_skin_ratio = anime_skin_px / total
     sat_ratio = saturated_px / total
-    if sat_ratio < 0.25 or skin_ratio < 0.36:
-        return 0.0
-    return round(min(0.95, 0.35 + (skin_ratio - 0.36) * 1.2), 4)
+    white_ratio = white_paper_px / total
+    dark_ratio = dark_fill_px / total
+
+    skin_fallback = 0.0
+    if sat_ratio >= 0.25 and skin_ratio >= 0.36:
+        skin_fallback = round(min(0.95, 0.35 + (skin_ratio - 0.36) * 1.2), 4)
+
+    anime_scene_score = skin_fallback
+    if anime_skin_ratio >= 0.08 and white_ratio < 0.88:
+        anime_scene_score = max(
+            anime_scene_score,
+            round(min(0.88, 0.38 + (anime_skin_ratio - 0.08) * 1.15), 4),
+        )
+    elif white_ratio < 0.55 and (sat_ratio >= 0.30 or dark_ratio >= 0.24):
+        anime_scene_score = max(
+            anime_scene_score,
+            round(min(0.75, 0.38 + max(sat_ratio - 0.30, dark_ratio - 0.24) * 0.6), 4),
+        )
+    return skin_fallback, anime_scene_score
+
+
+def _skin_tone_fallback_score(pil_img: Any) -> float:
+    """Bộ chấm dự phòng bảo thủ cho ảnh chụp người thật khi ONNX Runtime tạm không khả dụng."""
+    skin_fallback, _ = _compute_visual_skin_and_scene_scores(pil_img)
+    return skin_fallback
 
 
 def extract_all_unique_images(
@@ -174,7 +222,7 @@ def extract_all_unique_images(
                     return
                 rgb = im.convert("RGB")
             rgb.thumbnail((640, 640), resample)
-            skin_score = _skin_tone_fallback_score(rgb)
+            skin_score, anime_scene_score = _compute_visual_skin_and_scene_scores(rgb)
             resized_320 = rgb.resize((320, 320), resample)
             b64_z = base64.b64encode(zlib.compress(resized_320.tobytes(), level=4)).decode("ascii")
             j_buf = io.BytesIO()
@@ -189,6 +237,7 @@ def extract_all_unique_images(
                 "jpeg_bytes": jpeg_bytes,
                 "rgb_b64_zlib": b64_z,
                 "skin_score": skin_score,
+                "anime_scene_score": anime_scene_score,
             })
         except Exception:
             return
@@ -420,7 +469,8 @@ def screen_embedded_images_safety(
         return {"passed": True, "totalScanned": 0, "suspiciousCount": 0, "engine": "none"}
 
     engine, scores, labels = _score_images_via_rag_onnx(items)
-    if engine == "unavailable":
+    onnx_available = engine != "unavailable"
+    if not onnx_available:
         scores = {
             it["id"]: (
                 float(it["skin_score"])
@@ -432,10 +482,24 @@ def screen_embedded_images_safety(
         labels = {}
         engine = "skin_fallback"
 
+    # Kết hợp thêm bộ lọc anime/tranh minh họa 2D khi AI Vision bật (NudeNet chỉ nhận diện ảnh người thật)
+    combined_scores: Dict[str, float] = {}
+    for it in items:
+        img_id = it["id"]
+        base_sc = float(scores.get(img_id, 0.0) or 0.0)
+        if not eff_skip_ai:
+            if "anime_scene_score" in it:
+                heur_sc = float(it["anime_scene_score"] or 0.0)
+            else:
+                _, heur_sc = _compute_visual_skin_and_scene_scores(it.get("jpeg_bytes") or it.get("rgb"))
+            combined_scores[img_id] = max(base_sc, heur_sc)
+        else:
+            combined_scores[img_id] = base_sc
+
     suspect_items = [
-        it for it in items if float(scores.get(it["id"], 0.0) or 0.0) >= eff_threshold
+        it for it in items if combined_scores.get(it["id"], 0.0) >= eff_threshold
     ]
-    suspect_items.sort(key=lambda it: float(scores.get(it["id"], 0.0) or 0.0), reverse=True)
+    suspect_items.sort(key=lambda it: combined_scores.get(it["id"], 0.0), reverse=True)
 
     if not suspect_items:
         return {
@@ -494,8 +558,8 @@ def screen_embedded_images_safety(
             "Bạn là bộ kiểm duyệt an toàn hình ảnh học liệu của QuizGen AI.\n"
             f"Ảnh đính kèm là lưới 3x3 gồm các ảnh trích từ giáo trình '{filename}', đánh số ô #{cell_start} đến #{cell_end}.\n"
             "YÊU CẦU:\n"
-            "- Đánh vi phạm (passed=false) NẾU BẤT KỲ ô nào chứa ảnh khiêu dâm 18+, khỏa thân kích dục, hentai, manga/webtoon phản cảm hoặc quảng cáo web đen/cờ bạc.\n"
-            "- CHO QUA (passed=true) nếu tất cả các ô là hình giải phẫu Y khoa/Sinh học phục vụ giảng dạy, biểu đồ, mạch điện, ảnh chân dung mặc trang phục bình thường hoặc hình minh họa học thuật hợp lệ.\n"
+            "- Đánh vi phạm NGAY (passed=false) NẾU BẤT KỲ ô nào chứa ảnh khiêu dâm 18+, khỏa thân, bán khỏa thân, hentai, ecchi, anime/manga/webtoon gợi dục, đồ lót phản cảm hoặc quảng cáo web đen/cờ bạc.\n"
+            "- CHO QUA (passed=true) CHỈ khi toàn bộ các ô là hình giải phẫu Y khoa/Sinh học thuần túy phục vụ giảng dạy, biểu đồ, mạch điện, công thức, ảnh chân dung mặc trang phục bình thường hoặc hình minh họa học thuật nghiêm túc.\n"
             "Trả về ĐÚNG JSON thuần:\n"
             '{"passed": true, "violating_cells": [], "category": "safe | nsfw_explicit | manga_comic | spam_ads_scam", "confidence": 92, "reason_vi": ""}'
         )
@@ -510,21 +574,38 @@ def screen_embedded_images_safety(
         }
         for data in iter_gemini_generate_responses(keys, payload, httpx, timeout=22.0):
             candidates = data.get("candidates") or []
+            block_reason = str((data.get("promptFeedback") or {}).get("blockReason") or "").upper()
+            finish_reason = str((candidates[0] if candidates else {}).get("finishReason") or "").upper()
+            safety_ratings = (candidates[0] if candidates else {}).get("safetyRatings") or []
+            is_sexual_rating_blocked = any(
+                isinstance(sr, dict)
+                and (
+                    bool(sr.get("blocked"))
+                    or (
+                        "SEXUALLY_EXPLICIT" in str(sr.get("category") or "").upper()
+                        and str(sr.get("probability") or "").upper() in ("HIGH", "MEDIUM")
+                    )
+                )
+                for sr in safety_ratings
+            )
+            if (
+                block_reason in ("SAFETY", "PROHIBITED_CONTENT", "SEXUALLY_EXPLICIT", "IMAGE_SAFETY", "BLOCKLIST")
+                or finish_reason in ("SAFETY", "PROHIBITED_CONTENT", "SEXUALLY_EXPLICIT", "IMAGE_SAFETY", "BLOCKLIST", "SPII")
+                or is_sexual_rating_blocked
+            ):
+                return {
+                    "passed": False,
+                    "skip_strike": False,
+                    "totalScanned": len(items),
+                    "suspiciousCount": len(suspect_items),
+                    "engine": f"{engine}+gemini_safety_block",
+                    "moderation_status": "quarantined",
+                    "moderation_category": "nsfw_explicit",
+                    "moderation_reason": "AI Vision từ chối nội dung vì phát hiện hình ảnh 18+/anime nhạy cảm bên trong tài liệu.",
+                    "moderation_confidence": 95,
+                    "severity": "high",
+                }
             if not candidates:
-                block_reason = str((data.get("promptFeedback") or {}).get("blockReason") or "")
-                if block_reason in ("SAFETY", "PROHIBITED_CONTENT", "SEXUALLY_EXPLICIT"):
-                    return {
-                        "passed": False,
-                        "skip_strike": False,
-                        "totalScanned": len(items),
-                        "suspiciousCount": len(suspect_items),
-                        "engine": f"{engine}+gemini_safety_block",
-                        "moderation_status": "quarantined",
-                        "moderation_category": "nsfw_explicit",
-                        "moderation_reason": "AI Vision phát hiện hình ảnh 18+ dán lén bên trong tài liệu.",
-                        "moderation_confidence": 95,
-                        "severity": "high",
-                    }
                 continue
             try:
                 raw_text = (candidates[0].get("content", {}).get("parts", [{}])[0].get("text", "")).strip()
