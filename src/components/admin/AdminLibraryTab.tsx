@@ -13,7 +13,6 @@ import {
   Sparkles,
   Trash2,
   X,
-  Check,
   ArrowLeft,
   Wrench,
   Loader2,
@@ -28,7 +27,7 @@ import {
 import { TextbookFile } from '../../types';
 import apiClient, { resolveApiUrl } from '../../services/apiClient';
 import { formatVietnameseDateTime } from '../../utils/dateUtils';
-import { InspectChunksModal } from '../textbook/InspectChunksModal';
+import { InspectChunksModal, ChunkReaderItem } from '../textbook/InspectChunksModal';
 import { DocumentPreviewModal } from '../DocumentPreviewModal';
 import { downloadFileSafely } from '../../utils/fileDownloadHelper';
 import { normalizeVietnameseLegacyFont } from '../../utils/vietnameseFontUtils';
@@ -42,7 +41,7 @@ import { AdminPaginationBar } from './AdminPaginationBar';
 interface BatchProgressItem {
   id: string;
   name: string;
-  status: 'pending' | 'running' | 'success' | 'error' | 'cancelled';
+  status: 'pending' | 'running' | 'success' | 'error' | 'cancelled' | 'skipped';
   progress: number;
   stage: string;
   chunksCount?: number;
@@ -80,7 +79,6 @@ export interface AdminLibraryTabProps {
 }
 
 export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
-  isLoading,
   actorEmail,
   subViewOverride,
   onSubViewChange,
@@ -96,7 +94,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
     setInternalSubView(next);
     onSubViewChange?.(next);
   };
-  const [batchScope, setBatchScope] = useState<'corrupted' | 'all'>('corrupted');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [documents, setDocuments] = useState<TextbookFile[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
@@ -123,15 +121,63 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
   const previewDocRef = useRef<TextbookFile | null>(null);
   previewDocRef.current = previewDoc;
   const [inspectingChunks, setInspectingChunks] = useState<string[]>([]);
+  const [inspectingChunkItems, setInspectingChunkItems] = useState<ChunkReaderItem[]>([]);
   const [isFetchingChunks, setIsFetchingChunks] = useState(false);
   const [reprocessingDocId, setReprocessingDocId] = useState<string | null>(null);
   const [reprocessProgress, setReprocessProgress] = useState<number>(0);
+  const isMountedRef = useRef(true);
+  const singlePollTokenRef = useRef(0);
   const [originalPreviewFile, setOriginalPreviewFile] = useState<{
     url: string;
     name: string;
     size?: string;
     type: string;
   } | null>(null);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      singlePollTokenRef.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
+    const validIds = new Set(
+      documents
+        .filter((d) => d.status !== 'quarantined' && d.status !== 'rejected_final')
+        .map((d) => d.id)
+    );
+    setSelectedIds((prev) => {
+      const next = prev.filter((id) => validIds.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [documents]);
+
+  useEffect(() => {
+    setPreviewDoc((curr) => {
+      if (!curr) return null;
+      const latest = documents.find((d) => d.id === curr.id);
+      if (!latest) return curr;
+      if (
+        latest.status === curr.status &&
+        latest.progress === curr.progress &&
+        latest.totalPages === curr.totalPages &&
+        latest.chaptersCount === curr.chaptersCount &&
+        latest.errorMessage === curr.errorMessage
+      ) {
+        return curr;
+      }
+      return {
+        ...curr,
+        status: latest.status,
+        progress: latest.progress,
+        totalPages: latest.totalPages,
+        chaptersCount: latest.chaptersCount,
+        errorMessage: latest.errorMessage,
+      };
+    });
+  }, [documents]);
 
   const handleViewOriginalDocument = (doc: TextbookFile) => {
     if (!doc?.id) return;
@@ -151,16 +197,31 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
   const handleOpenPreview = async (doc: TextbookFile) => {
     setPreviewDoc(doc);
     setIsFetchingChunks(true);
+    setInspectingChunkItems([]);
     try {
-      const res = await apiClient.get<any>(`/documents/${doc.id}/chunks`);
+      const res = await apiClient.get<any>(`/documents/${doc.id}/chunks?limit=50`);
       const chunks = res?.chunks || res || [];
-      setInspectingChunks(
-        Array.isArray(chunks)
-          ? chunks.map((c: any) => (typeof c === 'string' ? c : c.text || JSON.stringify(c)))
-          : []
-      );
+      if (Array.isArray(chunks)) {
+        const items: ChunkReaderItem[] = chunks.map((c: any, idx: number) => ({
+          chunkId: String(c?.chunkId ?? c?.id ?? `adm-${idx}`),
+          pageNumber: Number(c?.pageNumber ?? c?.metadata?.page_number ?? idx + 1) || 1,
+          chapter: String(c?.chapter ?? c?.metadata?.chapter ?? 'Nội dung chung'),
+          text: typeof c === 'string' ? c : String(c?.text ?? c?.textSnippet ?? ''),
+          images: Array.isArray(c?.images) ? c.images : Array.isArray(c?.associated_images) ? c.associated_images : [],
+        }));
+        setInspectingChunkItems(items);
+        setInspectingChunks(items.map((it) => it.text));
+      } else {
+        setInspectingChunks([]);
+      }
     } catch {
-      setInspectingChunks(['Chưa có trích đoạn văn bản cho tài liệu này hoặc đang xử lý.']);
+      setInspectingChunkItems([]);
+      setInspectingChunks([]);
+      onShowToast?.(
+        'warning',
+        'Chưa tải được trích đoạn RAG',
+        'Chưa có trích đoạn văn bản cho tài liệu này hoặc hệ thống đang xử lý.'
+      );
     } finally {
       setIsFetchingChunks(false);
     }
@@ -200,9 +261,6 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
       if (data && data.status) {
         setBatchStatus(data);
         if (data.running) {
-          if (data.scope === 'all' || data.scope === 'corrupted') {
-            setBatchScope(data.scope);
-          }
           setShowBatchBanner(true);
           wasRunningRef.current = true;
         } else if (wasRunningRef.current && data.status !== 'idle') {
@@ -215,14 +273,14 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
           if (data.status === 'cancelled') {
             onShowToast?.(
               'warning',
-              'Đã dừng Quét Font & Đồng bộ RAG',
+              'Đã dừng Xử lý lại & Đồng bộ RAG',
               `Đã hoàn tất ${data.repairedCount}/${data.total} giáo trình trước khi dừng.`
             );
           } else if (data.status === 'interrupted') {
             onShowToast?.(
               'warning',
               'Tiến trình bị gián đoạn khi máy chủ khởi động lại',
-              'Hệ thống đã tự động mở khóa — bấm Quét Font & Đồng bộ RAG để chạy lại.'
+              'Hệ thống đã tự động mở khóa — bấm Xử lý lại & Đồng bộ RAG để chạy lại.'
             );
           } else {
             onShowToast?.(
@@ -231,7 +289,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                 : data.repairedCount > 0
                 ? 'success'
                 : 'info',
-              'Hoàn tất Quét Font & Đồng bộ RAG',
+              'Hoàn tất Xử lý lại & Đồng bộ RAG',
               `Đã rà soát ${data.scanned} giáo trình: thành công ${data.repairedCount}/${data.total}, lỗi ${data.failedCount}.`
             );
           }
@@ -260,57 +318,74 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
   }, [batchStatus?.running, fetchBatchStatus]);
 
   const activeDocIdsKey = documents
-    .filter((d) => d.status === 'uploading' || d.status === 'extracting' || d.status === 'embedding')
+    .filter(
+      (d) =>
+        d.status === 'screening' ||
+        d.status === 'uploading' ||
+        d.status === 'extracting' ||
+        d.status === 'embedding'
+    )
     .map((d) => d.id)
+    .sort((a, b) => a.localeCompare(b))
     .join(',');
 
   useEffect(() => {
     if (!activeDocIdsKey) return;
     const activeIds = activeDocIdsKey.split(',').filter(Boolean);
-    const timer = window.setInterval(async () => {
-      let anyDone = false;
-      for (const docId of activeIds) {
-        try {
-          const prog = await apiClient.get<any>(`/documents/${docId}/progress`);
-          const nextStatus = prog?.status;
-          const nextProgress = Number(prog?.progress ?? 0);
-          if (nextStatus === 'ready' || nextStatus === 'error') {
-            anyDone = true;
-            if (nextStatus === 'ready' && previewDocRef.current?.id === docId) {
-              const updatedTarget: TextbookFile = {
-                ...previewDocRef.current,
-                status: 'ready',
-                progress: 100,
-                totalPages: Number(prog?.totalPages ?? previewDocRef.current.totalPages ?? 0),
-                chaptersCount: Number(prog?.chaptersCount ?? previewDocRef.current.chaptersCount ?? 0),
-              };
-              void handleOpenPreview(updatedTarget);
+    const terminalOrPausedStatuses = new Set([
+      'ready',
+      'error',
+      'cancelled',
+      'quarantined',
+      'rejected_final',
+      'awaiting_ocr_confirm',
+    ]);
+    const timer = window.setInterval(() => {
+      void (async () => {
+        let anyDone = false;
+        for (const docId of activeIds) {
+          try {
+            const prog = await apiClient.get<any>(`/documents/${docId}/progress`);
+            const nextStatus = prog?.status;
+            const nextProgress = Number(prog?.progress ?? 0);
+            if (nextStatus && terminalOrPausedStatuses.has(nextStatus)) {
+              anyDone = true;
+              if (nextStatus === 'ready' && previewDocRef.current?.id === docId) {
+                const updatedTarget: TextbookFile = {
+                  ...previewDocRef.current,
+                  status: 'ready',
+                  progress: 100,
+                  totalPages: Number(prog?.totalPages ?? previewDocRef.current.totalPages ?? 0),
+                  chaptersCount: Number(prog?.chaptersCount ?? previewDocRef.current.chaptersCount ?? 0),
+                };
+                void handleOpenPreview(updatedTarget);
+              }
             }
+            if (previewDocRef.current?.id === docId && Number.isFinite(nextProgress)) {
+              setReprocessProgress(nextProgress);
+            }
+            setDocuments((prev) =>
+              prev.map((item) =>
+                item.id === docId
+                  ? {
+                      ...item,
+                      status: nextStatus || item.status,
+                      progress: Number.isFinite(nextProgress) ? nextProgress : item.progress,
+                      totalPages: Number(prog?.totalPages ?? item.totalPages ?? 0),
+                      chaptersCount: Number(prog?.chaptersCount ?? item.chaptersCount ?? 0),
+                      errorMessage: prog?.errorMessage || prog?.error_message || item.errorMessage,
+                    }
+                  : item
+              )
+            );
+          } catch {
+            // Bỏ qua lỗi poll tạm thời
           }
-          if (previewDocRef.current?.id === docId && Number.isFinite(nextProgress)) {
-            setReprocessProgress(nextProgress);
-          }
-          setDocuments((prev) =>
-            prev.map((item) =>
-              item.id === docId
-                ? {
-                    ...item,
-                    status: nextStatus || item.status,
-                    progress: Number.isFinite(nextProgress) ? nextProgress : item.progress,
-                    totalPages: Number(prog?.totalPages ?? item.totalPages ?? 0),
-                    chaptersCount: Number(prog?.chaptersCount ?? item.chaptersCount ?? 0),
-                    errorMessage: prog?.errorMessage || prog?.error_message || item.errorMessage,
-                  }
-                : item
-            )
-          );
-        } catch {
-          // Bỏ qua lỗi poll tạm thời
         }
-      }
-      if (anyDone) {
-        void fetchAllDocs();
-      }
+        if (anyDone) {
+          void fetchAllDocs();
+        }
+      })();
     }, 1500);
     return () => window.clearInterval(timer);
   }, [activeDocIdsKey, fetchAllDocs]);
@@ -325,7 +400,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
       void fetchAllDocs();
       onShowToast?.(
         'warning',
-        'Đã dừng Quét Font & Đồng bộ RAG',
+        'Đã dừng Xử lý lại & Đồng bộ RAG',
         'Tác vụ hàng loạt đã được dừng an toàn. Bạn có thể chạy lại bất cứ lúc nào.'
       );
     } catch (err: any) {
@@ -335,14 +410,16 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
     }
   };
 
-  const handleStartBatchReprocess = async (scopeOverride?: 'corrupted' | 'all') => {
+  const handleStartBatchReprocess = async () => {
     if (isStartingBatch || batchStatus?.running) return;
-    const targetScope = scopeOverride || batchScope;
     setIsStartingBatch(true);
     setShowBatchBanner(true);
     try {
-      const url = `/documents/reprocess-corrupted/start?max_docs=200&mode=unified&scope=${targetScope}`;
-      const started = await apiClient.post<BatchReprocessStatus>(url, {});
+      const payload = {
+        mode: 'unified',
+        doc_ids: selectedIds.length > 0 ? selectedIds : undefined,
+      };
+      const started = await apiClient.post<BatchReprocessStatus>('/documents/admin/batch-reprocess', payload);
       setBatchStatus(started);
       if (started?.running) {
         wasRunningRef.current = true;
@@ -350,7 +427,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
         wasRunningRef.current = false;
         onShowToast?.(
           'info',
-          'Không có giáo trình nào cần sửa Font / RAG',
+          'Không có giáo trình nào cần xử lý lại',
           `Đã rà soát ${started.scanned} tài liệu trong kho, toàn bộ đều đạt chuẩn tiếng Việt & đã lập chỉ mục RAG.`
         );
       }
@@ -363,10 +440,24 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
   };
 
   const handleReprocessSingleDoc = async (doc: TextbookFile) => {
+    if (doc.status === 'quarantined' || doc.status === 'rejected_final') return;
+    const pollToken = ++singlePollTokenRef.current;
+    const isPriority = Boolean(batchStatus?.running);
     setReprocessingDocId(doc.id);
     setReprocessProgress(15);
     try {
-      await apiClient.post<any>(`/documents/${doc.id}/reprocess?mode=unified&force_reparse=true&background=true`, {});
+      const query = `mode=unified&force_reparse=true&background=true${isPriority ? '&priority=true' : ''}`;
+      const reprocessRes = await apiClient.post<any>(`/documents/${doc.id}/reprocess?${query}`, {});
+      if (!isMountedRef.current || singlePollTokenRef.current !== pollToken) return;
+      if (reprocessRes?.status === 'skipped') {
+        onShowToast?.(
+          'info',
+          'Đã bỏ qua xử lý lại',
+          reprocessRes?.message || `"${doc.name}" đang được xử lý hoặc chưa cần chạy lại.`
+        );
+        void fetchAllDocs();
+        return;
+      }
       setDocuments((prev) =>
         prev.map((d) =>
           d.id === doc.id ? { ...d, status: 'extracting', progress: 15, errorMessage: undefined } : d
@@ -374,22 +465,31 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
       );
       onShowToast?.(
         'info',
-        'Đang sửa Font / OCR & Đồng bộ RAG',
-        `Đang chạy lại bóc tách sạch & cập nhật vector cho "${doc.name}". Với sách dày có thể mất vài phút...`
+        isPriority ? 'Ưu tiên Xử lý lại & Đồng bộ RAG ngay' : 'Đang Xử lý lại & Đồng bộ RAG',
+        `Server đang sửa text/font & lập chỉ mục RAG cho "${doc.name}" (ảnh/công thức scan sẽ tự động chuyển Worker GPU/CPU).`
       );
-      // Poll theo trạng thái thực tế tới tối đa ~15 phút (600 * 1.5s) để sách dày 400+ trang không bị ngắt chờ giữa chừng
-      for (let i = 0; i < 600; i++) {
+      const stopStatuses = new Set([
+        'ready',
+        'error',
+        'cancelled',
+        'quarantined',
+        'rejected_final',
+        'awaiting_ocr_confirm',
+      ]);
+      for (let i = 0; i < 400; i++) {
         await new Promise((r) => setTimeout(r, 1500));
+        if (!isMountedRef.current || singlePollTokenRef.current !== pollToken) return;
         try {
           const prog = await apiClient.get<any>(`/documents/${doc.id}/progress`);
-          const st = prog?.status || '';
+          if (!isMountedRef.current || singlePollTokenRef.current !== pollToken) return;
+          const st = String(prog?.status || '');
           const pct = Number(prog?.progress ?? 0);
           if (Number.isFinite(pct) && pct > 0) {
             setReprocessProgress(pct);
           }
-          if (st === 'ready' || st === 'error') {
+          if (stopStatuses.has(st)) {
             if (st === 'ready') {
-              onShowToast?.('success', 'Hoàn tất phục hồi font & RAG', `Đã cập nhật xong "${doc.name}".`);
+              onShowToast?.('success', 'Hoàn tất Xử lý lại & Đồng bộ RAG', `Đã cập nhật xong "${doc.name}".`);
               const refreshedDoc: TextbookFile = {
                 ...doc,
                 status: 'ready',
@@ -400,8 +500,14 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
               if (previewDocRef.current?.id === doc.id) {
                 await handleOpenPreview(refreshedDoc);
               }
+            } else if (st === 'cancelled') {
+              onShowToast?.('warning', 'Đã hủy xử lý', `Tác vụ xử lý lại "${doc.name}" đã bị hủy.`);
+            } else if (st === 'quarantined' || st === 'rejected_final') {
+              onShowToast?.('warning', 'Tài liệu bị đưa vào cách ly', `"${doc.name}" đang ở trạng thái kiểm duyệt.`);
+            } else if (st === 'awaiting_ocr_confirm') {
+              onShowToast?.('info', 'Chờ xác nhận OCR', `"${doc.name}" đang chờ xác nhận trang scan.`);
             } else {
-              onShowToast?.('error', 'Lỗi phục hồi font', prog?.errorMessage || 'Không thể xử lý tài liệu.');
+              onShowToast?.('error', 'Lỗi xử lý lại RAG', prog?.errorMessage || 'Không thể xử lý tài liệu.');
             }
             void fetchAllDocs();
             return;
@@ -410,35 +516,18 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
           // Tiếp tục chờ nếu mạng tạm chập chờn
         }
       }
-      void fetchAllDocs();
+      if (isMountedRef.current && singlePollTokenRef.current === pollToken) {
+        void fetchAllDocs();
+      }
     } catch (err: any) {
-      onShowToast?.('error', 'Không thể phục hồi font giáo trình', err?.message || 'Vui lòng thử lại sau.');
+      if (isMountedRef.current) {
+        onShowToast?.('error', 'Không thể xử lý lại giáo trình', err?.message || 'Vui lòng thử lại sau.');
+      }
     } finally {
-      setReprocessingDocId(null);
-      setReprocessProgress(0);
-    }
-  };
-
-  const handleTriggerSingleUnifiedRow = async (doc: TextbookFile) => {
-    setReprocessingDocId(doc.id);
-    try {
-      await apiClient.post<any>(`/documents/${doc.id}/reprocess?mode=unified&force_reparse=true&background=true`, {});
-      setDocuments((prev) =>
-        prev.map((d) =>
-          d.id === doc.id
-            ? { ...d, status: 'extracting', progress: 15, errorMessage: undefined }
-            : d
-        )
-      );
-      onShowToast?.(
-        'info',
-        'Đang sửa Font / OCR & Đồng bộ RAG',
-        `Đang bóc tách lại theo font + chạy OCR (0 token) & đồng bộ vector RAG cho "${doc.name}". Thanh tiến độ cập nhật trực tiếp trên hàng.`
-      );
-    } catch (err: any) {
-      onShowToast?.('error', 'Không thể xử lý lại giáo trình', err?.message || 'Vui lòng thử lại sau.');
-    } finally {
-      setReprocessingDocId(null);
+      if (isMountedRef.current && singlePollTokenRef.current === pollToken) {
+        setReprocessingDocId(null);
+        setReprocessProgress(0);
+      }
     }
   };
 
@@ -527,16 +616,13 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
   const handleDelete = async (doc: TextbookFile) => {
     setDeletingId(doc.id);
     try {
-      const res = await apiClient.fetch(resolveApiUrl(`/api/v1/documents/${doc.id}`), { method: 'DELETE' });
-      if (res.ok) {
-        setDocuments((prev) => prev.filter((d) => d.id !== doc.id));
-        setConfirmDeleteDoc(null);
-        onShowToast?.('success', 'Đã xóa giáo trình', `Đã xóa "${doc.name}" cùng dữ liệu RAG liên quan.`);
-      } else {
-        onShowToast?.('error', 'Không thể xóa tài liệu', 'Máy chủ không thể xóa giáo trình này.');
-      }
+      await apiClient.delete(`/documents/${doc.id}`);
+      setDocuments((prev) => prev.filter((d) => d.id !== doc.id));
+      setSelectedIds((prev) => prev.filter((id) => id !== doc.id));
+      setConfirmDeleteDoc(null);
+      onShowToast?.('success', 'Đã xóa giáo trình', `Đã xóa "${doc.name}" cùng dữ liệu RAG liên quan.`);
     } catch (err: any) {
-      onShowToast?.('error', 'Lỗi khi xóa tài liệu', err?.message || 'Lỗi kết nối máy chủ.');
+      onShowToast?.('error', 'Lỗi khi xóa tài liệu', err?.message || 'Máy chủ không thể xóa giáo trình này.');
     } finally {
       setDeletingId(null);
     }
@@ -585,6 +671,29 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
 
   const totalShared = documents.filter((d) => d.isShared).length;
   const totalPrivate = documents.length - totalShared;
+  const totalPagedCount = Math.max(1, Math.ceil(filteredDocs.length / pageSize));
+  const safePage = Math.min(currentPage, totalPagedCount);
+  const pagedDocs = filteredDocs.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const selectablePagedIds = pagedDocs
+    .filter((d) => d.status !== 'quarantined' && d.status !== 'rejected_final')
+    .map((d) => d.id);
+  const allPagedSelected =
+    selectablePagedIds.length > 0 && selectablePagedIds.every((id) => selectedIds.includes(id));
+
+  const toggleSelectAllOnPage = () => {
+    if (allPagedSelected) {
+      const pageSet = new Set(selectablePagedIds);
+      setSelectedIds((prev) => prev.filter((id) => !pageSet.has(id)));
+      return;
+    }
+    setSelectedIds((prev) => Array.from(new Set([...prev, ...selectablePagedIds])));
+  };
+
+  const toggleSelectRow = (docId: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(docId) ? prev.filter((id) => id !== docId) : [...prev, docId]
+    );
+  };
 
   return (
     <div className="space-y-5">
@@ -659,23 +768,12 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
           )}
 
           <div className="inline-flex items-center gap-1.5 bg-amber-50/70 p-1 rounded-xl border border-amber-200/90">
-            <select
-              data-testid="admin-library-batch-scope-select"
-              value={batchScope}
-              disabled={isStartingBatch || Boolean(batchStatus?.running)}
-              onChange={(e) => setBatchScope(e.target.value === 'all' ? 'all' : 'corrupted')}
-              title="Chọn phạm vi quét lỗi font & đồng bộ RAG"
-              className="px-2 py-1 rounded-lg bg-white border border-amber-200 text-[11px] font-semibold text-slate-700 focus:outline-none cursor-pointer disabled:opacity-60"
-            >
-              <option value="corrupted">Chỉ cuốn lỗi / 0 trang</option>
-              <option value="all">Toàn bộ kho ({documents.length} cuốn)</option>
-            </select>
             <button
               type="button"
-              data-testid="admin-library-reprocess-fonts-btn"
+              data-testid="admin-library-unified-reprocess-btn"
               disabled={isStartingBatch || Boolean(batchStatus?.running)}
               onClick={() => void handleStartBatchReprocess()}
-              title="Quét lỗi font tiếng Việt (kèm OCR nếu lệch CMap) và tự động đồng bộ lại vector RAG"
+              title="Server sửa text/font & lập chỉ mục RAG; tài liệu scan hoặc ảnh/công thức phức tạp tự động xếp hàng sang Worker GPU/CPU"
               className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-colors shadow-2xs cursor-pointer disabled:opacity-60"
             >
               {isStartingBatch || batchStatus?.running ? (
@@ -686,9 +784,22 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
               <span>
                 {batchStatus?.running
                   ? `Đang xử lý (${batchStatus.overallPercent}%)`
-                  : 'Quét Font & Đồng bộ RAG'}
+                  : selectedIds.length > 0
+                  ? `Xử lý lại & Đồng bộ RAG (${selectedIds.length} đã chọn)`
+                  : 'Xử lý lại & Đồng bộ RAG (Tất cả)'}
               </span>
             </button>
+            {selectedIds.length > 0 && !batchStatus?.running && (
+              <button
+                type="button"
+                data-testid="admin-library-clear-selection-btn"
+                onClick={() => setSelectedIds([])}
+                title="Bỏ chọn tất cả giáo trình đang đánh dấu"
+                className="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 border border-amber-200 text-[11px] font-bold text-slate-600 cursor-pointer"
+              >
+                Bỏ chọn
+              </button>
+            )}
           </div>
 
           {!hideViewTabs && onBackToExams && (
@@ -706,7 +817,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
           <button
             type="button"
             data-testid="admin-library-refresh-btn"
-            onClick={fetchAllDocs}
+            onClick={() => void fetchAllDocs()}
             disabled={loading}
             title="Làm mới danh sách giáo trình"
             className="w-9 h-9 rounded-xl bg-white border border-slate-200/90 hover:border-[#008689]/40 hover:bg-teal-50/40 text-slate-500 hover:text-[#008689] inline-flex items-center justify-center transition-colors shadow-2xs cursor-pointer"
@@ -743,14 +854,14 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
               <div>
                 <p className="text-xs font-extrabold">
                   {batchStatus.running
-                    ? `Đang Quét Font & Đồng bộ RAG (${batchStatus.processed}/${batchStatus.total} giáo trình)`
+                    ? `Đang Xử lý lại & Đồng bộ RAG (${batchStatus.processed}/${batchStatus.total} giáo trình)`
                     : batchStatus.status === 'interrupted'
-                    ? 'Tiến trình bị gián đoạn khi máy chủ khởi động lại — bấm Quét Font & Đồng bộ RAG để chạy lại'
+                    ? 'Tiến trình bị gián đoạn khi máy chủ khởi động lại — bấm Xử lý lại & Đồng bộ RAG để chạy lại'
                     : batchStatus.status === 'cancelled'
-                    ? `Đã dừng Quét Font & Đồng bộ RAG (${batchStatus.repairedCount}/${batchStatus.total} giáo trình)`
+                    ? `Đã dừng Xử lý lại & Đồng bộ RAG (${batchStatus.repairedCount}/${batchStatus.total} giáo trình)`
                     : batchStatus.total === 0
                     ? `Hoàn tất rà soát ${batchStatus.scanned} giáo trình: toàn bộ đều đạt chuẩn`
-                    : `Hoàn tất Quét Font & Đồng bộ RAG: ${batchStatus.repairedCount}/${batchStatus.total} giáo trình`}
+                    : `Hoàn tất Xử lý lại & Đồng bộ RAG: ${batchStatus.repairedCount}/${batchStatus.total} giáo trình`}
                 </p>
                 <p className="text-[11px] opacity-85 mt-0.5">
                   {batchStatus.running && batchStatus.currentDocName ? (
@@ -839,6 +950,10 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                           ) : it.status === 'error' ? (
                             <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                          ) : it.status === 'cancelled' ? (
+                            <X className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                          ) : it.status === 'skipped' ? (
+                            <CheckCircle2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           ) : (
                             <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           )}
@@ -857,6 +972,8 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                               ? 'Lỗi'
                               : it.status === 'cancelled'
                               ? 'Đã dừng'
+                              : it.status === 'skipped'
+                              ? 'Bỏ qua'
                               : `${pct}%`}
                           </span>
                         </div>
@@ -868,7 +985,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                               ? 'bg-emerald-500'
                               : it.status === 'error'
                               ? 'bg-rose-500'
-                              : it.status === 'cancelled'
+                              : it.status === 'cancelled' || it.status === 'skipped'
                               ? 'bg-slate-400'
                               : it.status === 'running'
                               ? 'bg-amber-500'
@@ -1033,34 +1150,69 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
           </div>
         </div>
 
+        <div className="px-4 py-2 bg-slate-50/70 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+          <span>
+            Luồng hợp nhất: Server tự động sửa text/font &amp; lập chỉ mục RAG; các phần ảnh/công thức scan phức tạp tự động xếp hàng sang Worker GPU/CPU.
+          </span>
+          {selectedIds.length > 0 && (
+            <span className="font-bold text-[#008689]">
+              Đang chọn {selectedIds.length} giáo trình
+            </span>
+          )}
+        </div>
+
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs text-slate-700">
             <thead className="bg-slate-50/50 text-[10px] text-slate-400 uppercase tracking-wider font-bold border-b border-slate-100">
               <tr>
+                <th className="py-3 pl-4 pr-2 w-9">
+                  <input
+                    type="checkbox"
+                    data-testid="admin-library-select-all-checkbox"
+                    checked={allPagedSelected}
+                    disabled={selectablePagedIds.length === 0}
+                    onChange={toggleSelectAllOnPage}
+                    title="Chọn hoặc bỏ chọn tất cả giáo trình hợp lệ trên trang này"
+                    className="w-3.5 h-3.5 rounded border-slate-300 text-[#008689] focus:ring-[#008689] cursor-pointer"
+                  />
+                </th>
                 <th className="py-3 px-4">Giáo trình</th>
                 <th className="py-3 px-4">Tác giả</th>
                 <th className="py-3 px-4">Quy mô</th>
                 <th className="py-3 px-4">Phạm vi &amp; RAG</th>
                 <th className="py-3 px-4">Ngày tải lên</th>
-                <th className="py-3 pl-4 pr-5 text-right w-36">Thao tác</th>
+                <th className="py-3 pl-4 pr-5 text-right whitespace-nowrap">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100/90">
-              {filteredDocs.length === 0 ? (
+              {pagedDocs.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-400 text-xs">
+                  <td colSpan={7} className="py-12 text-center text-slate-400 text-xs">
                     <FileText className="w-7 h-7 mx-auto text-slate-300 mb-2" />
                     Không tìm thấy giáo trình nào phù hợp.
                   </td>
                 </tr>
               ) : (
-                filteredDocs
-                  .slice(
-                    (Math.min(currentPage, Math.max(1, Math.ceil(filteredDocs.length / pageSize))) - 1) * pageSize,
-                    Math.min(currentPage, Math.max(1, Math.ceil(filteredDocs.length / pageSize))) * pageSize
-                  )
-                  .map((doc) => (
-                  <tr key={doc.id} className="hover:bg-slate-50/70 transition-colors">
+                pagedDocs.map((doc) => {
+                  const isQuarantinedOrBlocked =
+                    doc.status === 'quarantined' || doc.status === 'rejected_final';
+                  return (
+                  <tr key={doc.id} data-doc-id={doc.id} className="hover:bg-slate-50/70 transition-colors">
+                    <td className="py-3 pl-4 pr-2 align-middle">
+                      <input
+                        type="checkbox"
+                        data-testid={`admin-library-row-select-checkbox-${doc.id}`}
+                        checked={selectedIds.includes(doc.id)}
+                        disabled={isQuarantinedOrBlocked}
+                        onChange={() => toggleSelectRow(doc.id)}
+                        title={
+                          isQuarantinedOrBlocked
+                            ? 'Tài liệu đang cách ly hoặc bị từ chối vĩnh viễn'
+                            : `Chọn "${doc.name}" để xử lý lại hàng loạt`
+                        }
+                        className="w-3.5 h-3.5 rounded border-slate-300 text-[#008689] focus:ring-[#008689] cursor-pointer disabled:opacity-40"
+                      />
+                    </td>
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-3">
                         <div className="w-8 h-8 rounded-lg bg-[#008689]/10 text-[#008689] flex items-center justify-center shrink-0">
@@ -1155,6 +1307,60 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                           );
                         }
 
+                        if (doc.status === 'screening') {
+                          return (
+                            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-sky-700">
+                              <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-600 shrink-0" />
+                              <span>Đang tiền kiểm an toàn...</span>
+                            </div>
+                          );
+                        }
+
+                        if (doc.status === 'awaiting_ocr_confirm') {
+                          return (
+                            <div className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700">
+                              <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                              <span>Chờ xác nhận OCR</span>
+                            </div>
+                          );
+                        }
+
+                        if (doc.status === 'cancelled') {
+                          return (
+                            <div className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600">
+                              <X className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                              <span>Đã hủy xử lý</span>
+                            </div>
+                          );
+                        }
+
+                        if (doc.status === 'quarantined') {
+                          return (
+                            <div className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700">
+                              <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                              <span>Đang cách ly kiểm duyệt</span>
+                            </div>
+                          );
+                        }
+
+                        if (doc.status === 'appealing') {
+                          return (
+                            <div className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-700">
+                              <Clock className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                              <span>Đang khiếu nại</span>
+                            </div>
+                          );
+                        }
+
+                        if (doc.status === 'rejected_final') {
+                          return (
+                            <div className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700">
+                              <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                              <span>Từ chối vĩnh viễn</span>
+                            </div>
+                          );
+                        }
+
                         if (doc.status === 'error') {
                           return (
                             <div
@@ -1208,7 +1414,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                         <button
                           type="button"
                           data-testid={`admin-library-preview-${doc.id}-btn`}
-                          onClick={() => handleOpenPreview(doc)}
+                          onClick={() => void handleOpenPreview(doc)}
                           title="Đọc văn bản & kiểm tra Chunks RAG"
                           className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-[#008689] hover:bg-teal-50 transition-colors cursor-pointer"
                         >
@@ -1228,7 +1434,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                         <button
                           type="button"
                           data-testid={`admin-library-analyze-${doc.id}-btn`}
-                          onClick={() => handleAnalyzeMetadata(doc)}
+                          onClick={() => void handleAnalyzeMetadata(doc)}
                           disabled={analyzingId === doc.id}
                           title="AI đọc giáo trình để đánh dấu Ngành, Khoa, Trường, Tác giả"
                           className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition-colors disabled:opacity-40 cursor-pointer"
@@ -1236,28 +1442,36 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                           <Sparkles className={`w-3.5 h-3.5 ${analyzingId === doc.id ? 'animate-spin text-amber-600' : ''}`} />
                         </button>
 
-                        <button
-                          type="button"
-                          data-testid={`admin-library-reindex-${doc.id}-btn`}
-                          onClick={() => void handleTriggerSingleUnifiedRow(doc)}
-                          disabled={
-                            reprocessingDocId === doc.id ||
-                            doc.status === 'extracting' ||
-                            doc.status === 'embedding'
-                          }
-                          title="Sửa lỗi font / chạy OCR (0 token) & Đồng bộ lại RAG cho riêng giáo trình này"
-                          className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition-colors disabled:opacity-40 cursor-pointer"
-                        >
-                          <Wrench
-                            className={`w-3.5 h-3.5 ${
+                        {!isQuarantinedOrBlocked && (
+                          <button
+                            type="button"
+                            data-testid={`admin-library-row-unified-reprocess-btn-${doc.id}`}
+                            onClick={() => void handleReprocessSingleDoc(doc)}
+                            disabled={
                               reprocessingDocId === doc.id ||
                               doc.status === 'extracting' ||
-                              doc.status === 'embedding'
-                                ? 'animate-spin text-amber-600'
-                                : ''
-                            }`}
-                          />
-                        </button>
+                              doc.status === 'embedding' ||
+                              doc.status === 'screening'
+                            }
+                            title={
+                              batchStatus?.running
+                                ? 'Xử lý lại & RAG ngay cho cuốn này (ưu tiên chạy trước hàng loạt)'
+                                : 'Xử lý lại text/font & Đồng bộ lại RAG (ảnh/công thức scan sẽ tự xếp hàng Worker)'
+                            }
+                            className="px-2 h-8 rounded-lg inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 hover:bg-amber-50 border border-amber-200/70 transition-colors disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                          >
+                            <Wrench
+                              className={`w-3.5 h-3.5 shrink-0 ${
+                                reprocessingDocId === doc.id ||
+                                doc.status === 'extracting' ||
+                                doc.status === 'embedding'
+                                  ? 'animate-spin text-amber-600'
+                                  : ''
+                              }`}
+                            />
+                            <span>Xử lý lại &amp; RAG</span>
+                          </button>
+                        )}
 
                         <button
                           type="button"
@@ -1292,7 +1506,8 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                       </div>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -1327,7 +1542,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
               </button>
             </div>
 
-            <form onSubmit={handleSaveEdit} className="p-6 space-y-4">
+            <form onSubmit={(e) => void handleSaveEdit(e)} className="p-6 space-y-4">
               <div>
                 <label className="text-xs font-bold text-slate-700 block mb-1">Tên Giáo Trình</label>
                 <input
@@ -1481,7 +1696,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
               <button
                 type="button"
                 data-testid="admin-library-delete-submit-btn"
-                onClick={() => handleDelete(confirmDeleteDoc)}
+                onClick={() => void handleDelete(confirmDeleteDoc)}
                 disabled={deletingId === confirmDeleteDoc.id}
                 className="px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs disabled:opacity-50"
               >
@@ -1499,6 +1714,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
           onClose={() => setPreviewDoc(null)}
           isFetchingChunks={isFetchingChunks}
           inspectingChunks={inspectingChunks}
+          inspectingChunkItems={inspectingChunkItems}
           onViewOriginal={handleViewOriginalDocument}
           isAdmin
           onReprocessFont={handleReprocessSingleDoc}
@@ -1508,7 +1724,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
             previewDoc.status === 'embedding'
           }
           reprocessProgress={reprocessProgress}
-          onRefresh={() => handleOpenPreview(previewDoc)}
+          onRefresh={() => void handleOpenPreview(previewDoc)}
         />
       )}
 

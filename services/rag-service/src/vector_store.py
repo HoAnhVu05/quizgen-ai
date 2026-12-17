@@ -26,6 +26,17 @@ from .embedding_engine import AcceleratedONNXMiniLM, create_embedding_engine
 
 logger = logging.getLogger("quizgen.rag.vector_store")
 
+# Shared re-entrant lock protecting all ChromaDB PersistentClient/collection SQLite & HNSW I/O
+_CHROMA_IO_LOCK = threading.RLock()
+CHROMA_IO_LOCK = _CHROMA_IO_LOCK
+
+_EMPTY_CHROMA_QUERY: Dict[str, Any] = {
+    "ids": [[]],
+    "documents": [[]],
+    "metadatas": [[]],
+    "distances": [[]],
+}
+
 
 class LexicalScorer:
     """
@@ -94,12 +105,14 @@ class RAGVectorStore:
         os.makedirs(persist_dir, exist_ok=True)
         self.persist_dir = persist_dir
         self.collection_name = collection_name
-        self.client = chromadb.PersistentClient(path=persist_dir)
+        self._chroma_lock = _CHROMA_IO_LOCK
 
-        self.collection = self.client.get_or_create_collection(
-            name=collection_name,
-            metadata={"hnsw:space": "cosine"}
-        )
+        with self._chroma_lock:
+            self.client = chromadb.PersistentClient(path=persist_dir)
+            self.collection = self.client.get_or_create_collection(
+                name=collection_name,
+                metadata={"hnsw:space": "cosine"}
+            )
 
         # Persistent Embedding Model & Cache
         self._embedding_lock = threading.Lock()
@@ -108,7 +121,8 @@ class RAGVectorStore:
         self.embedding_model_name: str = "all-MiniLM-L6-v2"
         self._query_cache: Dict[str, List[float]] = {}
         self._max_cache_size = 2048
-        self._last_metrics: Dict[str, Any] = {}
+        self._last_metrics_tls = threading.local()
+        self._last_global_metrics: Dict[str, Any] = {}
 
         self._init_embedding_model()
 
@@ -162,14 +176,69 @@ class RAGVectorStore:
 
         return [emb]
 
-    def add_chunks(self, document_id: str, chunks: List[Dict[str, Any]], replace_existing: bool = False) -> int:
+    def _delete_ids_batched(self, ids: List[str], batch_size: int = 500) -> int:
+        if not ids:
+            return 0
+        deleted = 0
+        with self._chroma_lock:
+            for start in range(0, len(ids), batch_size):
+                sl = ids[start:start + batch_size]
+                self.collection.delete(ids=sl)
+                deleted += len(sl)
+        return deleted
+
+    def _snapshot_records(self, ids: List[str], batch_size: int = 500) -> List[Dict[str, Any]]:
+        """Capture existing records prior to overwrite so partial batch failures can roll back safely."""
+        snapshots: List[Dict[str, Any]] = []
+        if not ids or len(ids) > 2500:
+            return snapshots
+        with self._chroma_lock:
+            for start in range(0, len(ids), batch_size):
+                sl = ids[start:start + batch_size]
+                found = self.collection.get(ids=sl, include=["documents", "metadatas", "embeddings"])
+                f_ids = list((found or {}).get("ids") or [])
+                if not f_ids:
+                    continue
+                snapshots.append({
+                    "ids": f_ids,
+                    "documents": list((found or {}).get("documents") or []),
+                    "metadatas": list((found or {}).get("metadatas") or []),
+                    "embeddings": (found or {}).get("embeddings"),
+                })
+        return snapshots
+
+    def _restore_snapshots(self, newly_added_ids: List[str], snapshots: List[Dict[str, Any]]) -> None:
+        try:
+            if newly_added_ids:
+                self._delete_ids_batched(newly_added_ids)
+            with self._chroma_lock:
+                for snap in snapshots:
+                    kwargs: Dict[str, Any] = {
+                        "ids": snap["ids"],
+                        "documents": snap["documents"],
+                        "metadatas": snap["metadatas"],
+                    }
+                    embs = snap.get("embeddings")
+                    if embs is not None and len(embs) == len(snap["ids"]):
+                        kwargs["embeddings"] = embs
+                    self.collection.upsert(**kwargs)
+        except Exception as rb_err:
+            logger.error("[RAGVectorStore] Rollback failed: %s", rb_err)
+
+    def add_chunks(
+        self,
+        document_id: str,
+        chunks: List[Dict[str, Any]],
+        replace_existing: bool = False,
+        silent_reindex: bool = False,
+        chunk_offset: int = 0,
+    ) -> int:
         """
         Nạp hoặc cập nhật (upsert) danh sách chunks vào ChromaDB.
-        Nếu replace_existing = True, xóa các vector cũ và dọn dẹp cache của document_id.
+        Nếu replace_existing = True, giữ nguyên vector cũ trong khi upsert lô mới và chỉ prune ID dư
+        sau khi toàn bộ lô thành công (hoặc rollback nếu có lô thất bại).
+        Nếu silent_reindex = True, không ghi đè cache tiến độ upload đang hiển thị cho user.
         """
-        if replace_existing:
-            self.delete_by_document_id(document_id)
-
         prepared = []
         for c in chunks:
             text = c.get("text") or c.get("text_snippet") or ""
@@ -186,55 +255,111 @@ class RAGVectorStore:
         if not prepared:
             return 0
 
+        base_offset = max(0, int(chunk_offset or 0))
+        new_id_set = {c["chunk_id"] for c in prepared}
+        existing_ids: List[str] = []
+        existing_id_set: set = set()
+        snapshots: List[Dict[str, Any]] = []
+
+        if replace_existing:
+            with self._chroma_lock:
+                found = self.collection.get(where={"document_id": document_id}, include=[])
+                existing_ids = [str(cid) for cid in ((found or {}).get("ids") or []) if cid]
+            existing_id_set = set(existing_ids)
+            overlapping_ids = [eid for eid in existing_ids if eid in new_id_set]
+            if overlapping_ids:
+                snapshots = self._snapshot_records(overlapping_ids)
+
         batch_size = 48
         total_chunks = len(prepared)
-        for batch_num, i in enumerate(range(0, total_chunks, batch_size)):
-            batch_slice = prepared[i:i + batch_size]
-            b_ids = [c["chunk_id"] for c in batch_slice]
-            b_docs = [c["text"] for c in batch_slice]
-            b_metas = [
-                {
-                    "document_id": document_id,
-                    "page_number": c["page_number"],
-                    "chapter": c["chapter"],
-                    "chunk_index": i + idx,
-                    "embedding_model": self.embedding_model_name,
-                }
-                for idx, c in enumerate(batch_slice)
-            ]
-            if self._embedding_model is not None:
-                b_embeddings = self.embed_texts(b_docs, mode="passage")
-                self.collection.upsert(
-                    ids=b_ids,
-                    documents=b_docs,
-                    embeddings=b_embeddings,
-                    metadatas=b_metas
-                )
-                del b_embeddings
-            else:
-                self.collection.upsert(
-                    ids=b_ids,
-                    documents=b_docs,
-                    metadatas=b_metas
-                )
-            if batch_num % 4 == 3:
-                gc.collect()
+        upserted_ids: List[str] = []
 
-            # Cập nhật vi tiến độ (Micro-Progress) liên tục để thanh tiến trình nhảy số mượt mà
-            current_done = min(total_chunks, i + len(batch_slice))
-            progress_val = min(98, int(75 + (current_done / total_chunks) * 23))
-            try:
-                cache.set_upload_progress(
-                    document_id,
-                    progress=progress_val,
-                    status="embedding",
-                    stage=f"indexing_vectors_{current_done}_{total_chunks}"
-                )
-            except Exception:
-                pass
+        try:
+            for batch_num, i in enumerate(range(0, total_chunks, batch_size)):
+                batch_slice = prepared[i:i + batch_size]
+                b_ids = [c["chunk_id"] for c in batch_slice]
+                b_docs = [c["text"] for c in batch_slice]
+                b_metas = [
+                    {
+                        "document_id": document_id,
+                        "page_number": c["page_number"],
+                        "chapter": c["chapter"],
+                        "chunk_index": base_offset + i + idx,
+                        "embedding_model": self.embedding_model_name,
+                    }
+                    for idx, c in enumerate(batch_slice)
+                ]
+                if self._embedding_model is not None:
+                    b_embeddings = self.embed_texts(b_docs, mode="passage")
+                    with self._chroma_lock:
+                        self.collection.upsert(
+                            ids=b_ids,
+                            documents=b_docs,
+                            embeddings=b_embeddings,
+                            metadatas=b_metas
+                        )
+                    del b_embeddings
+                else:
+                    with self._chroma_lock:
+                        self.collection.upsert(
+                            ids=b_ids,
+                            documents=b_docs,
+                            metadatas=b_metas
+                        )
+                upserted_ids.extend(b_ids)
+                if batch_num % 4 == 3:
+                    gc.collect()
+
+                # Cập nhật vi tiến độ (Micro-Progress) liên tục trừ chế độ nâng cấp nền silent_reindex
+                if not silent_reindex:
+                    current_done = min(total_chunks, i + len(batch_slice))
+                    progress_val = min(98, int(75 + (current_done / total_chunks) * 23))
+                    try:
+                        cache.set_upload_progress(
+                            document_id,
+                            progress=progress_val,
+                            status="embedding",
+                            stage=f"indexing_vectors_{current_done}_{total_chunks}"
+                        )
+                    except Exception:
+                        pass
+        except Exception:
+            if replace_existing:
+                newly_added = [cid for cid in upserted_ids if cid not in existing_id_set]
+                self._restore_snapshots(newly_added, snapshots)
+            raise
+
+        if replace_existing and existing_ids:
+            stale_ids = [eid for eid in existing_ids if eid not in new_id_set]
+            if stale_ids:
+                self._delete_ids_batched(stale_ids)
 
         cache.clear_document_cache(document_id)
+        with self._embedding_lock:
+            self._query_cache.clear()
         return len(prepared)
+
+    def prune_except_chunk_ids(self, document_id: str, keep_chunk_ids: List[str]) -> int:
+        """Xóa các vector cũ dư thừa của document_id sau khi upsert xong toàn bộ phiên bản mới (Zero-Downtime Swap)."""
+        safe_doc_id = re.sub(r"[\r\n\x00-\x1f\x7f]+", "", str(document_id or ""))
+        keep_set = {str(cid) for cid in (keep_chunk_ids or []) if str(cid)}
+        deleted_count = 0
+        try:
+            with self._chroma_lock:
+                found = self.collection.get(where={"document_id": document_id}, include=[])
+                all_ids = found.get("ids", []) if found else []
+                stale_ids = [str(cid) for cid in all_ids if str(cid) not in keep_set]
+                if stale_ids:
+                    deleted_count = self._delete_ids_batched(stale_ids)
+        except Exception as e:
+            logger.error("[RAGVectorStore] Error pruning vectors for %s: %s", safe_doc_id, e)
+        try:
+            cache.clear_document_cache(document_id)
+        except Exception:
+            pass
+        with self._embedding_lock:
+            self._query_cache.clear()
+        return deleted_count
 
     def delete_by_document_id(self, document_id: str) -> int:
         """
@@ -244,11 +369,11 @@ class RAGVectorStore:
         safe_doc_id = re.sub(r"[\r\n\x00-\x1f\x7f]+", "", str(document_id or ""))
         deleted_count = 0
         try:
-            found = self.collection.get(where={"document_id": document_id}, include=[])
-            ids = found.get("ids", []) if found else []
-            if ids:
-                self.collection.delete(ids=ids)
-                deleted_count = len(ids)
+            with self._chroma_lock:
+                found = self.collection.get(where={"document_id": document_id}, include=[])
+                ids = [str(cid) for cid in (found.get("ids", []) if found else [])]
+                if ids:
+                    deleted_count = self._delete_ids_batched(ids)
         except Exception as e:
             logger.error("[RAGVectorStore] Error deleting vectors for document %s: %s", safe_doc_id, e)
 
@@ -265,7 +390,8 @@ class RAGVectorStore:
 
     def count_by_document_id(self, document_id: str) -> int:
         """Đếm số lượng vector thuộc về một tài liệu"""
-        found = self.collection.get(where={"document_id": document_id}, include=[])
+        with self._chroma_lock:
+            found = self.collection.get(where={"document_id": document_id}, include=[])
         ids = found.get("ids", []) if found else []
         return len(ids)
 
@@ -274,10 +400,11 @@ class RAGVectorStore:
         if limit < 1:
             return []
 
-        found = self.collection.get(
-            where={"document_id": document_id},
-            include=["documents", "metadatas"],
-        )
+        with self._chroma_lock:
+            found = self.collection.get(
+                where={"document_id": document_id},
+                include=["documents", "metadatas"],
+            )
         ids = found.get("ids", []) if found else []
         documents = found.get("documents", []) if found else []
         metadatas = found.get("metadatas", []) if found else []
@@ -295,12 +422,13 @@ class RAGVectorStore:
                 "textSnippet": documents[idx] if idx < len(documents) else "",
                 "metadata": metadata,
             })
-        rows.sort(key=lambda r: (int(r.get("page_number") or 1), str(r.get("chunk_id") or "")))
+        rows.sort(key=lambda r: (int(r.get("page_number") or 1), int((r.get("metadata") or {}).get("chunk_index", 0) or 0), str(r.get("chunk_id") or "")))
         return rows[:limit]
 
     def get_chunk_by_id(self, chunk_id: str) -> Optional[Dict[str, Any]]:
         """Lấy chi tiết văn bản chunk theo ID làm minh chứng đối soát ở Review Workspace"""
-        res = self.collection.get(ids=[chunk_id], include=["documents", "metadatas"])
+        with self._chroma_lock:
+            res = self.collection.get(ids=[chunk_id], include=["documents", "metadatas"])
         if res and res["ids"] and len(res["ids"]) > 0:
             meta = res["metadatas"][0] if res["metadatas"] else {}
             text = res["documents"][0] if res["documents"] else ""
@@ -331,9 +459,10 @@ class RAGVectorStore:
 
         if ids and len(ids[0]) > 0:
             for idx in range(len(ids[0])):
-                distance = distances[0][idx] if distances and len(distances[0]) > idx else 0.1
+                raw_dist = distances[0][idx] if distances and distances[0] and len(distances[0]) > idx else None
+                distance = float(raw_dist) if raw_dist is not None else 0.1
                 dense_similarity = max(0.0, 1.0 - distance)
-                chunk_text = documents[0][idx] if documents and len(documents[0]) > idx else ""
+                chunk_text = (documents[0][idx] or "") if documents and documents[0] and len(documents[0]) > idx else ""
 
                 if query_text:
                     lexical_score = LexicalScorer.compute_lexical_score(query_text, chunk_text)
@@ -343,7 +472,7 @@ class RAGVectorStore:
                     hybrid_score = dense_similarity
 
                 relevance_score = round(hybrid_score * 100, 2)
-                metadata = metadatas[0][idx] if metadatas and len(metadatas[0]) > idx else {}
+                metadata = (metadatas[0][idx] or {}) if metadatas and metadatas[0] and len(metadatas[0]) > idx else {}
 
                 page_num = metadata.get("page_number", 1)
                 chap_name = metadata.get("chapter", "Không rõ chương")
@@ -457,10 +586,11 @@ class RAGVectorStore:
             expanded_parts = []
             if doc_id:
                 try:
-                    nearby = self.collection.get(
-                        where={"$and": [{"document_id": doc_id}, {"page_number": page_num}]},
-                        include=["documents", "metadatas"]
-                    )
+                    with self._chroma_lock:
+                        nearby = self.collection.get(
+                            where={"$and": [{"document_id": doc_id}, {"page_number": page_num}]},
+                            include=["documents", "metadatas"]
+                        )
                     n_ids = nearby.get("ids", [])
                     n_docs = nearby.get("documents", [])
                     n_metas = nearby.get("metadatas", [])
@@ -491,6 +621,54 @@ class RAGVectorStore:
 
         return chunks
 
+    def _safe_collection_count(self) -> int:
+        try:
+            with self._chroma_lock:
+                return int(self.collection.count() or 0)
+        except Exception:
+            return 0
+
+    def _safe_collection_query(
+        self,
+        query_embeddings: List[List[float]],
+        n_results: int,
+        where_filter: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """Thread-safe ChromaDB query guarded against empty/small collections & NotEnoughElementsException."""
+        with self._chroma_lock:
+            total_count = int(self.collection.count() or 0)
+            if total_count <= 0:
+                return dict(_EMPTY_CHROMA_QUERY)
+            safe_k = max(1, min(int(n_results), total_count))
+            try:
+                return self.collection.query(
+                    query_embeddings=query_embeddings,
+                    n_results=safe_k,
+                    where=where_filter,
+                )
+            except Exception as query_err:
+                if where_filter is not None:
+                    try:
+                        matched = self.collection.get(where=where_filter, include=[])
+                        matched_count = len((matched or {}).get("ids") or [])
+                        if matched_count <= 0:
+                            return dict(_EMPTY_CHROMA_QUERY)
+                        retry_k = max(1, min(safe_k, matched_count))
+                        return self.collection.query(
+                            query_embeddings=query_embeddings,
+                            n_results=retry_k,
+                            where=where_filter,
+                        )
+                    except Exception as retry_err:
+                        logger.warning("[RAGVectorStore] Filtered query fallback failed: %s", retry_err)
+                        return dict(_EMPTY_CHROMA_QUERY)
+                logger.warning("[RAGVectorStore] Query fallback triggered (n_results=%s, total=%s): %s", safe_k, total_count, query_err)
+                return dict(_EMPTY_CHROMA_QUERY)
+
+    def _record_query_metrics(self, metrics: Dict[str, Any]) -> None:
+        self._last_metrics_tls.metrics = metrics
+        self._last_global_metrics = metrics
+
     def _query_single_chapter(
         self,
         query_embeddings: List[List[float]],
@@ -508,10 +686,10 @@ class RAGVectorStore:
 
         try:
             fetch_k = max(top_k * 2, 6)
-            results = self.collection.query(
+            results = self._safe_collection_query(
                 query_embeddings=query_embeddings,
                 n_results=fetch_k,
-                where=where_filter
+                where_filter=where_filter,
             )
             candidates = self._format_raw_results(results, query_text=query_text)
             return candidates[:top_k]
@@ -552,6 +730,26 @@ class RAGVectorStore:
             target_chapters = [ch.strip() for ch in chapters if ch and ch.strip()]
         elif chapter and chapter.strip():
             target_chapters = [chapter.strip()]
+
+        # Guard early on empty collection before embedding/HNSW query
+        total_count = self._safe_collection_count()
+        if total_count <= 0:
+            total_latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
+            self._record_query_metrics({
+                "embeddingTimeMs": 0.0,
+                "searchTimeMs": total_latency_ms,
+                "totalLatencyMs": total_latency_ms,
+                "meetsSla200ms": total_latency_ms < 200.0,
+                "isConcurrent": False,
+                "isHybrid": True,
+                "denseWeight": 0.70,
+                "lexicalWeight": 0.30,
+                "useMmr": use_mmr,
+                "expandContext": expand_context,
+                "chaptersCount": len(target_chapters),
+                "retrievedCount": 0,
+            })
+            return []
 
         # 2. Embedding chuỗi truy vấn (tận dụng persistent session và LRU cache)
         t_embed_start = time.perf_counter()
@@ -615,10 +813,10 @@ class RAGVectorStore:
                 where_filter = {"$and": conditions}
 
             candidate_fetch_k = max(top_k * 3, 15)
-            raw_results = self.collection.query(
+            raw_results = self._safe_collection_query(
                 query_embeddings=query_embeddings,
                 n_results=candidate_fetch_k,
-                where=where_filter
+                where_filter=where_filter,
             )
             scored_candidates = self._format_raw_results(raw_results, query_text=query_text)
             if use_mmr:
@@ -634,8 +832,8 @@ class RAGVectorStore:
         search_time_ms = round((time.perf_counter() - t_search_start) * 1000, 2)
         total_latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
 
-        # Lưu lại metrics để API báo cáo kiểm chuẩn SLA < 200ms
-        self._last_metrics = {
+        # Lưu lại metrics per-thread để API báo cáo kiểm chuẩn SLA < 200ms an toàn khi đồng thời
+        self._record_query_metrics({
             "embeddingTimeMs": embedding_time_ms,
             "searchTimeMs": search_time_ms,
             "totalLatencyMs": total_latency_ms,
@@ -648,20 +846,24 @@ class RAGVectorStore:
             "expandContext": expand_context,
             "chaptersCount": len(target_chapters),
             "retrievedCount": len(final_results)
-        }
+        })
 
         return final_results
 
     def get_last_query_metrics(self) -> Dict[str, Any]:
-        """Lấy số liệu đo đạc thời gian phản hồi của truy vấn gần nhất"""
-        return dict(self._last_metrics)
+        """Lấy số liệu đo đạc thời gian phản hồi của truy vấn gần nhất (thread-safe)"""
+        tls_metrics = getattr(self._last_metrics_tls, "metrics", None)
+        if isinstance(tls_metrics, dict):
+            return dict(tls_metrics)
+        return dict(self._last_global_metrics)
+
+    def get_last_global_query_metrics(self) -> Dict[str, Any]:
+        """Lấy số liệu đo đạc truy vấn gần nhất toàn cục (dành cho endpoint chẩn đoán)."""
+        return dict(self._last_global_metrics)
 
     def get_collection_stats(self) -> Dict[str, Any]:
         """Thống kê tổng số vector siêu nhanh O(1) không nghẽn I/O khi số lượng vector lớn"""
-        try:
-            total = self.collection.count()
-        except Exception:
-            total = 0
+        total = self._safe_collection_count()
         return {
             "total_chunks": total,
             "total_documents": 45,

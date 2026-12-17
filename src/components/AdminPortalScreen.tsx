@@ -444,9 +444,18 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
           duration_days: editingPlan.duration_days,
           max_documents: editingPlan.max_documents,
           max_questions_month: editingPlan.max_questions_month,
-          max_upload_mb: editingPlan.max_upload_mb ?? undefined,
-          upload_burst_2m: editingPlan.upload_burst_2m ?? undefined,
-          upload_hourly: editingPlan.upload_hourly ?? undefined,
+          max_upload_mb:
+            editingPlan.max_upload_mb != null
+              ? Math.min(100, Math.max(1, Number(editingPlan.max_upload_mb)))
+              : undefined,
+          upload_burst_2m:
+            editingPlan.upload_burst_2m != null
+              ? Math.min(50, Math.max(1, Number(editingPlan.upload_burst_2m)))
+              : undefined,
+          upload_hourly:
+            editingPlan.upload_hourly != null
+              ? Math.min(500, Math.max(1, Number(editingPlan.upload_hourly)))
+              : undefined,
           token_limit: Math.max(0, Number(editingPlan.token_limit ?? 200000)),
           features: editingPlan.features || [],
           is_popular: editingPlan.is_popular,
@@ -1171,6 +1180,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
               onOpenPipelineMonitor={() => setActiveTab('pipeline_monitor')}
               pipelineSummary={pipelineSummary}
               pipelineTasks={pipelineTasks}
+              onShowToast={onShowToast}
             />
           ) : (
             <AdminPipelineTab
@@ -1529,46 +1539,66 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label htmlFor="admin-plan-edit-max-upload-mb-input" className="block font-bold text-slate-700 mb-1">Tối đa MB / tệp</label>
-                  <input
-                    id="admin-plan-edit-max-upload-mb-input"
-                    type="number"
-                    data-testid="admin-plan-edit-max-upload-mb-input"
-                    min="1"
-                    max="500"
-                    value={editingPlan.max_upload_mb ?? (editingPlan.code === 'FREE' ? 15 : editingPlan.code === 'ENTERPRISE' ? 100 : 50)}
-                    onChange={(e) => setEditingPlan({ ...editingPlan, max_upload_mb: Math.max(1, parseInt(e.target.value, 10) || 1) })}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#008689] outline-none font-semibold text-slate-900"
-                  />
+              <div className="space-y-1">
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label htmlFor="admin-plan-edit-max-upload-mb-input" className="block font-bold text-slate-700 mb-1">Tối đa MB / tệp</label>
+                    <input
+                      id="admin-plan-edit-max-upload-mb-input"
+                      type="number"
+                      data-testid="admin-plan-edit-max-upload-mb-input"
+                      min="1"
+                      max="100"
+                      value={editingPlan.max_upload_mb ?? (editingPlan.code === 'FREE' ? 15 : editingPlan.code === 'ENTERPRISE' ? 80 : 50)}
+                      onChange={(e) =>
+                        setEditingPlan({
+                          ...editingPlan,
+                          max_upload_mb: Math.min(100, Math.max(1, parseInt(e.target.value, 10) || 1)),
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#008689] outline-none font-semibold text-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="admin-plan-edit-burst-2m-input" className="block font-bold text-slate-700 mb-1">Tối đa / 2 phút</label>
+                    <input
+                      id="admin-plan-edit-burst-2m-input"
+                      type="number"
+                      data-testid="admin-plan-edit-burst-2m-input"
+                      min="1"
+                      max="50"
+                      value={editingPlan.upload_burst_2m ?? (editingPlan.code === 'FREE' ? 3 : editingPlan.code === 'ENTERPRISE' ? 15 : 5)}
+                      onChange={(e) =>
+                        setEditingPlan({
+                          ...editingPlan,
+                          upload_burst_2m: Math.min(50, Math.max(1, parseInt(e.target.value, 10) || 1)),
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#008689] outline-none font-semibold text-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="admin-plan-edit-hourly-input" className="block font-bold text-slate-700 mb-1">Tối đa / 1 giờ</label>
+                    <input
+                      id="admin-plan-edit-hourly-input"
+                      type="number"
+                      data-testid="admin-plan-edit-hourly-input"
+                      min="1"
+                      max="500"
+                      value={editingPlan.upload_hourly ?? (editingPlan.code === 'FREE' ? 10 : editingPlan.code === 'ENTERPRISE' ? 100 : 25)}
+                      onChange={(e) =>
+                        setEditingPlan({
+                          ...editingPlan,
+                          upload_hourly: Math.min(500, Math.max(1, parseInt(e.target.value, 10) || 1)),
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#008689] outline-none font-semibold text-slate-900"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label htmlFor="admin-plan-edit-burst-2m-input" className="block font-bold text-slate-700 mb-1">Tối đa / 2 phút</label>
-                  <input
-                    id="admin-plan-edit-burst-2m-input"
-                    type="number"
-                    data-testid="admin-plan-edit-burst-2m-input"
-                    min="1"
-                    max="200"
-                    value={editingPlan.upload_burst_2m ?? (editingPlan.code === 'FREE' ? 3 : editingPlan.code === 'ENTERPRISE' ? 15 : 5)}
-                    onChange={(e) => setEditingPlan({ ...editingPlan, upload_burst_2m: Math.max(1, parseInt(e.target.value, 10) || 1) })}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#008689] outline-none font-semibold text-slate-900"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="admin-plan-edit-hourly-input" className="block font-bold text-slate-700 mb-1">Tối đa / 1 giờ</label>
-                  <input
-                    id="admin-plan-edit-hourly-input"
-                    type="number"
-                    data-testid="admin-plan-edit-hourly-input"
-                    min="1"
-                    max="2000"
-                    value={editingPlan.upload_hourly ?? (editingPlan.code === 'FREE' ? 10 : editingPlan.code === 'ENTERPRISE' ? 100 : 25)}
-                    onChange={(e) => setEditingPlan({ ...editingPlan, upload_hourly: Math.max(1, parseInt(e.target.value, 10) || 1) })}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#008689] outline-none font-semibold text-slate-900"
-                  />
-                </div>
+                <p className="text-[10.5px] text-amber-700 font-medium">
+                  Tối đa an toàn cho server 2GB RAM: 100 MB/tệp; khuyến nghị Enterprise 80 MB (Burst ≤ 50/2p, ≤ 500/1h).
+                </p>
               </div>
 
               <div>

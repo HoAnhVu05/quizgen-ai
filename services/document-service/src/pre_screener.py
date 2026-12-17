@@ -603,8 +603,11 @@ def scan_full_text_and_image_profile(
         _FILENAME_COMIC_FICTION_RE.search(filename or "") or _FILENAME_COMIC_FICTION_RE.search(norm_filename)
     )
 
-    if ext_l != "pdf" or fitz is None or not hasattr(fitz, "open") or (
-        parsed_pages_override is not None and not getattr(fitz, "__file__", None)
+    if (
+        ext_l != "pdf"
+        or fitz is None
+        or not hasattr(fitz, "open")
+        or (parsed_pages_override is not None and (not file_bytes or not getattr(fitz, "__file__", None)))
     ):
         blocks: List[str] = []
         if parsed_pages_override is not None:
@@ -694,7 +697,7 @@ def scan_full_text_and_image_profile(
         sample_txt = _assemble_sample_text(kw_snippets, emb_snippets, page_previews) or full_raw[:4000]
         docx_media = (
             extract_docx_media_profile(file_bytes, text_chars=len(full_raw.strip()))
-            if ext_l == "docx"
+            if (ext_l == "docx" and file_bytes)
             else {
                 "hasAnyImages": False,
                 "largeImageCount": 0,
@@ -1101,8 +1104,17 @@ def screen_document_stratified(
         )
 
     # 2. Kiểu 1 (Chắc chắn nói bậy / 18+ rõ ràng): KHÓA NGAY lập tức khi KHÔNG thuộc ngữ cảnh Y khoa / Sinh học / Luật hình sự
+    # Ngoại lệ chống bắt nhầm OCR scan Toán/Học thuật: đúng 1 từ đơn rất ngắn (<= 3 ký tự, vd Tesseract đọc nhầm ký hiệu B_n -> "Đụ")
+    # nằm giữa tài liệu có từ khóa học thuật rõ rệt -> chuyển xuống tầng Gemini đọc ngữ cảnh +-250 từ thẩm định thay vì khóa oan.
     hard_bad_cnt = int(profile.get("nsfw_hits", 0) or 0) + int(profile.get("profanity_hits", 0) or 0)
-    if hard_bad_cnt >= 1 and int(profile.get("medical_legal_hits", 0) or 0) == 0:
+    kw_items_check = list(profile.get("keyword_context_items") or [])
+    is_single_short_ocr_noise_in_academic = (
+        hard_bad_cnt == 1
+        and int(profile.get("academic_hits", 0) or 0) >= 2
+        and len(kw_items_check) <= 1
+        and all(len(str(it.get("term") or "").strip()) <= 3 for it in kw_items_check)
+    )
+    if hard_bad_cnt >= 1 and int(profile.get("medical_legal_hits", 0) or 0) == 0 and not is_single_short_ocr_noise_in_academic:
         return _build_reject_result(
             category="nsfw_explicit",
             reason="Phát hiện từ khóa 18+ hoặc ngôn từ chửi thề/tục tĩu rõ ràng không phù hợp môi trường học thuật.",

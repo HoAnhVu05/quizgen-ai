@@ -21,7 +21,7 @@ import os
 import sys
 import time
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
 try:
@@ -51,9 +51,9 @@ except ImportError:
 logger = logging.getLogger("document-service.abuse_guard")
 
 EXEMPT_ROLES = {"admin", "head_of_department"}
-BURST_LIMIT_FILES = int(os.getenv("UPLOAD_BURST_LIMIT", "5"))
+BURST_LIMIT_FILES = int(os.getenv("UPLOAD_BURST_LIMIT", "3"))
 BURST_WINDOW_SECONDS = int(os.getenv("UPLOAD_BURST_WINDOW_SEC", "120"))
-HOURLY_LIMIT_FILES = int(os.getenv("UPLOAD_HOURLY_LIMIT", "25"))
+HOURLY_LIMIT_FILES = int(os.getenv("UPLOAD_HOURLY_LIMIT", "15"))
 HOURLY_WINDOW_SECONDS = int(os.getenv("UPLOAD_HOURLY_WINDOW_SEC", "3600"))
 COOLDOWN_SECONDS = int(os.getenv("UPLOAD_COOLDOWN_SECONDS", "1800"))  # 30 phút
 AUTO_LOCK_HOURS = int(os.getenv("UPLOAD_AUTO_LOCK_HOURS", "24"))
@@ -143,10 +143,11 @@ def _write_admin_audit_log(actor_email: str, action: str, detail: str, severity:
         if not conn:
             return
         try:
-            now_str = _utc_now_naive().strftime("%Y-%m-%d %H:%M:%S")
+            now_dt = _utc_now_naive()
+            log_id = f"aud-{uuid4().hex[:12]}"
             conn.execute(
-                "INSERT INTO admin_audit_logs (actor_email, action, detail, severity, created_at) VALUES (?, ?, ?, ?, ?)",
-                (actor_email or "system-guard@quizgen.ai", action, detail, severity, now_str),
+                "INSERT INTO admin_audit_logs (id, actor_email, action, detail, severity, timestamp) VALUES (?, ?, ?, ?, ?, ?)",
+                (log_id, actor_email or "system-guard@quizgen.ai", action, detail, severity, now_dt),
             )
             conn.commit()
         finally:

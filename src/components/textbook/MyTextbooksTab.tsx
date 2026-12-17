@@ -85,6 +85,27 @@ const SCAN_LANGUAGE_OPTIONS = [
   { value: 'fr', label: 'Tiếng Pháp' },
 ];
 
+const NON_APPEALABLE_ERROR_PATTERNS = [
+  'cross_format_duplicate',
+  'ocr_page_limit_exceeded',
+  'zip_bomb',
+  'trùng lặp',
+  'vượt quá giới hạn',
+  'không còn lưu trữ',
+  'không tìm thấy tệp gốc',
+  'tệp gốc đã bị xóa',
+  'mật khẩu bảo vệ',
+  'mã hóa mật khẩu',
+];
+
+const isAppealableBook = (book: TextbookFile): boolean => {
+  if (book.appealStatus === 'denied') return false;
+  if (book.status === 'quarantined') return true;
+  if (book.status !== 'error') return false;
+  const combined = `${book.moderationCategory || ''} ${book.moderationReason || ''} ${book.errorMessage || ''}`.toLowerCase();
+  return !NON_APPEALABLE_ERROR_PATTERNS.some((pattern) => combined.includes(pattern));
+};
+
 export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
   uploadProgressState,
   isPro,
@@ -464,7 +485,7 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
 
                   {/* Privacy Column */}
                   <td className="py-3.5 px-4">
-                    {['screening', 'awaiting_ocr_confirm', 'cancelled', 'quarantined', 'appealing', 'rejected_final'].includes(book.status) ? (
+                    {['uploading', 'screening', 'awaiting_ocr_confirm', 'cancelled', 'quarantined', 'appealing', 'rejected_final'].includes(book.status) ? (
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-slate-100 text-slate-500 border border-slate-200">
                         <Lock className="w-3 h-3" />
                         <span>Riêng tư (Chờ kiểm duyệt)</span>
@@ -497,6 +518,23 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                   </td>
 
                   <td className="py-3.5 px-5 min-w-[180px]">
+                    {book.status === 'uploading' && (
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[10px]">
+                          <span className="text-sky-700 font-bold flex items-center gap-1">
+                            <UploadCloud className="w-3 h-3 animate-pulse text-sky-600" />
+                            Đang tải lên máy chủ...
+                          </span>
+                          <span className="font-mono text-sky-700 font-bold">{book.progress || 10}%</span>
+                        </div>
+                        <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
+                          <div
+                            className="bg-sky-500 h-1.5 rounded-full transition-all duration-300"
+                            style={{ width: `${Math.min(100, Math.max(5, book.progress || 10))}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
                     {book.status === 'screening' && (
                       <div className="space-y-1">
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
@@ -545,7 +583,7 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                             {book.ocrMeta.totalPages || book.totalPages || 0} trang
                           </p>
                         )}
-                        {(book.ocrMeta?.parseWarnings?.length || (book.ocrMeta?.unsupportedMathTypeCount || 0) > 0) && (
+                        {((book.ocrMeta?.parseWarnings?.length ?? 0) > 0 || (book.ocrMeta?.unsupportedMathTypeCount || 0) > 0) && (
                           <p
                             className="text-[10px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5 leading-tight max-w-[240px]"
                             title={book.ocrMeta?.parseWarnings?.join(' • ') || ''}
@@ -676,7 +714,7 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                         <span>{retryingDocId === book.id ? 'Đang khởi động...' : 'Quét lại'}</span>
                       </button>
                     )}
-                    {(book.status === 'quarantined' || book.status === 'error') && onSubmitAppeal && (
+                    {isAppealableBook(book) && onSubmitAppeal && (
                       <button
                         type="button"
                         data-testid={`textbook-my-appeal-btn-${book.id}`}

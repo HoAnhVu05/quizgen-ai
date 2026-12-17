@@ -17,6 +17,7 @@ import json
 import time
 import hashlib
 import logging
+import threading
 from typing import Optional, Dict, Any, List, Tuple
 
 logger = logging.getLogger("quizgen.cache")
@@ -31,6 +32,7 @@ class RedisCacheClient:
         self.client = None
         self.is_connected = False
         self._memory_store: Dict[str, Tuple[Any, float]] = {}
+        self._mem_lock = threading.RLock()
 
         self._init_client()
 
@@ -57,28 +59,30 @@ class RedisCacheClient:
     # -------------------------------------------------------------
     def _mem_set(self, key: str, value: Any, ttl: int = 0):
         expiry = time.time() + ttl if ttl > 0 else 0
-        self._memory_store[key] = (value, expiry)
+        with self._mem_lock:
+            self._memory_store[key] = (value, expiry)
 
     def _mem_get(self, key: str) -> Optional[Any]:
-        if key not in self._memory_store:
-            return None
-        val, exp = self._memory_store[key]
-        if exp > 0 and time.time() > exp:
-            del self._memory_store[key]
-            return None
-        return val
+        with self._mem_lock:
+            if key not in self._memory_store:
+                return None
+            val, exp = self._memory_store[key]
+            if exp > 0 and time.time() > exp:
+                del self._memory_store[key]
+                return None
+            return val
 
     def _mem_exists(self, key: str) -> bool:
         return self._mem_get(key) is not None
 
     def _mem_incr(self, key: str, ttl: int = 60) -> int:
-        val = self._mem_get(key)
-        if val is None:
-            new_val = 1
-            expiry = time.time() + ttl if ttl > 0 else 0
-            self._memory_store[key] = (new_val, expiry)
-            return new_val
-        else:
+        with self._mem_lock:
+            val = self._mem_get(key)
+            if val is None:
+                new_val = 1
+                expiry = time.time() + ttl if ttl > 0 else 0
+                self._memory_store[key] = (new_val, expiry)
+                return new_val
             current = int(val)
             new_val = current + 1
             expiry = self._memory_store[key][1]
@@ -111,27 +115,52 @@ class RedisCacheClient:
     # -------------------------------------------------------------
     # 2. Upload Progress (task:upload:progress:{document_id}) - TTL 2h
     # -------------------------------------------------------------
+    def get_active_run_id(self, document_id: str) -> Optional[str]:
+        key = f"task:run:{document_id}"
+        try:
+            if self.is_connected and self.client:
+                val = self.client.get(key)
+                if isinstance(val, bytes):
+                    val = val.decode("utf-8", errors="ignore")
+                if isinstance(val, str) and val:
+                    return val
+        except Exception as e:
+            logger.warning(f"[CACHE] Redis get_active_run_id error: {e}")
+        mem_val = self._mem_get(key)
+        return str(mem_val) if isinstance(mem_val, str) and mem_val else None
+
     def set_upload_progress(
         self,
         document_id: str,
         progress: int,
         status: str = "extracting",
         stage: str = "",
-        total_pages: int = 0,
-        chapters_count: int = 0,
+        total_pages: Optional[int] = None,
+        chapters_count: Optional[int] = None,
         ttl: int = 7200,
+        run_id: Optional[str] = None,
         **kwargs
     ) -> bool:
+        if run_id:
+            active_run = self.get_active_run_id(document_id)
+            if active_run and active_run != str(run_id):
+                return False
+
         key = f"task:upload:progress:{document_id}"
-        data = {
+        data: Dict[str, str] = {
             "document_id": document_id,
             "progress": str(progress),
             "status": status,
             "stage": stage,
-            "total_pages": str(total_pages),
-            "chapters_count": str(chapters_count),
-            "updated_at": str(time.time())
+            "updated_at": str(time.time()),
         }
+        if total_pages is not None and int(total_pages) > 0:
+            data["total_pages"] = str(int(total_pages))
+        if chapters_count is not None and int(chapters_count) > 0:
+            data["chapters_count"] = str(int(chapters_count))
+        if run_id:
+            data["run_id"] = str(run_id)
+
         try:
             if self.is_connected and self.client:
                 self.client.hset(key, mapping=data)
@@ -139,7 +168,12 @@ class RedisCacheClient:
                 return True
         except Exception as e:
             logger.warning(f"[CACHE] Redis hset error: {e}")
-        self._mem_set(key, data, ttl=ttl)
+
+        with self._mem_lock:
+            existing = self._mem_get(key)
+            merged = dict(existing) if isinstance(existing, dict) else {}
+            merged.update(data)
+            self._mem_set(key, merged, ttl=ttl)
         return True
 
     def get_upload_progress(self, document_id: str) -> Optional[Dict[str, Any]]:
@@ -154,6 +188,7 @@ class RedisCacheClient:
                         "status": res.get("status", "unknown"),
                         "stage": res.get("stage", ""),
                         "total_pages": int(res.get("total_pages", 0)),
+                        "chapters_count": int(res.get("chapters_count", 0)),
                         "updated_at": float(res.get("updated_at", 0))
                     }
         except Exception as e:
@@ -167,13 +202,18 @@ class RedisCacheClient:
                 "status": mem_data.get("status", "unknown"),
                 "stage": mem_data.get("stage", ""),
                 "total_pages": int(mem_data.get("total_pages", 0)),
+                "chapters_count": int(mem_data.get("chapters_count", 0)),
                 "updated_at": float(mem_data.get("updated_at", 0))
             }
         return None
 
     # -------------------------------------------------------------
-    # 3. RAG Chunks Cache (rag:cache:{document_id}:{target_hash}) - TTL 6h
+    # 3. RAG Chunks & Query Response Cache - TTL 6h
     # -------------------------------------------------------------
+    @staticmethod
+    def _target_hash(target: str) -> str:
+        return hashlib.md5(target.strip().lower().encode("utf-8"), usedforsecurity=False).hexdigest()[:16]
+
     def cache_rag_chunks(
         self,
         document_id: str,
@@ -181,8 +221,7 @@ class RedisCacheClient:
         chunks: List[dict],
         ttl: int = 21600
     ) -> bool:
-        target_hash = hashlib.md5(target.strip().lower().encode("utf-8"), usedforsecurity=False).hexdigest()[:12]
-        key = f"rag:cache:{document_id}:{target_hash}"
+        key = f"rag:cache:{document_id}:{self._target_hash(target)}"
         try:
             json_val = json.dumps(chunks, ensure_ascii=False)
             if self.is_connected and self.client:
@@ -194,8 +233,7 @@ class RedisCacheClient:
         return True
 
     def get_cached_rag_chunks(self, document_id: str, target: str) -> Optional[List[dict]]:
-        target_hash = hashlib.md5(target.strip().lower().encode("utf-8"), usedforsecurity=False).hexdigest()[:12]
-        key = f"rag:cache:{document_id}:{target_hash}"
+        key = f"rag:cache:{document_id}:{self._target_hash(target)}"
         try:
             if self.is_connected and self.client:
                 cached = self.client.get(key)
@@ -207,6 +245,43 @@ class RedisCacheClient:
         mem_data = self._mem_get(key)
         if isinstance(mem_data, list):
             return mem_data
+        return None
+
+    def cache_rag_response(
+        self,
+        document_id: str,
+        target: str,
+        payload: Dict[str, Any],
+        ttl: int = 21600
+    ) -> bool:
+        """Lưu toàn bộ cấu trúc phản hồi /query-context (bao gồm contexts, citationCards, performance)."""
+        key = f"rag:query:{document_id}:{self._target_hash(target)}"
+        try:
+            json_val = json.dumps(payload, ensure_ascii=False)
+            if self.is_connected and self.client:
+                self.client.set(key, json_val, ex=ttl)
+                return True
+        except Exception as e:
+            logger.warning(f"[CACHE] Redis set rag query response error: {e}")
+        self._mem_set(key, dict(payload), ttl=ttl)
+        return True
+
+    def get_cached_rag_response(self, document_id: str, target: str) -> Optional[Dict[str, Any]]:
+        """Đọc toàn bộ cấu trúc phản hồi /query-context đã cache cho document_id."""
+        key = f"rag:query:{document_id}:{self._target_hash(target)}"
+        try:
+            if self.is_connected and self.client:
+                cached = self.client.get(key)
+                if cached:
+                    parsed = json.loads(cached)
+                    if isinstance(parsed, dict):
+                        return parsed
+        except Exception as e:
+            logger.warning(f"[CACHE] Redis get rag query response error: {e}")
+
+        mem_data = self._mem_get(key)
+        if isinstance(mem_data, dict):
+            return dict(mem_data)
         return None
 
     # -------------------------------------------------------------
@@ -240,15 +315,16 @@ class RedisCacheClient:
             logger.warning(f"[CACHE] Redis clear_document_cache error: {e}")
 
         # Xóa trong in-memory store
-        to_del = [
-            k for k in list(self._memory_store.keys())
-            if k.startswith(f"rag:cache:{document_id}:")
-            or k.startswith(f"rag:query:{document_id}:")
-            or k == f"task:upload:progress:{document_id}"
-        ]
-        for k in to_del:
-            self._memory_store.pop(k, None)
-            cleared_count += 1
+        with self._mem_lock:
+            to_del = [
+                k for k in list(self._memory_store.keys())
+                if k.startswith(f"rag:cache:{document_id}:")
+                or k.startswith(f"rag:query:{document_id}:")
+                or k == f"task:upload:progress:{document_id}"
+            ]
+            for k in to_del:
+                self._memory_store.pop(k, None)
+                cleared_count += 1
 
         return cleared_count
 
@@ -300,8 +376,8 @@ class RedisCacheClient:
                 self.client.delete(key)
         except Exception as e:
             logger.warning(f"[CACHE] Redis reset error: {e}")
-        if key in self._memory_store:
-            del self._memory_store[key]
+        with self._mem_lock:
+            self._memory_store.pop(key, None)
         return True
 
 cache = RedisCacheClient()

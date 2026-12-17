@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import apiClient, { isMockAuthAllowedClient } from '../../src/services/apiClient';
 import {
   broadcastSystemConfig,
+  DEFAULT_UPLOAD_POLICY,
   fetchPublicSystemConfig,
   getCachedSystemConfig,
+  resolveUploadTierPolicy,
 } from '../../src/utils/systemConfig';
 import {
   filterCleanQuestions,
@@ -181,5 +183,59 @@ describe('systemConfig, workspaceSync & avatarHelper', () => {
     expect(crossUrl.toString()).toBe(
       'https://api-quizgenai.hoanhvu.id.vn/api/v1/ai/token-quota?user_id=usr-1'
     );
+  });
+
+  it('prioritizes payments.plans quotas for FREE/ENTERPRISE and preserves OCR/Worker moderation booleans', () => {
+    expect(DEFAULT_UPLOAD_POLICY.tiers.free.max_mb).toBe(15);
+    expect(DEFAULT_UPLOAD_POLICY.tiers.pro.max_mb).toBe(50);
+    expect(DEFAULT_UPLOAD_POLICY.tiers.enterprise.max_mb).toBe(80);
+
+    const freeOverride = resolveUploadTierPolicy(DEFAULT_UPLOAD_POLICY, 'FREE', {
+      max_upload_mb: 25,
+      max_documents: 6,
+      upload_burst_2m: 4,
+      upload_hourly: 12,
+    });
+    expect(freeOverride).toEqual({
+      max_mb: 25,
+      max_docs: 6,
+      burst_2m: 4,
+      hourly: 12,
+    });
+
+    const entOverride = resolveUploadTierPolicy(DEFAULT_UPLOAD_POLICY, 'ENTERPRISE', {
+      max_upload_mb: 80,
+      max_documents: 999999,
+      upload_burst_2m: 5,
+      upload_hourly: 30,
+    });
+    expect(entOverride.max_mb).toBe(80);
+    expect(entOverride.burst_2m).toBe(5);
+
+    const synced = broadcastSystemConfig({
+      upload_policy: {
+        ...DEFAULT_UPLOAD_POLICY,
+        moderation: {
+          ...DEFAULT_UPLOAD_POLICY.moderation,
+          max_ocr_pages_per_doc: 450,
+          confirm_ocr_threshold_pages: 15,
+          nsfw_guard_enabled: false,
+          ai_moderation_enabled: false,
+          worker_dispatch_enabled: false,
+          worker_lease_ttl_seconds: 600,
+          worker_auto_retry_on_fail: false,
+        },
+      },
+    });
+    expect(synced.upload_policy?.moderation.max_ocr_pages_per_doc).toBe(450);
+    expect(synced.upload_policy?.moderation.nsfw_guard_enabled).toBe(false);
+    expect(synced.upload_policy?.moderation.ai_moderation_enabled).toBe(false);
+    expect(synced.upload_policy?.moderation.worker_dispatch_enabled).toBe(false);
+    expect(synced.upload_policy?.moderation.worker_lease_ttl_seconds).toBe(600);
+    expect(synced.upload_policy?.moderation.worker_auto_retry_on_fail).toBe(false);
+
+    const cached = getCachedSystemConfig();
+    expect(cached.upload_policy?.moderation.nsfw_guard_enabled).toBe(false);
+    expect(cached.upload_policy?.moderation.worker_dispatch_enabled).toBe(false);
   });
 });

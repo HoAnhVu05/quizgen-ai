@@ -55,11 +55,13 @@ export const TextbookHeader: React.FC<TextbookHeaderProps> = ({
               </span>
             ) : isPro ? (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                <Crown className="w-3 h-3 text-amber-600" /> {planName || 'Gói PRO'}: Tối đa {maxUploadMb}MB/tài liệu
+                <Crown className="w-3 h-3 text-amber-600" /> {planName || 'Gói Nâng Cao'}:{' '}
+                {maxDocsLimit < 999999 ? `Tối đa ${maxDocsLimit} tài liệu, ` : 'Tối đa '}
+                {maxUploadMb}MB/tài liệu
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
-                Gói Miễn Phí (Tối đa {maxDocsLimit >= 999999 ? 'không giới hạn' : `${maxDocsLimit} tài liệu`}, {maxUploadMb}MB/file)
+                {planName || 'Gói Miễn Phí'} (Tối đa {maxDocsLimit >= 999999 ? 'không giới hạn' : `${maxDocsLimit} tài liệu`}, {maxUploadMb}MB/file)
               </span>
             )}
           </div>
