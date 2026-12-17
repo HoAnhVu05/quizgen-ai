@@ -444,6 +444,16 @@ class TestWorkerNsfwAnnotsAndReports(unittest.TestCase):
                 bat_text = kzip.read("start_worker.bat").decode("utf-8")
                 self.assertIn("rapid_latex_ocr", bat_text)
                 self.assertIn("paddleocr", bat_text)
+                self.assertIn("paddle", bat_text)
+                self.assertIn(".venv", bat_text)
+                self.assertIn("PIP_NO_CACHE_DIR=1", bat_text)
+                self.assertIn("PADDLE_PDX_CACHE_HOME", bat_text)
+                sh_text = kzip.read("start_worker.sh").decode("utf-8")
+                self.assertIn(".venv/bin/python", sh_text)
+                self.assertIn("PIP_NO_CACHE_DIR=1", sh_text)
+                readme_text = kzip.read("README_WORKER.txt").decode("utf-8")
+                self.assertIn(".venv", readme_text)
+                self.assertIn("worker_config.json", readme_text)
                 req_text = kzip.read("requirements_worker.txt").decode("utf-8")
                 self.assertIn("rapid-latex-ocr>=0.0.9", req_text)
         finally:
@@ -590,10 +600,11 @@ class TestWorkerNsfwAnnotsAndReports(unittest.TestCase):
 
     def test_07_worker_layout_figure_crop_and_title_heading(self) -> None:
         try:
+            import paddle  # noqa: F401
             import paddleocr  # noqa: F401
             import rapid_latex_ocr  # noqa: F401
         except ImportError:
-            self.skipTest("paddleocr/rapid_latex_ocr required for GPU Worker live layout+OCR test")
+            self.skipTest("paddle/paddleocr/rapid_latex_ocr required for GPU Worker live layout+OCR test")
         from PIL import Image, ImageDraw
         import importlib.util
 
