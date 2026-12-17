@@ -513,6 +513,8 @@ _REQ_HOP_BY_HOP_HEADERS = {
 
 _DOC_LONG_ROUTES = (
     "/upload",
+    "/upload/chunk/init",
+    "/upload/chunk/complete",
     "/reprocess",
     "/reprocess-corrupted",
     "/retry-scan",
@@ -619,6 +621,7 @@ async def document_proxy(request: Request, path: str = ""):
     is_long_doc_op = (
         is_multipart
         or any(clean_target.endswith(suffix) for suffix in _DOC_LONG_ROUTES)
+        or "/upload/chunk/" in clean_target
         or "/admin/reprocess/" in clean_target
         or "/reprocess/" in clean_target
     )

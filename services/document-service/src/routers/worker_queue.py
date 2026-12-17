@@ -59,6 +59,7 @@ try:
         WorkerTokenDB,
         WorkerUpgradeJobDB,
     )
+    from ..nsfw_guard import screen_raw_image_blobs
     from ..policy_config import get_moderation_policy
     from ..pre_screener import screen_document_stratified
     from ..storage_helpers import EXTRACTED_IMAGES_DIR, QUARANTINE_DIR, STORAGE_DIR
@@ -80,6 +81,7 @@ except ImportError:
         WorkerTokenDB,
         WorkerUpgradeJobDB,
     )
+    from nsfw_guard import screen_raw_image_blobs
     from policy_config import get_moderation_policy
     from pre_screener import screen_document_stratified
     from storage_helpers import EXTRACTED_IMAGES_DIR, QUARANTINE_DIR, STORAGE_DIR
@@ -940,17 +942,6 @@ def download_worker_job_bundle(
     )
 
 
-def _match_chunk_images(chunk_text: str, page_imgs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Ưu tiên gắn đúng hình ảnh thuộc đoạn chunk khi trong đoạn có tag `[HÌNH VẼ: ...]`."""
-    if not page_imgs:
-        return []
-    matched = [
-        im for im in page_imgs
-        if im.get("caption") and str(im["caption"])[:24] in (chunk_text or "")
-    ]
-    return matched if matched else page_imgs
-
-
 def _atomic_zero_downtime_swap_and_moderate(
     db: Session,
     job: WorkerUpgradeJobDB,
@@ -989,12 +980,14 @@ def _atomic_zero_downtime_swap_and_moderate(
     if len(full_text) < 20:
         raise ValueError("Nội dung sau nâng cấp Worker quá ngắn.")
 
-    # BẮT BUỘC: Hậu kiểm duyệt phần chữ sạch mới bóc được (chống lọt vi phạm từ bản Tesseract mờ)
+    # BẮT BUỘC: Hậu kiểm duyệt đầy đủ cả CHỮ (Tesseract/PaddleOCR) lẫn ẢNH (`cropped_figures_map`) từ Worker
     try:
         mod_pol = get_moderation_policy()
         ai_mod_enabled = bool(mod_pol.get("ai_moderation_enabled", True))
+        nsfw_mod_enabled = bool(mod_pol.get("nsfw_guard_enabled", True))
     except Exception:
         ai_mod_enabled = True
+        nsfw_mod_enabled = True
     screen_res = screen_document_stratified(
         b"",
         ext=Path(doc.name or "doc.pdf").suffix.lstrip(".").lower() or "pdf",
@@ -1003,6 +996,14 @@ def _atomic_zero_downtime_swap_and_moderate(
         skip_ai=not ai_mod_enabled,
         parsed_pages_override=page_texts,
     )
+    if screen_res.get("passed", True) and nsfw_mod_enabled and cropped_figures_map:
+        img_screen_res = screen_raw_image_blobs(
+            cropped_figures_map,
+            filename=doc.name or "document",
+            skip_ai=not ai_mod_enabled,
+        )
+        if not img_screen_res.get("passed", True):
+            screen_res = img_screen_res
     if not screen_res.get("passed", True):
         # Kiểm tra lại trạng thái mới nhất trước khi commit thu hồi
         stale_before_revoke = _check_fresh_job_and_doc_validity(
@@ -1119,7 +1120,6 @@ def _atomic_zero_downtime_swap_and_moderate(
         new_cid = f"{doc.id}_{ver_suffix}_c{idx_c + 1:04d}"
         c_text = UniversalFontEngine.sanitize_control_chars(str(c.get("text") or ""))
         p_num = int(c.get("page_number") or 1)
-        matched_imgs = _match_chunk_images(c_text, page_imgs_lookup.get(p_num, []))
         prepared_chunks.append({
             "chunk_id": new_cid,
             "document_id": doc.id,
@@ -1127,9 +1127,10 @@ def _atomic_zero_downtime_swap_and_moderate(
             "chapter": UniversalFontEngine.sanitize_control_chars(str(c.get("chapter") or "Nội dung chung")),
             "text": c_text,
             "char_count": len(c_text),
-            "images": matched_imgs,
-            "associated_images": matched_imgs,
+            "images": [],
+            "associated_images": [],
         })
+    TextChunker.assign_images_to_chunks(prepared_chunks, page_imgs_lookup)
 
     old_chunk_ids = [
         str(r[0]) for r in db.query(DocumentChunkDB.id).filter_by(document_id=doc.id).all() if r and r[0]

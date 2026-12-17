@@ -2118,6 +2118,29 @@ def _finalize_upload_from_disk_sync(
         db_fin.close()
 
 
+def _build_upload_accepted_payload(fin: Dict[str, Any], filename: str, user_id: str) -> Dict[str, Any]:
+    return {
+        "message": "Đã tiếp nhận tệp. Hệ thống đang chạy quy trình kiểm duyệt & bóc tách 1 lần duy nhất.",
+        "document": {
+            "id": fin["doc_id"],
+            "userId": user_id,
+            "name": filename,
+            "size": fin["file_size_str"],
+            "totalPages": 0,
+            "chaptersCount": 0,
+            "status": "screening",
+            "progress": 15,
+            "scanLanguage": fin["clean_scan_lang"],
+            "moderationStatus": "pending",
+            "lineageId": fin["eff_lineage"],
+            "versionNumber": fin["next_version_number"],
+            "isActiveVersion": bool(fin["initial_is_active"]),
+            "versionNote": fin["clean_ver_note"] or "",
+            "uploadedAt": "Vừa xong",
+        },
+    }
+
+
 @app.post("/upload", status_code=status.HTTP_202_ACCEPTED)
 async def upload_document(
     request: Request,
@@ -2244,26 +2267,7 @@ async def upload_document(
         run_id=new_run_id,
     )
 
-    return {
-        "message": "Đã tiếp nhận tệp. Hệ thống đang chạy quy trình kiểm duyệt & bóc tách 1 lần duy nhất.",
-        "document": {
-            "id": doc_id,
-            "userId": user_id,
-            "name": filename,
-            "size": fin["file_size_str"],
-            "totalPages": 0,
-            "chaptersCount": 0,
-            "status": "screening",
-            "progress": 15,
-            "scanLanguage": clean_scan_lang,
-            "moderationStatus": "pending",
-            "lineageId": fin["eff_lineage"],
-            "versionNumber": fin["next_version_number"],
-            "isActiveVersion": bool(fin["initial_is_active"]),
-            "versionNote": fin["clean_ver_note"] or "",
-            "uploadedAt": "Vừa xong"
-        }
-    }
+    return _build_upload_accepted_payload(fin, filename, user_id)
 
 
 @app.get("/{document_id}/progress")
@@ -3307,11 +3311,22 @@ from .routers import quarantine as quarantine_router
 from .routers import lineage as lineage_router
 from .routers import reports as reports_router
 from .routers import worker_queue as worker_queue_router
+from .routers import chunk_upload as chunk_upload_router
 quarantine_router.bind_pipeline_runner(process_document_pipeline)
+chunk_upload_router.bind_upload_handlers(
+    tmp_upload_dir=TMP_UPLOAD_DIR,
+    precheck_upload_sync=_precheck_upload_sync,
+    create_temp_upload_file=_create_temp_upload_file,
+    finalize_upload_from_disk_sync=_finalize_upload_from_disk_sync,
+    build_accepted_payload=_build_upload_accepted_payload,
+    process_document_pipeline=process_document_pipeline,
+    cache_client=cache,
+)
 app.include_router(quarantine_router.router)
 app.include_router(lineage_router.router)
 app.include_router(reports_router.router)
 app.include_router(worker_queue_router.router)
+app.include_router(chunk_upload_router.router)
 
 # =========================================================================
 # QUẢN LÝ HÌNH ẢNH HỌC LIỆU VÀ CÂU HỎI (EXTRACTED IMAGES & QUESTION UPLOAD)

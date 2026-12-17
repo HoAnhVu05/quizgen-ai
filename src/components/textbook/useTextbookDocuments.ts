@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { TextbookFile, ScreenId, UserSubscriptionInfo, UserProfile } from '../../types';
 import apiClient, { isMockAuthAllowedClient } from '../../services/apiClient';
+import { uploadFileSmart } from './chunkedUploadClient';
 import { normalizeVietnameseLegacyFont } from '../../utils/vietnameseFontUtils';
 import {
   DEFAULT_UPLOAD_POLICY,
@@ -184,7 +185,7 @@ export function useTextbookDocuments({
   const [retryingDocId, setRetryingDocId] = useState<string | null>(null);
   const seenOcrConfirmIdsRef = useRef<Set<string>>(new Set());
   const seenParseWarnIdsRef = useRef<Set<string>>(new Set());
-  const activeXhrRef = useRef<XMLHttpRequest | null>(null);
+  const activeXhrRef = useRef<{ abort: () => void } | null>(null);
   const uploadAbortedRef = useRef(false);
   const isMountedRef = useRef(true);
 
@@ -499,89 +500,60 @@ export function useTextbookDocuments({
           stage: totalFiles > 1 ? `Đang chuẩn bị tệp ${idx + 1}/${totalFiles}...` : `Chuẩn bị tải lên... 0/${totalMB} MB`,
         });
 
-        const formData = new FormData();
-        formData.append('file', file);
-        formData.append('subject_code', 'GEN001');
-        formData.append('scan_language', scanLanguage || 'auto');
-        if (opts?.parentDocumentId) {
-          formData.append('parent_document_id', opts.parentDocumentId);
-        }
-        if (opts?.versionNote) {
-          formData.append('version_note', opts.versionNote);
-        }
-
-        await new Promise<any>((resolve, reject) => {
-          const xhr = new XMLHttpRequest();
-          activeXhrRef.current = xhr;
-          uploadAbortedRef.current = false;
-          const startTime = Date.now();
-          xhr.upload.onprogress = (event) => {
-            if (event.lengthComputable && event.total > 0) {
-              const filePercent = Math.min(100, Math.round((event.loaded / event.total) * 100));
-              const loadedMB = (event.loaded / (1024 * 1024)).toFixed(1);
-              const elapsedSec = Math.max(0.1, (Date.now() - startTime) / 1000);
-              const speedMBs = (event.loaded / (1024 * 1024) / elapsedSec).toFixed(1);
-              const overallPercent = totalFiles > 1 ? Math.min(100, Math.round(((idx + event.loaded / event.total) / totalFiles) * 100)) : filePercent;
-              setUploadProgressState({
-                fileName: totalFiles > 1 ? `[${idx + 1}/${totalFiles}] ${file.name}` : file.name,
-                fileSize: `${totalMB} MB`,
-                progress: overallPercent,
-                stage: filePercent < 100 ? `Đang truyền tệp: ${loadedMB}/${totalMB} MB (${speedMBs} MB/s)` : `Đã truyền xong 100%! Đang kết nối máy chủ...`,
-              });
-            }
-          };
-          xhr.onload = () => {
-            activeXhrRef.current = null;
-            if (xhr.status >= 200 && xhr.status < 300) {
-              try {
-                const resData = JSON.parse(xhr.responseText);
-                const doc = resData?.document || resData;
-                if (doc?.id && doc?.status === 'ready') {
-                  localStorage.setItem('quizgen_selected_book_id', doc.id);
-                  localStorage.setItem('quizgen_selected_book_name', doc.name || file.name);
-                }
-                if (resData?.isDuplicate && doc?.id) {
-                  setDuplicateModalData({
-                    isOpen: true,
-                    type: resData.duplicateType || 'exact',
-                    message: resData.message || 'Tài liệu này đã tồn tại trong thư viện.',
-                    existingDocument: doc,
-                    newFileName: file.name,
-                  });
-                }
-              } catch {}
-              setUploadProgressState({ fileName: file.name, fileSize: `${totalMB} MB`, progress: 100, stage: 'Máy chủ đã tiếp nhận xong (100%)!' });
-              resolve(null);
-            } else {
-              let errorMsg = `Không thể nạp tệp "${file.name}".`;
-              try { const errData = JSON.parse(xhr.responseText); if (errData?.detail) errorMsg = errData.detail; } catch {}
-              if (xhr.status === 401 && errorMsg.toLowerCase().includes('mock token')) {
-                apiClient.notifyAuthRevoked(errorMsg);
-              }
-              reject(new Error(errorMsg));
-            }
-          };
-          xhr.onabort = () => {
-            activeXhrRef.current = null;
-            reject(new Error('UPLOAD_ABORTED_BY_USER'));
-          };
-          xhr.onerror = () => {
-            activeXhrRef.current = null;
-            reject(new Error(`Lỗi kết nối mạng khi tải tệp "${file.name}".`));
-          };
-          xhr.ontimeout = () => {
-            activeXhrRef.current = null;
-            reject(
-              new Error(
-                `Quá thời gian chờ phản hồi từ máy chủ khi tải tệp "${file.name}" (210 giây). Đường truyền có thể đã bị gián đoạn — vui lòng kiểm tra danh sách tài liệu hoặc thử lại.`
-              )
-            );
-          };
-          xhr.open('POST', `${API_BASE}/documents/upload`);
-          xhr.timeout = 210000;
-          Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
-          xhr.send(formData);
+        uploadAbortedRef.current = false;
+        const resData = await uploadFileSmart({
+          apiBase: API_BASE,
+          file,
+          headers,
+          scanLanguage: scanLanguage || 'auto',
+          parentDocumentId: opts?.parentDocumentId,
+          versionNote: opts?.versionNote,
+          onRegisterAbort: (abortFn) => {
+            activeXhrRef.current = { abort: abortFn };
+          },
+          onProgress: ({ loadedBytes, percent, speedMBs, phase, parallelStreams }) => {
+            const loadedMB = (loadedBytes / (1024 * 1024)).toFixed(1);
+            const overallPercent =
+              totalFiles > 1
+                ? Math.min(100, Math.round(((idx + percent / 100) / totalFiles) * 100))
+                : percent;
+            const streamPrefix = parallelStreams > 1 ? `[Song song ${parallelStreams} luồng] ` : '';
+            setUploadProgressState({
+              fileName: totalFiles > 1 ? `[${idx + 1}/${totalFiles}] ${file.name}` : file.name,
+              fileSize: `${totalMB} MB`,
+              progress: overallPercent,
+              stage:
+                phase === 'uploading' && percent < 100
+                  ? `${streamPrefix}Đang truyền tệp: ${loadedMB}/${totalMB} MB (${speedMBs} MB/s)`
+                  : `Đã truyền xong 100%! Đang ghép & kiểm tra tệp...`,
+            });
+          },
+        }).catch((err: any) => {
+          const msg = String(err?.message || '');
+          if (!isMockAuthAllowedClient() && msg.toLowerCase().includes('mock token')) {
+            apiClient.notifyAuthRevoked(msg);
+          }
+          throw err;
         });
+
+        activeXhrRef.current = null;
+        try {
+          const doc = resData?.document || resData;
+          if (doc?.id && doc?.status === 'ready') {
+            localStorage.setItem('quizgen_selected_book_id', doc.id);
+            localStorage.setItem('quizgen_selected_book_name', doc.name || file.name);
+          }
+          if (resData?.isDuplicate && doc?.id) {
+            setDuplicateModalData({
+              isOpen: true,
+              type: resData.duplicateType || 'exact',
+              message: resData.message || 'Tài liệu này đã tồn tại trong thư viện.',
+              existingDocument: doc,
+              newFileName: file.name,
+            });
+          }
+        } catch {}
+        setUploadProgressState({ fileName: file.name, fileSize: `${totalMB} MB`, progress: 100, stage: 'Máy chủ đã tiếp nhận xong (100%)!' });
         pendingPollCountRef.current = 0;
         successCount++;
         await fetchDocuments(true);

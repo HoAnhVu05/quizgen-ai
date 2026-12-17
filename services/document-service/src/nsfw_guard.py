@@ -161,6 +161,8 @@ def _compute_visual_skin_and_scene_scores(pil_img: Any) -> Tuple[float, float]:
 
     skin_ratio = skin_px / total
     anime_skin_ratio = anime_skin_px / total
+    non_white_total = max(1, total - white_paper_px)
+    content_anime_ratio = anime_skin_px / non_white_total
     sat_ratio = saturated_px / total
     white_ratio = white_paper_px / total
     dark_ratio = dark_fill_px / total
@@ -170,10 +172,13 @@ def _compute_visual_skin_and_scene_scores(pil_img: Any) -> Tuple[float, float]:
         skin_fallback = round(min(0.95, 0.35 + (skin_ratio - 0.36) * 1.2), 4)
 
     anime_scene_score = skin_fallback
-    if anime_skin_ratio >= 0.08 and white_ratio < 0.88:
+    if (anime_skin_ratio >= 0.08 and white_ratio < 0.88) or (
+        anime_skin_ratio >= 0.04 and content_anime_ratio >= 0.18 and white_ratio < 0.92
+    ):
+        eff_ratio = max(anime_skin_ratio - 0.08, (content_anime_ratio - 0.18) * 0.5, 0.0)
         anime_scene_score = max(
             anime_scene_score,
-            round(min(0.88, 0.38 + (anime_skin_ratio - 0.08) * 1.15), 4),
+            round(min(0.88, 0.38 + eff_ratio * 1.15), 4),
         )
     elif white_ratio < 0.55 and (sat_ratio >= 0.30 or dark_ratio >= 0.24):
         anime_scene_score = max(
@@ -187,6 +192,58 @@ def _skin_tone_fallback_score(pil_img: Any) -> float:
     """Bộ chấm dự phòng bảo thủ cho ảnh chụp người thật khi ONNX Runtime tạm không khả dụng."""
     skin_fallback, _ = _compute_visual_skin_and_scene_scores(pil_img)
     return skin_fallback
+
+
+def _prepare_unique_item_from_blob(
+    blob: bytes,
+    origin: str,
+    item_id: str,
+    seen_sha: set[str],
+    resample: Any,
+) -> Optional[Dict[str, Any]]:
+    if not blob or len(blob) < 300 or Image is None:
+        return None
+    sha = hashlib.sha256(blob).hexdigest()[:20]
+    if sha in seen_sha:
+        return None
+    rgb = None
+    resized_320 = None
+    try:
+        with Image.open(io.BytesIO(blob)) as im:
+            if _is_likely_barcode_or_line(im):
+                return None
+            rgb = im.convert("RGB")
+        rgb.thumbnail((640, 640), resample)
+        skin_score, anime_scene_score = _compute_visual_skin_and_scene_scores(rgb)
+        resized_320 = rgb.resize((320, 320), resample)
+        b64_z = base64.b64encode(zlib.compress(resized_320.tobytes(), level=4)).decode("ascii")
+        j_buf = io.BytesIO()
+        rgb.save(j_buf, format="JPEG", quality=76)
+        jpeg_bytes = j_buf.getvalue()
+        seen_sha.add(sha)
+        return {
+            "id": item_id,
+            "sha": sha,
+            "origin": origin,
+            "rgb": jpeg_bytes,
+            "jpeg_bytes": jpeg_bytes,
+            "rgb_b64_zlib": b64_z,
+            "skin_score": skin_score,
+            "anime_scene_score": anime_scene_score,
+        }
+    except Exception:
+        return None
+    finally:
+        if resized_320 is not None:
+            try:
+                resized_320.close()
+            except Exception:
+                pass
+        if rgb is not None:
+            try:
+                rgb.close()
+            except Exception:
+                pass
 
 
 def extract_all_unique_images(
@@ -209,49 +266,11 @@ def extract_all_unique_images(
     resample = _get_resample_filter()
 
     def _try_register(blob: bytes, origin: str) -> None:
-        if not blob or len(blob) < 300:
-            return
-        sha = hashlib.sha256(blob).hexdigest()[:20]
-        if sha in seen_sha:
-            return
-        rgb = None
-        resized_320 = None
-        try:
-            with Image.open(io.BytesIO(blob)) as im:
-                if _is_likely_barcode_or_line(im):
-                    return
-                rgb = im.convert("RGB")
-            rgb.thumbnail((640, 640), resample)
-            skin_score, anime_scene_score = _compute_visual_skin_and_scene_scores(rgb)
-            resized_320 = rgb.resize((320, 320), resample)
-            b64_z = base64.b64encode(zlib.compress(resized_320.tobytes(), level=4)).decode("ascii")
-            j_buf = io.BytesIO()
-            rgb.save(j_buf, format="JPEG", quality=76)
-            jpeg_bytes = j_buf.getvalue()
-            seen_sha.add(sha)
-            unique_items.append({
-                "id": f"img_{len(unique_items) + 1}",
-                "sha": sha,
-                "origin": origin,
-                "rgb": jpeg_bytes,
-                "jpeg_bytes": jpeg_bytes,
-                "rgb_b64_zlib": b64_z,
-                "skin_score": skin_score,
-                "anime_scene_score": anime_scene_score,
-            })
-        except Exception:
-            return
-        finally:
-            if resized_320 is not None:
-                try:
-                    resized_320.close()
-                except Exception:
-                    pass
-            if rgb is not None:
-                try:
-                    rgb.close()
-                except Exception:
-                    pass
+        item = _prepare_unique_item_from_blob(
+            blob, origin, f"img_{len(unique_items) + 1}", seen_sha, resample
+        )
+        if item is not None:
+            unique_items.append(item)
 
     if clean_ext == "docx":
         is_zip = has_disk or bool(file_bytes and file_bytes.startswith(b"PK\x03\x04"))
@@ -442,20 +461,16 @@ def build_contact_sheet_grids(
     return grids
 
 
-def screen_embedded_images_safety(
-    file_bytes: Optional[bytes] = None,
-    ext: str = "",
+def _screen_prepared_items(
+    items: List[Dict[str, Any]],
     filename: str = "",
     skip_ai: bool = False,
-    file_path: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """
-    Quét 100% ảnh nhúng độc lập trong tệp bằng ONNX + Contact Sheet 3x3 Gemini Vision.
-    Đảm bảo không bỏ sót ảnh 18+ dán lén ở giữa/cuối sách chữ sạch.
-    """
     mod_policy = _safe_get_moderation_policy()
     if not bool(mod_policy.get("nsfw_guard_enabled", True)):
         return {"passed": True, "totalScanned": 0, "suspiciousCount": 0, "engine": "disabled"}
+    if not items:
+        return {"passed": True, "totalScanned": 0, "suspiciousCount": 0, "engine": "none"}
 
     eff_threshold = (
         NSFW_SUSPECT_THRESHOLD
@@ -463,10 +478,6 @@ def screen_embedded_images_safety(
         else max(0.15, min(0.90, float(mod_policy.get("nsfw_onnx_threshold_pct", 35) or 35) / 100.0))
     )
     eff_skip_ai = bool(skip_ai) or (not bool(mod_policy.get("ai_moderation_enabled", True)))
-
-    items = extract_all_unique_images(file_bytes=file_bytes, ext=ext, file_path=file_path)
-    if not items:
-        return {"passed": True, "totalScanned": 0, "suspiciousCount": 0, "engine": "none"}
 
     engine, scores, labels = _score_images_via_rag_onnx(items)
     onnx_available = engine != "unavailable"
@@ -641,3 +652,45 @@ def screen_embedded_images_safety(
         "suspiciousCount": len(suspect_items),
         "engine": f"{engine}+gemini_verified",
     }
+
+
+def screen_embedded_images_safety(
+    file_bytes: Optional[bytes] = None,
+    ext: str = "",
+    filename: str = "",
+    skip_ai: bool = False,
+    file_path: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Quét 100% ảnh nhúng độc lập trong tệp bằng ONNX + Contact Sheet 3x3 Gemini Vision.
+    Đảm bảo không bỏ sót ảnh 18+ dán lén ở giữa/cuối sách chữ sạch.
+    """
+    mod_policy = _safe_get_moderation_policy()
+    if not bool(mod_policy.get("nsfw_guard_enabled", True)):
+        return {"passed": True, "totalScanned": 0, "suspiciousCount": 0, "engine": "disabled"}
+    items = extract_all_unique_images(file_bytes=file_bytes, ext=ext, file_path=file_path)
+    return _screen_prepared_items(items, filename=filename, skip_ai=skip_ai)
+
+
+def screen_raw_image_blobs(
+    image_map: Dict[str, bytes],
+    filename: str = "",
+    skip_ai: bool = False,
+) -> Dict[str, Any]:
+    """Quét an toàn 100% các ảnh/figure trả về từ Worker (cùng chuẩn ONNX + 3x3 Gemini Vision)."""
+    mod_policy = _safe_get_moderation_policy()
+    if not bool(mod_policy.get("nsfw_guard_enabled", True)):
+        return {"passed": True, "totalScanned": 0, "suspiciousCount": 0, "engine": "disabled"}
+    if not image_map or Image is None:
+        return {"passed": True, "totalScanned": 0, "suspiciousCount": 0, "engine": "none"}
+
+    seen_sha: set[str] = set()
+    items: List[Dict[str, Any]] = []
+    resample = _get_resample_filter()
+    for name, blob in image_map.items():
+        item = _prepare_unique_item_from_blob(
+            blob, str(name or "worker_fig"), f"img_{len(items) + 1}", seen_sha, resample
+        )
+        if item is not None:
+            items.append(item)
+    return _screen_prepared_items(items, filename=filename, skip_ai=skip_ai)
