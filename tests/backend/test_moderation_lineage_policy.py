@@ -712,6 +712,7 @@ class TestAdminPolicyEnforcementAndClearCooldown(_IsolatedServiceTestCase):
             db = SessionLocal()
             try:
                 with patch.object(pc, "ADMIN_DB_PATH", str(admin_db)), \
+                     patch.object(pc, "PAYMENT_DB_PATH", str(Path(tmpdir) / "missing_payment.db")), \
                      patch.object(ag, "ADMIN_DB_PATH", str(admin_db)), \
                      patch.object(ag, "AUTH_DB_PATH", str(auth_db)):
                     pc.clear_policy_cache()
@@ -958,7 +959,7 @@ class TestDynamicPlanAndStrikeFixes(_IsolatedServiceTestCase):
                 "CREATE TABLE plans (id TEXT PRIMARY KEY, code TEXT, price_vnd INTEGER, max_documents INTEGER, max_upload_mb INTEGER, upload_burst_2m INTEGER, upload_hourly INTEGER)"
             )
             conn_pay.execute(
-                "INSERT INTO plans VALUES ('plan_ultra', 'ULTRA', 599000, 500, 200, 20, 120)"
+                "INSERT INTO plans VALUES ('plan_ultra', 'ULTRA', 599000, 500, 95, 20, 120)"
             )
             conn_pay.execute(
                 "INSERT INTO plans VALUES ('plan_vip', 'VIP_CUSTOM', 399000, 120, 80, 9, 45)"
@@ -982,9 +983,9 @@ class TestDynamicPlanAndStrikeFixes(_IsolatedServiceTestCase):
                      patch.object(ag, "AUTH_DB_PATH", str(auth_db)):
                     pc.clear_policy_cache()
 
-                    # 1. Dynamic plans never fall back to FREE
+                    # 1. Dynamic plans never fall back to FREE (clamped cleanly within <=100 MB server cap)
                     ultra_pol = pc.get_tier_policy("ULTRA", "lecturer")
-                    self.assertEqual(ultra_pol["max_mb"], 200)
+                    self.assertEqual(ultra_pol["max_mb"], 95)
                     self.assertEqual(ultra_pol["max_docs"], 500)
                     self.assertEqual(ultra_pol["burst_2m"], 20)
 
@@ -1085,11 +1086,15 @@ class TestAdminDynamicPlanRouting(_IsolatedServiceTestCase):
         merged = sc._merge_upload_policy({
             "tiers": {
                 "free": {"max_mb": 15, "max_docs": 3, "burst_2m": 3, "hourly": 10},
-                "ULTRA": {"max_mb": 250, "max_docs": 800, "burst_2m": 25, "hourly": 150},
+                "ULTRA": {"max_mb": 90, "max_docs": 800, "burst_2m": 25, "hourly": 150},
+                "OVER_CAP": {"max_mb": 250, "max_docs": 800, "burst_2m": 99, "hourly": 999},
             }
         })
         self.assertIn("ULTRA", merged["tiers"])
-        self.assertEqual(merged["tiers"]["ULTRA"]["max_mb"], 250)
+        self.assertEqual(merged["tiers"]["ULTRA"]["max_mb"], 90)
+        self.assertEqual(merged["tiers"]["OVER_CAP"]["max_mb"], 100)
+        self.assertEqual(merged["tiers"]["OVER_CAP"]["burst_2m"], 50)
+        self.assertEqual(merged["tiers"]["OVER_CAP"]["hourly"], 500)
         self.assertEqual(users._normalize_granted_plan_tier("ultra"), "ULTRA")
         self.assertEqual(users._normalize_granted_plan_tier("PRO"), "PRO_MONTH")
         self.assertEqual(users._normalize_granted_plan_tier("free"), "FREE")
@@ -1159,7 +1164,7 @@ class TestConfigurableStrikeAndPaymentsSot(_IsolatedServiceTestCase):
                 "CREATE TABLE plans (id TEXT PRIMARY KEY, code TEXT, price_vnd INTEGER, max_documents INTEGER, max_upload_mb INTEGER, upload_burst_2m INTEGER, upload_hourly INTEGER)"
             )
             conn_pay.execute(
-                "INSERT INTO plans VALUES ('plan_pro_m', 'PRO_MONTH', 99000, 456, 123, 12, 88)"
+                "INSERT INTO plans VALUES ('plan_pro_m', 'PRO_MONTH', 99000, 456, 85, 12, 88)"
             )
             conn_pay.commit()
             conn_pay.close()
@@ -1182,7 +1187,7 @@ class TestConfigurableStrikeAndPaymentsSot(_IsolatedServiceTestCase):
 
                     # payments.plans wins over stale upload_policy.tiers["PRO_MONTH"]
                     pro_pol = pc.get_tier_policy("PRO_MONTH", "lecturer")
-                    self.assertEqual(pro_pol["max_mb"], 123)
+                    self.assertEqual(pro_pol["max_mb"], 85)
                     self.assertEqual(pro_pol["max_docs"], 456)
                     self.assertEqual(pro_pol["burst_2m"], 12)
                     self.assertEqual(pro_pol["hourly"], 88)

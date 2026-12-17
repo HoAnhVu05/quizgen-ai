@@ -14,10 +14,12 @@ import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
+from uuid import uuid4
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Body, status
 from fastapi.responses import FileResponse
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 try:
@@ -32,10 +34,19 @@ try:
         get_users_cooldown_map,
     )
     from ..auth import get_current_user_id, get_optional_user_info
+    from ..bundle_builder import cleanup_worker_artifacts
     from ..cache import cache
     from ..database import SessionLocal, get_db
-    from ..models import DocumentAbuseLogDB, DocumentDB, BlockedDocumentHashDB
-    from ..storage_helpers import AUTH_DB_PATH, QUARANTINE_DIR, STORAGE_DIR
+    from ..models import (
+        BlockedDocumentHashDB,
+        DocumentAbuseLogDB,
+        DocumentChapterDB,
+        DocumentChunkDB,
+        DocumentDB,
+        WorkerUpgradeJobDB,
+    )
+    from ..policy_config import get_moderation_policy
+    from ..storage_helpers import AUTH_DB_PATH, EXTRACTED_IMAGES_DIR, QUARANTINE_DIR, STORAGE_DIR
 except ImportError:
     from abuse_guard import (
         EXEMPT_ROLES,
@@ -48,12 +59,25 @@ except ImportError:
         get_users_cooldown_map,
     )
     from auth import get_current_user_id, get_optional_user_info
+    from bundle_builder import cleanup_worker_artifacts
     from cache import cache
     from database import SessionLocal, get_db
-    from models import DocumentAbuseLogDB, DocumentDB, BlockedDocumentHashDB
-    from storage_helpers import AUTH_DB_PATH, QUARANTINE_DIR, STORAGE_DIR
+    from models import (
+        BlockedDocumentHashDB,
+        DocumentAbuseLogDB,
+        DocumentChapterDB,
+        DocumentChunkDB,
+        DocumentDB,
+        WorkerUpgradeJobDB,
+    )
+    from policy_config import get_moderation_policy
+    from storage_helpers import AUTH_DB_PATH, EXTRACTED_IMAGES_DIR, QUARANTINE_DIR, STORAGE_DIR
 
 logger = logging.getLogger("document-service.quarantine")
+
+RAG_SERVICE_URL = os.getenv("RAG_SERVICE_URL", "http://127.0.0.1:8003").rstrip("/")
+if "rag-service" in RAG_SERVICE_URL and not os.path.exists("/.dockerenv"):
+    RAG_SERVICE_URL = "http://127.0.0.1:8003"
 
 router = APIRouter(tags=["Document Quarantine & Appeals"])
 
@@ -107,6 +131,43 @@ def _lookup_users_map(user_ids: List[str]) -> Dict[str, Dict[str, Any]]:
     return result
 
 
+def _build_rag_headers(user_id: Optional[str] = None) -> Dict[str, str]:
+    headers: Dict[str, str] = {}
+    if user_id:
+        headers["X-User-Id"] = str(user_id)
+    gw_secret = os.getenv("INTERNAL_GATEWAY_SECRET", "").strip()
+    if gw_secret:
+        headers["X-Internal-Gateway-Secret"] = gw_secret
+    return headers
+
+
+def _delete_extracted_images(doc_id: str) -> None:
+    try:
+        if EXTRACTED_IMAGES_DIR.exists():
+            for img_f in EXTRACTED_IMAGES_DIR.glob(f"{doc_id}_*"):
+                try:
+                    img_f.unlink()
+                except Exception as exc:
+                    logger.warning("[Quarantine] Cannot unlink image %s: %s", img_f, exc)
+    except Exception as exc:
+        logger.warning("[Quarantine] Extracted image cleanup warning for %s: %s", doc_id, exc)
+
+
+def _wipe_rag_and_cache(doc_id: str, user_id: Optional[str] = None) -> None:
+    try:
+        cache.clear_document_cache(doc_id)
+    except Exception as exc:
+        logger.warning("[Quarantine] Cache cleanup warning for %s: %s", doc_id, exc)
+    try:
+        with httpx.Client(timeout=15.0) as client:
+            client.delete(
+                f"{RAG_SERVICE_URL}/vectors/document/{doc_id}",
+                headers=_build_rag_headers(user_id),
+            )
+    except Exception as exc:
+        logger.warning("[Quarantine] RAG delete warning for %s: %s", doc_id, exc)
+
+
 def _resolve_quarantine_file(doc: DocumentDB) -> Optional[Path]:
     candidates = [
         getattr(doc, "quarantine_path", None),
@@ -151,10 +212,10 @@ def submit_document_appeal(
     if not is_owner and caller_role != "admin":
         raise HTTPException(status_code=403, detail="Bạn không có quyền khiếu nại tài liệu của người khác.")
 
-    if doc.status not in ("quarantined", "error"):
+    if doc.status != "quarantined":
         if doc.status == "appealing":
             raise HTTPException(status_code=400, detail="Tài liệu này đã gửi khiếu nại và đang chờ Ban Quản trị kiểm tra.")
-        raise HTTPException(status_code=400, detail="Chỉ có thể khiếu nại các tài liệu đang bị chặn hoặc cách ly.")
+        raise HTTPException(status_code=400, detail="Chỉ có thể khiếu nại các tài liệu đang bị cách ly kiểm duyệt.")
 
     if getattr(doc, "appeal_status", None) == "denied":
         raise HTTPException(status_code=400, detail="Khiếu nại của tài liệu này đã được Quản trị viên xem xét và từ chối trước đó.")
@@ -352,6 +413,11 @@ def review_quarantined_document(
         if not phys:
             raise HTTPException(status_code=400, detail="Không tìm thấy tệp gốc trong Khu cách ly để nạp lại.")
 
+        was_quarantined_moderation = (
+            doc.status in ("quarantined", "appealing", "rejected_final")
+            or getattr(doc, "moderation_status", None) in ("quarantined", "appealing", "flagged_review")
+        ) and doc.status != "error"
+
         target_path = STORAGE_DIR / f"{doc.id}_{doc.name}"
         if phys.resolve() != target_path.resolve():
             target_path.parent.mkdir(parents=True, exist_ok=True)
@@ -361,8 +427,8 @@ def review_quarantined_document(
         if getattr(doc, "file_hash", None):
             try:
                 db.query(BlockedDocumentHashDB).filter(BlockedDocumentHashDB.file_hash == doc.file_hash).delete()
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("[Quarantine] Blocked hash cleanup warning for %s: %s", doc.id, exc)
 
         doc.file_path = str(target_path)
         doc.quarantine_path = None
@@ -370,19 +436,64 @@ def review_quarantined_document(
         doc.progress = 15
         doc.error_message = None
         doc.moderation_status = "approved"
+        doc.moderation_reason = None
+        doc.moderation_category = None
         doc.appeal_status = "accepted" if doc.appeal_status else None
         doc.reviewed_by = actor_email
+        new_run_id = uuid4().hex[:12]
+        if hasattr(doc, "active_run_id"):
+            doc.active_run_id = new_run_id
+
+        # Khôi phục trạng thái bản mặc định nếu chưa có bản ready khác trong Đời sách (hoặc lineage_id là None)
+        if not getattr(doc, "lineage_id", None):
+            doc.is_active_version = 1
+        else:
+            has_active_ready_sib = (
+                db.query(DocumentDB)
+                .filter(
+                    or_(DocumentDB.lineage_id == doc.lineage_id, DocumentDB.id == doc.lineage_id),
+                    DocumentDB.id != doc.id,
+                    DocumentDB.status == "ready",
+                    DocumentDB.is_active_version == 1,
+                )
+                .first()
+            )
+            if not has_active_ready_sib:
+                doc.is_active_version = 1
+
+        # Hủy mọi job Worker đang pending/claimed trước đó của tài liệu này
+        db.query(WorkerUpgradeJobDB).filter(
+            WorkerUpgradeJobDB.document_id == doc.id,
+            WorkerUpgradeJobDB.status.in_(["pending", "claimed"]),
+        ).update({"status": "cancelled", "stage": "cancelled_on_reingest", "updated_at": now_utc}, synchronize_session=False)
+
         doc.reviewed_at = now_utc
         doc.admin_review_note = note or "Quản trị viên đã xác nhận tài liệu hợp lệ và kích hoạt nạp vào hệ thống."
         doc.updated_at = now_utc
         db.commit()
 
-        cache.set_upload_progress(doc.id, progress=15, status="extracting", stage="admin_approved_reingest")
+        if hasattr(cache, "clear_cancel_flag"):
+            cache.clear_cancel_flag(doc.id)
+        if hasattr(cache, "set_active_run_id"):
+            cache.set_active_run_id(doc.id, new_run_id)
+        cache.set_upload_progress(doc.id, progress=15, status="extracting", stage="admin_approved_reingest", run_id=new_run_id)
         ext = doc.name.rsplit(".", 1)[-1].lower() if "." in (doc.name or "") else "pdf"
         scan_lang = getattr(doc, "scan_language", "auto") or "auto"
 
-        if hasattr(cache, "clear_cancel_flag"):
-            cache.clear_cancel_flag(doc.id)
+        u_meta = _lookup_users_map([doc.user_id]).get(doc.user_id or "", {}) if doc.user_id else {}
+        owner_role = str(u_meta.get("role") or "lecturer").strip().lower()
+        owner_email = str(u_meta.get("email") or "").strip() or None
+        try:
+            mod_pol = get_moderation_policy()
+            max_ocr_pages = int(
+                mod_pol.get("max_ocr_pages_per_doc")
+                or mod_pol.get("max_ocr_pages")
+                or min(int(mod_pol.get("max_pdf_pages") or 300), 600)
+            )
+            max_ocr_seconds = float(mod_pol.get("ocr_max_seconds_per_doc") or 1800.0)
+        except Exception:
+            max_ocr_pages = 300
+            max_ocr_seconds = 1800.0
 
         if _pipeline_runner is not None:
             threading.Thread(
@@ -393,11 +504,14 @@ def review_quarantined_document(
                     "filename": doc.name,
                     "ext": ext,
                     "user_id": doc.user_id,
-                    "skip_screening": True,
+                    "skip_screening": bool(was_quarantined_moderation),
                     "scan_language": scan_lang,
-                    "cancel_check": (lambda d_id=doc.id: getattr(cache, "is_cancel_requested", lambda _x: False)(d_id)),
-                    "max_ocr_pages": 300,
-                    "max_ocr_seconds": 1800.0,
+                    "user_role": owner_role,
+                    "user_email": owner_email,
+                    "cancel_check": (lambda d_id=doc.id, r_id=new_run_id: getattr(cache, "is_run_stale_or_cancelled", lambda _x, _r=None: False)(d_id, r_id)),
+                    "max_ocr_pages": max_ocr_pages,
+                    "max_ocr_seconds": max_ocr_seconds,
+                    "run_id": new_run_id,
                 },
                 daemon=True,
                 name=f"reingest-{doc.id}",
@@ -417,14 +531,37 @@ def review_quarantined_document(
         }
 
     if decision in ("reject_purge", "reject_and_lock"):
+        # Hủy & xoay vòng active_run_id trước khi xóa toàn bộ dữ liệu vật lý + vector
+        new_run_id = f"rejected-{uuid4().hex[:10]}"
+        try:
+            cache.set_cancel_flag(doc.id)
+            cache.set_active_run_id(doc.id, new_run_id)
+        except Exception as exc:
+            logger.warning("[Quarantine] Cache cancel/run rotation warning for %s: %s", doc.id, exc)
+
         phys = _resolve_quarantine_file(doc)
         if phys and phys.exists():
             try:
                 phys.unlink()
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("[Quarantine] Failed to unlink file %s: %s", phys, exc)
+        for folder in (STORAGE_DIR, QUARANTINE_DIR):
+            try:
+                for extra_f in folder.glob(f"{doc.id}_*"):
+                    if extra_f.is_file():
+                        extra_f.unlink()
+            except Exception as exc:
+                logger.warning("[Quarantine] Extra physical file cleanup warning in %s for %s: %s", folder, doc.id, exc)
 
+        # DocumentDB.file_path có ràng buộc nullable=False trong models.py nên gán chuỗi rỗng "" để xóa dấu vết đường dẫn an toàn
+        doc.file_path = ""
         doc.quarantine_path = None
+        doc.active_run_id = new_run_id
+        doc.is_shared = 0
+        doc.sharing_scope = "private"
+        doc.is_approved = 0
+        doc.is_active_version = 0
+        doc.worker_status = "revoked"
         doc.status = "rejected_final"
         doc.progress = 0
         doc.moderation_status = "rejected_final"
@@ -448,9 +585,17 @@ def review_quarantined_document(
                         text_shingles=getattr(doc, "text_shingles", None),
                         created_at=now_utc,
                     ))
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("[Quarantine] BlockedDocumentHashDB insert warning for %s: %s", doc.id, exc)
+
+        db.query(DocumentChunkDB).filter_by(document_id=doc.id).delete(synchronize_session=False)
+        db.query(DocumentChapterDB).filter_by(document_id=doc.id).delete(synchronize_session=False)
+        db.query(WorkerUpgradeJobDB).filter_by(document_id=doc.id).delete(synchronize_session=False)
         db.commit()
+
+        cleanup_worker_artifacts(doc.id)
+        _delete_extracted_images(doc.id)
+        _wipe_rag_and_cache(doc.id, user_id=doc.user_id)
 
         locked_now = False
         if decision == "reject_and_lock" and doc.user_id:

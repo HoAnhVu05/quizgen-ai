@@ -1,4 +1,5 @@
 import json
+import os
 import re
 from datetime import datetime, timezone
 from typing import Optional, Dict, Any
@@ -21,20 +22,20 @@ DEFAULT_UPLOAD_POLICY: Dict[str, Any] = {
         "free": {
             "max_mb": 15,
             "max_docs": 3,
-            "burst_2m": 3,
-            "hourly": 10,
+            "burst_2m": 2,
+            "hourly": 8,
         },
         "pro": {
             "max_mb": 50,
             "max_docs": 999999,
-            "burst_2m": 5,
-            "hourly": 25,
+            "burst_2m": 3,
+            "hourly": 15,
         },
         "enterprise": {
-            "max_mb": 100,
+            "max_mb": 80,
             "max_docs": 999999,
-            "burst_2m": 15,
-            "hourly": 100,
+            "burst_2m": 5,
+            "hourly": 30,
         },
     },
     "moderation": {
@@ -49,6 +50,17 @@ DEFAULT_UPLOAD_POLICY: Dict[str, Any] = {
         "cooldown_minutes": 30,
         "lock_strike_points": 5,
         "lock_hours": 24,
+        "max_ocr_pages_per_doc": int(os.getenv("MAX_OCR_REQUIRED_PAGES", "300")),
+        "confirm_ocr_threshold_pages": int(os.getenv("CONFIRM_OCR_THRESHOLD_PAGES", "10")),
+        "ocr_max_seconds_per_doc": int(os.getenv("OCR_MAX_SECONDS_PER_DOC", "1800")),
+        "pending_ocr_confirm_limit": 3,
+        "nsfw_guard_enabled": True,
+        "nsfw_onnx_threshold_pct": 35,
+        "ai_moderation_enabled": True,
+        "worker_dispatch_enabled": True,
+        "worker_lease_ttl_seconds": 300,
+        "worker_max_attempts": 3,
+        "worker_auto_retry_on_fail": True,
     },
 }
 
@@ -73,7 +85,7 @@ DEFAULT_SYSTEM_CONFIG: Dict[str, Any] = {
     "updated_by": "quizgen.ai.team@gmail.com",
 }
 
-ALLOWED_UPLOAD_LIMITS_MB = {15, 25, 50, 100}
+ALLOWED_UPLOAD_LIMITS_MB = {15, 25, 50, 80, 100}
 ALLOWED_AI_MODELS = {
     "gemini-2.5-flash",
     "gemini-2.5-pro",
@@ -104,6 +116,20 @@ def _clamp_int(val: Any, default_val: int, min_val: int, max_val: int) -> int:
     except (TypeError, ValueError):
         return default_val
     return max(min_val, min(max_val, num))
+
+
+def _coerce_bool(val: Any, default_val: bool) -> bool:
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, (int, float)):
+        return bool(val)
+    if isinstance(val, str):
+        low = val.strip().lower()
+        if low in ("true", "1", "yes", "on"):
+            return True
+        if low in ("false", "0", "no", "off"):
+            return False
+    return default_val
 
 
 _VALID_TIER_KEY_RE = re.compile(r"^[A-Za-z0-9_-]{2,40}$")
@@ -138,10 +164,10 @@ def _merge_upload_policy(raw_policy: Any) -> Dict[str, Any]:
             if not isinstance(t_in, dict):
                 continue
             merged["tiers"][tier_key] = {
-                "max_mb": _clamp_int(t_in.get("max_mb"), defaults["max_mb"], 1, 500),
+                "max_mb": _clamp_int(t_in.get("max_mb"), defaults["max_mb"], 1, 100),
                 "max_docs": _clamp_int(t_in.get("max_docs"), defaults["max_docs"], 1, 999999),
-                "burst_2m": _clamp_int(t_in.get("burst_2m"), defaults["burst_2m"], 1, 200),
-                "hourly": _clamp_int(t_in.get("hourly"), defaults["hourly"], 1, 2000),
+                "burst_2m": _clamp_int(t_in.get("burst_2m"), defaults["burst_2m"], 1, 50),
+                "hourly": _clamp_int(t_in.get("hourly"), defaults["hourly"], 1, 500),
             }
 
     raw_mod = raw_policy.get("moderation")
@@ -159,6 +185,17 @@ def _merge_upload_policy(raw_policy: Any) -> Dict[str, Any]:
             "cooldown_minutes": _clamp_int(raw_mod.get("cooldown_minutes"), mod_def["cooldown_minutes"], 1, 1440),
             "lock_strike_points": _clamp_int(raw_mod.get("lock_strike_points"), mod_def["lock_strike_points"], 2, 30),
             "lock_hours": _clamp_int(raw_mod.get("lock_hours"), mod_def["lock_hours"], 1, 720),
+            "max_ocr_pages_per_doc": _clamp_int(raw_mod.get("max_ocr_pages_per_doc"), mod_def["max_ocr_pages_per_doc"], 10, 2000),
+            "confirm_ocr_threshold_pages": _clamp_int(raw_mod.get("confirm_ocr_threshold_pages"), mod_def["confirm_ocr_threshold_pages"], 1, 200),
+            "ocr_max_seconds_per_doc": _clamp_int(raw_mod.get("ocr_max_seconds_per_doc"), mod_def["ocr_max_seconds_per_doc"], 120, 7200),
+            "pending_ocr_confirm_limit": _clamp_int(raw_mod.get("pending_ocr_confirm_limit"), mod_def["pending_ocr_confirm_limit"], 1, 20),
+            "nsfw_guard_enabled": _coerce_bool(raw_mod.get("nsfw_guard_enabled"), bool(mod_def["nsfw_guard_enabled"])),
+            "nsfw_onnx_threshold_pct": _clamp_int(raw_mod.get("nsfw_onnx_threshold_pct"), mod_def["nsfw_onnx_threshold_pct"], 15, 90),
+            "ai_moderation_enabled": _coerce_bool(raw_mod.get("ai_moderation_enabled"), bool(mod_def["ai_moderation_enabled"])),
+            "worker_dispatch_enabled": _coerce_bool(raw_mod.get("worker_dispatch_enabled"), bool(mod_def["worker_dispatch_enabled"])),
+            "worker_lease_ttl_seconds": _clamp_int(raw_mod.get("worker_lease_ttl_seconds"), mod_def["worker_lease_ttl_seconds"], 60, 1800),
+            "worker_max_attempts": _clamp_int(raw_mod.get("worker_max_attempts"), mod_def["worker_max_attempts"], 1, 10),
+            "worker_auto_retry_on_fail": _coerce_bool(raw_mod.get("worker_auto_retry_on_fail"), bool(mod_def["worker_auto_retry_on_fail"])),
         }
         if merged["moderation"]["lock_strike_points"] < merged["moderation"]["cooldown_strike_points"]:
             merged["moderation"]["lock_strike_points"] = merged["moderation"]["cooldown_strike_points"] + 1
@@ -187,7 +224,7 @@ def _merge_with_defaults(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     if raw.get("max_upload_mb") is not None:
         try:
             mb = int(raw["max_upload_mb"])
-            if mb in ALLOWED_UPLOAD_LIMITS_MB:
+            if 1 <= mb <= 100:
                 merged["max_upload_mb"] = mb
         except (TypeError, ValueError):
             pass
@@ -254,7 +291,10 @@ def update_system_config(req: SystemConfigUpdateRequest, db: Session = Depends(g
 
     if req.max_upload_mb is not None:
         if req.max_upload_mb not in ALLOWED_UPLOAD_LIMITS_MB:
-            raise HTTPException(status_code=400, detail="Hạn mức tải giáo trình phải là 15, 25, 50 hoặc 100 MB.")
+            raise HTTPException(
+                status_code=400,
+                detail="Hạn mức tải lên tối đa (max_upload_mb) chỉ hỗ trợ 15, 25, 50, 80 hoặc 100 MB.",
+            )
         if req.max_upload_mb != current["max_upload_mb"]:
             current["max_upload_mb"] = int(req.max_upload_mb)
             changed_parts.append(f"Hạn mức upload={req.max_upload_mb}MB")
@@ -296,9 +336,8 @@ def update_system_config(req: SystemConfigUpdateRequest, db: Session = Depends(g
         next_policy = _merge_upload_policy(merged_input)
         if next_policy != prev_policy:
             current["upload_policy"] = next_policy
-            pro_mb = int(next_policy["tiers"]["pro"]["max_mb"])
-            if pro_mb in ALLOWED_UPLOAD_LIMITS_MB:
-                current["max_upload_mb"] = pro_mb
+            pro_mb = _clamp_int(next_policy["tiers"]["pro"]["max_mb"], current["max_upload_mb"], 1, 100)
+            current["max_upload_mb"] = pro_mb
             changed_parts.append("Chính sách Upload & Kiểm duyệt")
     elif req.max_upload_mb is not None and req.max_upload_mb in ALLOWED_UPLOAD_LIMITS_MB:
         pol = current.get("upload_policy") or _merge_upload_policy(None)

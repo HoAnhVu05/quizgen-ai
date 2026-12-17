@@ -1,17 +1,36 @@
-import React, { useMemo } from 'react';
-import { BookOpen, X, RefreshCw, FileText, Wrench, AlertTriangle } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { BookOpen, X, RefreshCw, FileText, Wrench, AlertTriangle, Image as ImageIcon, ZoomIn, Search } from 'lucide-react';
 import { TextbookFile } from '../../types';
 import {
   assessVietnameseFontCorruption,
   cleanExtractedChunkPreview,
   normalizeVietnameseLegacyFont,
 } from '../../utils/vietnameseFontUtils';
+import MathRenderer from '../MathRenderer';
+import { resolveImageUrl } from '../../services/apiClient';
+
+export interface ChunkReaderImage {
+  id?: string;
+  url?: string;
+  caption?: string;
+  page?: number;
+  pageNumber?: number;
+}
+
+export interface ChunkReaderItem {
+  chunkId?: string;
+  pageNumber: number;
+  chapter: string;
+  text: string;
+  images?: ChunkReaderImage[];
+}
 
 export interface InspectChunksModalProps {
   inspectingBook: TextbookFile | null;
   onClose: () => void;
   isFetchingChunks: boolean;
   inspectingChunks: string[];
+  inspectingChunkItems?: ChunkReaderItem[];
   onViewOriginal?: (book: TextbookFile) => void;
   isAdmin?: boolean;
   onReprocessFont?: (book: TextbookFile) => void | Promise<void>;
@@ -20,11 +39,174 @@ export interface InspectChunksModalProps {
   onRefresh?: () => void | Promise<void>;
 }
 
+const renderFormattedBlock = (rawBlock: string, keyPrefix: string): React.ReactNode => {
+  const lines = rawBlock.split('\n');
+  const out: React.ReactNode[] = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const trimmed = lines[i].trim();
+    if (!trimmed) {
+      i += 1;
+      continue;
+    }
+
+    // Thẻ mô tả hình vẽ từ Worker/Parser -> hiển thị badge tinh gọn thay cho raw tag thô
+    if (trimmed.startsWith('[HÌNH VẼ:')) {
+      const inner = trimmed.slice(1, -1);
+      out.push(
+        <div
+          key={`${keyPrefix}-figtag-${i}`}
+          className="my-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-teal-50/80 border border-teal-200/80 text-[11px] text-[#008689] font-medium"
+        >
+          <ImageIcon className="w-3.5 h-3.5 shrink-0" />
+          <span>{inner}</span>
+        </div>
+      );
+      i += 1;
+      continue;
+    }
+
+    // Markdown Table (ít nhất 2 dòng bắt đầu bằng |)
+    if (trimmed.startsWith('|') && i + 1 < lines.length && lines[i + 1].trim().startsWith('|')) {
+      const tableLines: string[] = [];
+      while (i < lines.length && lines[i].trim().startsWith('|')) {
+        tableLines.push(lines[i].trim());
+        i += 1;
+      }
+      const parsedRows = tableLines
+        .filter((l) => !/^\|(?:\s*:?-+:?\s*\|)+\s*$/.test(l))
+        .map((l) =>
+          l
+            .replace(/^\|/, '')
+            .replace(/\|$/, '')
+            .split('|')
+            .map((c) => c.trim())
+        );
+
+      if (parsedRows.length > 0) {
+        const header = parsedRows[0];
+        const bodyRows = parsedRows.slice(1);
+        out.push(
+          <div key={`${keyPrefix}-tbl-${i}`} className="my-2.5 overflow-x-auto rounded-xl border border-slate-200">
+            <table className="min-w-full text-[11.5px] text-left border-collapse">
+              <thead className="bg-slate-100 text-slate-800 font-bold">
+                <tr>
+                  {header.map((cell, cIdx) => (
+                    <th key={cIdx} className="px-3 py-2 border-b border-slate-200">
+                      <MathRenderer content={cell} inline />
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 bg-white">
+                {bodyRows.map((row, rIdx) => (
+                  <tr key={rIdx} className="hover:bg-slate-50/70">
+                    {row.map((cell, cIdx) => (
+                      <td key={cIdx} className="px-3 py-1.5 text-slate-700 align-top">
+                        <MathRenderer content={cell} inline />
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        );
+        continue;
+      }
+    }
+
+    // Tiêu đề Markdown (# Chương / ## Mục)
+    if (trimmed.startsWith('### ') || trimmed.startsWith('## ') || trimmed.startsWith('# ')) {
+      const cleanHeading = trimmed.replace(/^#{1,3}\s+/, '');
+      out.push(
+        <h5 key={`${keyPrefix}-hd-${i}`} className="font-extrabold text-slate-900 text-[13px] pt-1">
+          <MathRenderer content={cleanHeading} inline />
+        </h5>
+      );
+      i += 1;
+      continue;
+    }
+
+    // Gom các dòng văn bản thường liên tiếp thành đoạn mượt
+    const paraLines: string[] = [];
+    while (i < lines.length) {
+      const cur = lines[i].trim();
+      if (!cur || cur.startsWith('|') || cur.startsWith('[HÌNH VẼ:') || /^#{1,3}\s+/.test(cur)) {
+        break;
+      }
+      paraLines.push(cur);
+      i += 1;
+    }
+    if (paraLines.length > 0) {
+      out.push(
+        <div key={`${keyPrefix}-p-${i}`} className="text-[12.5px] text-slate-700 leading-relaxed whitespace-pre-line break-words">
+          <MathRenderer content={paraLines.join('\n')} />
+        </div>
+      );
+    }
+  }
+
+  return out;
+};
+
+const CHUNK_PAGE_BATCH = 50;
+
+const parseLegacyChunkString = (raw: string, idx: number): ChunkReaderItem => {
+  const pageMatch = /^\[Trang\s+([^\]]+)\]\s*([\s\S]*)$/.exec(raw || '');
+  if (!pageMatch) {
+    return {
+      chunkId: `legacy-${idx}`,
+      pageNumber: idx + 1,
+      chapter: 'Trích đoạn giáo trình',
+      text: cleanExtractedChunkPreview(normalizeVietnameseLegacyFont(raw || '')),
+      images: [],
+    };
+  }
+  const pg = Number.parseInt(pageMatch[1], 10);
+  const pageNumber = Number.isFinite(pg) ? pg : idx + 1;
+  const rest = pageMatch[2].trim();
+  const firstLine = rest.split('\n')[0] || '';
+  const isHeadingPrefix = /^(?:Chương|Chapter|Phần|Part|Bài|Module|Mục|Unit|Lesson|Chủ đề)\b/i.test(firstLine);
+  let splitIdx = firstLine.indexOf(': ');
+  if (isHeadingPrefix && splitIdx > 0) {
+    const candidateWindow = firstLine.slice(0, 100);
+    let cursor = splitIdx;
+    while (cursor > 0) {
+      const nextColon = candidateWindow.indexOf(': ', cursor + 2);
+      if (nextColon < 0) break;
+      if (/[.?!]\s/.test(candidateWindow.slice(0, nextColon))) break;
+      cursor = nextColon;
+    }
+    splitIdx = cursor;
+  }
+  if (splitIdx > 0) {
+    const chapter = rest.slice(0, splitIdx).trim();
+    const body = rest.slice(splitIdx + 2).trim();
+    return {
+      chunkId: `legacy-${idx}`,
+      pageNumber,
+      chapter: normalizeVietnameseLegacyFont(chapter || 'Trích đoạn giáo trình'),
+      text: cleanExtractedChunkPreview(normalizeVietnameseLegacyFont(body)),
+      images: [],
+    };
+  }
+  return {
+    chunkId: `legacy-${idx}`,
+    pageNumber,
+    chapter: 'Trích đoạn giáo trình',
+    text: cleanExtractedChunkPreview(normalizeVietnameseLegacyFont(rest)),
+    images: [],
+  };
+};
+
 export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
   inspectingBook,
   onClose,
   isFetchingChunks,
   inspectingChunks,
+  inspectingChunkItems,
   onViewOriginal,
   isAdmin = false,
   onReprocessFont,
@@ -32,47 +214,110 @@ export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
   reprocessProgress,
   onRefresh,
 }) => {
+  const [zoomedImage, setZoomedImage] = useState<{ url: string; caption?: string } | null>(null);
+  const [filterQuery, setFilterQuery] = useState('');
+  const [visibleCount, setVisibleCount] = useState(CHUNK_PAGE_BATCH);
+
+  useEffect(() => {
+    setFilterQuery('');
+    setVisibleCount(CHUNK_PAGE_BATCH);
+    setZoomedImage(null);
+  }, [inspectingBook?.id]);
+
+  const normalizedItems: ChunkReaderItem[] = useMemo(() => {
+    if (Array.isArray(inspectingChunkItems) && inspectingChunkItems.length > 0) {
+      return inspectingChunkItems.map((it) => ({
+        ...it,
+        chapter: normalizeVietnameseLegacyFont(String(it.chapter || 'Nội dung chung')),
+        text: cleanExtractedChunkPreview(normalizeVietnameseLegacyFont(String(it.text || ''))),
+      }));
+    }
+    if (!Array.isArray(inspectingChunks) || inspectingChunks.length === 0) {
+      return [];
+    }
+    return inspectingChunks.map((raw, idx) => parseLegacyChunkString(raw, idx));
+  }, [inspectingChunkItems, inspectingChunks]);
+
+  const filteredItems = useMemo(() => {
+    const clean = filterQuery.trim().toLowerCase();
+    if (!clean) return normalizedItems;
+    return normalizedItems.filter(
+      (item) =>
+        item.chapter.toLowerCase().includes(clean) ||
+        item.text.toLowerCase().includes(clean) ||
+        `trang ${item.pageNumber}`.includes(clean)
+    );
+  }, [normalizedItems, filterQuery]);
+
+  const visibleItems = useMemo(
+    () => filteredItems.slice(0, visibleCount),
+    [filteredItems, visibleCount]
+  );
+
   const corruptionReport = useMemo(
-    () => assessVietnameseFontCorruption(inspectingChunks),
-    [inspectingChunks]
+    () => assessVietnameseFontCorruption(normalizedItems.map((i) => i.text)),
+    [normalizedItems]
   );
 
   if (!inspectingBook) return null;
 
   return (
     <div data-testid="textbook-inspect-modal" data-doc-id={inspectingBook.id} className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[85vh]">
+      <div className="bg-white w-full max-w-3xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[88vh]">
         <div className="p-5 border-b border-slate-200 flex items-center justify-between bg-[#f8fbfc]">
-          <div className="flex items-center space-x-2.5">
-            <div className="w-8 h-8 rounded-lg bg-[#e0f7fa] border border-[#008689]/25 text-[#008689] flex items-center justify-center">
+          <div className="flex items-center space-x-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-[#e0f7fa] border border-[#008689]/25 text-[#008689] flex items-center justify-center shrink-0">
               <BookOpen className="w-4 h-4" />
             </div>
-            <div>
-              <h3 className="font-bold text-slate-900 text-xs">{normalizeVietnameseLegacyFont(inspectingBook.name)}</h3>
+            <div className="min-w-0">
+              <h3 className="font-bold text-slate-900 text-sm truncate">{normalizeVietnameseLegacyFont(inspectingBook.name)}</h3>
               <p className="text-[11px] text-slate-500">
-                {inspectingBook.totalPages} trang • {inspectingBook.chaptersCount} chương • Dữ liệu bóc tách RAG
+                {inspectingBook.totalPages} trang • {inspectingBook.chaptersCount} chương • Bản đọc sạch (KaTeX &amp; Hình ảnh)
               </p>
             </div>
           </div>
           <button
             data-testid="textbook-inspect-close-btn"
             onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+            className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-5 overflow-y-auto space-y-3 flex-1 bg-white">
+        <div className="p-5 overflow-y-auto space-y-4 flex-1 bg-slate-50/40">
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              20 đoạn trích đầu tiên theo thứ tự trang (Mục lục &amp; Mở đầu dùng cho RAG)
-            </span>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                Nội dung giáo trình đã bóc tách sạch theo thứ tự trang
+              </span>
+              {!isFetchingChunks && normalizedItems.length > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-teal-50 text-[#008689] border border-teal-200 text-[10.5px] font-bold">
+                  Hiển thị {visibleItems.length}/{filteredItems.length} đoạn
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-2 flex-wrap">
+              {normalizedItems.length > 0 && (
+                <div className="relative">
+                  <Search className="w-3 h-3 text-slate-400 absolute left-2.5 top-2" />
+                  <input
+                    type="text"
+                    data-testid="textbook-inspect-filter-input"
+                    value={filterQuery}
+                    onChange={(e) => {
+                      setFilterQuery(e.target.value);
+                      setVisibleCount(CHUNK_PAGE_BATCH);
+                    }}
+                    placeholder="Lọc chương, trang, từ khóa..."
+                    className="pl-7 pr-2.5 py-1 text-[11px] rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-[#008689] text-slate-700 w-44 sm:w-52"
+                  />
+                </div>
+              )}
               {isFetchingChunks && (
                 <span className="text-[11px] text-[#008689] flex items-center space-x-1 font-mono">
                   <RefreshCw className="w-3 h-3 animate-spin" />
-                  <span>Đang trích xuất nội dung...</span>
+                  <span>Đang tải bản đọc...</span>
                 </span>
               )}
               {onRefresh && (
@@ -81,8 +326,8 @@ export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
                   type="button"
                   disabled={isFetchingChunks}
                   onClick={() => void onRefresh()}
-                  className="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                  title="Tải lại 20 đoạn trích mới nhất từ cơ sở dữ liệu"
+                  className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  title="Tải lại nội dung mới nhất sau khi hệ thống hoặc Worker nâng cấp"
                 >
                   <RefreshCw className={`w-3 h-3 ${isFetchingChunks ? 'animate-spin' : ''}`} />
                   <span>Làm mới</span>
@@ -101,7 +346,7 @@ export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
                     Từ lỗi mẫu: {corruptionReport.sampleWords.join(', ')} ({corruptionReport.brokenCount}+ từ).{' '}
                     {isAdmin && onReprocessFont
                       ? 'Bấm sửa để chạy lại OCR & cập nhật RAG cho cuốn này.'
-                      : 'Vui lòng báo Quản trị viên chạy OCR phục hồi cho tài liệu này.'}
+                      : 'Thầy/Cô có thể bấm nút (!) Báo cáo để Quản trị viên chạy phục hồi tài liệu này.'}
                   </p>
                 </div>
               </div>
@@ -120,20 +365,86 @@ export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
             </div>
           )}
 
-          {!isFetchingChunks && inspectingChunks.length === 0 && (
+          {!isFetchingChunks && normalizedItems.length === 0 && (
             <div className="text-center py-8 text-slate-400 text-xs">
-              Nội dung giáo trình đang trong tiến trình xử lý mục lục.
+              {inspectingBook.status === 'ready'
+                ? 'Tài liệu chưa có đoạn trích văn bản nào để hiển thị.'
+                : 'Nội dung giáo trình đang trong tiến trình xử lý mục lục.'}
             </div>
           )}
 
-          {inspectingChunks.map((chunk, idx) => (
+          {!isFetchingChunks && normalizedItems.length > 0 && filteredItems.length === 0 && (
+            <div className="text-center py-8 text-slate-400 text-xs">
+              Không tìm thấy đoạn trích nào khớp với từ khóa &ldquo;{filterQuery}&rdquo;.
+            </div>
+          )}
+
+          {visibleItems.map((item, idx) => (
             <div
-              key={idx}
-              className="p-3 bg-slate-50 border border-slate-100 rounded-xl text-xs text-slate-700 leading-relaxed font-sans whitespace-pre-line break-words"
+              key={item.chunkId || idx}
+              className="p-4 bg-white border border-slate-200/80 rounded-2xl shadow-2xs space-y-2.5"
             >
-              {cleanExtractedChunkPreview(chunk)}
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                <span className="text-[11px] font-bold text-[#008689] truncate">{item.chapter}</span>
+                <span className="shrink-0 px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 font-mono text-[10.5px] font-bold">
+                  Trang {item.pageNumber}
+                </span>
+              </div>
+
+              <div className="space-y-1.5">
+                {renderFormattedBlock(item.text, item.chunkId || `chunk-${idx}`)}
+              </div>
+
+              {Array.isArray(item.images) && item.images.length > 0 && (
+                <div className="pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {item.images.map((im, imIdx) => {
+                    const imgSrc = resolveImageUrl(im.url || '');
+                    if (!imgSrc) return null;
+                    return (
+                      <div
+                        key={im.id || `${idx}-img-${imIdx}`}
+                        className="group relative rounded-xl border border-slate-200 bg-slate-50 overflow-hidden"
+                      >
+                        <button
+                          type="button"
+                          data-testid={`textbook-inspect-zoom-img-btn-${idx}-${imIdx}`}
+                          onClick={() => setZoomedImage({ url: imgSrc, caption: im.caption })}
+                          className="w-full block text-left cursor-pointer"
+                          title="Bấm để phóng to hình minh họa"
+                        >
+                          <img
+                            src={imgSrc}
+                            alt={im.caption || 'Hình minh họa'}
+                            loading="lazy"
+                            className="w-full max-h-44 object-contain bg-white p-1.5"
+                          />
+                          <div className="px-2.5 py-1.5 bg-slate-50 border-t border-slate-200/70 flex items-center justify-between gap-2">
+                            <span className="text-[10.5px] text-slate-600 truncate">
+                              {im.caption || `Hình minh họa trang ${item.pageNumber}`}
+                            </span>
+                            <ZoomIn className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#008689] shrink-0" />
+                          </div>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           ))}
+
+          {!isFetchingChunks && visibleCount < filteredItems.length && (
+            <div className="pt-1 flex justify-center">
+              <button
+                type="button"
+                data-testid="textbook-inspect-load-more-btn"
+                onClick={() => setVisibleCount((prev) => prev + CHUNK_PAGE_BATCH)}
+                className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold shadow-2xs transition-colors cursor-pointer"
+              >
+                Xem thêm đoạn ({filteredItems.length - visibleCount} đoạn còn lại)
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="p-4 border-t border-slate-100 bg-slate-50 flex items-center justify-between gap-2 flex-wrap">
@@ -180,6 +491,34 @@ export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
           </button>
         </div>
       </div>
+
+      {zoomedImage && (
+        <div
+          data-testid="textbook-inspect-image-lightbox"
+          className="fixed inset-0 z-[60] bg-slate-950/80 flex items-center justify-center p-6"
+          onClick={() => setZoomedImage(null)}
+        >
+          <div
+            className="relative max-w-4xl max-h-[88vh] bg-white rounded-2xl overflow-hidden shadow-2xl border border-slate-200 flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-2.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+              <span className="text-xs font-bold text-slate-800 truncate">{zoomedImage.caption || 'Hình minh họa giáo trình'}</span>
+              <button
+                type="button"
+                data-testid="textbook-inspect-zoom-close-btn"
+                onClick={() => setZoomedImage(null)}
+                className="p-1 rounded-lg text-slate-500 hover:bg-slate-200 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-3 bg-white overflow-auto flex items-center justify-center">
+              <img src={zoomedImage.url} alt={zoomedImage.caption || 'Zoom'} className="max-h-[75vh] object-contain" />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

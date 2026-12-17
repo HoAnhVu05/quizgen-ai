@@ -58,6 +58,16 @@ const normalizeTextbook = (item: any): TextbookFile => ({
   approvedAt: item.approvedAt || undefined,
   usageCount: typeof item.usageCount === 'number' ? item.usageCount : undefined,
   ocrMeta: item.ocrMeta || item.ocr_meta || undefined,
+  lineageId: item.lineageId || item.lineage_id || undefined,
+  versionNumber:
+    typeof (item.versionNumber ?? item.version_number) === 'number'
+      ? Number(item.versionNumber ?? item.version_number)
+      : undefined,
+  isActiveVersion:
+    typeof (item.isActiveVersion ?? item.is_active_version) === 'boolean'
+      ? Boolean(item.isActiveVersion ?? item.is_active_version)
+      : undefined,
+  versionNote: item.versionNote || item.version_note || undefined,
 });
 
 const parseErrorMessage = async (res: Response): Promise<string> => {
@@ -102,8 +112,18 @@ export function useTextbookDocuments({
   const [librarySearchQuery, setLibrarySearchQuery] = useState('');
   const [inspectingBook, setInspectingBook] = useState<TextbookFile | null>(null);
   const [inspectingChunks, setInspectingChunks] = useState<string[]>([]);
+  const [inspectingChunkItems, setInspectingChunkItems] = useState<
+    Array<{
+      chunkId?: string;
+      pageNumber: number;
+      chapter: string;
+      text: string;
+      images?: Array<{ id?: string; url?: string; caption?: string }>;
+    }>
+  >([]);
   const [isFetchingChunks, setIsFetchingChunks] = useState(false);
   const [isReprocessingFont, setIsReprocessingFont] = useState(false);
+  const [reprocessProgress, setReprocessProgress] = useState<number>(0);
   const [previewDocumentFile, setPreviewDocumentFile] = useState<{
     url: string;
     name: string;
@@ -143,6 +163,15 @@ export function useTextbookDocuments({
   const isFreePlan = subscriptionInfo ? Boolean(subscriptionInfo.is_free) || planCodeUpper === 'FREE' : true;
   const isEnterprise = planCodeUpper === 'ENTERPRISE';
   const isPro = !isFreePlan || isEnterprise;
+  const planName =
+    subscriptionInfo?.plan_name?.trim() ||
+    (isEnterprise
+      ? 'Gói Khoa & Bộ Môn'
+      : isPro
+      ? planCodeUpper.startsWith('PRO')
+        ? 'Gói PRO'
+        : `Gói ${planCodeUpper}`
+      : 'Gói Miễn Phí');
   const [sysMaxUploadMb, setSysMaxUploadMb] = useState<number>(() => getCachedSystemConfig().max_upload_mb);
   const [uploadPolicy, setUploadPolicy] = useState<UploadPolicyConfig>(
     () => getCachedSystemConfig().upload_policy || DEFAULT_UPLOAD_POLICY
@@ -157,6 +186,14 @@ export function useTextbookDocuments({
   const seenParseWarnIdsRef = useRef<Set<string>>(new Set());
   const activeXhrRef = useRef<XMLHttpRequest | null>(null);
   const uploadAbortedRef = useRef(false);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const fetchUploadGuardStatus = useCallback(async () => {
     try {
@@ -194,7 +231,7 @@ export function useTextbookDocuments({
     subscriptionInfo?.quotas,
     isExemptRole
   );
-  const maxUploadMb = activeTierPolicy.max_mb || (isEnterprise ? 100 : isPro ? (sysMaxUploadMb || 50) : 15);
+  const maxUploadMb = activeTierPolicy.max_mb || (isEnterprise ? 80 : isPro ? (sysMaxUploadMb || 50) : 15);
   const maxDocsLimit = isExemptRole ? 999999 : (activeTierPolicy.max_docs || (isPro ? 999999 : 3));
   const activeDocsCount = textbooks.filter(
     (t) => !['error', 'cancelled', 'awaiting_ocr_confirm', 'quarantined', 'rejected_final'].includes(t.status)
@@ -294,22 +331,38 @@ export function useTextbookDocuments({
       pendingPollCountRef.current = 0;
       return;
     }
-    const interval = setInterval(async () => {
-      if (pendingPollCountRef.current >= 450) return;
+    let cancelled = false;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+
+    const getPollDelayMs = (tick: number): number => {
+      if (tick <= 45) return 4000;
+      if (tick <= 120) return 8000;
+      return 12000;
+    };
+
+    const runPoll = async () => {
+      if (cancelled) return;
       pendingPollCountRef.current += 1;
-      // Sau 3 phút đầu (45 nhịp x 4s), giảm tần suất còn mỗi 8s cho file OCR dài
-      if (pendingPollCountRef.current > 45 && pendingPollCountRef.current % 2 === 1) return;
       const activePending = textbooksRef.current.filter(
         (b) => b.status === 'screening' || b.status === 'uploading' || b.status === 'extracting' || b.status === 'embedding'
       );
       let anyFinished = false;
       for (const book of activePending) {
+        if (cancelled) return;
         try {
           const progRes = await apiClient.fetch(`${API_BASE}/documents/documents/${book.id}/progress`);
           if (progRes.ok) {
             const progData = await progRes.json();
             const nextStatus = (progData?.status || book.status) as TextbookFile['status'];
             const nextOcrMeta = progData?.ocrMeta || progData?.ocr_meta || book.ocrMeta;
+            const nextModReason =
+              progData?.moderationReason ||
+              progData?.moderation_reason ||
+              (nextStatus === 'quarantined' || nextStatus === 'rejected_final'
+                ? progData?.errorMessage || progData?.error_message || book.moderationReason
+                : book.moderationReason);
+            const nextModCategory =
+              progData?.moderationCategory || progData?.moderation_category || book.moderationCategory;
             if (
               nextStatus === 'ready' ||
               nextStatus === 'error' ||
@@ -322,13 +375,19 @@ export function useTextbookDocuments({
             }
             if (
               progData &&
-              (progData.progress !== book.progress || nextStatus !== book.status || Boolean(progData.ocrMeta))
+              (progData.progress !== book.progress ||
+                nextStatus !== book.status ||
+                Boolean(progData.ocrMeta) ||
+                nextModReason !== book.moderationReason ||
+                nextModCategory !== book.moderationCategory)
             ) {
               const patchedBook: TextbookFile = {
                 ...book,
                 status: nextStatus,
                 progress: progData.progress ?? book.progress,
                 errorMessage: progData.errorMessage || progData.error_message || book.errorMessage,
+                moderationReason: nextModReason,
+                moderationCategory: nextModCategory,
                 totalPages: progData.totalPages || book.totalPages,
                 chaptersCount: progData.chaptersCount || book.chaptersCount,
                 ocrMeta: nextOcrMeta,
@@ -353,12 +412,25 @@ export function useTextbookDocuments({
           }
         } catch {}
       }
-      if (anyFinished) {
+      if (!cancelled && anyFinished) {
         void fetchDocuments(true);
         void fetchUploadGuardStatus();
       }
+      if (!cancelled) {
+        timerId = setTimeout(() => {
+          void runPoll();
+        }, getPollDelayMs(pendingPollCountRef.current));
+      }
+    };
+
+    timerId = setTimeout(() => {
+      void runPoll();
     }, 4000);
-    return () => clearInterval(interval);
+
+    return () => {
+      cancelled = true;
+      if (timerId) clearTimeout(timerId);
+    };
   }, [hasPendingDocs, fetchDocuments, fetchUploadGuardStatus]);
 
   const handleUploadFiles = async (
@@ -403,6 +475,7 @@ export function useTextbookDocuments({
     }
 
     setIsUploading(true);
+    pendingPollCountRef.current = 0;
     const totalFiles = validFiles.length;
     let successCount = 0;
     const token = apiClient.getAccessToken() || localStorage.getItem('quizgen_auth_token') || localStorage.getItem('quizgen_token');
@@ -498,12 +571,18 @@ export function useTextbookDocuments({
           };
           xhr.ontimeout = () => {
             activeXhrRef.current = null;
-            reject(new Error(`Quá thời gian kết nối tệp "${file.name}".`));
+            reject(
+              new Error(
+                `Quá thời gian chờ phản hồi từ máy chủ khi tải tệp "${file.name}" (210 giây). Đường truyền có thể đã bị gián đoạn — vui lòng kiểm tra danh sách tài liệu hoặc thử lại.`
+              )
+            );
           };
           xhr.open('POST', `${API_BASE}/documents/upload`);
+          xhr.timeout = 210000;
           Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
           xhr.send(formData);
         });
+        pendingPollCountRef.current = 0;
         successCount++;
         await fetchDocuments(true);
       }
@@ -593,6 +672,12 @@ export function useTextbookDocuments({
 
   const handleDelete = async (id: string, name: string) => {
     setTextbooks((prev) => prev.filter((b) => b.id !== id));
+    setLibraryTextbooks((prev) => prev.filter((b) => b.id !== id));
+    setInspectingBook((prev) => (prev?.id === id ? null : prev));
+    setOcrConfirmBook((prev) => (prev?.id === id ? null : prev));
+    setLineageModalBook((prev) => (prev?.id === id ? null : prev));
+    seenOcrConfirmIdsRef.current.delete(id);
+    seenParseWarnIdsRef.current.delete(id);
     try {
       const savedLocal: TextbookFile[] = JSON.parse(localStorage.getItem(userStorageKey) || '[]').filter((d: any) => d && d.id !== id);
       localStorage.setItem(userStorageKey, JSON.stringify(savedLocal));
@@ -622,21 +707,38 @@ export function useTextbookDocuments({
     setInspectingBook(book);
     setIsFetchingChunks(true);
     setInspectingChunks([]);
+    setInspectingChunkItems([]);
     try {
-      let res = await apiClient.fetch(`${API_BASE}/documents/documents/${book.id}/chunks?limit=20`);
+      const res = await apiClient.fetch(`${API_BASE}/documents/documents/${book.id}/chunks?limit=200`);
       if (!res.ok) {
-        res = await apiClient.fetch(`${API_BASE}/rag/documents/${book.id}/chunks?limit=20`);
+        const errMsg = await parseErrorMessage(res);
+        onShowToast('warning', 'Không thể mở bản đọc tài liệu', errMsg);
+        return;
       }
-      if (!res.ok) throw new Error(await parseErrorMessage(res));
       const payload = await res.json();
       const chunks = Array.isArray(payload) ? payload : (payload?.chunks ?? []);
-      const previews = chunks.map((c: any) => {
+      const richItems = chunks.map((c: any, idx: number) => {
         const ch = normalizeVietnameseLegacyFont(String(c?.metadata?.chapter ?? c?.chapter ?? 'Không rõ chương'));
         const txt = normalizeVietnameseLegacyFont(String(c?.text ?? c?.textSnippet ?? ''));
-        return `[Trang ${c?.metadata?.page_number ?? c?.pageNumber ?? '?'}] ${ch}: ${txt}`;
+        const pg = Number(c?.metadata?.page_number ?? c?.pageNumber ?? idx + 1) || 1;
+        const imgs = Array.isArray(c?.images)
+          ? c.images
+          : Array.isArray(c?.associated_images)
+            ? c.associated_images
+            : [];
+        return {
+          chunkId: String(c?.chunkId ?? c?.id ?? `chunk-${idx}`),
+          pageNumber: pg,
+          chapter: ch,
+          text: txt,
+          images: imgs,
+        };
       });
+      const previews = richItems.map((it: { pageNumber: number; chapter: string; text: string }) => `[Trang ${it.pageNumber}] ${it.chapter}: ${it.text}`);
+      setInspectingChunkItems(richItems);
       setInspectingChunks(previews);
     } catch {
+      setInspectingChunkItems([]);
       setInspectingChunks([]);
     } finally {
       setIsFetchingChunks(false);
@@ -646,29 +748,74 @@ export function useTextbookDocuments({
   const handleReprocessFont = async (book: TextbookFile) => {
     if (!book?.id || isReprocessingFont) return;
     setIsReprocessingFont(true);
+    setReprocessProgress(15);
+    pendingPollCountRef.current = 0;
     try {
       const res = await apiClient.fetch(
-        `${API_BASE}/documents/documents/${book.id}/reprocess?mode=unified&force_reparse=true`,
+        `${API_BASE}/documents/documents/${book.id}/reprocess?mode=unified&force_reparse=true&background=true`,
         {
           method: 'POST',
         }
       );
       if (!res.ok) throw new Error(await parseErrorMessage(res));
-      const stats = await res.json();
+      let stats: any = await res.json().catch(() => ({}));
+      if (stats?.status === 'started') {
+        setReprocessProgress(Number(stats?.progress || 15));
+        setTextbooks((prev) =>
+          prev.map((item) =>
+            item.id === book.id
+              ? { ...item, status: 'extracting', progress: Number(stats?.progress || 15), errorMessage: undefined }
+              : item
+          )
+        );
+        const deadline = Date.now() + 15 * 60 * 1000;
+        while (isMountedRef.current && Date.now() < deadline) {
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+          if (!isMountedRef.current) return;
+          const progRes = await apiClient.fetch(`${API_BASE}/documents/documents/${book.id}/progress`);
+          if (!progRes.ok) continue;
+          const progData = await progRes.json().catch(() => ({}));
+          const progStatus = String(progData?.status || '').toLowerCase();
+          const progPct = Number(progData?.progress ?? 0);
+          if (Number.isFinite(progPct) && progPct > 0) {
+            setReprocessProgress(Math.min(99, progPct));
+          }
+          if (progStatus === 'ready') {
+            setReprocessProgress(100);
+            stats = { ...stats, ...progData };
+            break;
+          }
+          if (
+            progStatus === 'error' ||
+            progStatus === 'cancelled' ||
+            progStatus === 'quarantined' ||
+            progStatus === 'rejected_final'
+          ) {
+            throw new Error(progData?.errorMessage || progData?.error_message || 'Quá trình phục hồi font giáo trình gặp sự cố.');
+          }
+        }
+      }
+      if (!isMountedRef.current) return;
       await Promise.all([handleInspectChunks(book), fetchDocuments(true)]);
       const isDeep =
         stats?.mode === 'full_file_reparse_and_ocr' ||
         stats?.mode === 'deep_unified_reprocess' ||
-        stats?.mode === 'vision_ai_reprocess';
+        stats?.mode === 'vision_ai_reprocess' ||
+        stats?.mode === 'unified';
       onShowToast(
         'success',
         'Đã phục hồi & quét lại giáo trình',
-        `Xử lý lại ${stats?.chunksCount || 0} đoạn trích (${isDeep ? 'OCR & bóc tách file gốc' : 'chuẩn hóa dữ liệu chữ'}) và cập nhật RAG.`
+        `Xử lý lại ${stats?.chaptersCount || book.chaptersCount || 0} chương (${isDeep ? 'OCR & bóc tách file gốc' : 'chuẩn hóa dữ liệu chữ'}) và cập nhật RAG.`
       );
     } catch (err: any) {
-      onShowToast('error', 'Không thể phục hồi font giáo trình', err?.message || 'Vui lòng thử lại.');
+      if (isMountedRef.current) {
+        onShowToast('error', 'Không thể phục hồi font giáo trình', err?.message || 'Vui lòng thử lại.');
+      }
     } finally {
-      setIsReprocessingFont(false);
+      if (isMountedRef.current) {
+        setIsReprocessingFont(false);
+        setReprocessProgress(0);
+      }
     }
   };
 
@@ -752,6 +899,10 @@ export function useTextbookDocuments({
         throw new Error(msg);
       }
       const data = await res.json();
+      seenOcrConfirmIdsRef.current.delete(docId);
+      if (action === 'proceed') {
+        pendingPollCountRef.current = 0;
+      }
       setOcrConfirmBook(null);
       onShowToast(
         action === 'proceed' ? 'info' : 'warning',
@@ -801,6 +952,8 @@ export function useTextbookDocuments({
 
   const handleRetryScan = async (book: TextbookFile) => {
     setRetryingDocId(book.id);
+    seenOcrConfirmIdsRef.current.delete(book.id);
+    pendingPollCountRef.current = 0;
     try {
       const res = await apiClient.fetch(`${API_BASE}/documents/documents/${book.id}/retry-scan`, {
         method: 'POST',
@@ -834,11 +987,11 @@ export function useTextbookDocuments({
   return {
     textbooks, setTextbooks, libraryTextbooks, searchQuery, setSearchQuery,
     librarySearchQuery, setLibrarySearchQuery, inspectingBook, setInspectingBook,
-    inspectingChunks, isFetchingChunks, isReprocessingFont, previewDocumentFile, setPreviewDocumentFile,
+    inspectingChunks, inspectingChunkItems, isFetchingChunks, isReprocessingFont, reprocessProgress, previewDocumentFile, setPreviewDocumentFile,
     isLoadingDocuments, isUploading, uploadProgressState,
     isShareEmailModalOpen, setIsShareEmailModalOpen, selectedBookForEmail, setSelectedBookForEmail,
     targetColleagueEmail, setTargetColleagueEmail, shareEmailMessage, setShareEmailMessage,
-    duplicateModalData, setDuplicateModalData, fileInputRef, isEnterprise, isPro,
+    duplicateModalData, setDuplicateModalData, fileInputRef, isEnterprise, isPro, planName,
     maxUploadMb, maxDocsLimit, activeDocsCount, scanLanguage, setScanLanguage, uploadGuardStatus,
     lineageModalBook, setLineageModalBook,
     ocrConfirmBook, setOcrConfirmBook, isSubmittingOcrConfirm, retryingDocId,

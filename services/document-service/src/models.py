@@ -61,6 +61,8 @@ class DocumentDB(Base):
     text_simhash = Column(String(20), nullable=True, index=True)
     text_shingles = Column(Text, nullable=True)
     ocr_meta_json = Column(Text, nullable=True)
+    active_run_id = Column(String(40), nullable=True)
+    worker_status = Column(String(30), nullable=True, default="none", index=True)
     created_at = Column(DateTime, default=_utc_now, index=True)
     updated_at = Column(DateTime, default=_utc_now, onupdate=_utc_now)
 
@@ -140,6 +142,91 @@ class BlockedDocumentHashDB(Base):
     text_simhash = Column(String(20), nullable=True, index=True)
     text_shingles = Column(Text, nullable=True)
     created_at = Column(DateTime, default=_utc_now, index=True)
+
+
+class DocumentReportDB(Base):
+    """Báo cáo từ giảng viên/người dùng đối với giáo trình đang lưu hành trên Thư viện."""
+    __tablename__ = "document_reports"
+    __table_args__ = {"schema": SCHEMA_NAME} if SCHEMA_NAME else ()
+
+    id = Column(String(60), primary_key=True, index=True)
+    document_id = Column(String(50), nullable=False, index=True)
+    document_name = Column(String(255), nullable=True)
+    reporter_user_id = Column(String(64), nullable=False, index=True)
+    reporter_email = Column(String(200), nullable=True)
+    reporter_name = Column(String(150), nullable=True)
+    category = Column(String(60), nullable=False, default="font_or_math_error")
+    reason = Column(Text, nullable=False)
+    page_hint = Column(String(80), nullable=True)
+    status = Column(String(30), nullable=False, default="open", index=True)
+    admin_note = Column(Text, nullable=True)
+    resolved_by = Column(String(150), nullable=True)
+    created_at = Column(DateTime, default=_utc_now, index=True)
+    resolved_at = Column(DateTime, nullable=True)
+
+
+class WorkerTokenDB(Base):
+    """Token xác thực cho các máy trạm GPU/CPU Worker bên ngoài."""
+    __tablename__ = "worker_tokens"
+    __table_args__ = {"schema": SCHEMA_NAME} if SCHEMA_NAME else ()
+
+    id = Column(String(60), primary_key=True, index=True)
+    name = Column(String(120), nullable=False)
+    token_hash = Column(String(64), nullable=False, unique=True, index=True)
+    token_prefix = Column(String(24), nullable=False)
+    created_by = Column(String(150), nullable=True)
+    is_active = Column(Integer, nullable=False, default=1, index=True)
+    created_at = Column(DateTime, default=_utc_now, index=True)
+    last_used_at = Column(DateTime, nullable=True)
+
+
+class WorkerNodeDB(Base):
+    """Theo dõi trạng thái hoạt động & phần cứng của từng máy Worker đang kết nối."""
+    __tablename__ = "worker_nodes"
+    __table_args__ = {"schema": SCHEMA_NAME} if SCHEMA_NAME else ()
+
+    id = Column(String(80), primary_key=True, index=True)
+    token_id = Column(String(60), nullable=True, index=True)
+    hostname = Column(String(120), nullable=True)
+    device_type = Column(String(20), nullable=False, default="cpu")
+    gpu_name = Column(String(120), nullable=True)
+    vram_mb = Column(Integer, nullable=False, default=0)
+    cpu_cores = Column(Integer, nullable=False, default=1)
+    status = Column(String(20), nullable=False, default="online", index=True)
+    current_job_id = Column(String(60), nullable=True)
+    current_doc_id = Column(String(50), nullable=True)
+    current_doc_name = Column(String(255), nullable=True)
+    current_progress = Column(Integer, nullable=False, default=0)
+    processed_count = Column(Integer, nullable=False, default=0)
+    last_heartbeat_at = Column(DateTime, default=_utc_now, index=True)
+    created_at = Column(DateTime, default=_utc_now)
+
+
+class WorkerUpgradeJobDB(Base):
+    """Hàng đợi nâng cấp sâu (OCR/Layout/LaTeX/Ảnh) dành cho Distributed Worker."""
+    __tablename__ = "worker_upgrade_jobs"
+    __table_args__ = {"schema": SCHEMA_NAME} if SCHEMA_NAME else ()
+
+    id = Column(String(60), primary_key=True, index=True)
+    document_id = Column(String(50), nullable=False, index=True)
+    run_id = Column(String(40), nullable=False, index=True)
+    bundle_path = Column(String(500), nullable=False)
+    scan_language = Column(String(20), nullable=False, default="auto")
+    total_slots = Column(Integer, nullable=False, default=0)
+    status = Column(String(30), nullable=False, default="pending", index=True)
+    worker_id = Column(String(80), nullable=True, index=True)
+    lease_token = Column(String(64), nullable=True)
+    claimed_at = Column(DateTime, nullable=True)
+    heartbeat_at = Column(DateTime, nullable=True)
+    lease_expires_at = Column(DateTime, nullable=True, index=True)
+    attempts = Column(Integer, nullable=False, default=0)
+    max_attempts = Column(Integer, nullable=False, default=3)
+    progress = Column(Integer, nullable=False, default=0)
+    stage = Column(String(60), nullable=True, default="queued")
+    error_message = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=_utc_now, index=True)
+    updated_at = Column(DateTime, default=_utc_now, onupdate=_utc_now)
+    completed_at = Column(DateTime, nullable=True)
 
 
 # ====================================================================

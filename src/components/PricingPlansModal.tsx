@@ -4,17 +4,12 @@ import {
   Check,
   Crown,
   Zap,
-  Sparkles,
   ShieldCheck,
   ArrowRight,
-  Clock,
-  Layers,
   FileText,
-  HelpCircle,
   AlertCircle,
   Flame,
   CheckCircle2,
-  Lock,
   Cpu,
   Download,
   BookOpen,
@@ -46,8 +41,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
   onSelectOrder,
   onShowToast
 }) => {
-  const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [plans, setPlans] = useState<Array<SubscriptionPlan & { max_upload_mb?: number; upload_burst_2m?: number; upload_hourly?: number }>>([]);
   const [isCreatingOrder, setIsCreatingOrder] = useState<boolean>(false);
   const [selectedPlanCode, setSelectedPlanCode] = useState<string>('PRO_YEAR');
   const [liveTokenQuota, setLiveTokenQuota] = useState<UserSubscriptionInfo['token_quota'] | null>(null);
@@ -69,7 +63,6 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
   }, [isOpen]);
 
   const loadPlans = async () => {
-    setIsLoading(true);
     try {
       const safeUid = normalizeAllowlistedAscii(String(currentUser?.id || '').trim(), 128);
       const safeEmail = normalizeAllowlistedAscii(String(currentUser?.email || '').trim(), 256);
@@ -98,21 +91,29 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
       }
     } catch (err) {
       console.error('Lỗi tải danh mục gói cước:', err);
-    } finally {
-      setIsLoading(false);
     }
   };
 
-  const PLAN_TIER_LEVEL: Record<string, number> = {
-    FREE: 0,
-    PRO_MONTH: 1,
-    PRO_YEAR: 2,
-    ENTERPRISE: 3
+  const getPlanTierRank = (planCode: string, targetPlan?: SubscriptionPlan): number => {
+    const code = String(planCode || 'FREE').trim().toUpperCase();
+    if (code === 'FREE') return 0;
+    const matched = targetPlan || plans.find((item) => String(item.code || '').trim().toUpperCase() === code);
+    if (matched) {
+      const price = Number(matched.price_vnd || 0);
+      const duration = Number(matched.duration_days || 0);
+      const tokens = Number(matched.token_limit || 0);
+      if (price <= 0 && duration <= 0 && tokens <= 200000) return 0;
+      return Math.max(1, price * 1000 + duration * 10 + Math.min(9, Math.floor(tokens / 1_000_000)));
+    }
+    if (code === 'PRO_MONTH' || code === 'PRO') return 2000 * 1000 + 30 * 10;
+    if (code === 'PRO_YEAR') return 5000 * 1000 + 365 * 10;
+    if (code === 'ENTERPRISE') return 4990000 * 1000 + 365 * 10;
+    return 1000;
   };
 
-  const currentPlanCode = subscriptionInfo?.plan_code || 'FREE';
-  const currentLevel = PLAN_TIER_LEVEL[currentPlanCode] ?? 0;
-  const isUserPro = currentPlanCode === 'PRO_MONTH' || currentPlanCode === 'PRO_YEAR' || currentPlanCode === 'ENTERPRISE';
+  const currentPlanCode = String(subscriptionInfo?.plan_code || 'FREE').trim().toUpperCase();
+  const currentLevel = getPlanTierRank(currentPlanCode);
+  const isUserPro = Boolean(subscriptionInfo && !subscriptionInfo.is_free) || (currentPlanCode !== 'FREE' && currentPlanCode !== '');
 
   const handleApplyVoucher = async () => {
     const cleanCode = voucherInput.trim().toUpperCase();
@@ -175,7 +176,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
       return;
     }
 
-    const targetLevel = PLAN_TIER_LEVEL[plan.code] ?? 0;
+    const targetLevel = getPlanTierRank(plan.code, plan);
     if (targetLevel <= currentLevel) {
       onShowToast('warning', 'Không thể mua gói thấp hơn', 'Quý Thầy/Cô đang sở hữu gói dịch vụ tương đương hoặc cao cấp hơn.');
       return;
@@ -443,19 +444,33 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
           {/* Pricing Tier Cards Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
             {plans.map((p) => {
-              const planLevel = PLAN_TIER_LEVEL[p.code] ?? 0;
-              const isCurrent = currentPlanCode === p.code;
+              const planCodeUpper = String(p.code || '').trim().toUpperCase();
+              const planLevel = getPlanTierRank(p.code, p);
+              const isCurrent = currentPlanCode === planCodeUpper;
               const isLowerTier = planLevel < currentLevel;
-              const isHeroPlan = p.code === 'PRO_YEAR';
-              const isProMonth = p.code === 'PRO_MONTH';
-              const isEnterprise = p.code === 'ENTERPRISE';
-              const isFree = p.code === 'FREE';
+              const isHeroPlan = planCodeUpper === 'PRO_YEAR';
+              const isProMonth = planCodeUpper === 'PRO_MONTH';
+              const isEnterprise = planCodeUpper === 'ENTERPRISE';
+              const isFree = planCodeUpper === 'FREE';
+              const isCustomHighPlan = !isHeroPlan && !isProMonth && !isEnterprise && !isFree;
               const isDisabled = isCurrent || isLowerTier || isFree || isCreatingOrder;
               const discountPct = appliedVoucher && p.price_vnd > 0 ? appliedVoucher.discount_percent : 0;
               const finalPrice =
                 discountPct > 0
                   ? Math.max(0, Math.floor((p.price_vnd * (100 - discountPct)) / 100))
                   : p.price_vnd;
+              const effectiveMaxUploadMb =
+                typeof p.max_upload_mb === 'number' && p.max_upload_mb > 0
+                  ? p.max_upload_mb
+                  : isFree
+                  ? 15
+                  : isEnterprise
+                  ? 80
+                  : 50;
+              const maxDocsLabel =
+                Number(p.max_documents || 0) >= 99999
+                  ? 'Không giới hạn tệp'
+                  : `Tối đa ${Number(p.max_documents || 3)} tài liệu`;
 
               return (
                 <div
@@ -497,7 +512,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
                         <span className={`text-[11px] font-black uppercase tracking-wider ${
                           isHeroPlan ? 'text-amber-700' : isEnterprise ? 'text-purple-700' : isProMonth ? 'text-[#008689]' : 'text-slate-500'
                         }`}>
-                          {isFree ? 'Trải Nghiệm' : isProMonth ? 'Gói Tháng' : isHeroPlan ? 'Gói 1 Năm VIP' : 'Khoa & Bộ Môn'}
+                          {isFree ? 'Trải Nghiệm' : isProMonth ? 'Gói Tháng' : isHeroPlan ? 'Gói 1 Năm VIP' : isEnterprise ? 'Khoa & Bộ Môn' : planCodeUpper}
                         </span>
                         {isCurrent && (
                           <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
@@ -519,7 +534,9 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
                           ? 'Mở khóa toàn bộ tính năng theo từng tháng.'
                           : isHeroPlan
                           ? 'Tối ưu nhất cho cả năm học, sinh đề không giới hạn.'
-                          : 'Chia sẻ ngân hàng đề thi dùng chung cho toàn Khoa & Bộ môn.'}
+                          : isEnterprise
+                          ? 'Chia sẻ ngân hàng đề thi dùng chung cho toàn Khoa & Bộ môn.'
+                          : p.features?.[0] || 'Gói nâng cấp mở rộng hạn mức lưu trữ và sinh đề AI.'}
                       </p>
 
                       {/* Pricing Tag */}
@@ -542,7 +559,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
                           </span>
                           {p.duration_days > 0 ? (
                             <span className="text-[11px] text-slate-500 font-semibold">
-                              / {p.duration_days === 365 ? (isEnterprise ? 'năm trọn gói' : 'năm (~416đ/tháng)') : 'tháng'}
+                              / {p.duration_days === 365 ? (isEnterprise ? 'năm trọn gói' : isHeroPlan ? 'năm (~416đ/tháng)' : 'năm') : p.duration_days === 30 ? 'tháng' : `${p.duration_days} ngày`}
                             </span>
                           ) : (
                             <span className="text-[11px] text-slate-400 font-medium">/ vĩnh viễn</span>
@@ -576,6 +593,23 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
                         </span>
                       </div>
 
+                      <div className="flex items-start gap-2 text-xs text-slate-800 leading-snug">
+                        <div className={`mt-0.5 w-3.5 h-3.5 rounded-full flex items-center justify-center shrink-0 ${
+                          isHeroPlan
+                            ? 'bg-amber-100 text-amber-700'
+                            : isEnterprise
+                            ? 'bg-purple-100 text-purple-700'
+                            : isProMonth
+                            ? 'bg-teal-100 text-[#008689]'
+                            : 'bg-slate-100 text-slate-600'
+                        }`}>
+                          <FileText className="w-2.5 h-2.5" />
+                        </div>
+                        <span className="font-semibold text-slate-800">
+                          Upload tối đa <strong className="text-[#008689]">{effectiveMaxUploadMb} MB</strong>/tệp • {maxDocsLabel}
+                        </span>
+                      </div>
+
                       {p.features.map((featureText, idx) => (
                         <div key={idx} className="flex items-start gap-2 text-xs text-slate-700 leading-snug">
                           <div className={`mt-0.5 w-3.5 h-3.5 rounded-full flex items-center justify-center shrink-0 ${
@@ -603,7 +637,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
                       type="button"
                       data-testid={`pricing-select-${p.code.toLowerCase()}-btn`}
                       data-plan-code={p.code}
-                      onClick={() => handleBuyPlan(p)}
+                      onClick={() => void handleBuyPlan(p)}
                       disabled={isDisabled}
                       className={`w-full py-2.5 px-3 rounded-xl text-xs font-bold transition-all duration-200 flex items-center justify-center gap-1.5 ${
                         isCurrent
@@ -643,7 +677,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
                         </>
                       ) : (
                         <>
-                          <span>Nâng Cấp Tháng ({finalPrice.toLocaleString('vi-VN')}đ)</span>
+                          <span>{isCustomHighPlan ? `Nâng Cấp ${p.name}` : 'Nâng Cấp Tháng'} ({finalPrice.toLocaleString('vi-VN')}đ)</span>
                           <ArrowRight className="w-3 h-3" />
                         </>
                       )}
@@ -725,8 +759,13 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
           {/* ===== 5. Personal Remaining Token Quota Bar (Bottom of Pricing/Payment Modal) ===== */}
           {(() => {
             const tq = liveTokenQuota || subscriptionInfo?.token_quota;
+            const matchedPlanLimit = plans.find(
+              (pl) => String(pl.code || '').trim().toUpperCase() === currentPlanCode
+            )?.token_limit;
             const fallbackLimit =
-              currentPlanCode === 'ENTERPRISE'
+              typeof matchedPlanLimit === 'number' && matchedPlanLimit > 0
+                ? matchedPlanLimit
+                : currentPlanCode === 'ENTERPRISE'
                 ? 15_000_000
                 : currentPlanCode === 'PRO_YEAR'
                 ? 3_000_000

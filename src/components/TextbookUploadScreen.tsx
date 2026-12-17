@@ -6,6 +6,7 @@ import {
   LibraryTextbooksTab,
   ShareEmailModal,
   InspectChunksModal,
+  TextbookReportModal,
   BookLineageModal,
   SmartDeduplicationModal,
   TextbookOcrConfirmModal,
@@ -17,6 +18,7 @@ import {
   useTextbookDocuments,
 } from './textbook';
 import { DocumentPreviewModal } from './DocumentPreviewModal';
+import { TextbookFile } from '../types';
 import { downloadFileSafely } from '../utils/fileDownloadHelper';
 import { useQuantaStateObserver } from '../hooks/useQuantaAction';
 
@@ -51,6 +53,8 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
       setActiveTab(initialTab);
     }
   }, [initialTab]);
+
+  const [reportingBook, setReportingBook] = useState<TextbookFile | null>(null);
 
   const handleTabChange = useCallback((tab: 'my' | 'library' | 'qgroup') => {
     setActiveTab(tab);
@@ -127,7 +131,7 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
         isPro={docState.isPro}
         maxUploadMb={docState.maxUploadMb}
         maxDocsLimit={docState.maxDocsLimit}
-        planName={subscriptionInfo?.plan_name}
+        planName={subscriptionInfo?.plan_name || docState.planName}
         isLoadingDocuments={docState.isLoadingDocuments}
         onRefresh={() => void docState.fetchDocuments(false)}
         activeTab={activeTab}
@@ -184,6 +188,7 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
             docState.setSelectedBookForEmail(book);
             docState.setIsShareEmailModalOpen(true);
           }}
+          onReportBook={(book) => setReportingBook(book)}
           handleUseBook={docState.handleUseBook}
           currentUser={currentUser}
           onStatusChange={(updated) => {
@@ -314,10 +319,23 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
         onClose={() => docState.setInspectingBook(null)}
         isFetchingChunks={docState.isFetchingChunks}
         inspectingChunks={docState.inspectingChunks}
+        inspectingChunkItems={docState.inspectingChunkItems}
         onViewOriginal={docState.handleViewOriginalDocument}
         isAdmin={currentUser?.role?.toLowerCase() === 'admin'}
         onReprocessFont={currentUser?.role?.toLowerCase() === 'admin' ? docState.handleReprocessFont : undefined}
         isReprocessingFont={docState.isReprocessingFont}
+        reprocessProgress={docState.reprocessProgress}
+        onRefresh={
+          docState.inspectingBook
+            ? () => docState.handleInspectChunks(docState.inspectingBook!)
+            : undefined
+        }
+      />
+
+      <TextbookReportModal
+        book={reportingBook}
+        onClose={() => setReportingBook(null)}
+        onShowToast={onShowToast}
       />
 
       {docState.previewDocumentFile && (

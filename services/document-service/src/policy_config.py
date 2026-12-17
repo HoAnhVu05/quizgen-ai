@@ -26,20 +26,20 @@ DEFAULT_UPLOAD_POLICY: Dict[str, Any] = {
         "free": {
             "max_mb": 15,
             "max_docs": 3,
-            "burst_2m": 3,
-            "hourly": 10,
+            "burst_2m": 2,
+            "hourly": 8,
         },
         "pro": {
             "max_mb": 50,
             "max_docs": 999999,
-            "burst_2m": 5,
-            "hourly": 25,
+            "burst_2m": 3,
+            "hourly": 15,
         },
         "enterprise": {
-            "max_mb": 100,
+            "max_mb": 80,
             "max_docs": 999999,
-            "burst_2m": 15,
-            "hourly": 100,
+            "burst_2m": 5,
+            "hourly": 30,
         },
     },
     "moderation": {
@@ -54,6 +54,17 @@ DEFAULT_UPLOAD_POLICY: Dict[str, Any] = {
         "cooldown_minutes": 30,
         "lock_strike_points": 5,
         "lock_hours": 24,
+        "max_ocr_pages_per_doc": int(os.getenv("MAX_OCR_REQUIRED_PAGES", "300")),
+        "confirm_ocr_threshold_pages": int(os.getenv("CONFIRM_OCR_THRESHOLD_PAGES", "10")),
+        "ocr_max_seconds_per_doc": int(os.getenv("OCR_MAX_SECONDS_PER_DOC", "1800")),
+        "pending_ocr_confirm_limit": 3,
+        "nsfw_guard_enabled": True,
+        "nsfw_onnx_threshold_pct": 35,
+        "ai_moderation_enabled": True,
+        "worker_dispatch_enabled": True,
+        "worker_lease_ttl_seconds": 300,
+        "worker_max_attempts": 3,
+        "worker_auto_retry_on_fail": True,
     },
 }
 
@@ -74,6 +85,20 @@ def _clamp_int(val: Any, default_val: int, min_val: int, max_val: int) -> int:
     except (TypeError, ValueError):
         return default_val
     return max(min_val, min(max_val, num))
+
+
+def _coerce_bool(val: Any, default_val: bool) -> bool:
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, (int, float)):
+        return bool(val)
+    if isinstance(val, str):
+        low = val.strip().lower()
+        if low in ("true", "1", "yes", "on"):
+            return True
+        if low in ("false", "0", "no", "off"):
+            return False
+    return default_val
 
 
 def _default_tier_values(tier_key: str) -> Dict[str, int]:
@@ -106,10 +131,10 @@ def _normalize_policy(raw_policy: Any) -> Dict[str, Any]:
             t = raw_tiers.get(k)
             if isinstance(t, dict):
                 out["tiers"][k] = {
-                    "max_mb": _clamp_int(t.get("max_mb"), d["max_mb"], 1, 500),
+                    "max_mb": _clamp_int(t.get("max_mb"), d["max_mb"], 1, 100),
                     "max_docs": _clamp_int(t.get("max_docs"), d["max_docs"], 1, 999999),
-                    "burst_2m": _clamp_int(t.get("burst_2m"), d["burst_2m"], 1, 200),
-                    "hourly": _clamp_int(t.get("hourly"), d["hourly"], 1, 2000),
+                    "burst_2m": _clamp_int(t.get("burst_2m"), d["burst_2m"], 1, 50),
+                    "hourly": _clamp_int(t.get("hourly"), d["hourly"], 1, 500),
                 }
 
     raw_mod = raw_policy.get("moderation")
@@ -127,6 +152,17 @@ def _normalize_policy(raw_policy: Any) -> Dict[str, Any]:
             "cooldown_minutes": _clamp_int(raw_mod.get("cooldown_minutes"), m_def["cooldown_minutes"], 1, 1440),
             "lock_strike_points": _clamp_int(raw_mod.get("lock_strike_points"), m_def["lock_strike_points"], 2, 30),
             "lock_hours": _clamp_int(raw_mod.get("lock_hours"), m_def["lock_hours"], 1, 720),
+            "max_ocr_pages_per_doc": _clamp_int(raw_mod.get("max_ocr_pages_per_doc"), m_def["max_ocr_pages_per_doc"], 10, 2000),
+            "confirm_ocr_threshold_pages": _clamp_int(raw_mod.get("confirm_ocr_threshold_pages"), m_def["confirm_ocr_threshold_pages"], 1, 200),
+            "ocr_max_seconds_per_doc": _clamp_int(raw_mod.get("ocr_max_seconds_per_doc"), m_def["ocr_max_seconds_per_doc"], 120, 7200),
+            "pending_ocr_confirm_limit": _clamp_int(raw_mod.get("pending_ocr_confirm_limit"), m_def["pending_ocr_confirm_limit"], 1, 20),
+            "nsfw_guard_enabled": _coerce_bool(raw_mod.get("nsfw_guard_enabled"), bool(m_def["nsfw_guard_enabled"])),
+            "nsfw_onnx_threshold_pct": _clamp_int(raw_mod.get("nsfw_onnx_threshold_pct"), m_def["nsfw_onnx_threshold_pct"], 15, 90),
+            "ai_moderation_enabled": _coerce_bool(raw_mod.get("ai_moderation_enabled"), bool(m_def["ai_moderation_enabled"])),
+            "worker_dispatch_enabled": _coerce_bool(raw_mod.get("worker_dispatch_enabled"), bool(m_def["worker_dispatch_enabled"])),
+            "worker_lease_ttl_seconds": _clamp_int(raw_mod.get("worker_lease_ttl_seconds"), m_def["worker_lease_ttl_seconds"], 60, 1800),
+            "worker_max_attempts": _clamp_int(raw_mod.get("worker_max_attempts"), m_def["worker_max_attempts"], 1, 10),
+            "worker_auto_retry_on_fail": _coerce_bool(raw_mod.get("worker_auto_retry_on_fail"), bool(m_def["worker_auto_retry_on_fail"])),
         }
         if out["moderation"]["lock_strike_points"] < out["moderation"]["cooldown_strike_points"]:
             out["moderation"]["lock_strike_points"] = out["moderation"]["cooldown_strike_points"] + 1
@@ -160,7 +196,7 @@ def load_upload_policy(force_refresh: bool = False) -> Dict[str, Any]:
                         if isinstance(cfg.get("upload_policy"), dict):
                             policy = _normalize_policy(cfg["upload_policy"])
                         elif cfg.get("max_upload_mb") is not None:
-                            policy["tiers"]["pro"]["max_mb"] = _clamp_int(cfg.get("max_upload_mb"), 50, 1, 500)
+                            policy["tiers"]["pro"]["max_mb"] = _clamp_int(cfg.get("max_upload_mb"), 50, 1, 100)
             finally:
                 conn.close()
     except Exception:
@@ -222,6 +258,14 @@ def get_tier_policy(plan_tier: str, role: str = "") -> Dict[str, int]:
     role_l = (role or "").strip().lower()
     if role_l in ("admin", "head_of_department"):
         ent = dict(policy["tiers"]["enterprise"])
+        ent_row = _lookup_plan_from_payments("ENTERPRISE")
+        if ent_row:
+            if ent_row.get("max_upload_mb") is not None:
+                ent["max_mb"] = _clamp_int(ent_row["max_upload_mb"], ent["max_mb"], 1, 100)
+            if ent_row.get("upload_burst_2m") is not None:
+                ent["burst_2m"] = _clamp_int(ent_row["upload_burst_2m"], ent["burst_2m"], 1, 50)
+            if ent_row.get("upload_hourly") is not None:
+                ent["hourly"] = _clamp_int(ent_row["upload_hourly"], ent["hourly"], 1, 500)
         ent["max_docs"] = 999999
         return ent
 
@@ -242,11 +286,11 @@ def get_tier_policy(plan_tier: str, role: str = "") -> Dict[str, int]:
         if plan_row.get("max_documents") is not None:
             base_def["max_docs"] = _clamp_int(plan_row["max_documents"], base_def["max_docs"], 1, 999999)
         if plan_row.get("max_upload_mb") is not None:
-            base_def["max_mb"] = _clamp_int(plan_row["max_upload_mb"], base_def["max_mb"], 1, 500)
+            base_def["max_mb"] = _clamp_int(plan_row["max_upload_mb"], base_def["max_mb"], 1, 100)
         if plan_row.get("upload_burst_2m") is not None:
-            base_def["burst_2m"] = _clamp_int(plan_row["upload_burst_2m"], base_def["burst_2m"], 1, 200)
+            base_def["burst_2m"] = _clamp_int(plan_row["upload_burst_2m"], base_def["burst_2m"], 1, 50)
         if plan_row.get("upload_hourly") is not None:
-            base_def["hourly"] = _clamp_int(plan_row["upload_hourly"], base_def["hourly"], 1, 2000)
+            base_def["hourly"] = _clamp_int(plan_row["upload_hourly"], base_def["hourly"], 1, 500)
         return base_def
 
     if isinstance(exact_tier, dict):
@@ -258,5 +302,5 @@ def get_tier_policy(plan_tier: str, role: str = "") -> Dict[str, int]:
     return dict(tiers["pro"] if code_upper not in ("", "FREE") else tiers["free"])
 
 
-def get_moderation_policy() -> Dict[str, int]:
+def get_moderation_policy() -> Dict[str, Any]:
     return dict(load_upload_policy()["moderation"])

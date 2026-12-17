@@ -1,9 +1,11 @@
 import httpx
 import asyncio
 import re
+import threading
 from typing import Optional
 from fastapi import FastAPI, Request, Response, HTTPException, WebSocket, WebSocketDisconnect, Query
 from fastapi.responses import StreamingResponse
+from starlette.requests import ClientDisconnect
 from starlette.websockets import WebSocketState
 from fastapi.middleware.cors import CORSMiddleware
 from .config import settings
@@ -18,12 +20,39 @@ import logging
 
 logger = logging.getLogger("api-gateway")
 
-def verify_and_inject_jwt(request: Request, headers: dict) -> None:
-    """
-    Xác thực JWT token từ header Authorization (Bearer <token>)
-    và tự động đính kèm thông tin định danh (x-user-id, x-user-role, x-user-email)
-    chuyển tiếp tới các microservices nội bộ.
-    """
+def _is_session_revoked_sync(payload: dict) -> bool:
+    """Check synchronous Redis session barrier for a decoded JWT payload."""
+    uid = payload.get("id") or payload.get("user_id") or payload.get("sub")
+    account_uid = payload.get("account_id")
+    candidate_uids = [c for c in (account_uid, uid) if c]
+    if not candidate_uids:
+        return False
+    redis_client = _get_gateway_redis()
+    if not redis_client:
+        return False
+    token_sid = str(payload.get("sid") or "")
+    token_iat = int(payload.get("iat") or 0)
+    for cand_uid in dict.fromkeys(candidate_uids):
+        try:
+            raw_barrier = redis_client.get(f"auth:session_barrier:{cand_uid}")
+            if not raw_barrier:
+                continue
+            barrier = json.loads(raw_barrier)
+            revoked_before = int(barrier.get("revoked_before") or 0)
+            keep_sid = str(barrier.get("keep_sid") or "")
+            if (
+                revoked_before > 0
+                and not (token_sid and keep_sid and token_sid == keep_sid)
+                and token_iat <= revoked_before
+            ):
+                return True
+        except Exception:
+            pass
+    return False
+
+
+def _prepare_jwt_headers_sync(request: Request, headers: dict) -> Optional[dict]:
+    """Strip spoofed identity headers, handle mock auth, and decode valid JWT payload."""
     # Xóa bỏ mọi header định danh / internal secret do client tự gửi để chống giả mạo (Header Spoofing)
     for k in list(headers.keys()):
         if k.lower() in (
@@ -40,7 +69,7 @@ def verify_and_inject_jwt(request: Request, headers: dict) -> None:
 
     auth_header = request.headers.get("authorization")
     if not auth_header:
-        return
+        return None
 
     if auth_header.lower().startswith("bearer "):
         token = auth_header[7:].strip()
@@ -48,7 +77,7 @@ def verify_and_inject_jwt(request: Request, headers: dict) -> None:
         token = auth_header.strip()
 
     if not token:
-        return
+        return None
 
     if token.startswith("mock-jwt-"):
         if not settings.ALLOW_MOCK_AUTH:
@@ -66,7 +95,7 @@ def verify_and_inject_jwt(request: Request, headers: dict) -> None:
             headers["x-user-email"] = client_email.strip().lower()
         if client_role:
             headers["x-user-role"] = client_role.strip()
-        return
+        return None
 
     try:
         parts = token.split(".")
@@ -82,35 +111,52 @@ def verify_and_inject_jwt(request: Request, headers: dict) -> None:
                 payload = json.loads(base64.urlsafe_b64decode(payload_b64 + payload_pad).decode("utf-8"))
                 exp = payload.get("exp")
                 if exp is None or time.time() <= exp:
-                    uid = payload.get("id") or payload.get("user_id") or payload.get("sub")
-                    account_uid = payload.get("account_id")
-                    if (uid or account_uid) and not request.url.path.endswith("/auth/refresh"):
-                        redis_client = _get_gateway_redis()
-                        if redis_client:
-                            candidate_uids = [c for c in (account_uid, uid) if c]
-                            for cand_uid in dict.fromkeys(candidate_uids):
-                                raw_barrier = redis_client.get(f"auth:session_barrier:{cand_uid}")
-                                if raw_barrier:
-                                    barrier = json.loads(raw_barrier)
-                                    revoked_before = int(barrier.get("revoked_before") or 0)
-                                    keep_sid = str(barrier.get("keep_sid") or "")
-                                    token_sid = str(payload.get("sid") or "")
-                                    token_iat = int(payload.get("iat") or 0)
-                                    if revoked_before > 0 and not (token_sid and keep_sid and token_sid == keep_sid) and token_iat <= revoked_before:
-                                        raise HTTPException(
-                                            status_code=401,
-                                            detail="SESSION_REVOKED: Phiên đăng nhập trên thiết bị này đã bị đăng xuất từ xa. Vui lòng đăng nhập lại.",
-                                        )
-                    if uid:
-                        headers["x-user-id"] = str(uid)
-                    if "email" in payload:
-                        headers["x-user-email"] = str(payload["email"])
-                    if "role" in payload:
-                        headers["x-user-role"] = str(payload["role"])
-    except HTTPException:
-        raise
+                    return payload
     except Exception:
         pass
+    return None
+
+
+def _inject_jwt_claims(headers: dict, payload: dict) -> None:
+    uid = payload.get("id") or payload.get("user_id") or payload.get("sub")
+    if uid:
+        headers["x-user-id"] = str(uid)
+    if "email" in payload:
+        headers["x-user-email"] = str(payload["email"])
+    if "role" in payload:
+        headers["x-user-role"] = str(payload["role"])
+
+
+def verify_and_inject_jwt(request: Request, headers: dict) -> None:
+    """
+    Xác thực JWT token từ header Authorization (Bearer <token>)
+    và tự động đính kèm thông tin định danh (x-user-id, x-user-role, x-user-email)
+    chuyển tiếp tới các microservices nội bộ.
+    """
+    payload = _prepare_jwt_headers_sync(request, headers)
+    if not payload:
+        return
+    if not request.url.path.endswith("/auth/refresh") and _is_session_revoked_sync(payload):
+        raise HTTPException(
+            status_code=401,
+            detail="SESSION_REVOKED: Phiên đăng nhập trên thiết bị này đã bị đăng xuất từ xa. Vui lòng đăng nhập lại.",
+        )
+    _inject_jwt_claims(headers, payload)
+
+
+async def verify_and_inject_jwt_async(request: Request, headers: dict) -> None:
+    """Async JWT verification offloading Redis session barrier lookups to a thread."""
+    payload = _prepare_jwt_headers_sync(request, headers)
+    if not payload:
+        return
+    if not request.url.path.endswith("/auth/refresh"):
+        revoked = await asyncio.to_thread(_is_session_revoked_sync, payload)
+        if revoked:
+            raise HTTPException(
+                status_code=401,
+                detail="SESSION_REVOKED: Phiên đăng nhập trên thiết bị này đã bị đăng xuất từ xa. Vui lòng đăng nhập lại.",
+            )
+    _inject_jwt_claims(headers, payload)
 
 
 _ALLOWED_ORIGINS = [
@@ -118,23 +164,28 @@ _ALLOWED_ORIGINS = [
 ] or ["https://quizgenai.hoanhvu.id.vn", "http://localhost:3000", "http://127.0.0.1:3000"]
 
 _GATEWAY_REDIS_CLIENT = None
+_GATEWAY_REDIS_LOCK = threading.Lock()
 _LOCAL_RATE_BUCKETS: dict = {}
+_LOCAL_RATE_LOCK = threading.Lock()
 
 
 def _get_gateway_redis():
     global _GATEWAY_REDIS_CLIENT
     if _GATEWAY_REDIS_CLIENT is not None:
         return _GATEWAY_REDIS_CLIENT or None
-    try:
-        import redis
-        redis_url = settings.REDIS_URL or f"redis://{settings.REDIS_HOST}:{settings.REDIS_PORT}/0"
-        client = redis.from_url(redis_url, decode_responses=True, socket_timeout=0.5, socket_connect_timeout=0.5)
-        client.ping()
-        _GATEWAY_REDIS_CLIENT = client
-        return client
-    except Exception:
-        _GATEWAY_REDIS_CLIENT = False
-        return None
+    with _GATEWAY_REDIS_LOCK:
+        if _GATEWAY_REDIS_CLIENT is not None:
+            return _GATEWAY_REDIS_CLIENT or None
+        try:
+            import redis
+            redis_url = settings.REDIS_URL or f"redis://{settings.REDIS_HOST}:{settings.REDIS_PORT}/0"
+            client = redis.from_url(redis_url, decode_responses=True, socket_timeout=0.5, socket_connect_timeout=0.5)
+            client.ping()
+            _GATEWAY_REDIS_CLIENT = client
+            return client
+        except Exception:
+            _GATEWAY_REDIS_CLIENT = False
+            return None
 
 
 def _extract_client_ip(request: Request) -> str:
@@ -210,14 +261,15 @@ def _check_gateway_rate_limit(identity: str, path: str) -> tuple[bool, int]:
             pass
 
     now = time.time()
-    entry = _LOCAL_RATE_BUCKETS.get(key)
-    if not entry or entry[1] < now:
-        _LOCAL_RATE_BUCKETS[key] = [1, now + window]
-        if len(_LOCAL_RATE_BUCKETS) > 5000:
-            _LOCAL_RATE_BUCKETS.clear()
-        return True, limit - 1
-    entry[0] += 1
-    return entry[0] <= limit, max(0, limit - entry[0])
+    with _LOCAL_RATE_LOCK:
+        entry = _LOCAL_RATE_BUCKETS.get(key)
+        if not entry or entry[1] < now:
+            _LOCAL_RATE_BUCKETS[key] = [1, now + window]
+            if len(_LOCAL_RATE_BUCKETS) > 5000:
+                _LOCAL_RATE_BUCKETS.clear()
+            return True, limit - 1
+        entry[0] += 1
+        return entry[0] <= limit, max(0, limit - entry[0])
 
 
 app = FastAPI(
@@ -245,7 +297,7 @@ async def security_and_ratelimit_middleware(request: Request, call_next):
         and not path.endswith("/huddle/active")
     ):
         identity = _extract_rate_limit_identity(request, path)
-        allowed, _ = _check_gateway_rate_limit(identity, path)
+        allowed, _ = await asyncio.to_thread(_check_gateway_rate_limit, identity, path)
         if not allowed:
             origin = request.headers.get("origin", "")
             rl_headers = {"Retry-After": "60"}
@@ -282,7 +334,7 @@ def get_shared_proxy_client() -> httpx.AsyncClient:
     if _shared_proxy_client is None or _shared_proxy_client.is_closed:
         _shared_proxy_client = httpx.AsyncClient(
             limits=httpx.Limits(max_connections=200, max_keepalive_connections=50, keepalive_expiry=30.0),
-            timeout=httpx.Timeout(300.0, connect=5.0),
+            timeout=httpx.Timeout(360.0, connect=10.0),
             follow_redirects=True,
         )
     return _shared_proxy_client
@@ -448,23 +500,53 @@ _HOP_BY_HOP_HEADERS = {
 }
 
 
-async def proxy_request(service_url: str, path: str, request: Request, timeout: float = 300.0) -> Response:
+_REQ_HOP_BY_HOP_HEADERS = {
+    "connection",
+    "keep-alive",
+    "proxy-authenticate",
+    "proxy-authorization",
+    "te",
+    "trailers",
+    "transfer-encoding",
+    "upgrade",
+}
+
+_DOC_LONG_ROUTES = (
+    "/upload",
+    "/reprocess",
+    "/reprocess-corrupted",
+    "/retry-scan",
+    "/confirm-ocr",
+)
+
+
+async def proxy_request(service_url: str, path: str, request: Request, timeout: float = 120.0) -> Response:
     client = get_shared_proxy_client()
     url = httpx.URL(f"{service_url.rstrip('/')}{path}", query=request.url.query.encode("utf-8"))
     is_multipart_upload = "multipart/form-data" in (request.headers.get("content-type") or "").lower()
     body = request.stream() if is_multipart_upload else await request.body()
 
-    headers = dict(request.headers)
+    headers = {
+        k: v for k, v in request.headers.items()
+        if k.lower() not in _REQ_HOP_BY_HOP_HEADERS
+    }
+    fwd_host = request.headers.get("x-forwarded-host") or request.headers.get("host")
+    fwd_proto = request.headers.get("x-forwarded-proto") or request.url.scheme
+    if fwd_host:
+        headers["x-forwarded-host"] = fwd_host
+    if fwd_proto:
+        headers["x-forwarded-proto"] = fwd_proto
     headers.pop("host", None)
-    verify_and_inject_jwt(request, headers)
-    
+    await verify_and_inject_jwt_async(request, headers)
+
+    req_timeout = httpx.Timeout(timeout, connect=10.0, write=timeout, read=timeout, pool=30.0)
     try:
         req = client.build_request(
             method=request.method,
             url=url,
             headers=headers,
             content=body,
-            timeout=timeout,
+            timeout=req_timeout,
         )
         res = await client.send(req)
         filtered_headers = {
@@ -476,6 +558,13 @@ async def proxy_request(service_url: str, path: str, request: Request, timeout: 
             status_code=res.status_code,
             headers=filtered_headers,
             media_type=res.headers.get("content-type"),
+        )
+    except ClientDisconnect:
+        return Response(status_code=499)
+    except httpx.TimeoutException as exc:
+        raise HTTPException(
+            status_code=504,
+            detail=f"Upstream service at {service_url} timed out after {int(timeout)}s: {str(exc)}",
         )
     except httpx.RequestError as exc:
         raise HTTPException(
@@ -507,17 +596,38 @@ METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 async def auth_proxy(path: str, request: Request):
     return await proxy_request(settings.AUTH_SERVICE_URL, f"/{path}", request)
 
+_RAG_INTERNAL_EXACT_ROUTES = {
+    "/index-chunks",
+    "/nsfw-score",
+    "/embed",
+    "/system-knowledge/sync",
+}
+
+
 @app.api_route("/api/v1/documents", methods=METHODS)
 @app.api_route("/api/v1/documents/{path:path}", methods=METHODS)
 @app.api_route("/api/documents", methods=METHODS)
 @app.api_route("/api/documents/{path:path}", methods=METHODS)
 async def document_proxy(request: Request, path: str = ""):
-    target = f"/{path}".rstrip("/") if not path else f"/{path}"
-    if target.endswith("/forum/stream"):
+    target = "/" + path.lstrip("/")
+    clean_target = target.rstrip("/") or "/"
+    if clean_target.endswith("/forum/stream"):
         return await proxy_sse_request(settings.DOCUMENT_SERVICE_URL, target, request, timeout=None)
-    if request.method == "GET" and (target.endswith("/stream") or target.endswith("/download")):
+    if request.method == "GET" and (clean_target.endswith("/stream") or clean_target.endswith("/download")):
         return await proxy_sse_request(settings.DOCUMENT_SERVICE_URL, target, request, timeout=300.0, is_sse=False)
-    return await proxy_request(settings.DOCUMENT_SERVICE_URL, target or "/documents", request)
+    is_multipart = "multipart/form-data" in (request.headers.get("content-type") or "").lower()
+    is_long_doc_op = (
+        is_multipart
+        or any(clean_target.endswith(suffix) for suffix in _DOC_LONG_ROUTES)
+        or "/admin/reprocess/" in clean_target
+        or "/reprocess/" in clean_target
+    )
+    return await proxy_request(
+        settings.DOCUMENT_SERVICE_URL,
+        "/documents" if clean_target == "/" else target,
+        request,
+        timeout=360.0 if is_long_doc_op else 120.0,
+    )
 
 @app.api_route("/api/v1/forum", methods=METHODS)
 @app.api_route("/api/v1/forum/{path:path}", methods=METHODS)
@@ -530,15 +640,41 @@ async def forum_proxy(request: Request, path: str = ""):
 @app.api_route("/api/v1/rag", methods=METHODS)
 @app.api_route("/api/v1/rag/{path:path}", methods=METHODS)
 async def rag_proxy(request: Request, path: str = ""):
-    target = f"/{path}".rstrip("/") if not path else f"/{path}"
+    target = "/" + path.lstrip("/")
+    clean_target = target.rstrip("/") or "/"
+    is_internal_rag_route = (
+        clean_target in _RAG_INTERNAL_EXACT_ROUTES
+        or clean_target.endswith("/prune-except")
+        or (
+            request.method.upper() == "DELETE"
+            and (
+                clean_target.startswith("/vectors/document/")
+                or (clean_target.startswith("/documents/") and not clean_target.endswith("/cache"))
+            )
+        )
+    )
+    if is_internal_rag_route:
+        raise HTTPException(
+            status_code=403,
+            detail="Endpoint nội bộ của RAG Service không được phép truy cập từ bên ngoài.",
+        )
     return await proxy_request(settings.RAG_SERVICE_URL, target or "/", request)
 
 async def proxy_sse_request(service_url: str, path: str, request: Request, timeout: float = 300.0, is_sse: bool = True) -> Response:
     url = httpx.URL(path=path, query=request.url.query.encode("utf-8"))
     body = await request.body()
-    headers = dict(request.headers)
+    headers = {
+        k: v for k, v in request.headers.items()
+        if k.lower() not in _REQ_HOP_BY_HOP_HEADERS
+    }
+    fwd_host = request.headers.get("x-forwarded-host") or request.headers.get("host")
+    fwd_proto = request.headers.get("x-forwarded-proto") or request.url.scheme
+    if fwd_host:
+        headers["x-forwarded-host"] = fwd_host
+    if fwd_proto:
+        headers["x-forwarded-proto"] = fwd_proto
     headers.pop("host", None)
-    verify_and_inject_jwt(request, headers)
+    await verify_and_inject_jwt_async(request, headers)
 
     client = httpx.AsyncClient(base_url=service_url, timeout=timeout, follow_redirects=True)
     try:
@@ -595,13 +731,13 @@ async def ai_proxy(request: Request, path: str = ""):
     target = f"/{path}".rstrip("/") if not path else f"/{path}"
     if target.endswith("/chat/stream"):
         return await proxy_sse_request(settings.AI_SERVICE_URL, target, request)
-    return await proxy_request(settings.AI_SERVICE_URL, target or "/", request)
+    return await proxy_request(settings.AI_SERVICE_URL, target or "/", request, timeout=300.0)
 
 @app.api_route("/api/v1/exams", methods=METHODS)
 @app.api_route("/api/v1/exams/{path:path}", methods=METHODS)
 async def exam_proxy(request: Request, path: str = ""):
     target = f"/exams/{path}".rstrip("/") if path else "/exams"
-    return await proxy_request(settings.EXAM_SERVICE_URL, target, request)
+    return await proxy_request(settings.EXAM_SERVICE_URL, target, request, timeout=300.0)
 
 @app.api_route("/api/v1/questions", methods=METHODS)
 @app.api_route("/api/v1/questions/{path:path}", methods=METHODS)
@@ -1190,24 +1326,9 @@ async def realtime_events_socket(
         await websocket.close(code=4401)
         return
 
-    if jwt_payload:
-        redis_client = _get_gateway_redis()
-        if redis_client:
-            cand_uids = [c for c in (jwt_payload.get("account_id"), jwt_payload.get("id"), jwt_payload.get("user_id")) if c]
-            for cand_uid in dict.fromkeys(cand_uids):
-                try:
-                    raw_barrier = redis_client.get(f"auth:session_barrier:{cand_uid}")
-                    if raw_barrier:
-                        barrier = json.loads(raw_barrier)
-                        revoked_before = int(barrier.get("revoked_before") or 0)
-                        keep_sid = str(barrier.get("keep_sid") or "")
-                        token_sid = str(jwt_payload.get("sid") or "")
-                        token_iat = int(jwt_payload.get("iat") or 0)
-                        if revoked_before > 0 and not (token_sid and keep_sid and token_sid == keep_sid) and token_iat <= revoked_before:
-                            await websocket.close(code=4401)
-                            return
-                except Exception:
-                    pass
+    if jwt_payload and await asyncio.to_thread(_is_session_revoked_sync, jwt_payload):
+        await websocket.close(code=4401)
+        return
 
     websocket.state.sid = str((jwt_payload or {}).get("sid") or "")
     websocket.state.iat = int((jwt_payload or {}).get("iat") or 0)

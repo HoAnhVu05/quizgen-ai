@@ -1,21 +1,16 @@
 import React, { useMemo, useState } from 'react';
 import {
   Activity,
-  Ban,
   Check,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Clock,
   CreditCard,
-  Crown,
   Edit3,
   Plus,
   RefreshCw,
   Search,
   Sliders,
   Trash2,
-  TrendingUp,
   X,
 } from 'lucide-react';
 import { apiClient, API_BASE } from '../../services/apiClient';
@@ -84,7 +79,22 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
   // Create & Delete Plan state
   const [isCreatePlanOpen, setIsCreatePlanOpen] = useState(false);
   const [isCreatingPlan, setIsCreatingPlan] = useState(false);
-  const [newPlanDraft, setNewPlanDraft] = useState({
+  const [newPlanDraft, setNewPlanDraft] = useState<{
+    code: string;
+    name: string;
+    price_vnd: number;
+    duration_days: number;
+    max_documents: number;
+    max_questions_month: number;
+    max_exams_month: number;
+    max_upload_mb: number | string;
+    upload_burst_2m: number | string;
+    upload_hourly: number | string;
+    token_limit: number;
+    featuresText: string;
+    is_popular: boolean;
+    is_active: boolean;
+  }>({
     code: '',
     name: '',
     price_vnd: 99000,
@@ -123,9 +133,9 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
           max_documents: Number(newPlanDraft.max_documents) || 10,
           max_questions_month: Number(newPlanDraft.max_questions_month) || 500,
           max_exams_month: Number(newPlanDraft.max_exams_month) || 50,
-          max_upload_mb: Math.max(1, Number(newPlanDraft.max_upload_mb) || 50),
-          upload_burst_2m: Math.max(1, Number(newPlanDraft.upload_burst_2m) || 5),
-          upload_hourly: Math.max(1, Number(newPlanDraft.upload_hourly) || 25),
+          max_upload_mb: Math.min(100, Math.max(1, Number(newPlanDraft.max_upload_mb) || 50)),
+          upload_burst_2m: Math.min(50, Math.max(1, Number(newPlanDraft.upload_burst_2m) || 5)),
+          upload_hourly: Math.min(500, Math.max(1, Number(newPlanDraft.upload_hourly) || 25)),
           token_limit: Math.max(0, Number(newPlanDraft.token_limit) || 200000),
           allow_qti_export: true,
           allow_full_bloom: true,
@@ -389,6 +399,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                       <td className="py-3 px-4">
                         <div className="font-medium text-slate-700">
                           {p.max_documents >= 999999 ? 'Không giới hạn giáo trình' : `${p.max_documents} giáo trình`}
+                          {' '}• ≤ {p.max_upload_mb ?? (p.code === 'FREE' ? 15 : p.code === 'ENTERPRISE' ? 80 : 50)}MB/tệp
                         </div>
                         <div className="text-[11px] text-slate-400">
                           {p.max_questions_month >= 999999 ? 'Không giới hạn câu hỏi' : `${p.max_questions_month.toLocaleString('vi-VN')} câu/tháng`}
@@ -735,7 +746,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
             isOpen={!!rejectModalOrder}
             order={rejectModalOrder}
             onClose={() => setRejectModalOrder(null)}
-            onConfirm={async (orderId, reason) => {
+            onConfirm={async (_orderId, reason) => {
               if (handleRejectOrder && rejectModalOrder) {
                 setIsSubmittingReject(true);
                 try {
@@ -772,7 +783,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                   </button>
                 </div>
 
-                <form onSubmit={handleCreatePlan} className="flex-1 min-h-0 flex flex-col text-xs">
+                <form onSubmit={(e) => void handleCreatePlan(e)} className="flex-1 min-h-0 flex flex-col text-xs">
                   <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-4 space-y-3.5">
                   <div className="grid grid-cols-2 gap-3">
                     <div>
@@ -863,46 +874,93 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-3">
-                    <div>
-                      <label htmlFor="admin-plan-create-max-upload-mb-input" className="block font-bold text-slate-700 mb-1">Tối đa MB/tệp</label>
-                      <input
-                        id="admin-plan-create-max-upload-mb-input"
-                        type="number"
-                        data-testid="admin-plan-create-max-upload-mb-input"
-                        min="1"
-                        max="500"
-                        value={newPlanDraft.max_upload_mb}
-                        onChange={(e) => setNewPlanDraft({ ...newPlanDraft, max_upload_mb: Math.max(1, parseInt(e.target.value, 10) || 1) })}
-                        className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#008689] outline-none font-semibold"
-                      />
+                  <div className="space-y-1">
+                    <div className="grid grid-cols-3 gap-3">
+                      <div>
+                        <label htmlFor="admin-plan-create-max-upload-mb-input" className="block font-bold text-slate-700 mb-1">Tối đa MB/tệp</label>
+                        <input
+                          id="admin-plan-create-max-upload-mb-input"
+                          type="number"
+                          data-testid="admin-plan-create-max-upload-mb-input"
+                          min="1"
+                          max="100"
+                          value={newPlanDraft.max_upload_mb}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            if (raw === '' || /^\d+$/.test(raw)) {
+                              setNewPlanDraft({
+                                ...newPlanDraft,
+                                max_upload_mb: raw === '' ? '' : parseInt(raw, 10),
+                              });
+                            }
+                          }}
+                          onBlur={() =>
+                            setNewPlanDraft((prev) => ({
+                              ...prev,
+                              max_upload_mb: Math.min(100, Math.max(1, Number(prev.max_upload_mb) || 50)),
+                            }))
+                          }
+                          className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#008689] outline-none font-semibold"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="admin-plan-create-burst-2m-input" className="block font-bold text-slate-700 mb-1">Tối đa / 2 phút</label>
+                        <input
+                          id="admin-plan-create-burst-2m-input"
+                          type="number"
+                          data-testid="admin-plan-create-burst-2m-input"
+                          min="1"
+                          max="50"
+                          value={newPlanDraft.upload_burst_2m}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            if (raw === '' || /^\d+$/.test(raw)) {
+                              setNewPlanDraft({
+                                ...newPlanDraft,
+                                upload_burst_2m: raw === '' ? '' : parseInt(raw, 10),
+                              });
+                            }
+                          }}
+                          onBlur={() =>
+                            setNewPlanDraft((prev) => ({
+                              ...prev,
+                              upload_burst_2m: Math.min(50, Math.max(1, Number(prev.upload_burst_2m) || 5)),
+                            }))
+                          }
+                          className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#008689] outline-none font-semibold"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="admin-plan-create-hourly-input" className="block font-bold text-slate-700 mb-1">Tối đa / 1 giờ</label>
+                        <input
+                          id="admin-plan-create-hourly-input"
+                          type="number"
+                          data-testid="admin-plan-create-hourly-input"
+                          min="1"
+                          max="500"
+                          value={newPlanDraft.upload_hourly}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            if (raw === '' || /^\d+$/.test(raw)) {
+                              setNewPlanDraft({
+                                ...newPlanDraft,
+                                upload_hourly: raw === '' ? '' : parseInt(raw, 10),
+                              });
+                            }
+                          }}
+                          onBlur={() =>
+                            setNewPlanDraft((prev) => ({
+                              ...prev,
+                              upload_hourly: Math.min(500, Math.max(1, Number(prev.upload_hourly) || 25)),
+                            }))
+                          }
+                          className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#008689] outline-none font-semibold"
+                        />
+                      </div>
                     </div>
-                    <div>
-                      <label htmlFor="admin-plan-create-burst-2m-input" className="block font-bold text-slate-700 mb-1">Tối đa / 2 phút</label>
-                      <input
-                        id="admin-plan-create-burst-2m-input"
-                        type="number"
-                        data-testid="admin-plan-create-burst-2m-input"
-                        min="1"
-                        max="200"
-                        value={newPlanDraft.upload_burst_2m}
-                        onChange={(e) => setNewPlanDraft({ ...newPlanDraft, upload_burst_2m: Math.max(1, parseInt(e.target.value, 10) || 1) })}
-                        className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#008689] outline-none font-semibold"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="admin-plan-create-hourly-input" className="block font-bold text-slate-700 mb-1">Tối đa / 1 giờ</label>
-                      <input
-                        id="admin-plan-create-hourly-input"
-                        type="number"
-                        data-testid="admin-plan-create-hourly-input"
-                        min="1"
-                        max="2000"
-                        value={newPlanDraft.upload_hourly}
-                        onChange={(e) => setNewPlanDraft({ ...newPlanDraft, upload_hourly: Math.max(1, parseInt(e.target.value, 10) || 1) })}
-                        className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#008689] outline-none font-semibold"
-                      />
-                    </div>
+                    <p className="text-[10.5px] text-amber-700 font-medium">
+                      Tối đa an toàn cho server 2GB RAM: 100 MB/tệp; khuyến nghị Enterprise 80 MB (Burst ≤ 50/2p, ≤ 500/1h).
+                    </p>
                   </div>
 
                   <div>
@@ -1043,7 +1101,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                   <button
                     type="button"
                     data-testid="admin-plan-delete-submit-btn"
-                    onClick={handleConfirmDeletePlan}
+                    onClick={() => void handleConfirmDeletePlan()}
                     disabled={isDeletingPlan}
                     className="px-5 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs transition-all disabled:opacity-50 cursor-pointer"
                   >

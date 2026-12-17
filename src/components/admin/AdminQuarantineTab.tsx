@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  ShieldAlert,
   ShieldCheck,
   Eye,
   Trash2,
@@ -14,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import apiClient, { resolveApiUrl } from '../../services/apiClient';
+import { AdminDocumentReportsPanel } from './AdminDocumentReportsPanel';
 
 export interface QuarantineItem {
   id: string;
@@ -81,7 +81,8 @@ export const AdminQuarantineTab: React.FC<AdminQuarantineTabProps> = ({
   onPendingCountChange,
   onApprovedReingest,
 }) => {
-  const [filterStatus, setFilterStatus] = useState<'all' | 'appealing' | 'quarantined' | 'rejected_final' | 'nsfw'>('all');
+  const [filterStatus, setFilterStatus] = useState<'all' | 'appealing' | 'quarantined' | 'rejected_final' | 'nsfw' | 'reports'>('all');
+  const [openReportCount, setOpenReportCount] = useState<number>(0);
   const [loading, setLoading] = useState(true);
   const [items, setItems] = useState<QuarantineItem[]>([]);
   const [summary, setSummary] = useState<QuarantineSummary>({
@@ -102,11 +103,15 @@ export const AdminQuarantineTab: React.FC<AdminQuarantineTabProps> = ({
   const [nsfwPreviewGuard, setNsfwPreviewGuard] = useState<QuarantineItem | null>(null);
 
   const loadQueue = useCallback(async () => {
+    const queryFilter = filterStatus === 'reports' ? 'all' : filterStatus;
     setLoading(true);
     try {
-      const data = await apiClient.get<{ summary?: QuarantineSummary; items?: QuarantineItem[] }>(
-        `/documents/admin/quarantine?filter_status=${filterStatus}`
-      );
+      const [data, repRes] = await Promise.all([
+        apiClient.get<{ summary?: QuarantineSummary; items?: QuarantineItem[] }>(
+          `/documents/admin/quarantine?filter_status=${queryFilter}`
+        ),
+        apiClient.get<{ openCount?: number }>('/documents/reports?status_filter=open').catch(() => ({ openCount: 0 })),
+      ]);
       const nextSummary = data?.summary || {
         total: 0,
         appealingCount: 0,
@@ -116,6 +121,9 @@ export const AdminQuarantineTab: React.FC<AdminQuarantineTabProps> = ({
       };
       setSummary(nextSummary);
       setItems(Array.isArray(data?.items) ? data.items : []);
+      if (typeof repRes?.openCount === 'number') {
+        setOpenReportCount(repRes.openCount);
+      }
       onPendingCountChange?.(nextSummary.appealingCount || 0);
     } catch (err: any) {
       onShowToast?.('error', 'Lỗi tải Khu cách ly', err?.message || 'Không thể tải danh sách kiểm duyệt.');
@@ -260,6 +268,7 @@ export const AdminQuarantineTab: React.FC<AdminQuarantineTabProps> = ({
                 { id: 'nsfw', label: `18+ / Spam nặng (${summary.nsfwCount})`, testId: 'admin-quarantine-filter-nsfw-btn' },
                 { id: 'quarantined', label: `Mới bị chặn (${summary.quarantinedCount})`, testId: 'admin-quarantine-filter-quarantined-btn' },
                 { id: 'rejected_final', label: `Đã từ chối (${summary.rejectedCount ?? 0})`, testId: 'admin-quarantine-filter-rejected-btn' },
+                { id: 'reports', label: `Báo cáo Thư viện (${openReportCount})`, testId: 'admin-quarantine-filter-reports-btn' },
               ] as const
             ).map((f) => (
               <button
@@ -289,7 +298,16 @@ export const AdminQuarantineTab: React.FC<AdminQuarantineTabProps> = ({
           </button>
         </div>
 
-        {loading ? (
+        {filterStatus === 'reports' ? (
+          <AdminDocumentReportsPanel
+            onShowToast={onShowToast}
+            onReportCountChange={setOpenReportCount}
+            onDocumentsMutated={() => {
+              onApprovedReingest?.();
+              void loadQueue();
+            }}
+          />
+        ) : loading ? (
           <div className="py-12 flex items-center justify-center gap-2 text-xs text-slate-500">
             <Loader2 className="w-4 h-4 animate-spin text-[#008689]" />
             <span>Đang tải hàng đợi Khu cách ly...</span>

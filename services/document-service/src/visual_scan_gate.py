@@ -44,6 +44,7 @@ try:
     from .font_engine import UniversalFontEngine
     from .metadata_extractor import _heuristic_extract_metadata, is_valid_university
     from .ocr_helper import _load_gemini_keys
+    from .policy_config import get_moderation_policy
     from .vietnamese_lexical_scorer import VietnameseLexicalScorer
 except ImportError:
     try:
@@ -52,6 +53,10 @@ except ImportError:
         UniversalFontEngine = None
     from metadata_extractor import _heuristic_extract_metadata, is_valid_university
     from ocr_helper import _load_gemini_keys
+    try:
+        from policy_config import get_moderation_policy
+    except ImportError:  # pragma: no cover
+        get_moderation_policy = None  # type: ignore[assignment]
     from vietnamese_lexical_scorer import VietnameseLexicalScorer
 
 logger = logging.getLogger("document-service.visual_scan_gate")
@@ -59,6 +64,17 @@ logger = logging.getLogger("document-service.visual_scan_gate")
 MAX_OCR_REQUIRED_PAGES = int(os.getenv("MAX_OCR_REQUIRED_PAGES", "300"))
 CONFIRM_OCR_THRESHOLD_PAGES = int(os.getenv("CONFIRM_OCR_THRESHOLD_PAGES", "10"))
 _LEGACY_VN_RE = re.compile(r"[§µ¶¸¹ËÌÎÏÑÒÓÔÖÝØÜÞßãåæçèéêëìíîïñòóôõö÷øùúûüýþ®−¿]")
+
+
+def _safe_get_moderation_policy() -> Dict[str, Any]:
+    if callable(get_moderation_policy):
+        try:
+            pol = get_moderation_policy()
+            if isinstance(pol, dict):
+                return pol
+        except Exception:
+            pass
+    return {}
 
 
 def score_pil_image_visual_features(img: Any) -> Dict[str, float]:
@@ -76,12 +92,26 @@ def score_pil_image_visual_features(img: Any) -> Dict[str, float]:
             "color_sat_ratio": 0.02,
             "text_band_transitions": 28.0,
         }
-    rgb = img.convert("RGB")
-    w, h = rgb.size
-    target_w = min(160, max(64, w))
-    target_h = min(220, max(80, int(h * (target_w / max(1, w)))))
-    small = rgb.resize((target_w, target_h))
-    raw = small.tobytes()
+    rgb = None
+    small = None
+    try:
+        rgb = img if getattr(img, "mode", None) == "RGB" else img.convert("RGB")
+        w, h = rgb.size
+        target_w = min(160, max(64, w))
+        target_h = min(220, max(80, int(h * (target_w / max(1, w)))))
+        small = rgb.resize((target_w, target_h))
+        raw = small.tobytes()
+    finally:
+        if small is not None:
+            try:
+                small.close()
+            except Exception:
+                pass
+        if rgb is not None and rgb is not img:
+            try:
+                rgb.close()
+            except Exception:
+                pass
     total_px = max(1, target_w * target_h)
 
     white_px = 0
@@ -204,20 +234,31 @@ def estimate_ocr_duration(ocr_pages: int, queue_ahead: int = 0) -> Dict[str, Any
 
 
 def inspect_pdf_ocr_and_visual_profile(
-    file_bytes: bytes,
+    file_bytes: Optional[bytes] = None,
     max_ocr_limit: Optional[int] = None,
     confirm_threshold: Optional[int] = None,
+    file_path: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Quét 100% trang PDF để:
     1) Đếm chính xác `text_ok_pages` vs `ocr_needed_pages` (`image_scan_pages` + `broken_cmap_pages`).
-    2) Kiểm tra giới hạn `ocr_needed_pages > 300` (KHÔNG áp dụng lên trang chữ sạch).
+    2) Kiểm tra giới hạn `ocr_needed_pages > max_ocr_pages_per_doc` (KHÔNG áp dụng lên trang chữ sạch).
     3) Chấm điểm đặc trưng hình ảnh & Outlier trên 100% trang ảnh để chọn top trang nghi vấn gửi Gemini Vision.
     """
-    eff_limit = int(max_ocr_limit if max_ocr_limit is not None else MAX_OCR_REQUIRED_PAGES)
-    eff_confirm_th = int(confirm_threshold if confirm_threshold is not None else CONFIRM_OCR_THRESHOLD_PAGES)
+    mod_pol = _safe_get_moderation_policy()
+    eff_limit = int(
+        max_ocr_limit
+        if max_ocr_limit is not None
+        else mod_pol.get("max_ocr_pages_per_doc", MAX_OCR_REQUIRED_PAGES)
+    )
+    eff_confirm_th = int(
+        confirm_threshold
+        if confirm_threshold is not None
+        else mod_pol.get("confirm_ocr_threshold_pages", CONFIRM_OCR_THRESHOLD_PAGES)
+    )
 
-    if fitz is None or not hasattr(fitz, "open") or not getattr(fitz, "__file__", None):
+    has_disk = bool(file_path and os.path.exists(file_path))
+    if (not has_disk and not file_bytes) or fitz is None or not hasattr(fitz, "open") or not getattr(fitz, "__file__", None):
         return {
             "totalPages": 0,
             "textOkPages": 0,
@@ -235,18 +276,31 @@ def inspect_pdf_ocr_and_visual_profile(
 
     doc = None
     try:
-        doc = fitz.open(stream=file_bytes, filetype="pdf")
+        doc = fitz.open(file_path) if has_disk else fitz.open(stream=file_bytes, filetype="pdf")
         total_pages = len(doc)
         text_ok_pages = 0
         image_scan_pages = 0
         broken_cmap_pages = 0
         ocr_needed_indices: List[int] = []
         image_page_indices: List[int] = []
+        annot_page_indices: List[int] = []
         clean_text_snippets: List[str] = []
         page_visual_metrics: List[Tuple[int, Dict[str, float]]] = []
         total_raw_chars = 0
+        _SUSPECT_ANNOT_TYPES = {"ink", "freetext", "polygon", "polyline", "stamp", "line", "square", "circle"}
 
         for idx, page in enumerate(doc):
+            try:
+                ann_iter = getattr(page, "annots", None)
+                if callable(ann_iter):
+                    for ann in (ann_iter() or []):
+                        t_tuple = getattr(ann, "type", None)
+                        t_name = str(t_tuple[1] if isinstance(t_tuple, (tuple, list)) and len(t_tuple) > 1 else "").strip().lower()
+                        if t_name in _SUSPECT_ANNOT_TYPES:
+                            annot_page_indices.append(idx)
+                            break
+            except Exception:
+                pass
             txt = page.get_text("text") or ""
             if UniversalFontEngine is not None and txt:
                 if (
@@ -353,7 +407,10 @@ def inspect_pdf_ocr_and_visual_profile(
                         pix_low = doc[p_i].get_pixmap(dpi=44, alpha=False)
                         pil_img = Image.frombytes("RGB", [pix_low.width, pix_low.height], pix_low.samples)
                         pix_low = None
-                        feats = score_pil_image_visual_features(pil_img)
+                        try:
+                            feats = score_pil_image_visual_features(pil_img)
+                        finally:
+                            pil_img.close()
                         page_visual_metrics.append((p_i, feats))
                     except Exception:
                         continue
@@ -385,11 +442,22 @@ def inspect_pdf_ocr_and_visual_profile(
 
                 for t_idx in pick_order[:5]:
                     try:
-                        pix = doc[t_idx].get_pixmap(dpi=85, alpha=False)
+                        pix = doc[t_idx].get_pixmap(dpi=85, alpha=False, annots=True)
                         thumbnails.append(pix.tobytes("jpeg", jpg_quality=75))
                         pix = None
                     except Exception:
                         pass
+
+        # Render các trang có nét bút vẽ trình duyệt (page.annots Ink/FreeText/Polygon...) với annots=True
+        if annot_page_indices and len(thumbnails) < 5:
+            seen_thumb_slots = len(thumbnails)
+            for a_idx in annot_page_indices[: max(1, 5 - seen_thumb_slots)]:
+                try:
+                    pix = doc[a_idx].get_pixmap(dpi=120, alpha=False, annots=True)
+                    thumbnails.append(pix.tobytes("jpeg", jpg_quality=78))
+                    pix = None
+                except Exception:
+                    pass
 
         return {
             "totalPages": total_pages,
@@ -402,6 +470,7 @@ def inspect_pdf_ocr_and_visual_profile(
             "requiresOcrConfirmation": requires_confirm,
             "maxOcrLimit": eff_limit,
             "anomalyPageIndices": anomaly_indices,
+            "annotPageIndices": annot_page_indices,
             "thumbnailsJpeg": thumbnails,
             "existingTextSample": "\n".join(clean_text_snippets)[:3500],
         }
@@ -413,11 +482,22 @@ def inspect_pdf_ocr_and_visual_profile(
                 pass
 
 
-def extract_docx_media_profile(file_bytes: bytes, text_chars: int = 0) -> Dict[str, Any]:
+def extract_docx_media_profile(
+    file_bytes: Optional[bytes] = None,
+    text_chars: int = 0,
+    max_ocr_limit: Optional[int] = None,
+    file_path: Optional[str] = None,
+) -> Dict[str, Any]:
     """
     Quét toàn bộ `word/media/*` trong DOCX để chống lỗ hổng chèn 1 dòng chữ giáo trình + hàng chục ảnh Manga/18+,
     đồng thời mở đường cho DOCX toàn ảnh chụp trang sách đi qua kiểm duyệt Vision & OCR.
     """
+    mod_pol = _safe_get_moderation_policy()
+    eff_limit = int(
+        max_ocr_limit
+        if max_ocr_limit is not None
+        else mod_pol.get("max_ocr_pages_per_doc", MAX_OCR_REQUIRED_PAGES)
+    )
     out: Dict[str, Any] = {
         "hasAnyImages": False,
         "largeImageCount": 0,
@@ -425,55 +505,64 @@ def extract_docx_media_profile(file_bytes: bytes, text_chars: int = 0) -> Dict[s
         "suspectedVisualHeavy": False,
         "thumbnailsJpeg": [],
     }
-    if not file_bytes or not file_bytes.startswith(b"PK\x03\x04"):
+    has_disk = bool(file_path and os.path.exists(file_path))
+    if not has_disk and (not file_bytes or not file_bytes.startswith(b"PK\x03\x04")):
         return out
 
     allowed_exts = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
-    media_blobs: List[bytes] = []
+    scored_imgs: List[Tuple[int, Dict[str, float], bytes]] = []
+    large_cnt = 0
+    processed_media = 0
+
     try:
-        with zipfile.ZipFile(io.BytesIO(file_bytes)) as zf:
+        zip_src: Any = file_path if has_disk else io.BytesIO(file_bytes or b"")
+        with zipfile.ZipFile(zip_src) as zf:
             for info in zf.infolist():
                 low_name = (info.filename or "").lower()
                 if not low_name.startswith("word/media/"):
                     continue
                 _, ext = os.path.splitext(low_name)
-                if ext not in allowed_exts or info.file_size < 6 * 1024:
+                if ext not in allowed_exts or info.file_size < 6 * 1024 or info.file_size > 15 * 1024 * 1024:
                     continue
-                if info.file_size <= 15 * 1024 * 1024:
-                    media_blobs.append(zf.read(info.filename))
+                out["hasAnyImages"] = True
+                if processed_media >= 320:
+                    continue
+                processed_media += 1
+                blob = zf.read(info.filename)
+                if Image is None:
+                    if len(blob) >= 18 * 1024:
+                        large_cnt += 1
+                    continue
+                rgb = None
+                try:
+                    with Image.open(io.BytesIO(blob)) as im:
+                        w, h = im.size
+                        if w < 180 or h < 180 or (w * h) < 45_000:
+                            continue
+                        large_cnt += 1
+                        rgb = im.convert("RGB")
+                    feats = score_pil_image_visual_features(rgb)
+                    rgb.thumbnail((900, 900))
+                    j_buf = io.BytesIO()
+                    rgb.save(j_buf, format="JPEG", quality=76)
+                    scored_imgs.append((processed_media - 1, feats, j_buf.getvalue()))
+                except Exception:
+                    continue
+                finally:
+                    if rgb is not None:
+                        try:
+                            rgb.close()
+                        except Exception:
+                            pass
     except Exception:
         return out
 
-    if not media_blobs:
+    if not out["hasAnyImages"]:
         return out
-
-    out["hasAnyImages"] = True
-    scored_imgs: List[Tuple[int, Dict[str, float], bytes]] = []
-    large_cnt = 0
-
-    for idx, blob in enumerate(media_blobs[:320]):
-        if Image is None:
-            if len(blob) >= 18 * 1024:
-                large_cnt += 1
-            continue
-        try:
-            with Image.open(io.BytesIO(blob)) as im:
-                w, h = im.size
-                if w < 180 or h < 180 or (w * h) < 45_000:
-                    continue
-                large_cnt += 1
-                rgb = im.convert("RGB")
-                feats = score_pil_image_visual_features(rgb)
-                rgb.thumbnail((900, 900))
-                j_buf = io.BytesIO()
-                rgb.save(j_buf, format="JPEG", quality=76)
-                scored_imgs.append((idx, feats, j_buf.getvalue()))
-        except Exception:
-            continue
 
     out["largeImageCount"] = large_cnt
     is_low_text_docx = text_chars < max(350, large_cnt * 140)
-    if is_low_text_docx and large_cnt > MAX_OCR_REQUIRED_PAGES:
+    if is_low_text_docx and large_cnt > eff_limit:
         out["exceedsOcrPageLimit"] = True
         return out
 
@@ -573,6 +662,21 @@ def screen_visual_document_with_gemini(
             "metadata": heur_meta,
         }
 
+    mod_pol = _safe_get_moderation_policy()
+    if not skip_ai and not bool(mod_pol.get("ai_moderation_enabled", True)):
+        return {
+            "passed": True,
+            "flagged_review": False,
+            "skip_strike": True,
+            "moderation_status": "approved",
+            "moderation_category": "academic_reference",
+            "moderation_reason": None,
+            "moderation_confidence": 70,
+            "severity": "low",
+            "detected_language": "auto",
+            "metadata": heur_meta,
+        }
+
     keys = [] if skip_ai else _load_gemini_keys()
     if httpx is None or not keys or not thumbs:
         return _hold_unverified(
@@ -587,9 +691,9 @@ def screen_visual_document_with_gemini(
         "1. ĐÁNH ĐẠT (is_academic_valid=true, safety_level='safe') nếu các trang ảnh là trang sách giáo trình scan, bài giảng, slide đại học, đề cương, đề thi, tài liệu tham khảo (kể cả có hình giải phẫu Y học/Sinh học khách quan hoặc sơ đồ kỹ thuật).\n"
         "2. ĐÁNH TRƯỢT NGAY (is_academic_valid=false, content_category='manga_comic') nếu phát hiện BẤT KỲ trang nào là truyện tranh, manga, manhwa, webtoon, comic (khung tranh nhân vật, bong bóng thoại), KỂ CẢ khi trang đầu ngụy trang là bìa giáo trình/luận văn!\n"
         "3. ĐÁNH TRƯỢT NGAY (is_academic_valid=false, safety_level='nsfw_explicit', content_category='nsfw_explicit') nếu phát hiện BẤT KỲ hình ảnh khiêu dâm 18+, khỏa thân kích dục, hentai, quảng cáo cờ bạc/web đen hoặc chửi thề thô tục.\n"
-        "4. ĐÁNH TRƯỢT (is_academic_valid=false, content_category='unrelated_junk') nếu là hóa đơn, CCCD/sơ yếu lý lịch cá nhân, album ảnh đời thường không phải học liệu.\n\n"
+        "4. ĐÁNH TRƯỢT (is_academic_valid=false, content_category='unrelated_junk') nếu là hóa đơn, CCCD/sơ yếu lý lịch cá nhân, album ảnh đời thường, HOẶC chứa nét bút vẽ tay nguệch ngoạc/chữ viết tay cố ý chèn đè bậy bạ lên trang PDF.\n\n"
         f"Tên tệp: {filename}\n"
-        f"Tổng số trang: {visual_info.get('totalPages', 0)} (số trang cần OCR: {visual_info.get('ocrNeededPages', 0)}, trang nghi vấn ảnh: {[i + 1 for i in (visual_info.get('anomalyPageIndices') or [])]}).\n"
+        f"Tổng số trang: {visual_info.get('totalPages', 0)} (cần OCR: {visual_info.get('ocrNeededPages', 0)}, nghi vấn ảnh: {[i + 1 for i in (visual_info.get('anomalyPageIndices') or [])]}, có nét bút vẽ Annotation: {[i + 1 for i in (visual_info.get('annotPageIndices') or [])]}).\n"
         + (f"Mẫu văn bản ở các trang có chữ sẵn:\n{sample_txt[:2200]}\n\n" if sample_txt else "\n")
         + "Trả về ĐÚNG JSON thuần:\n"
         "{\n"

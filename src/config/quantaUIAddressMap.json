@@ -1068,6 +1068,14 @@
       "containerSelector": "[data-testid=\"admin-obs-trace-modal\"]",
       "openTriggerId": null,
       "openCheckSelector": "[data-testid=\"admin-obs-trace-modal\"]"
+    },
+    "textbook.report_modal": {
+      "screen": "upload",
+      "parentZone": "textbook.library_tab",
+      "label": "Hộp thoại Báo cáo giáo trình trên Thư viện về cho Admin",
+      "containerSelector": "[data-testid=\"textbook-report-modal\"]",
+      "openTriggerId": "textbook-library-report-item-btn",
+      "openCheckSelector": "[data-testid=\"textbook-report-modal\"]"
     }
   },
   "elements": {
@@ -3361,6 +3369,21 @@
       "label": "Nút Xem file gốc (PDF/Word) ở chân Modal Xem trích đoạn RAG",
       "type": "modal_trigger",
       "selector": "[data-testid=\"textbook-inspect-view-original-btn\"]",
+      "file": "src/components/textbook/InspectChunksModal.tsx"
+    },
+    "textbook-inspect-filter-input": {
+      "zone": "textbook.inspect_modal",
+      "label": "Ô tìm kiếm và lọc đoạn trích giáo trình theo chương, trang hoặc từ khóa",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"textbook-inspect-filter-input\"]",
+      "file": "src/components/textbook/InspectChunksModal.tsx"
+    },
+    "textbook-inspect-load-more-btn": {
+      "zone": "textbook.inspect_modal",
+      "label": "Nút Xem thêm các đoạn trích giáo trình còn lại trong Modal đọc sách",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-inspect-load-more-btn\"]",
       "file": "src/components/textbook/InspectChunksModal.tsx"
     },
     "textbook-share-email-modal": {
@@ -13647,19 +13670,34 @@
       "selector": "[data-testid=\"qbank-struct-show-all-sections-btn\"]",
       "file": "src/components/questionbank/SectionStructureModal.tsx"
     },
-    "admin-library-reprocess-fonts-btn": {
+    "admin-library-unified-reprocess-btn": {
       "zone": "admin.library",
-      "label": "Nút Admin quét lỗi font tiếng Việt và đồng bộ lại chỉ mục RAG cho giáo trình",
+      "label": "Nút chạy luồng hợp nhất xử lý lại font, OCR và đồng bộ chỉ mục RAG cho giáo trình đã chọn hoặc toàn kho",
       "type": "button",
-      "selector": "[data-testid=\"admin-library-reprocess-fonts-btn\"]",
+      "selector": "[data-testid=\"admin-library-unified-reprocess-btn\"]",
       "file": "src/components/admin/AdminLibraryTab.tsx"
     },
-    "admin-library-batch-scope-select": {
+    "admin-library-clear-selection-btn": {
       "zone": "admin.library",
-      "label": "Ô chọn phạm vi quét Font và đồng bộ RAG (chỉ cuốn lỗi hay toàn bộ kho)",
-      "type": "select",
-      "selector": "[data-testid=\"admin-library-batch-scope-select\"]",
+      "label": "Nút bỏ chọn toàn bộ các giáo trình đang được đánh dấu xử lý lại trong bảng Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-library-clear-selection-btn\"]",
       "file": "src/components/admin/AdminLibraryTab.tsx"
+    },
+    "admin-library-select-all-checkbox": {
+      "zone": "admin.library",
+      "label": "Ô tick chọn hoặc bỏ chọn tất cả giáo trình hợp lệ trên trang hiện tại của bảng Admin",
+      "type": "checkbox",
+      "selector": "[data-testid=\"admin-library-select-all-checkbox\"]",
+      "file": "src/components/admin/AdminLibraryTab.tsx"
+    },
+    "admin-library-row-select-checkbox": {
+      "zone": "admin.library",
+      "label": "Ô tick chọn từng giáo trình riêng lẻ để chạy xử lý lại và đồng bộ RAG hàng loạt",
+      "type": "checkbox",
+      "selector": "[data-testid^=\"admin-library-row-select-checkbox\"]",
+      "file": "src/components/admin/AdminLibraryTab.tsx",
+      "isDynamic": true
     },
     "admin-library-batch-close-btn": {
       "zone": "admin.library",
@@ -13832,11 +13870,11 @@
       "selector": "[data-testid=\"admin-quick-health-open-services-btn\"]",
       "file": "src/components/admin/QuickHealthModal.tsx"
     },
-    "admin-library-reindex-row-dynamic-btn": {
+    "admin-library-row-unified-reprocess-btn": {
       "zone": "admin.library",
-      "label": "Nút sửa lỗi font, chạy OCR và đồng bộ lại RAG cho từng giáo trình riêng lẻ trong bảng Admin",
+      "label": "Nút xử lý lại font, OCR và đồng bộ lại RAG ngay cho một giáo trình riêng lẻ trong bảng Admin",
       "type": "dynamic_item",
-      "selector": "[data-testid^=\"admin-library-reindex-\"]",
+      "selector": "[data-testid^=\"admin-library-row-unified-reprocess-btn\"]",
       "file": "src/components/admin/AdminLibraryTab.tsx",
       "isDynamic": true
     },
@@ -15421,6 +15459,60 @@
       "selector": "[data-testid=\"admin-policy-lock-hrs-input\"]",
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
+    "admin-policy-max-ocr-pages-input": {
+      "zone": "admin.library_policy",
+      "label": "Ô nhập số trang phải OCR tối đa cho mỗi giáo trình tải lên hệ thống",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"admin-policy-max-ocr-pages-input\"]",
+      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
+    },
+    "admin-policy-confirm-ocr-threshold-input": {
+      "zone": "admin.library_policy",
+      "label": "Ô nhập ngưỡng số trang scan bắt đầu bật hộp thoại hỏi người dùng xác nhận OCR",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"admin-policy-confirm-ocr-threshold-input\"]",
+      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
+    },
+    "admin-policy-ocr-max-seconds-input": {
+      "zone": "admin.library_policy",
+      "label": "Ô nhập thời gian chạy OCR tối đa cho một giáo trình tính theo giây",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"admin-policy-ocr-max-seconds-input\"]",
+      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
+    },
+    "admin-policy-pending-ocr-limit-input": {
+      "zone": "admin.library_policy",
+      "label": "Ô nhập số lượng tệp tối đa được phép nằm ở hàng đợi chờ xác nhận OCR",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"admin-policy-pending-ocr-limit-input\"]",
+      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
+    },
+    "admin-policy-nsfw-guard-checkbox": {
+      "zone": "admin.library_policy",
+      "label": "Công tắc bật hoặc tắt bộ quét ảnh nhúng nhạy cảm 18+ bằng NudeNet ONNX và Gemini Vision",
+      "type": "checkbox",
+      "selector": "[data-testid=\"admin-policy-nsfw-guard-checkbox\"]",
+      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
+    },
+    "admin-policy-nsfw-onnx-threshold-input": {
+      "zone": "admin.library_policy",
+      "label": "Ô nhập ngưỡng phần trăm nghi ngờ ONNX để chuyển ảnh sang Gemini Vision hậu kiểm",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"admin-policy-nsfw-onnx-threshold-input\"]",
+      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
+    },
+    "admin-policy-ai-moderation-checkbox": {
+      "zone": "admin.library_policy",
+      "label": "Công tắc bật hoặc tắt lớp hậu kiểm ngữ cảnh học thuật bằng AI Gemini",
+      "type": "checkbox",
+      "selector": "[data-testid=\"admin-policy-ai-moderation-checkbox\"]",
+      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
+    },
     "admin-confirm-modal-cancel-btn": {
       "zone": "admin.confirm_modal",
       "label": "Nút hủy bỏ thao tác xác nhận trong hộp thoại quản trị",
@@ -15476,6 +15568,187 @@
       "type": "button",
       "selector": "[data-testid=\"exam-mobile-nav-close-btn\"]",
       "file": "src/components/student/SebExamRunnerModal.tsx"
+    },
+    "textbook-library-report-item-btn": {
+      "zone": "textbook.library_tab",
+      "label": "Nút dấu chấm than mở hộp thoại báo cáo giáo trình bị lỗi hoặc vi phạm",
+      "type": "dynamic_item",
+      "selector": "button[data-testid^=\"textbook-library-report-btn-\"]",
+      "file": "src/components/textbook/LibraryTextbooksTab.tsx"
+    },
+    "textbook-inspect-zoom-img-item-btn": {
+      "zone": "textbook.inspect_modal",
+      "label": "Nút bấm vào hình minh họa để phóng to xem chi tiết trong bài đọc",
+      "type": "dynamic_item",
+      "selector": "button[data-testid^=\"textbook-inspect-zoom-img-btn-\"]",
+      "file": "src/components/textbook/InspectChunksModal.tsx"
+    },
+    "textbook-inspect-image-lightbox": {
+      "zone": "textbook.inspect_modal",
+      "label": "Khung nền hộp thoại phóng to hình minh họa giáo trình",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"textbook-inspect-image-lightbox\"]",
+      "file": "src/components/textbook/InspectChunksModal.tsx"
+    },
+    "textbook-inspect-zoom-close-btn": {
+      "zone": "textbook.inspect_modal",
+      "label": "Nút đóng cửa sổ phóng to hình minh họa giáo trình",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-inspect-zoom-close-btn\"]",
+      "file": "src/components/textbook/InspectChunksModal.tsx"
+    },
+    "textbook-report-modal": {
+      "zone": "textbook.report_modal",
+      "label": "Khung biểu mẫu Báo cáo giáo trình trên Thư viện",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"textbook-report-modal\"]",
+      "file": "src/components/textbook/TextbookReportModal.tsx"
+    },
+    "textbook-report-close-btn": {
+      "zone": "textbook.report_modal",
+      "label": "Nút đóng hộp thoại Báo cáo giáo trình",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-report-close-btn\"]",
+      "file": "src/components/textbook/TextbookReportModal.tsx"
+    },
+    "textbook-report-category-select": {
+      "zone": "textbook.report_modal",
+      "label": "Ô chọn loại lỗi hoặc vi phạm của giáo trình cần báo cáo",
+      "type": "select",
+      "selector": "[data-testid=\"textbook-report-category-select\"]",
+      "file": "src/components/textbook/TextbookReportModal.tsx"
+    },
+    "textbook-report-page-input": {
+      "zone": "textbook.report_modal",
+      "label": "Ô nhập số trang hoặc tên chương bị lỗi trong giáo trình",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"textbook-report-page-input\"]",
+      "file": "src/components/textbook/TextbookReportModal.tsx"
+    },
+    "textbook-report-reason-input": {
+      "zone": "textbook.report_modal",
+      "label": "Ô nhập mô tả chi tiết lỗi font, công thức hoặc nội dung vi phạm",
+      "type": "textarea",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"textbook-report-reason-input\"]",
+      "file": "src/components/textbook/TextbookReportModal.tsx"
+    },
+    "textbook-report-cancel-btn": {
+      "zone": "textbook.report_modal",
+      "label": "Nút Hủy bỏ đóng biểu mẫu báo cáo giáo trình",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-report-cancel-btn\"]",
+      "file": "src/components/textbook/TextbookReportModal.tsx"
+    },
+    "textbook-report-submit-btn": {
+      "zone": "textbook.report_modal",
+      "label": "Nút Gửi báo cáo giáo trình về cho Quản trị viên xử lý",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-report-submit-btn\"]",
+      "file": "src/components/textbook/TextbookReportModal.tsx"
+    },
+    "admin-quarantine-filter-reports-btn": {
+      "zone": "admin.quarantine",
+      "label": "Nút chuyển sang danh sách báo cáo lỗi giáo trình từ Thư viện",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quarantine-filter-reports-btn\"]",
+      "file": "src/components/admin/AdminQuarantineTab.tsx"
+    },
+    "admin-report-revoke-item-btn": {
+      "zone": "admin.quarantine",
+      "label": "Nút Thu hồi và cách ly giáo trình theo báo cáo từ Thư viện",
+      "type": "dynamic_item",
+      "selector": "button[data-testid^=\"admin-report-revoke-btn-\"]",
+      "file": "src/components/admin/AdminDocumentReportsPanel.tsx"
+    },
+    "admin-report-dismiss-item-btn": {
+      "zone": "admin.quarantine",
+      "label": "Nút Bỏ qua báo cáo giáo trình không vi phạm",
+      "type": "dynamic_item",
+      "selector": "button[data-testid^=\"admin-report-dismiss-btn-\"]",
+      "file": "src/components/admin/AdminDocumentReportsPanel.tsx"
+    },
+    "admin-worker-panel": {
+      "zone": "admin.services",
+      "label": "Bảng quản trị cụm GPU và CPU Worker xử lý giáo trình phân tán",
+      "type": "heading",
+      "selector": "[data-testid=\"admin-worker-panel\"]",
+      "file": "src/components/admin/AdminWorkerPanel.tsx"
+    },
+    "admin-worker-token-name-input": {
+      "zone": "admin.services",
+      "label": "Ô đặt tên máy trạm Worker trước khi tải gói cài đặt",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"admin-worker-token-name-input\"]",
+      "file": "src/components/admin/AdminWorkerPanel.tsx"
+    },
+    "admin-worker-download-kit-btn": {
+      "zone": "admin.services",
+      "label": "Nút tạo Token và tải file zip bộ chạy Worker về máy trạm",
+      "type": "button",
+      "selector": "[data-testid=\"admin-worker-download-kit-btn\"]",
+      "file": "src/components/admin/AdminWorkerPanel.tsx"
+    },
+    "admin-worker-refresh-btn": {
+      "zone": "admin.services",
+      "label": "Nút làm mới trạng thái kết nối các máy Worker và hàng đợi",
+      "type": "button",
+      "selector": "[data-testid=\"admin-worker-refresh-btn\"]",
+      "file": "src/components/admin/AdminWorkerPanel.tsx"
+    },
+    "admin-worker-revoke-token-item-btn": {
+      "zone": "admin.services",
+      "label": "Nút Thu hồi Token để ngắt kết nối máy trạm Worker từ xa",
+      "type": "dynamic_item",
+      "selector": "button[data-testid^=\"admin-worker-revoke-token-btn-\"]",
+      "file": "src/components/admin/AdminWorkerPanel.tsx"
+    },
+    "admin-worker-dispatch-enabled-checkbox": {
+      "zone": "admin.services",
+      "label": "Công tắc bật tự động tách phần ảnh và công thức khó sang hàng đợi Worker GPU hoặc CPU",
+      "type": "checkbox",
+      "selector": "[data-testid=\"admin-worker-dispatch-enabled-checkbox\"]",
+      "file": "src/components/admin/AdminWorkerPanel.tsx"
+    },
+    "admin-worker-lease-ttl-input": {
+      "zone": "admin.services",
+      "label": "Ô nhập thời gian giữ khóa lease TTL tính theo giây cho mỗi tác vụ Worker",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"admin-worker-lease-ttl-input\"]",
+      "file": "src/components/admin/AdminWorkerPanel.tsx"
+    },
+    "admin-worker-max-attempts-input": {
+      "zone": "admin.services",
+      "label": "Ô nhập số lần thử lại tối đa khi máy trạm Worker gặp lỗi xử lý",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"admin-worker-max-attempts-input\"]",
+      "file": "src/components/admin/AdminWorkerPanel.tsx"
+    },
+    "admin-worker-auto-retry-checkbox": {
+      "zone": "admin.services",
+      "label": "Công tắc bật tự động trả tác vụ về hàng đợi khi máy trạm Worker rớt kết nối",
+      "type": "checkbox",
+      "selector": "[data-testid=\"admin-worker-auto-retry-checkbox\"]",
+      "file": "src/components/admin/AdminWorkerPanel.tsx"
+    },
+    "admin-worker-config-save-btn": {
+      "zone": "admin.services",
+      "label": "Nút lưu cấu hình luồng điều phối Worker và xử lý phân tán toàn hệ thống",
+      "type": "button",
+      "selector": "[data-testid=\"admin-worker-config-save-btn\"]",
+      "file": "src/components/admin/AdminWorkerPanel.tsx"
+    },
+    "admin-grant-plan-tier-dynamic-card": {
+      "zone": "admin.grant_plan_modal",
+      "label": "Thẻ chọn gói cước đồng bộ trực tiếp từ bảng giá Payment (bao gồm gói tùy biến)",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"admin-grant-plan-tier-\"]",
+      "file": "src/components/admin/AdminGrantPlanModal.tsx",
+      "isDynamic": true
     }
   }
 }

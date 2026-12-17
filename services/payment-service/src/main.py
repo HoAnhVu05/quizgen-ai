@@ -1,7 +1,10 @@
 import os
+import re
 import sys
+import hmac
 import time
 import uuid
+import asyncio
 import random
 import sqlite3
 import json
@@ -232,7 +235,7 @@ def init_db():
                 "plan_free", "Gói Trải Nghiệm", "FREE", 0, 0,
                 3, 50, 2, 200000, False, False,
                 json.dumps([
-                    "Tối đa 3 giáo trình lưu trữ (≤ 10MB/file)",
+                    "Tối đa 3 giáo trình lưu trữ (≤ 15MB/file)",
                     "Sinh 50 câu hỏi AI/tháng (Mức Bloom 1 & 2)",
                     "Xuất 2 đề thi Word/PDF mỗi tháng",
                     "Hỗ trợ đảo tối đa 2 mã đề thi hoán vị"
@@ -382,10 +385,10 @@ def _default_upload_limits_for_plan(code: str, price_vnd: int = 0) -> tuple[int,
     """Hạn mức upload mặc định khi gói động mới tạo chưa thiết lập riêng (không giáng gói trả phí về FREE)."""
     c = (code or "FREE").strip().upper()
     if c == "FREE":
-        return (15, 3, 10)
+        return (15, 2, 8)
     if c == "ENTERPRISE" or int(price_vnd or 0) >= 500000:
-        return (100, 15, 100)
-    return (50, 5, 25)
+        return (80, 5, 30)
+    return (50, 3, 15)
 
 
 def _enrich_plan_upload_fields(p: Dict[str, Any]) -> Dict[str, Any]:
@@ -396,9 +399,9 @@ def _enrich_plan_upload_fields(p: Dict[str, Any]) -> Dict[str, Any]:
     mb = p.get("max_upload_mb")
     b2 = p.get("upload_burst_2m")
     hr = p.get("upload_hourly")
-    p["max_upload_mb"] = int(mb) if mb is not None and int(mb) > 0 else def_mb
-    p["upload_burst_2m"] = int(b2) if b2 is not None and int(b2) > 0 else def_burst
-    p["upload_hourly"] = int(hr) if hr is not None and int(hr) > 0 else def_hourly
+    p["max_upload_mb"] = max(1, min(100, int(mb))) if mb is not None and int(mb) > 0 else def_mb
+    p["upload_burst_2m"] = max(1, min(50, int(b2))) if b2 is not None and int(b2) > 0 else def_burst
+    p["upload_hourly"] = max(1, min(500, int(hr))) if hr is not None and int(hr) > 0 else def_hourly
     return p
 
 # ─── BANK & PAYOS GATEWAY CONFIGURATION ─────────────────────────────────────
@@ -461,7 +464,6 @@ def get_plans(include_all: bool = False):
 @app.post("/plans")
 def create_plan(payload: PlanCreateRequest):
     """Tạo gói cước mới trong danh mục bảng giá (Dành cho Admin)."""
-    import re
     clean_code = re.sub(r"[^A-Z0-9_]", "_", (payload.code or "").strip().upper()).strip("_")
     clean_name = (payload.name or "").strip()
     if not clean_code or len(clean_code) < 2:
@@ -482,9 +484,9 @@ def create_plan(payload: PlanCreateRequest):
     features_list = [f.strip() for f in (payload.features or []) if f and f.strip()]
     tok_limit = max(0, int(payload.token_limit if payload.token_limit is not None else 200000))
     def_mb, def_burst, def_hourly = _default_upload_limits_for_plan(clean_code, int(payload.price_vnd or 0))
-    eff_mb = max(1, min(500, int(payload.max_upload_mb))) if payload.max_upload_mb is not None else def_mb
-    eff_burst = max(1, min(200, int(payload.upload_burst_2m))) if payload.upload_burst_2m is not None else def_burst
-    eff_hourly = max(1, min(2000, int(payload.upload_hourly))) if payload.upload_hourly is not None else def_hourly
+    eff_mb = max(1, min(100, int(payload.max_upload_mb))) if payload.max_upload_mb is not None else def_mb
+    eff_burst = max(1, min(50, int(payload.upload_burst_2m))) if payload.upload_burst_2m is not None else def_burst
+    eff_hourly = max(1, min(500, int(payload.upload_hourly))) if payload.upload_hourly is not None else def_hourly
     cursor.execute(
         """
         INSERT INTO plans (
@@ -599,15 +601,17 @@ def update_plan(plan_id: str, payload: PlanUpdateRequest):
     if payload.token_limit is not None:
         updates.append("token_limit = ?")
         values.append(max(0, int(payload.token_limit)))
+    clamped_mb: Optional[int] = None
     if payload.max_upload_mb is not None:
+        clamped_mb = max(1, min(100, int(payload.max_upload_mb)))
         updates.append("max_upload_mb = ?")
-        values.append(max(1, min(500, int(payload.max_upload_mb))))
+        values.append(clamped_mb)
     if payload.upload_burst_2m is not None:
         updates.append("upload_burst_2m = ?")
-        values.append(max(1, min(200, int(payload.upload_burst_2m))))
+        values.append(max(1, min(50, int(payload.upload_burst_2m))))
     if payload.upload_hourly is not None:
         updates.append("upload_hourly = ?")
-        values.append(max(1, min(2000, int(payload.upload_hourly))))
+        values.append(max(1, min(500, int(payload.upload_hourly))))
     if payload.allow_qti_export is not None:
         updates.append("allow_qti_export = ?")
         values.append(bool(payload.allow_qti_export))
@@ -617,6 +621,21 @@ def update_plan(plan_id: str, payload: PlanUpdateRequest):
     if payload.features is not None:
         updates.append("features_json = ?")
         values.append(json.dumps(payload.features, ensure_ascii=False))
+    elif clamped_mb is not None and plan["features_json"]:
+        try:
+            existing_feats = json.loads(plan["features_json"])
+            if isinstance(existing_feats, list):
+                updated_feats = [
+                    re.sub(r"≤\s*\d+\s*MB", f"≤ {clamped_mb}MB", str(item), flags=re.IGNORECASE)
+                    if isinstance(item, str)
+                    else item
+                    for item in existing_feats
+                ]
+                if updated_feats != existing_feats:
+                    updates.append("features_json = ?")
+                    values.append(json.dumps(updated_feats, ensure_ascii=False))
+        except Exception:
+            pass
     if payload.is_popular is not None:
         updates.append("is_popular = ?")
         values.append(bool(payload.is_popular))
@@ -692,6 +711,7 @@ def get_payment_admin_overview():
     for r in plan_rows:
         p = dict(r)
         p["features"] = json.loads(p["features_json"]) if p.get("features_json") else []
+        _enrich_plan_upload_fields(p)
         plans.append(p)
         
     # 5. Đơn hàng gần đây
@@ -977,9 +997,9 @@ def get_my_subscription(user_id: str = Query(...), email: Optional[str] = Query(
         str(sub_data.get("plan_code") or "FREE"),
         int(sub_data.get("plan_price_vnd") or 0),
     )
-    eff_mb = int(sub_data["max_upload_mb"]) if sub_data.get("max_upload_mb") else def_mb
-    eff_burst = int(sub_data["upload_burst_2m"]) if sub_data.get("upload_burst_2m") else def_burst
-    eff_hourly = int(sub_data["upload_hourly"]) if sub_data.get("upload_hourly") else def_hourly
+    eff_mb = max(1, min(100, int(sub_data["max_upload_mb"]))) if sub_data.get("max_upload_mb") else def_mb
+    eff_burst = max(1, min(50, int(sub_data["upload_burst_2m"]))) if sub_data.get("upload_burst_2m") else def_burst
+    eff_hourly = max(1, min(500, int(sub_data["upload_hourly"]))) if sub_data.get("upload_hourly") else def_hourly
 
     return {
         "user_id": user_id,
@@ -1449,6 +1469,114 @@ def confirm_order(order_id: str, background_tasks: BackgroundTasks):
         detail=f"Chưa nhận được giao dịch chuyển khoản cho đơn hàng #{o['order_code']} ({o['amount_vnd']:,}đ). Vui lòng hoàn tất chuyển khoản trên ứng dụng ngân hàng với đúng nội dung '{o['transfer_content']}'."
     )
 
+def _process_payment_webhook_sync(data: Dict[str, Any], headers_lower: Dict[str, str]) -> Dict[str, Any]:
+    """Xử lý đồng bộ webhook thanh toán (SQLite/PostgreSQL, PayOS/SePay, kích hoạt gói & gửi email)."""
+    idem_key = headers_lower.get("x-idempotency-key") or str(data.get("referenceCode") or data.get("id") or "")
+    if not idem_key and "data" in data and isinstance(data["data"], dict):
+        idem_key = str(data["data"].get("reference") or data["data"].get("orderCode") or "")
+
+    conn = get_db_connection()
+    try:
+        cursor = conn.cursor()
+        if idem_key:
+            cursor.execute("SELECT response_payload FROM webhook_idempotency_logs WHERE idempotency_key = ?", (idem_key,))
+            cached_idem = cursor.fetchone()
+            if cached_idem:
+                try:
+                    resp_json = json.loads(cached_idem[0])
+                except Exception:
+                    resp_json = {"status": "idempotent_duplicate"}
+                return {
+                    **resp_json,
+                    "isIdempotentDuplicate": True,
+                    "idempotencyKey": idem_key,
+                    "message": "Giao dịch webhook đã được xử lý an toàn trước đó (Idempotency Protected)."
+                }
+
+        # A. Xử lý webhook PayOS
+        if payos_client and "data" in data and isinstance(data["data"], dict) and "orderCode" in data["data"]:
+            try:
+                verified_data = payos_client.verifyPaymentWebhookData(data)
+                order_code_num = verified_data.orderCode
+                cursor.execute("SELECT * FROM orders WHERE payos_order_code = ?", (order_code_num,))
+                order = cursor.fetchone()
+                if order:
+                    o = dict(order)
+                    if o["status"] != "COMPLETED":
+                        _activate_subscription(o, bank_ref=f"PAYOS_WEBHOOK_{order_code_num}")
+                        print(f"[PAYOS WEBHOOK] Kích hoạt thành công đơn hàng #{o['order_code']}!")
+
+                    resp = {"status": "success", "message": f"Duyệt thành công PayOS đơn #{order_code_num}"}
+                    if idem_key:
+                        cursor.execute("""
+                            INSERT OR REPLACE INTO webhook_idempotency_logs (idempotency_key, order_code, source, status, response_payload)
+                            VALUES (?, ?, ?, ?, ?)
+                        """, (idem_key, o["order_code"], "payos", "COMPLETED", json.dumps(resp)))
+                        conn.commit()
+                    return resp
+            except Exception as err:
+                print(f"[PAYOS WEBHOOK WARNING] Xác thực webhook PayOS lỗi: {err}")
+                raise HTTPException(status_code=401, detail="Chữ ký PayOS Webhook không hợp lệ.")
+
+        # B. Xử lý webhook SePay / Casso (Fail-closed khi chưa cấu hình secret ở Production)
+        webhook_secret = os.getenv("PAYMENT_WEBHOOK_SECRET", "").strip()
+        allow_unverified = os.getenv("ALLOW_UNVERIFIED_WEBHOOK", "false").lower() == "true"
+        if not webhook_secret:
+            if not allow_unverified:
+                raise HTTPException(
+                    status_code=503,
+                    detail="PAYMENT_WEBHOOK_SECRET chưa được cấu hình. Từ chối kích hoạt webhook tự động.",
+                )
+        else:
+            provided_secret = (
+                headers_lower.get("x-webhook-secret")
+                or headers_lower.get("authorization", "").replace("Apikey ", "").strip()
+            )
+            if not provided_secret or not hmac.compare_digest(provided_secret, webhook_secret):
+                raise HTTPException(status_code=401, detail="Webhook secret không hợp lệ.")
+
+        content = str(data.get("content") or data.get("description") or data.get("transfer_content") or "")
+        amount = int(data.get("transferAmount") or data.get("amount") or 0)
+
+        match = re.search(r"QUIZGEN\s*(QZ\d+)", content, re.IGNORECASE)
+        if not match:
+            return {"status": "ignored", "message": "Nội dung chuyển khoản không chứa mã QuizGen hợp lệ."}
+
+        order_code = match.group(1).upper()
+        cursor.execute("SELECT * FROM orders WHERE order_code = ?", (order_code,))
+        order = cursor.fetchone()
+
+        if not order:
+            return {"status": "not_found", "message": f"Không tìm thấy đơn hàng {order_code}."}
+
+        o = dict(order)
+        if o["status"] == "COMPLETED":
+            return {"status": "already_completed", "message": "Đơn hàng đã được duyệt trước đó."}
+
+        expected_amount = int(o.get("amount_vnd") or 0)
+        if amount <= 0 or amount < expected_amount:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Số tiền chuyển khoản ({amount}đ) không đủ để kích hoạt đơn hàng ({expected_amount}đ)."
+            )
+
+        _activate_subscription(o, bank_ref=str(data.get("referenceCode") or data.get("id") or "WEBHOOK_MATCH"))
+        resp = {"status": "success", "message": f"Đã duyệt tự động đơn hàng {order_code}."}
+
+        if idem_key:
+            try:
+                cursor.execute("""
+                    INSERT OR REPLACE INTO webhook_idempotency_logs (idempotency_key, order_code, source, status, response_payload)
+                    VALUES (?, ?, ?, ?, ?)
+                """, (idem_key, order_code, "sepay_casso", "COMPLETED", json.dumps(resp)))
+                conn.commit()
+            except Exception:
+                pass
+        return resp
+    finally:
+        conn.close()
+
+
 @app.post("/webhook")
 async def payment_webhook(request: Request):
     """
@@ -1456,126 +1584,17 @@ async def payment_webhook(request: Request):
     [SCRUM-99] Tích hợp cơ chế bảo vệ Idempotency chống trùng lặp callback.
     Khớp nội dung chuyển khoản cú pháp QUIZGEN QZxxxxx để duyệt tự động.
     """
+    raw_bytes = await request.body()
     try:
-        data = await request.json()
+        data = json.loads(raw_bytes.decode("utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("Payload must be a JSON object")
         print(f"[PAYMENT-WEBHOOK] Received callback: {data}")
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON payload")
 
-    # [SCRUM-99] Trích xuất Idempotency Key từ Header hoặc Payload
-    idem_key = request.headers.get("X-Idempotency-Key") or str(data.get("referenceCode") or data.get("id") or "")
-    if not idem_key and isinstance(data, dict) and "data" in data and isinstance(data["data"], dict):
-        idem_key = str(data["data"].get("reference") or data["data"].get("orderCode") or "")
-
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    if idem_key:
-        cursor.execute("SELECT response_payload FROM webhook_idempotency_logs WHERE idempotency_key = ?", (idem_key,))
-        cached_idem = cursor.fetchone()
-        if cached_idem:
-            conn.close()
-            try:
-                resp_json = json.loads(cached_idem[0])
-            except Exception:
-                resp_json = {"status": "idempotent_duplicate"}
-            return {
-                **resp_json,
-                "isIdempotentDuplicate": True,
-                "idempotencyKey": idem_key,
-                "message": "Giao dịch webhook đã được xử lý an toàn trước đó (Idempotency Protected)."
-            }
-
-    # A. Xử lý webhook PayOS
-    if payos_client and isinstance(data, dict) and "data" in data and isinstance(data["data"], dict) and "orderCode" in data["data"]:
-        try:
-            verified_data = payos_client.verifyPaymentWebhookData(data)
-            order_code_num = verified_data.orderCode
-            cursor.execute("SELECT * FROM orders WHERE payos_order_code = ?", (order_code_num,))
-            order = cursor.fetchone()
-            if order:
-                o = dict(order)
-                if o["status"] != "COMPLETED":
-                    _activate_subscription(o, bank_ref=f"PAYOS_WEBHOOK_{order_code_num}")
-                    print(f"[PAYOS WEBHOOK] Kích hoạt thành công đơn hàng #{o['order_code']}!")
-                
-                resp = {"status": "success", "message": f"Duyệt thành công PayOS đơn #{order_code_num}"}
-                if idem_key:
-                    cursor.execute("""
-                        INSERT OR REPLACE INTO webhook_idempotency_logs (idempotency_key, order_code, source, status, response_payload)
-                        VALUES (?, ?, ?, ?, ?)
-                    """, (idem_key, o["order_code"], "payos", "COMPLETED", json.dumps(resp)))
-                    conn.commit()
-                conn.close()
-                return resp
-        except Exception as err:
-            print(f"[PAYOS WEBHOOK WARNING] Xác thực webhook PayOS lỗi: {err}")
-            conn.close()
-            raise HTTPException(status_code=401, detail="Chữ ký PayOS Webhook không hợp lệ.")
-
-    # B. Xử lý webhook SePay / Casso (Fail-closed khi chưa cấu hình secret ở Production)
-    import hmac as _hmac
-    webhook_secret = os.getenv("PAYMENT_WEBHOOK_SECRET", "").strip()
-    allow_unverified = os.getenv("ALLOW_UNVERIFIED_WEBHOOK", "false").lower() == "true"
-    if not webhook_secret:
-        if not allow_unverified:
-            conn.close()
-            raise HTTPException(
-                status_code=503,
-                detail="PAYMENT_WEBHOOK_SECRET chưa được cấu hình. Từ chối kích hoạt webhook tự động.",
-            )
-    else:
-        provided_secret = (
-            request.headers.get("X-Webhook-Secret")
-            or request.headers.get("Authorization", "").replace("Apikey ", "").strip()
-        )
-        if not provided_secret or not _hmac.compare_digest(provided_secret, webhook_secret):
-            conn.close()
-            raise HTTPException(status_code=401, detail="Webhook secret không hợp lệ.")
-
-    content = str(data.get("content") or data.get("description") or data.get("transfer_content") or "")
-    amount = int(data.get("transferAmount") or data.get("amount") or 0)
-    
-    import re
-    match = re.search(r"QUIZGEN\s*(QZ\d+)", content, re.IGNORECASE)
-    if not match:
-        conn.close()
-        return {"status": "ignored", "message": "Nội dung chuyển khoản không chứa mã QuizGen hợp lệ."}
-    
-    order_code = match.group(1).upper()
-    cursor.execute("SELECT * FROM orders WHERE order_code = ?", (order_code,))
-    order = cursor.fetchone()
-    
-    if not order:
-        conn.close()
-        return {"status": "not_found", "message": f"Không tìm thấy đơn hàng {order_code}."}
-    
-    o = dict(order)
-    if o["status"] == "COMPLETED":
-        conn.close()
-        return {"status": "already_completed", "message": "Đơn hàng đã được duyệt trước đó."}
-
-    expected_amount = int(o.get("amount_vnd") or 0)
-    if amount <= 0 or amount < expected_amount:
-        conn.close()
-        raise HTTPException(
-            status_code=400,
-            detail=f"Số tiền chuyển khoản ({amount}đ) không đủ để kích hoạt đơn hàng ({expected_amount}đ)."
-        )
-        
-    _activate_subscription(o, bank_ref=str(data.get("referenceCode") or data.get("id") or "WEBHOOK_MATCH"))
-    resp = {"status": "success", "message": f"Đã duyệt tự động đơn hàng {order_code}."}
-    
-    if idem_key:
-        try:
-            cursor.execute("""
-                INSERT OR REPLACE INTO webhook_idempotency_logs (idempotency_key, order_code, source, status, response_payload)
-                VALUES (?, ?, ?, ?, ?)
-            """, (idem_key, order_code, "sepay_casso", "COMPLETED", json.dumps(resp)))
-            conn.commit()
-        except Exception:
-            pass
-    conn.close()
-    return resp
+    headers_lower = {k.lower(): v for k, v in request.headers.items()}
+    return await asyncio.to_thread(_process_payment_webhook_sync, data, headers_lower)
 
 @app.get("/admin/revenue-breakdown")
 def get_revenue_breakdown():

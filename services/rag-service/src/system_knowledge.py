@@ -405,10 +405,20 @@ class SystemKnowledgeStore:
         self.rag_store = rag_store
         self.collection_name = collection_name
         self._sync_lock = threading.Lock()
-        self.collection = self.rag_store.client.get_or_create_collection(
-            name=collection_name,
-            metadata={"hnsw:space": "cosine"},
-        )
+        chroma_lock = getattr(rag_store, "_chroma_lock", None)
+        if chroma_lock is None:
+            try:
+                from .vector_store import CHROMA_IO_LOCK
+                chroma_lock = CHROMA_IO_LOCK
+            except ImportError:
+                chroma_lock = threading.RLock()
+        self._chroma_lock = chroma_lock
+
+        with self._chroma_lock:
+            self.collection = self.rag_store.client.get_or_create_collection(
+                name=collection_name,
+                metadata={"hnsw:space": "cosine"},
+            )
         self._last_state: Dict[str, Any] = self._load_state()
 
     def _load_state(self) -> Dict[str, Any]:
@@ -449,7 +459,8 @@ class SystemKnowledgeStore:
                 embedding_model=embedding_model,
             )
             try:
-                existing_count = self.collection.count()
+                with self._chroma_lock:
+                    existing_count = self.collection.count()
             except Exception:
                 existing_count = 0
 
@@ -486,16 +497,7 @@ class SystemKnowledgeStore:
                     "totalChunks": existing_count,
                 }
 
-            # Xóa sạch toàn bộ ID cũ rồi nạp lại để bảo đảm tính Closed-World không sót nút đã xóa
-            try:
-                old = self.collection.get(include=[])
-                old_ids = old.get("ids") or []
-                if old_ids:
-                    for i in range(0, len(old_ids), 256):
-                        self.collection.delete(ids=old_ids[i:i + 256])
-            except Exception as del_err:
-                logger.warning("[SystemKnowledgeStore] Reset warning: %s", del_err)
-
+            # Upsert toàn bộ bản mới trước (embeddings tính ngoài _chroma_lock), rồi mới xóa ID dư thừa
             batch_size = 64
             for i in range(0, len(chunks), batch_size):
                 sl = chunks[i:i + batch_size]
@@ -505,13 +507,29 @@ class SystemKnowledgeStore:
                 if hasattr(self.rag_store, "embed_texts") and getattr(self.rag_store, "_embedding_model", None) is not None:
                     with self.rag_store._embedding_lock:
                         embs = self.rag_store.embed_texts(docs, mode="passage")
-                    self.collection.upsert(ids=ids, documents=docs, embeddings=embs, metadatas=metas)
+                    with self._chroma_lock:
+                        self.collection.upsert(ids=ids, documents=docs, embeddings=embs, metadatas=metas)
                 elif getattr(self.rag_store, "_embedding_model", None) is not None:
                     with self.rag_store._embedding_lock:
                         embs = self.rag_store._embedding_model(docs)
-                    self.collection.upsert(ids=ids, documents=docs, embeddings=embs, metadatas=metas)
+                    with self._chroma_lock:
+                        self.collection.upsert(ids=ids, documents=docs, embeddings=embs, metadatas=metas)
                 else:
-                    self.collection.upsert(ids=ids, documents=docs, metadatas=metas)
+                    with self._chroma_lock:
+                        self.collection.upsert(ids=ids, documents=docs, metadatas=metas)
+
+            # Bảo đảm Closed-World: xóa các ID cũ không còn nằm trong phiên bản hiện tại
+            new_id_set = {c["id"] for c in chunks}
+            try:
+                with self._chroma_lock:
+                    old = self.collection.get(include=[])
+                    old_ids = old.get("ids") or []
+                    stale_ids = [oid for oid in old_ids if oid not in new_id_set]
+                    if stale_ids:
+                        for i in range(0, len(stale_ids), 256):
+                            self.collection.delete(ids=stale_ids[i:i + 256])
+            except Exception as del_err:
+                logger.warning("[SystemKnowledgeStore] Prune stale IDs warning: %s", del_err)
 
             source_files = sorted({str(c["metadata"].get("source_file") or "") for c in chunks if c["metadata"].get("source_file")})
             state = {
@@ -550,16 +568,18 @@ class SystemKnowledgeStore:
             return []
 
         try:
-            total = self.collection.count()
+            with self._chroma_lock:
+                total = self.collection.count()
         except Exception:
             total = 0
         if total == 0:
             self.sync_from_sources(force=False)
             try:
-                total = self.collection.count()
+                with self._chroma_lock:
+                    total = self.collection.count()
             except Exception:
                 total = 0
-        if total == 0:
+        if total <= 0:
             return []
 
         req_doc_type = (doc_type or "").strip()
@@ -568,19 +588,41 @@ class SystemKnowledgeStore:
         else:
             where_filter = {"doc_type": {"$in": ["zone_passport", "product_doc"]}}
 
-        fetch_k = min(total, max(top_k * 5, 45)) if req_doc_type == "ui_element" else min(total, max(top_k * 4, 24))
+        desired_k = max(top_k * 5, 45) if req_doc_type == "ui_element" else max(top_k * 4, 24)
         q_embs = self.rag_store.embed_query(clean_q)
-        raw = self.collection.query(
-            query_embeddings=q_embs,
-            n_results=fetch_k,
-            where=where_filter,
-            include=["documents", "metadatas", "distances"],
-        )
+        raw: Dict[str, Any] = {}
+        try:
+            with self._chroma_lock:
+                cur_total = int(self.collection.count() or 0)
+                if cur_total <= 0:
+                    return []
+                fetch_k = max(1, min(cur_total, desired_k))
+                try:
+                    raw = self.collection.query(
+                        query_embeddings=q_embs,
+                        n_results=fetch_k,
+                        where=where_filter,
+                        include=["documents", "metadatas", "distances"],
+                    )
+                except Exception:
+                    matched = self.collection.get(where=where_filter, include=[])
+                    matched_count = len((matched or {}).get("ids") or [])
+                    if matched_count <= 0:
+                        return []
+                    raw = self.collection.query(
+                        query_embeddings=q_embs,
+                        n_results=max(1, min(fetch_k, matched_count)),
+                        where=where_filter,
+                        include=["documents", "metadatas", "distances"],
+                    )
+        except Exception as q_err:
+            logger.warning("[SystemKnowledgeStore] Query warning: %s", q_err)
+            return []
 
-        ids = (raw.get("ids") or [[]])[0]
-        docs = (raw.get("documents") or [[]])[0]
-        metas = (raw.get("metadatas") or [[]])[0]
-        dists = (raw.get("distances") or [[]])[0]
+        ids = (raw.get("ids") or [[]])[0] or []
+        docs = (raw.get("documents") or [[]])[0] or []
+        metas = (raw.get("metadatas") or [[]])[0] or []
+        dists = (raw.get("distances") or [[]])[0] or []
 
         q_terms = _expand_query_terms(clean_q)
         q_norm = _strip_accents(clean_q)
@@ -588,10 +630,11 @@ class SystemKnowledgeStore:
 
         scored: List[Dict[str, Any]] = []
         for idx, cid in enumerate(ids):
-            text = docs[idx] if idx < len(docs) else ""
-            meta = metas[idx] if idx < len(metas) else {}
-            dist = dists[idx] if idx < len(dists) else 0.35
-            dense_sim = max(0.0, 1.0 - float(dist))
+            text = (docs[idx] or "") if idx < len(docs) else ""
+            meta = (metas[idx] or {}) if idx < len(metas) else {}
+            raw_dist = dists[idx] if idx < len(dists) else None
+            dist = float(raw_dist) if raw_dist is not None else 0.35
+            dense_sim = max(0.0, 1.0 - dist)
 
             text_norm = _strip_accents(f"{meta.get('zone', '')} {meta.get('element_id', '')} {meta.get('heading', '')} {text}")
             if q_terms:
@@ -632,7 +675,8 @@ class SystemKnowledgeStore:
 
     def get_stats(self) -> Dict[str, Any]:
         try:
-            count = self.collection.count()
+            with self._chroma_lock:
+                count = self.collection.count()
         except Exception:
             count = 0
         return {
