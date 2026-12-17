@@ -12,6 +12,7 @@ Unit & Integration Tests for:
 
 from __future__ import annotations
 
+import importlib
 import io
 import json
 import os
@@ -20,12 +21,30 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from typing import Optional
 from unittest.mock import patch
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
+
+
+def _has_real_pkg(mod_name: str, attr_name: Optional[str] = None) -> bool:
+    try:
+        mod = importlib.import_module(mod_name)
+        top = sys.modules.get(mod_name.split(".")[0])
+        if not (getattr(mod, "__file__", None) and getattr(top, "__file__", None)):
+            return False
+        return hasattr(mod, attr_name) if attr_name else True
+    except Exception:
+        return False
+
+
+_HAS_FASTAPI = _has_real_pkg("fastapi", "BackgroundTasks")
+_HAS_HTTPX = _has_real_pkg("httpx", "Client")
+_HAS_FITZ = _has_real_pkg("fitz", "open")
+_HAS_PIL = _has_real_pkg("PIL.Image", "new")
 
 
 class TestWorkerNsfwAnnotsAndReports(unittest.TestCase):
@@ -39,18 +58,21 @@ class TestWorkerNsfwAnnotsAndReports(unittest.TestCase):
         }
         os.environ["DATABASE_URL"] = f"sqlite:///{(tmp_path / 'test_worker_docs.db').as_posix()}"
 
-        import importlib
-
         cls.doc_cache_mod = importlib.import_module("services.document-service.src.cache")
         cls.doc_models = importlib.import_module("services.document-service.src.models")
         cls.doc_db = importlib.import_module("services.document-service.src.database")
         cls.bundle_builder = importlib.import_module("services.document-service.src.bundle_builder")
         cls.nsfw_guard = importlib.import_module("services.document-service.src.nsfw_guard")
         cls.visual_scan_gate = importlib.import_module("services.document-service.src.visual_scan_gate")
-        cls.worker_queue = importlib.import_module("services.document-service.src.routers.worker_queue")
-        cls.reports_router = importlib.import_module("services.document-service.src.routers.reports")
-        cls.doc_main = importlib.import_module("services.document-service.src.main")
         cls.text_fp = importlib.import_module("services.document-service.src.text_fingerprint")
+
+        cls.worker_queue = None
+        cls.reports_router = None
+        cls.doc_main = None
+        if _HAS_FASTAPI and _HAS_HTTPX:
+            cls.worker_queue = importlib.import_module("services.document-service.src.routers.worker_queue")
+            cls.reports_router = importlib.import_module("services.document-service.src.routers.reports")
+            cls.doc_main = importlib.import_module("services.document-service.src.main")
 
         # Cô lập in-memory cache nếu test trước đó gắn MagicMock vào redis
         c_inst = cls.doc_cache_mod.cache
@@ -93,6 +115,8 @@ class TestWorkerNsfwAnnotsAndReports(unittest.TestCase):
         self.assertEqual(cur["progress"], 15)
 
     def test_02_pdf_browser_ink_annotation_detected_and_rendered(self) -> None:
+        if not (_HAS_FITZ and _HAS_PIL):
+            self.skipTest("PyMuPDF (fitz) and Pillow required for PDF ink annotation test")
         import fitz
 
         doc = fitz.open()
@@ -107,6 +131,8 @@ class TestWorkerNsfwAnnotsAndReports(unittest.TestCase):
         self.assertGreaterEqual(len(prof["thumbnailsJpeg"]), 1)
 
     def test_03_nsfw_100pct_no_40_cap_and_3x3_contact_sheet_grid(self) -> None:
+        if not _HAS_PIL:
+            self.skipTest("Pillow required for NSFW 3x3 contact sheet test")
         from PIL import Image, ImageDraw
 
         # Build DOCX with 55 unique images (> 40)
@@ -168,6 +194,8 @@ class TestWorkerNsfwAnnotsAndReports(unittest.TestCase):
             self.assertEqual(res["moderation_category"], "nsfw_explicit")
 
     def test_04_bundle_multi_worker_claim_fencing_and_atomic_swap(self) -> None:
+        if not (_HAS_FASTAPI and _HAS_HTTPX and _HAS_PIL and self.worker_queue is not None):
+            self.skipTest("FastAPI, httpx, and Pillow required for Worker atomic swap test")
         from PIL import Image
         import fastapi  # ensure FastAPI UploadFile/HTTPException available or skip cleanly
 
@@ -383,6 +411,8 @@ class TestWorkerNsfwAnnotsAndReports(unittest.TestCase):
             db.close()
 
     def test_05_library_report_and_admin_quarantine_revoke(self) -> None:
+        if not (_HAS_FASTAPI and self.reports_router is not None):
+            self.skipTest("FastAPI required for library reports router test")
         db = self.doc_db.SessionLocal()
         try:
             doc = self.doc_models.DocumentDB(
@@ -441,6 +471,8 @@ class TestWorkerNsfwAnnotsAndReports(unittest.TestCase):
             db.close()
 
     def test_06_cross_format_word_to_pdf_duplicate_blocked(self) -> None:
+        if not (_HAS_FASTAPI and _HAS_FITZ and self.doc_main is not None):
+            self.skipTest("FastAPI and PyMuPDF (fitz) required for cross-format duplicate pipeline test")
         import fitz
 
         shared_text = (
