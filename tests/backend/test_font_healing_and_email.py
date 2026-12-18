@@ -517,6 +517,38 @@ class TestFontHealingAndShareEmail(unittest.TestCase):
         self.assertIn(r"\frac{-b+\sqrt{b^{2}-4ac}}{2a}", extracted_para)
         self.assertIn("Khối xử lý trung tâm", extracted_para)
 
+        # 1b. TextBox bị PDF-to-DOCX chặt vụn ký hiệu hóa học/bullet không bị chèn " | "
+        frag_xml = """
+        <w:p xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+          <w:r><w:drawing><w:txbxContent><w:p><w:r><w:t>•</w:t></w:r></w:p></w:txbxContent></w:drawing></w:r>
+          <w:r><w:drawing><w:txbxContent><w:p><w:r><w:t>Động hóa học</w:t></w:r></w:p></w:txbxContent></w:drawing></w:r>
+          <w:r><w:drawing><w:txbxContent><w:p><w:r><w:t>C</w:t></w:r></w:p></w:txbxContent></w:drawing></w:r>
+          <w:r><w:drawing><w:txbxContent><w:p><w:r><w:t>4</w:t></w:r></w:p></w:txbxContent></w:drawing></w:r>
+          <w:r><w:drawing><w:txbxContent><w:p><w:r><w:t>H</w:t></w:r></w:p></w:txbxContent></w:drawing></w:r>
+          <w:r><w:drawing><w:txbxContent><w:p><w:r><w:t>9</w:t></w:r></w:p></w:txbxContent></w:drawing></w:r>
+          <w:r><w:drawing><w:txbxContent><w:p><w:r><w:t>Cl(</w:t></w:r></w:p></w:txbxContent></w:drawing></w:r>
+          <w:r><w:drawing><w:txbxContent><w:p><w:r><w:t>aq</w:t></w:r></w:p></w:txbxContent></w:drawing></w:r>
+          <w:r><w:drawing><w:txbxContent><w:p><w:r><w:t>)</w:t></w:r></w:p></w:txbxContent></w:drawing></w:r>
+        </w:p>
+        """
+        frag_para = docx_sem.extract_docx_paragraph_with_omml(
+            SimpleNamespace(_element=ET.fromstring(frag_xml)),
+            lambda r, _fn: r,
+        )
+        self.assertIn("• Động hóa học", frag_para)
+        self.assertIn("C4H9Cl(aq)", frag_para)
+        self.assertNotIn("C | 4", frag_para)
+
+        # 1c. Vietnamese STEM có dấu × và đơn vị µm không bị đánh dấu needs_ocr giả
+        vls_cls = importlib.import_module("src.vietnamese_lexical_scorer").VietnameseLexicalScorer
+        stem_vn = (
+            "Phương trình tốc độ phản ứng k = 2 × 10 và 3 × 10 với kích thước hạt 5 µm, nồng độ 10 µg. "
+            "Hiệu quả quản lý phản ứng hóa học trong hệ kín đạt kết quả tối ưu."
+        )
+        ev_vn_stem = vls_cls.assess_text(stem_vn)
+        self.assertFalse(ev_vn_stem["needs_ocr"], msg=f"Unexpected needs_ocr on clean STEM text: {ev_vn_stem}")
+        self.assertEqual(ev_vn_stem["broken_tokens"], 0)
+
         # 2. Mocked PDF find_tables() interleaves Markdown table and omits duplicate cell spans
         class _FakeTable:
             bbox = (50.0, 120.0, 500.0, 220.0)
