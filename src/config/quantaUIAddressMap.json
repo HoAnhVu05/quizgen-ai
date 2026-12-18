@@ -13684,6 +13684,20 @@
       "selector": "[data-testid=\"admin-library-clear-selection-btn\"]",
       "file": "src/components/admin/AdminLibraryTab.tsx"
     },
+    "admin-library-ocr-filter": {
+      "zone": "admin.library",
+      "label": "Ô chọn lọc giáo trình theo trạng thái nâng cấp OCR LaTeX Worker và tình trạng xử lý RAG",
+      "type": "select",
+      "selector": "[data-testid=\"admin-library-ocr-filter\"]",
+      "file": "src/components/admin/AdminLibraryTab.tsx"
+    },
+    "admin-library-select-filtered-btn": {
+      "zone": "admin.library",
+      "label": "Nút chọn hoặc bỏ chọn tất cả giáo trình hợp lệ theo bộ lọc hiện tại trên mọi trang",
+      "type": "button",
+      "selector": "[data-testid=\"admin-library-select-filtered-btn\"]",
+      "file": "src/components/admin/AdminLibraryTab.tsx"
+    },
     "admin-library-select-all-checkbox": {
       "zone": "admin.library",
       "label": "Ô tick chọn hoặc bỏ chọn tất cả giáo trình hợp lệ trên trang hiện tại của bảng Admin",

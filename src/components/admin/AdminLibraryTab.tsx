@@ -32,6 +32,12 @@ import { parseDocumentChunksPayload, WorkerStatusBadge } from '../textbook/Worke
 import { DocumentPreviewModal } from '../DocumentPreviewModal';
 import { downloadFileSafely } from '../../utils/fileDownloadHelper';
 import { normalizeVietnameseLegacyFont } from '../../utils/vietnameseFontUtils';
+import {
+  countOcrFilterBuckets,
+  isEligibleForBatchReprocess,
+  matchesOcrPipelineFilter,
+  OcrPipelineFilter,
+} from '../../utils/adminLibraryFilters';
 import { normalizeValidUniversity } from '../textbook/universityUtils';
 import { DonutChartCard, LollipopChartCard } from './AdminMiniCharts';
 import { AdminModerationPanel } from './AdminModerationPanel';
@@ -103,12 +109,13 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
   const [majorFilter, setMajorFilter] = useState<string>('all');
   const [universityFilter, setUniversityFilter] = useState<string>('all');
   const [facultyFilter, setFacultyFilter] = useState<string>('all');
+  const [ocrFilter, setOcrFilter] = useState<OcrPipelineFilter>('all');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, scopeFilter, majorFilter, universityFilter, facultyFilter]);
+  }, [search, scopeFilter, majorFilter, universityFilter, facultyFilter, ocrFilter]);
 
   // Batch Font Healing + RAG Re-index progress state
   const [batchStatus, setBatchStatus] = useState<BatchReprocessStatus | null>(null);
@@ -663,29 +670,40 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
     const matchUniversity =
       universityFilter === 'all' ||
       (universityFilter === '__other__' ? !validUni : validUni === universityFilter);
+    const matchOcrStatus = matchesOcrPipelineFilter(d, ocrFilter);
 
-    return matchSearch && matchScope && matchMajor && matchFaculty && matchUniversity;
+    return matchSearch && matchScope && matchMajor && matchFaculty && matchUniversity && matchOcrStatus;
   });
 
+  const ocrBuckets = countOcrFilterBuckets(documents);
   const totalShared = documents.filter((d) => d.isShared).length;
   const totalPrivate = documents.length - totalShared;
   const totalPagedCount = Math.max(1, Math.ceil(filteredDocs.length / pageSize));
   const safePage = Math.min(currentPage, totalPagedCount);
   const pagedDocs = filteredDocs.slice((safePage - 1) * pageSize, safePage * pageSize);
   const selectablePagedIds = pagedDocs
-    .filter((d) => d.status !== 'quarantined' && d.status !== 'rejected_final')
+    .filter(isEligibleForBatchReprocess)
     .map((d) => d.id);
   const allPagedSelected =
     selectablePagedIds.length > 0 && selectablePagedIds.every((id) => selectedIds.includes(id));
 
-  const toggleSelectAllOnPage = () => {
-    if (allPagedSelected) {
-      const pageSet = new Set(selectablePagedIds);
-      setSelectedIds((prev) => prev.filter((id) => !pageSet.has(id)));
+  const selectableFilteredIds = filteredDocs
+    .filter(isEligibleForBatchReprocess)
+    .map((d) => d.id);
+  const allFilteredSelected =
+    selectableFilteredIds.length > 0 && selectableFilteredIds.every((id) => selectedIds.includes(id));
+
+  const toggleIdGroup = (targetIds: string[], allSelected: boolean) => {
+    if (allSelected) {
+      const targetSet = new Set(targetIds);
+      setSelectedIds((prev) => prev.filter((id) => !targetSet.has(id)));
       return;
     }
-    setSelectedIds((prev) => Array.from(new Set([...prev, ...selectablePagedIds])));
+    setSelectedIds((prev) => Array.from(new Set([...prev, ...targetIds])));
   };
+
+  const toggleSelectAllOnPage = () => toggleIdGroup(selectablePagedIds, allPagedSelected);
+  const toggleSelectAllFiltered = () => toggleIdGroup(selectableFilteredIds, allFilteredSelected);
 
   const toggleSelectRow = (docId: string) => {
     setSelectedIds((prev) =>
@@ -1131,7 +1149,20 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                 <option value="__other__">Khác ({otherUniversityCount})</option>
               )}
             </select>
-            {(majorFilter !== 'all' || facultyFilter !== 'all' || universityFilter !== 'all') && (
+            <select
+              data-testid="admin-library-ocr-filter"
+              value={ocrFilter}
+              onChange={(e) => setOcrFilter(e.target.value as OcrPipelineFilter)}
+              className="px-2.5 py-1.5 rounded-xl bg-teal-50/70 border border-teal-200/80 text-[11px] font-semibold text-[#006d70] outline-none focus:border-[#008689]"
+              title="Lọc nhanh các giáo trình chưa nâng cấp OCR/LaTeX hoặc đang lỗi RAG để chạy lại hàng loạt"
+            >
+              <option value="all">Tất cả OCR &amp; RAG ({ocrBuckets.all})</option>
+              <option value="not_upgraded">Chưa nâng cấp OCR/LaTeX ({ocrBuckets.not_upgraded})</option>
+              <option value="upgraded">Đã nâng cấp OCR/LaTeX ({ocrBuckets.upgraded})</option>
+              <option value="worker_active">Đang chờ / chạy Worker ({ocrBuckets.worker_active})</option>
+              <option value="rag_error">Lỗi xử lý RAG / Worker ({ocrBuckets.rag_error})</option>
+            </select>
+            {(majorFilter !== 'all' || facultyFilter !== 'all' || universityFilter !== 'all' || ocrFilter !== 'all') && (
               <button
                 type="button"
                 data-testid="admin-library-clear-filters-btn"
@@ -1139,6 +1170,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                   setMajorFilter('all');
                   setFacultyFilter('all');
                   setUniversityFilter('all');
+                  setOcrFilter('all');
                 }}
                 className="px-2 py-1 rounded-lg text-[11px] font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
               >
@@ -1152,11 +1184,30 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
           <span>
             Luồng hợp nhất: Server tự động sửa text/font &amp; lập chỉ mục RAG; các phần ảnh/công thức scan phức tạp tự động xếp hàng sang Worker GPU/CPU.
           </span>
-          {selectedIds.length > 0 && (
-            <span className="font-bold text-[#008689]">
-              Đang chọn {selectedIds.length} giáo trình
-            </span>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {selectableFilteredIds.length > 0 && (
+              <button
+                type="button"
+                data-testid="admin-library-select-filtered-btn"
+                onClick={toggleSelectAllFiltered}
+                title="Chọn hoặc bỏ chọn toàn bộ giáo trình hợp lệ đang hiển thị theo bộ lọc hiện tại"
+                className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${
+                  allFilteredSelected
+                    ? 'bg-teal-50 border-teal-300 text-[#008689] hover:bg-teal-100'
+                    : 'bg-white border-slate-200 text-slate-700 hover:border-[#008689]/50 hover:text-[#008689]'
+                }`}
+              >
+                {allFilteredSelected
+                  ? `Bỏ chọn đang lọc (${selectableFilteredIds.length})`
+                  : `Chọn tất cả đang lọc (${selectableFilteredIds.length})`}
+              </button>
+            )}
+            {selectedIds.length > 0 && (
+              <span className="font-bold text-[#008689]">
+                Đang chọn {selectedIds.length} giáo trình
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="overflow-x-auto">
