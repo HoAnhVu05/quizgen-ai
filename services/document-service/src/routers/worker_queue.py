@@ -1161,6 +1161,7 @@ def _atomic_zero_downtime_swap_and_moderate(
     doc: DocumentDB,
     slot_results: Dict[str, Dict[str, Any]],
     cropped_figures_map: Dict[str, bytes],
+    audit_images_map: Optional[Dict[str, bytes]] = None,
 ) -> Dict[str, Any]:
     """
     Ghép kết quả Worker vào đúng `[[MEDIA_SLOT:...]]`, hậu kiểm duyệt (thu hồi ngay nếu vi phạm),
@@ -1209,9 +1210,10 @@ def _atomic_zero_downtime_swap_and_moderate(
         skip_ai=not ai_mod_enabled,
         parsed_pages_override=page_texts,
     )
-    if screen_res.get("passed", True) and nsfw_mod_enabled and cropped_figures_map:
+    nsfw_scan_map = audit_images_map if audit_images_map else cropped_figures_map
+    if screen_res.get("passed", True) and nsfw_mod_enabled and nsfw_scan_map:
         img_screen_res = screen_raw_image_blobs(
-            cropped_figures_map,
+            nsfw_scan_map,
             filename=doc.name or "document",
             skip_ai=not ai_mod_enabled,
         )
@@ -1536,6 +1538,7 @@ def worker_submit_result_bundle(
     raw_bytes = result_zip.file.read()
     slot_results: Dict[str, Dict[str, Any]] = {}
     cropped_figures_map: Dict[str, bytes] = {}
+    audit_images_map: Dict[str, bytes] = {}
     try:
         with zipfile.ZipFile(io.BytesIO(raw_bytes)) as zf:
             if "results.json" not in zf.namelist():
@@ -1544,10 +1547,14 @@ def worker_submit_result_bundle(
             slot_results = res_payload.get("slots") or {}
             for name in zf.namelist():
                 norm_n = name.replace("\\", "/")
-                if ".." in norm_n or norm_n.startswith("/"):
+                if ".." in norm_n or norm_n.startswith("/") or norm_n.endswith("/"):
                     continue
-                if norm_n.startswith("figures/") and not norm_n.endswith("/"):
-                    cropped_figures_map[norm_n] = zf.read(name)
+                if norm_n.startswith("figures/"):
+                    blob_data = zf.read(name)
+                    cropped_figures_map[norm_n] = blob_data
+                    audit_images_map[norm_n] = blob_data
+                elif norm_n.startswith("audit/"):
+                    audit_images_map[norm_n] = zf.read(name)
     except Exception as parse_err:
         job.status = "failed"
         job.error_message = f"Gói kết quả Worker không hợp lệ: {parse_err}"
@@ -1562,6 +1569,7 @@ def worker_submit_result_bundle(
             doc=doc,
             slot_results=slot_results,
             cropped_figures_map=cropped_figures_map,
+            audit_images_map=audit_images_map,
         )
         node = db.execute(select(WorkerNodeDB).filter_by(id=worker_id)).scalar_one_or_none()
         if node:

@@ -32,15 +32,43 @@ import platform
 import re
 import secrets
 import shutil
+import site
 import socket
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+import urllib.request
 import zipfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+
+def _register_nvidia_dll_dirs() -> None:
+    """Đăng ký thư mục DLL CUDA/cuDNN trong `.venv/Lib/site-packages/nvidia/*/bin` trên Windows cho ONNX Runtime GPU."""
+    if os.name != "nt":
+        return
+    try:
+        candidates = list(site.getsitepackages() or [])
+    except Exception:
+        candidates = []
+    for sp in candidates:
+        nv_root = Path(sp) / "nvidia"
+        if not nv_root.exists():
+            continue
+        for bin_dir in nv_root.glob("*/bin"):
+            b_str = str(bin_dir)
+            if b_str not in os.environ.get("PATH", ""):
+                os.environ["PATH"] = b_str + os.pathsep + os.environ.get("PATH", "")
+            if hasattr(os, "add_dll_directory"):
+                try:
+                    os.add_dll_directory(b_str)
+                except OSError:
+                    pass
+
+
+_register_nvidia_dll_dirs()
 
 
 def _query_nvidia_smi() -> Optional[Dict[str, Any]]:
@@ -575,8 +603,111 @@ def _verify_paddle_ocr_sanity(ocr_engine: Any) -> bool:
         return True
 
 
+class VietOcrOnnxRecognizer:
+    """
+    Bộ nhận diện chữ tiếng Việt chuẩn đủ 229 ký tự Việt/Anh (VGG-Transformer Apache-2.0 thuần ONNX).
+    Khắc phục triệt để lỗi mất ~60 ký tự dấu ghép (`ề, ệ, ễ, ế, ố, ộ, ở, ớ, ứ, ả`) của PaddleOCR PP-OCRv5/v6
+    mà không cần cài PyTorch ~2.5 GB.
+    """
+
+    _HF_BASE = "https://huggingface.co/dzngo/vietocr-models/resolve/main/vietocr"
+
+    def __init__(self, prefer_gpu: bool = False) -> None:
+        self.prefer_gpu = prefer_gpu
+        self._enc = None
+        self._dec = None
+        self._vocab: List[str] = []
+        self._ready = False
+        self._init_lock = threading.Lock()
+
+    def ensure_loaded(self) -> bool:
+        if self._ready:
+            return True
+        with self._init_lock:
+            if self._ready:
+                return True
+            try:
+                import onnxruntime as ort
+
+                if self.prefer_gpu and hasattr(ort, "preload_dlls"):
+                    try:
+                        ort.preload_dlls(cuda=True, cudnn=True)
+                    except Exception:
+                        pass
+
+                kit_dir = Path(__file__).resolve().parent
+                cache_root = Path(os.environ.get("HF_HOME") or (kit_dir / ".cache")) / "vietocr_onnx"
+                cache_root.mkdir(parents=True, exist_ok=True)
+                for fn in ("encoder_fp16.onnx", "decoder_fp16.onnx", "vocab.txt"):
+                    target = cache_root / fn
+                    if not target.exists() or target.stat().st_size == 0:
+                        logger.info("[VietOCR] Đang tải model ONNX tiếng Việt (%s)...", fn)
+                        tmp_dl = target.with_suffix(target.suffix + ".tmp")
+                        with urllib.request.urlopen(f"{self._HF_BASE}/{fn}", timeout=90) as resp:
+                            tmp_dl.write_bytes(resp.read())
+                        tmp_dl.replace(target)
+
+                self._vocab = (cache_root / "vocab.txt").read_text(encoding="utf-8").splitlines()
+                avail = ort.get_available_providers() or []
+                providers = (
+                    ["CUDAExecutionProvider", "CPUExecutionProvider"]
+                    if (self.prefer_gpu and "CUDAExecutionProvider" in avail)
+                    else ["CPUExecutionProvider"]
+                )
+                self._enc = ort.InferenceSession(str(cache_root / "encoder_fp16.onnx"), providers=providers)
+                self._dec = ort.InferenceSession(str(cache_root / "decoder_fp16.onnx"), providers=providers)
+                self._ready = True
+                logger.info("[VietOCR] Sẵn sàng nhận diện dấu tiếng Việt chuẩn (providers=%s)", self._enc.get_providers())
+                return True
+            except Exception as exc:
+                logger.warning("[VietOCR] Chưa nạp được VietOCR ONNX (%s) — dùng OCR dự phòng.", exc)
+                self._ready = False
+                return False
+
+    def _infer_single_crop(self, pil_crop: Image.Image) -> str:
+        import numpy as np
+
+        w = max(32, min(512, int(round(32 * pil_crop.width / max(1, pil_crop.height)))))
+        resized = pil_crop.convert("RGB").resize((w, 32), Image.Resampling.BICUBIC)
+        try:
+            x = (np.asarray(resized, np.float32) / 255.0).transpose(2, 0, 1)[None]
+        finally:
+            resized.close()
+        enc_in_name = self._enc.get_inputs()[0].name
+        dec_in_tok = self._dec.get_inputs()[0].name
+        dec_in_mem = self._dec.get_inputs()[1].name
+        memory = self._enc.run(None, {enc_in_name: x})[0]
+        ids = [1]
+        for _ in range(160):
+            tok_arr = np.array([ids], np.int64).T
+            logits = self._dec.run(None, {dec_in_tok: tok_arr, dec_in_mem: memory})[0]
+            nxt = int(logits[0].argmax())
+            if nxt == 2:
+                break
+            ids.append(nxt)
+        return "".join(self._vocab[i] for i in ids[1:] if 0 <= i < len(self._vocab)).strip()
+
+    def recognize_crop(self, pil_crop: Image.Image) -> str:
+        if not self.ensure_loaded() or pil_crop.width < 6 or pil_crop.height < 6:
+            return ""
+        raw_w = int(round(32 * pil_crop.width / max(1, pil_crop.height)))
+        if raw_w <= 600:
+            return self._infer_single_crop(pil_crop)
+        # Dòng siêu dài (>600px ở 32px height) vượt khung vị trí encoder 512px -> tách đôi có chồng biên nhẹ
+        mid = pil_crop.width // 2
+        left = pil_crop.crop((0, 0, min(pil_crop.width, mid + 10), pil_crop.height))
+        right = pil_crop.crop((max(0, mid - 10), 0, pil_crop.width, pil_crop.height))
+        try:
+            t1 = self._infer_single_crop(left)
+            t2 = self._infer_single_crop(right)
+            return f"{t1} {t2}".strip()
+        finally:
+            left.close()
+            right.close()
+
+
 class OcrEngineManager:
-    """Khởi tạo & cache lazy bộ PaddleOCR theo ngôn ngữ + RapidLaTeXOCR."""
+    """Khởi tạo & cache lazy bộ PaddleOCR theo ngôn ngữ + VietOCR ONNX + RapidLaTeXOCR."""
 
     def __init__(self, use_gpu: bool = False, enable_latex: bool = True) -> None:
         self.use_gpu = use_gpu
@@ -584,11 +715,25 @@ class OcrEngineManager:
         self._force_paddle_cpu = False
         self._gpu_sanity_verified: Optional[bool] = None
         self._ocr_cache: Dict[str, Any] = {}
+        self._vietocr: Optional[VietOcrOnnxRecognizer] = None
+        self._vietocr_checked = False
         self._latex_engine: Any = None
         self._latex_checked = False
         self._layout_engine: Any = None
         self._layout_checked = False
         self._lock = threading.Lock()
+
+    def get_vietocr(self) -> Optional[VietOcrOnnxRecognizer]:
+        with self._lock:
+            if self._vietocr_checked:
+                return self._vietocr
+            self._vietocr_checked = True
+            rec = VietOcrOnnxRecognizer(prefer_gpu=self.use_gpu)
+            if rec.ensure_loaded():
+                self._vietocr = rec
+            else:
+                self._vietocr = None
+            return self._vietocr
 
     def _can_use_paddle_gpu(self) -> bool:
         if not self.use_gpu or self._force_paddle_cpu:
@@ -933,6 +1078,133 @@ def _box_center_inside(inner: Sequence[float], outer: Sequence[float], pad: floa
     return (float(outer[0]) - pad) <= cx <= (float(outer[2]) + pad) and (float(outer[1]) - pad) <= cy <= (float(outer[3]) + pad)
 
 
+def _clean_figure_labels(raw_labels: str) -> str:
+    """Loại bỏ ký tự nhiễu/ký hiệu đơn lẻ và khử trùng lặp nhãn OCR trên hình minh họa."""
+    if not raw_labels:
+        return ""
+    seen: set = set()
+    out: List[str] = []
+    for part in str(raw_labels).split(","):
+        tok = re.sub(r"[\ufffd\ue000-\uf8ff\u25a0-\u25cf▶◀▲▼►◄→←↔↑↓]", "", part).strip()
+        if not tok or len(tok) <= 1 or re.fullmatch(r"[\u4e00-\u9fff\W_]+", tok):
+            continue
+        low = tok.lower()
+        if low in seen:
+            continue
+        seen.add(low)
+        out.append(tok)
+    return ", ".join(out[:12])[:220]
+
+
+def _should_refine_line_with_vietocr(paddle_text: str) -> bool:
+    """Chỉ giữ kết quả Paddle trực tiếp khi dòng là công thức/ký hiệu Hy Lạp/toán học thuần túy."""
+    txt = str(paddle_text or "").strip()
+    if len(txt) < 2:
+        return False
+    if re.search(r"[∆∇∑∏∫√≤≥≈≠±×÷→←↔↑↓]", txt):
+        return False
+    alpha_chars = sum(1 for ch in txt if ch.isalpha())
+    digit_op_chars = sum(1 for ch in txt if ch.isdigit() or ch in "=<>+-*/^()[]{}")
+    if alpha_chars < 3 and digit_op_chars >= 2:
+        return False
+    return True
+
+
+def _refine_vietnamese_lines(
+    det_lines: List[Dict[str, Any]],
+    img_bytes: bytes,
+    viet_rec: Optional[VietOcrOnnxRecognizer],
+    scan_lang: str,
+    skip_boxes: Optional[Sequence[Sequence[float]]] = None,
+) -> List[Dict[str, Any]]:
+    """
+    Kết hợp tọa độ dòng `dt_polys` từ Paddle với nhận diện dấu tiếng Việt chuẩn của `VietOcrOnnxRecognizer`
+    trên các dòng văn bản thuộc ngôn ngữ `vi`/`auto`.
+    """
+    norm_lang = (scan_lang or "vi").strip().lower()
+    if viet_rec is None or norm_lang not in ("vi", "auto") or not det_lines or not img_bytes:
+        return det_lines
+    try:
+        with Image.open(io.BytesIO(img_bytes)) as raw_im:
+            rgb_im = raw_im.convert("RGB")
+            try:
+                for it in det_lines:
+                    bx = it.get("box") or [0, 0, 0, 0]
+                    if skip_boxes and any(_box_center_inside(bx, sb, pad=2) for sb in skip_boxes):
+                        continue
+                    p_txt = str(it.get("text") or "").strip()
+                    if not _should_refine_line_with_vietocr(p_txt):
+                        continue
+                    x0 = max(0, int(float(bx[0]) - 3))
+                    y0 = max(0, int(float(bx[1]) - 3))
+                    x1 = min(rgb_im.width, int(float(bx[2]) + 3))
+                    y1 = min(rgb_im.height, int(float(bx[3]) + 3))
+                    if (x1 - x0) < 12 or (y1 - y0) < 8:
+                        continue
+                    crop = rgb_im.crop((x0, y0, x1, y1))
+                    try:
+                        v_txt = viet_rec.recognize_crop(crop)
+                    finally:
+                        crop.close()
+                    if v_txt and len(v_txt) >= max(2, int(len(p_txt) * 0.55)):
+                        it["text"] = v_txt
+            finally:
+                rgb_im.close()
+    except Exception as exc:
+        logger.debug("[VietOCR] Line refinement skipped: %s", exc)
+    return det_lines
+
+
+def _validate_latex_formula(raw_latex: str) -> Optional[str]:
+    """
+    Hợp đồng kiểm định cấu trúc LaTeX: từ chối đầu ra cân bằng ngoặc sai, lặp token vô hạn (`n=1 n=1...`),
+    hoặc ký tự vỡ/CJK trước khi đóng gói `$...$`.
+    """
+    inner = str(raw_latex or "").strip()
+    if inner.startswith("$$") and inner.endswith("$$") and len(inner) >= 4:
+        inner = inner[2:-2].strip()
+    elif inner.startswith("$") and inner.endswith("$") and len(inner) >= 2:
+        inner = inner[1:-1].strip()
+    if len(inner) < 2 or len(inner) > 360:
+        return None
+    if inner.endswith("\\"):
+        return None
+    if re.search(r"[\u4e00-\u9fff\ufffd\ue000-\uf8ff\u25a0-\u25cf]", inner):
+        return None
+    depth = 0
+    for ch in inner:
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth < 0:
+                return None
+    if depth != 0:
+        return None
+    if re.search(r"(.{3,24}?)\s*(?:\1\s*){3,}", inner):
+        return None
+    if len(re.findall(r"[A-Za-z0-9]", inner)) < 2:
+        return None
+    return f"${inner}$"
+
+
+def _passes_ocr_quality_contract(new_text: str, existing_hint: str) -> bool:
+    """Bảo vệ văn bản gốc khỏi bị ghi đè nếu đầu ra OCR xuất hiện ký tự vỡ/mất dấu hàng loạt."""
+    hint = str(existing_hint or "").strip()
+    cand = str(new_text or "").strip()
+    if len(cand) < 12:
+        return False
+    if len(hint) < 45:
+        return True
+    corrupt_new = len(re.findall(r"[\ufffd\ue000-\uf8ff\u25a0-\u25cf]", cand))
+    corrupt_old = len(re.findall(r"[\ufffd\ue000-\uf8ff\u25a0-\u25cf]", hint))
+    if corrupt_new >= 2 and corrupt_new > corrupt_old:
+        return False
+    if len(cand) < max(20, len(hint) // 2):
+        return False
+    return True
+
+
 def _run_latex_on_png_bytes(latex_engine: Any, png_bytes: bytes) -> Optional[str]:
     if latex_engine is None or not png_bytes:
         return None
@@ -949,14 +1221,9 @@ def _run_latex_on_png_bytes(latex_engine: Any, png_bytes: bytes) -> Optional[str
                     im_rgb.close()
         if isinstance(res, tuple):
             res = res[0]
-        latex_str = str(res or "").strip()
-        if len(latex_str) >= 2:
-            if not (latex_str.startswith("$") and latex_str.endswith("$")):
-                latex_str = f"${latex_str}$"
-            return latex_str
+        return _validate_latex_formula(str(res or ""))
     except Exception:
         return None
-    return None
 
 
 def process_bundle_zip(
@@ -979,6 +1246,7 @@ def process_bundle_zip(
             raise InterruptedError("Worker aborted job before loading OCR engine.")
         progress_cb(6, "loading_ocr_model")
         ocr_eng = engines.get_paddle_ocr(scan_lang)
+        viet_rec = engines.get_vietocr() if (scan_lang or "vi").strip().lower() in ("vi", "auto") else None
         if abort_event.is_set():
             raise InterruptedError("Worker aborted job during OCR engine warmup.")
         progress_cb(8, "loading_latex_model")
@@ -1026,9 +1294,18 @@ def process_bundle_zip(
 
             elif kind == "embedded_image":
                 det_lines = _run_paddle_on_image_bytes(ocr_eng, blob)
-                joined_ocr = "\n".join(it["text"] for it in det_lines if it.get("score", 0) >= 0.55).strip()
+                img_layout = _run_layout_detection(layout_eng, blob)
+                has_layout_figure = any(
+                    lb.get("score", 0.0) >= 0.45 and lb.get("label") in ("image", "figure", "chart")
+                    for lb in img_layout
+                )
                 has_caption = bool(cap_hint and _CAPTION_RE.search(cap_hint))
-                is_dense_text = (not has_caption) and len(det_lines) >= 8 and len(joined_ocr) >= 180
+                joined_raw = "\n".join(it["text"] for it in det_lines if it.get("score", 0) >= 0.55).strip()
+                is_dense_text = (not has_caption) and (not has_layout_figure) and len(det_lines) >= 8 and len(joined_raw) >= 180
+
+                if is_dense_text and viet_rec is not None:
+                    det_lines = _refine_vietnamese_lines(det_lines, blob, viet_rec, scan_lang)
+                joined_ocr = "\n".join(it["text"] for it in det_lines if it.get("score", 0) >= 0.55).strip()
 
                 try:
                     with Image.open(io.BytesIO(blob)) as im:
@@ -1049,6 +1326,7 @@ def process_bundle_zip(
 
                 looks_like_math_strip = (
                     (not has_caption)
+                    and (not has_layout_figure)
                     and not is_dense_text
                     and 20 <= h_im <= 190
                     and 40 <= w_im <= 1200
@@ -1062,10 +1340,10 @@ def process_bundle_zip(
                 elif is_dense_text:
                     slot_results[sid] = {"resultType": "text", "text": joined_ocr}
                 else:
-                    # Hình vẽ / Biểu đồ / Mạch điện / Hóa học -> Giữ ảnh PNG + kèm nhãn chữ đọc được cho Vector
+                    # Hình vẽ / Biểu đồ / Sơ đồ khối -> Giữ ảnh PNG gốc + kèm nhãn sạch cho Vector
                     fig_rel = f"figures/{sid}_fig1.png"
                     figures_to_write[fig_rel] = png_fig
-                    short_labels = ", ".join(it["text"] for it in det_lines[:15])
+                    short_labels = _clean_figure_labels(", ".join(it["text"] for it in det_lines[:15]))
                     slot_results[sid] = {
                         "resultType": "figure",
                         "text": "",
@@ -1074,7 +1352,7 @@ def process_bundle_zip(
                             "width": w_im,
                             "height": h_im,
                             "caption": cap_hint or f"Hình minh họa #{idx + 1}",
-                            "labels": short_labels[:240],
+                            "labels": short_labels,
                             "description": "",
                         }],
                     }
@@ -1091,8 +1369,9 @@ def process_bundle_zip(
                     except Exception:
                         page_pil = None
 
-                    # Tách riêng các vùng Hình vẽ (Figure / image / chart), Tiêu đề (title) và Công thức (formula)
+                    # Tách riêng vùng Hình vẽ (Figure / image / chart), Ảnh kiểm duyệt tràn/phụ, Tiêu đề & Công thức
                     figure_boxes: List[Dict[str, Any]] = []
+                    audit_only_boxes: List[Dict[str, Any]] = []
                     title_boxes: List[List[float]] = []
                     formula_boxes: List[List[float]] = []
                     figure_title_lines: List[Dict[str, Any]] = []
@@ -1105,8 +1384,12 @@ def process_bundle_zip(
                             lbl = lb["label"]
                             bx = lb["box"]
                             bw, bh = bx[2] - bx[0], bx[3] - bx[1]
-                            if lbl in ("image", "figure", "chart") and bw >= 70 and bh >= 70 and ((bw * bh) / page_area) < 0.88:
-                                figure_boxes.append(lb)
+                            if lbl in ("image", "figure", "chart") and bw >= 70 and bh >= 70:
+                                if ((bw * bh) / page_area) < 0.88:
+                                    figure_boxes.append(lb)
+                                else:
+                                    # Ảnh >= 88% trang vẫn phải đưa vào diện kiểm duyệt NSFW
+                                    audit_only_boxes.append(lb)
                             elif lbl in ("doc_title", "paragraph_title"):
                                 title_boxes.append(bx)
                             elif lbl in ("formula", "equation"):
@@ -1114,27 +1397,33 @@ def process_bundle_zip(
                             elif lbl == "figure_title":
                                 figure_title_lines.append({"box": bx, "label": lbl})
 
-                    # Crop gọn từng Hình vẽ nằm trên trang scan + khớp chú thích + gom từ khóa trong hình
+                    def _save_crop_to_map(target_key: str, bx_coords: Sequence[float], fmt: str = "PNG") -> Tuple[int, int]:
+                        if page_pil is None:
+                            return 0, 0
+                        crop_rect = (
+                            max(0, int(bx_coords[0] - 4)),
+                            max(0, int(bx_coords[1] - 4)),
+                            min(page_pil.width, int(bx_coords[2] + 4)),
+                            min(page_pil.height, int(bx_coords[3] + 4)),
+                        )
+                        f_crop = page_pil.crop(crop_rect)
+                        try:
+                            f_w, f_h = f_crop.width, f_crop.height
+                            f_buf = io.BytesIO()
+                            f_crop.save(f_buf, format=fmt)
+                            figures_to_write[target_key] = f_buf.getvalue()
+                            return f_w, f_h
+                        finally:
+                            f_crop.close()
+
+                    # Crop gọn từng Hình vẽ nằm trên trang + gom từ khóa sạch
                     cropped_figs: List[Dict[str, Any]] = []
                     if page_pil is not None and figure_boxes:
                         figure_boxes.sort(key=lambda b: (b["box"][1], b["box"][0]))
                         for f_i, fb in enumerate(figure_boxes[:4]):
                             bx = fb["box"]
-                            crop_rect = (
-                                max(0, int(bx[0] - 4)),
-                                max(0, int(bx[1] - 4)),
-                                min(page_pil.width, int(bx[2] + 4)),
-                                min(page_pil.height, int(bx[3] + 4)),
-                            )
-                            f_crop = page_pil.crop(crop_rect)
-                            try:
-                                f_w, f_h = f_crop.width, f_crop.height
-                                f_buf = io.BytesIO()
-                                f_crop.save(f_buf, format="PNG")
-                                fig_rel = f"figures/{sid}_fig{f_i + 1}.png"
-                                figures_to_write[fig_rel] = f_buf.getvalue()
-                            finally:
-                                f_crop.close()
+                            fig_rel = f"figures/{sid}_fig{f_i + 1}.png"
+                            f_w, f_h = _save_crop_to_map(fig_rel, bx, fmt="PNG")
 
                             inner_labels = [
                                 it["text"]
@@ -1154,46 +1443,72 @@ def process_bundle_zip(
                                 "width": f_w,
                                 "height": f_h,
                                 "caption": cap_found or f"Hình minh họa trang {slot.get('pageNumber', '')} (#{f_i + 1})",
-                                "labels": ", ".join(inner_labels[:15])[:240],
+                                "labels": _clean_figure_labels(", ".join(inner_labels[:15])),
                                 "description": "",
                             })
+                        for ov_i, fb_ov in enumerate(figure_boxes[4:10]):
+                            _save_crop_to_map(f"audit/{sid}_ov{ov_i + 1}.jpg", fb_ov["box"], fmt="JPEG")
+
+                    for a_i, ab in enumerate(audit_only_boxes[:4]):
+                        _save_crop_to_map(f"audit/{sid}_lg{a_i + 1}.jpg", ab["box"], fmt="JPEG")
+
+                    # Tách kiểm duyệt NSFW độc lập khỏi Layout: luôn đính kèm bản nén trang scan/trang có ảnh lớn để server hậu kiểm
+                    if page_pil is not None and (mode == "full_page_replace" or not cropped_figs or audit_only_boxes):
+                        audit_im = page_pil.copy()
+                        try:
+                            if max(audit_im.width, audit_im.height) > 960:
+                                audit_im.thumbnail((960, 960), Image.Resampling.LANCZOS)
+                            abuf = io.BytesIO()
+                            audit_im.save(abuf, format="JPEG", quality=80)
+                            figures_to_write[f"audit/{sid}_page.jpg"] = abuf.getvalue()
+                        finally:
+                            audit_im.close()
+
+                    def _crop_math_box(bx_coords: Sequence[float]) -> Optional[str]:
+                        if page_pil is None or latex_eng is None:
+                            return None
+                        f_rect = (
+                            max(0, int(bx_coords[0] - 6)),
+                            max(0, int(bx_coords[1] - 6)),
+                            min(page_pil.width, int(bx_coords[2] + 6)),
+                            min(page_pil.height, int(bx_coords[3] + 6)),
+                        )
+                        c_buf = io.BytesIO()
+                        cropped_m = page_pil.crop(f_rect)
+                        expanded_m = None
+                        try:
+                            expanded_m = ImageOps.expand(cropped_m, border=10, fill=(255, 255, 255))
+                            expanded_m.save(c_buf, format="PNG")
+                        finally:
+                            for obj in (expanded_m, cropped_m):
+                                if obj is not None:
+                                    try:
+                                        obj.close()
+                                    except Exception:
+                                        pass
+                        return _run_latex_on_png_bytes(latex_eng, c_buf.getvalue())
 
                     if mode == "figure_and_formula_augment":
-                        extra_labels = ", ".join(it["text"] for it in det_lines[:12] if len(it["text"]) <= 35)
+                        # Chế độ bổ sung trên trang chữ sạch: KHÔNG chèn trùng [Từ khóa sơ đồ...] và KHÔNG ghi đè văn bản gốc
                         slot_results[sid] = {
-                            "resultType": "text",
-                            "text": f"[Từ khóa sơ đồ trang {slot.get('pageNumber', '')}: {extra_labels}]" if extra_labels else "",
+                            "resultType": "figure" if cropped_figs else "text",
+                            "text": "",
                             "figures": cropped_figs,
                         }
                     else:
-                        def _crop_math_box(bx_coords: Sequence[float]) -> Optional[str]:
-                            if page_pil is None or latex_eng is None:
-                                return None
-                            f_rect = (
-                                max(0, int(bx_coords[0] - 6)),
-                                max(0, int(bx_coords[1] - 6)),
-                                min(page_pil.width, int(bx_coords[2] + 6)),
-                                min(page_pil.height, int(bx_coords[3] + 6)),
+                        fig_box_coords = [fb["box"] for fb in figure_boxes]
+                        if viet_rec is not None:
+                            det_lines = _refine_vietnamese_lines(
+                                det_lines,
+                                blob,
+                                viet_rec,
+                                scan_lang,
+                                skip_boxes=fig_box_coords + formula_boxes,
                             )
-                            c_buf = io.BytesIO()
-                            cropped_m = page_pil.crop(f_rect)
-                            expanded_m = None
-                            try:
-                                expanded_m = ImageOps.expand(cropped_m, border=10, fill=(255, 255, 255))
-                                expanded_m.save(c_buf, format="PNG")
-                            finally:
-                                for obj in (expanded_m, cropped_m):
-                                    if obj is not None:
-                                        try:
-                                            obj.close()
-                                        except Exception:
-                                            pass
-                            return _run_latex_on_png_bytes(latex_eng, c_buf.getvalue())
 
                         repaired_lines: List[str] = []
                         math_converted = 0
                         handled_formula_idx: set = set()
-                        fig_box_coords = [fb["box"] for fb in figure_boxes]
 
                         for it in det_lines:
                             t_txt = it["text"]
@@ -1202,7 +1517,7 @@ def process_bundle_zip(
                             # Bỏ text rời bên trong vùng Figure đã được crop giữ ảnh gốc
                             if fig_box_coords and any(_box_center_inside(bx, fb, pad=2) for fb in fig_box_coords):
                                 continue
-                            # Chèn formula LaTeX khớp vị trí dọc (thay thế dòng OCR rác nằm trong hộp công thức)
+                            # Chỉ chuyển sang LaTeX cho hộp công thức thật sự được LayoutDetection khoanh vùng
                             matched_f_idx = next(
                                 (fi for fi, fbx in enumerate(formula_boxes) if _box_center_inside(bx, fbx, pad=6)),
                                 None,
@@ -1216,27 +1531,6 @@ def process_bundle_zip(
                                         math_converted += 1
                                         continue
                                 else:
-                                    continue
-
-                            bw = float(bx[2] - bx[0])
-                            bh = float(bx[3] - bx[1])
-                            vi_prose_words = len(re.findall(r"\b[a-zA-Z]*[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ][a-zA-Zà-ỹ]{1,}\b", t_txt, flags=re.IGNORECASE))
-                            has_math_signal = bool(re.search(r"[∫∑∏√∂∇≈≠≤≥∈∀∃±÷×]|\\frac|\^|_\{", t_txt))
-                            is_math_line = (
-                                page_pil is not None
-                                and latex_eng is not None
-                                and math_converted < 6
-                                and 40 <= bw <= page_pil.width * 0.85
-                                and 18 <= bh <= 150
-                                and has_math_signal
-                                and vi_prose_words < 2
-                                and len(t_txt) <= 85
-                            )
-                            if is_math_line:
-                                ltx = _crop_math_box(bx)
-                                if ltx:
-                                    repaired_lines.append(ltx)
-                                    math_converted += 1
                                     continue
 
                             if sc >= 0.45:
@@ -1255,7 +1549,7 @@ def process_bundle_zip(
                                     math_converted += 1
 
                         joined_ocr = "\n".join(repaired_lines).strip()
-                        final_txt = joined_ocr if len(joined_ocr) >= max(20, len(existing_hint) // 2) else (existing_hint or joined_ocr)
+                        final_txt = joined_ocr if _passes_ocr_quality_contract(joined_ocr, existing_hint) else (existing_hint or joined_ocr)
                         slot_results[sid] = {
                             "resultType": "text",
                             "text": final_txt,
@@ -1380,10 +1674,11 @@ def main() -> None:
     hb_thread = threading.Thread(target=_heartbeat_loop, daemon=True)
     hb_thread.start()
 
-    # Tự động tải trước toàn bộ model OCR, Layout & LaTeX ngay khi khởi chạy để sẵn sàng 100% khi nhận việc
+    # Tự động tải trước toàn bộ model OCR, VietOCR ONNX, Layout & LaTeX ngay khi khởi chạy
     if not args.once:
-        logger.info("[Prewarm] Đang kiểm tra & tải sẵn model PaddleOCR + PP-DocLayout + RapidLaTeXOCR...")
+        logger.info("[Prewarm] Đang kiểm tra & tải sẵn model PaddleOCR + VietOCR ONNX + PP-DocLayout + RapidLaTeXOCR...")
         engines.get_paddle_ocr("vi")
+        engines.get_vietocr()
         engines.get_layout_detector()
         engines.get_latex_ocr()
         logger.info("[Prewarm] Đã sẵn sàng xử lý trên %s!", hw["device_type"].upper())
