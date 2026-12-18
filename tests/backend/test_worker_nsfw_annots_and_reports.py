@@ -951,6 +951,75 @@ class TestWorkerNsfwAnnotsAndReports(unittest.TestCase):
             finally:
                 db.close()
 
+    def test_10_worker_gpu_kernel_and_ocr_sanity_gate(self) -> None:
+        if not (_has_real_pkg("PIL", "Image") and _HAS_HTTPX):
+            self.skipTest("PIL + httpx required to load quizgen_worker module")
+        import importlib.util
+        import types
+
+        w_path = ROOT_DIR / "services" / "document-service" / "src" / "worker_kit" / "quizgen_worker.py"
+        spec = importlib.util.spec_from_file_location("quizgen_worker_mod_t10", str(w_path))
+        qw = importlib.util.module_from_spec(spec)
+        assert spec and spec.loader
+        spec.loader.exec_module(qw)
+
+        # 1. Zero-tensor Paddle CUDA runtime (e.g. Pascal SM 6.1) must fall back safely to CPU
+        class _FakeTensor:
+            def __init__(self, v: float) -> None:
+                self._v = v
+
+            def __add__(self, other: "_FakeTensor") -> "_FakeTensor":
+                return _FakeTensor(self._v + other._v)
+
+            def sum(self) -> "_FakeTensor":
+                return self
+
+            def item(self) -> float:
+                return self._v
+
+        fake_paddle = types.SimpleNamespace(
+            device=types.SimpleNamespace(
+                is_compiled_with_cuda=lambda: True,
+                cuda=types.SimpleNamespace(get_device_capability=lambda: (6, 1)),
+            ),
+            set_device=lambda d: None,
+            ones=lambda shape: _FakeTensor(0.0),
+        )
+        with (
+            patch.dict(sys.modules, {"paddle": fake_paddle}),
+            patch.object(qw, "_PADDLE_CUDA_RUNTIME_CHECKED", None),
+            patch.object(qw, "_detect_nvidia_gpu", return_value=("NVIDIA GeForce GTX 1050 Ti", "581.57", 4096)),
+        ):
+            ok, reason = qw._get_paddle_cuda_runtime_status()
+            self.assertFalse(ok)
+            self.assertIn("6.1", reason)
+            hw = qw.detect_hardware_profile(prefer_gpu=True, worker_token="qgw_tok")
+            self.assertEqual(hw["device_type"], "cpu")
+            self.assertIn("CPU fallback", str(hw["gpu_name"]))
+
+        # 2. OCR sanity gate must reject gibberish and trigger CPU fallback in OcrEngineManager
+        class _FakeEngine:
+            def __init__(self, device: str = "cpu", **kwargs: object) -> None:
+                self.device = device
+
+            def predict(self, arr: object) -> list:
+                if self.device.startswith("gpu"):
+                    return [{"rec_texts": ["縣迹桑äん"], "rec_scores": [0.9]}]
+                return [{"rec_texts": ["QuizGen 2026"], "rec_scores": [0.98]}]
+
+        fake_paddleocr_mod = types.SimpleNamespace(PaddleOCR=_FakeEngine, LayoutDetection=object)
+        with (
+            patch.dict(sys.modules, {"paddleocr": fake_paddleocr_mod}),
+            patch.object(qw, "_get_paddle_cuda_runtime_status", return_value=(True, "")),
+            patch.object(qw, "_prepare_bgr_for_inference", return_value=(b"fake-arr", 1.0, 1.0)),
+        ):
+            mgr = qw.OcrEngineManager(use_gpu=True, enable_latex=False)
+            eng = mgr.get_paddle_ocr("vi")
+            self.assertIsNotNone(eng)
+            self.assertEqual(eng.device, "cpu")
+            self.assertTrue(mgr._force_paddle_cpu)
+            self.assertFalse(mgr._can_use_paddle_gpu())
+
 
 if __name__ == "__main__":
     unittest.main()
