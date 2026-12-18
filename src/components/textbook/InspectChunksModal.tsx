@@ -40,9 +40,47 @@ export interface InspectChunksModalProps {
   onRefresh?: () => void | Promise<void>;
 }
 
-export const renderFormattedBlock = (rawBlock: string, keyPrefix: string): React.ReactNode => {
+interface InlineChunkImageEntry {
+  img: ChunkReaderImage;
+  origIndex: number;
+  src: string;
+}
+
+const stripTrailingFigureIndexCollision = (haystack: string, needle: string): boolean => {
+  if (!haystack || !needle) return false;
+  const h = haystack.toLowerCase().trim();
+  const n = needle.toLowerCase().trim();
+  if (h === n) return true;
+  let pos = 0;
+  while ((pos = h.indexOf(n, pos)) !== -1) {
+    const afterChar = h[pos + n.length] || '';
+    // Tránh khớp nhầm "hình minh họa #5" vào "hình minh họa #50"
+    if (!/\d$/.test(n) || !/\d/.test(afterChar)) {
+      return true;
+    }
+    pos += n.length;
+  }
+  return false;
+};
+
+const buildFormattedBlockResult = (
+  rawBlock: string,
+  keyPrefix: string,
+  chunkImages?: ChunkReaderImage[],
+  onZoomImage?: (img: { url: string; caption?: string }) => void,
+  chunkIdx: number = 0
+): { nodes: React.ReactNode[]; usedImageIndices: Set<number> } => {
   const lines = rawBlock.split('\n');
   const out: React.ReactNode[] = [];
+  const usedImageIndices = new Set<number>();
+  const resolvedImages: InlineChunkImageEntry[] = (chunkImages || [])
+    .map((img, origIndex) => ({
+      img,
+      origIndex,
+      src: resolveImageUrl(img.url || ''),
+    }))
+    .filter((entry) => Boolean(entry.src));
+  const figTagCount = lines.filter((l) => l.trim().startsWith('[HÌNH VẼ:')).length;
   let i = 0;
 
   while (i < lines.length) {
@@ -52,18 +90,81 @@ export const renderFormattedBlock = (rawBlock: string, keyPrefix: string): React
       continue;
     }
 
-    // Thẻ mô tả hình vẽ từ Worker/Parser -> hiển thị badge tinh gọn thay cho raw tag thô
+    // Thẻ mô tả hình vẽ từ Worker/Parser -> ghép ảnh thật inline đúng vị trí nếu có trong chunkImages
     if (trimmed.startsWith('[HÌNH VẼ:')) {
-      const inner = trimmed.slice(1, -1);
-      out.push(
-        <div
-          key={`${keyPrefix}-figtag-${i}`}
-          className="my-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-teal-50/80 border border-teal-200/80 text-[11px] text-[#008689] font-medium"
-        >
-          <ImageIcon className="w-3.5 h-3.5 shrink-0" />
-          <span>{inner}</span>
-        </div>
-      );
+      const inner = trimmed.endsWith(']') ? trimmed.slice(1, -1) : trimmed.slice(1);
+      const body = inner.replace(/^HÌNH VẼ:\s*/i, '').trim();
+      const segs = body.split('|').map((s) => s.trim()).filter(Boolean);
+      const captionPart = segs[0] || '';
+      const extraMeta = segs.slice(1).join(' • ');
+
+      let matched: InlineChunkImageEntry | undefined;
+      if (resolvedImages.length > 0) {
+        matched =
+          resolvedImages.find(
+            (e) =>
+              !usedImageIndices.has(e.origIndex) &&
+              (e.img.caption || '').trim().toLowerCase() === captionPart.toLowerCase()
+          ) ||
+          resolvedImages.find(
+            (e) =>
+              !usedImageIndices.has(e.origIndex) &&
+              stripTrailingFigureIndexCollision(captionPart, (e.img.caption || '').trim())
+          ) ||
+          resolvedImages.find(
+            (e) =>
+              !usedImageIndices.has(e.origIndex) &&
+              stripTrailingFigureIndexCollision((e.img.caption || '').trim(), captionPart)
+          ) ||
+          (figTagCount === 1
+            ? resolvedImages.find((e) => !usedImageIndices.has(e.origIndex))
+            : undefined);
+      }
+
+      if (matched) {
+        usedImageIndices.add(matched.origIndex);
+        const capText = matched.img.caption || captionPart || 'Hình minh họa';
+        out.push(
+          <div
+            key={`${keyPrefix}-inline-fig-${i}`}
+            className="my-2.5 rounded-xl border border-slate-200 bg-slate-50/90 overflow-hidden max-w-xl"
+          >
+            <button
+              type="button"
+              data-testid={`textbook-inspect-zoom-img-btn-${chunkIdx}-${matched.origIndex}`}
+              onClick={() => onZoomImage?.({ url: matched!.src, caption: capText })}
+              className="w-full block text-left cursor-pointer group"
+              title="Bấm để phóng to hình minh họa"
+            >
+              <img
+                src={matched.src}
+                alt={capText}
+                loading="lazy"
+                className="w-full max-h-64 object-contain bg-white p-2"
+              />
+              <div className="px-3 py-2 bg-slate-50 border-t border-slate-200/80 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[11.5px] font-semibold text-slate-800 truncate">{capText}</div>
+                  {extraMeta && (
+                    <div className="text-[10.5px] text-slate-500 line-clamp-2 mt-0.5">{extraMeta}</div>
+                  )}
+                </div>
+                <ZoomIn className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#008689] shrink-0" />
+              </div>
+            </button>
+          </div>
+        );
+      } else {
+        out.push(
+          <div
+            key={`${keyPrefix}-figtag-${i}`}
+            className="my-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-teal-50/80 border border-teal-200/80 text-[11px] text-[#008689] font-medium"
+          >
+            <ImageIcon className="w-3.5 h-3.5 shrink-0" />
+            <span>{inner}</span>
+          </div>
+        );
+      }
       i += 1;
       continue;
     }
@@ -161,7 +262,17 @@ export const renderFormattedBlock = (rawBlock: string, keyPrefix: string): React
     }
   }
 
-  return out;
+  return { nodes: out, usedImageIndices };
+};
+
+export const renderFormattedBlock = (
+  rawBlock: string,
+  keyPrefix: string,
+  chunkImages?: ChunkReaderImage[],
+  onZoomImage?: (img: { url: string; caption?: string }) => void,
+  chunkIdx: number = 0
+): React.ReactNode => {
+  return buildFormattedBlockResult(rawBlock, keyPrefix, chunkImages, onZoomImage, chunkIdx).nodes;
 };
 
 const CHUNK_PAGE_BATCH = 50;
@@ -403,59 +514,72 @@ export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
             </div>
           )}
 
-          {visibleItems.map((item, idx) => (
-            <div
-              key={item.chunkId || idx}
-              className="p-4 bg-white border border-slate-200/80 rounded-2xl shadow-2xs space-y-2.5"
-            >
-              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
-                <span className="text-[11px] font-bold text-[#008689] truncate">{item.chapter}</span>
-                <span className="shrink-0 px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 font-mono text-[10.5px] font-bold">
-                  Trang {item.pageNumber}
-                </span>
-              </div>
+          {visibleItems.map((item, idx) => {
+            const { nodes: blockNodes, usedImageIndices } = buildFormattedBlockResult(
+              item.text,
+              item.chunkId || `chunk-${idx}`,
+              item.images,
+              setZoomedImage,
+              idx
+            );
+            const remainingImages = Array.isArray(item.images)
+              ? item.images
+                  .map((im, imIdx) => ({ im, imIdx }))
+                  .filter(({ imIdx }) => !usedImageIndices.has(imIdx))
+              : [];
 
-              <div className="space-y-1.5">
-                {renderFormattedBlock(item.text, item.chunkId || `chunk-${idx}`)}
-              </div>
-
-              {Array.isArray(item.images) && item.images.length > 0 && (
-                <div className="pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {item.images.map((im, imIdx) => {
-                    const imgSrc = resolveImageUrl(im.url || '');
-                    if (!imgSrc) return null;
-                    return (
-                      <div
-                        key={im.id || `${idx}-img-${imIdx}`}
-                        className="group relative rounded-xl border border-slate-200 bg-slate-50 overflow-hidden"
-                      >
-                        <button
-                          type="button"
-                          data-testid={`textbook-inspect-zoom-img-btn-${idx}-${imIdx}`}
-                          onClick={() => setZoomedImage({ url: imgSrc, caption: im.caption })}
-                          className="w-full block text-left cursor-pointer"
-                          title="Bấm để phóng to hình minh họa"
-                        >
-                          <img
-                            src={imgSrc}
-                            alt={im.caption || 'Hình minh họa'}
-                            loading="lazy"
-                            className="w-full max-h-44 object-contain bg-white p-1.5"
-                          />
-                          <div className="px-2.5 py-1.5 bg-slate-50 border-t border-slate-200/70 flex items-center justify-between gap-2">
-                            <span className="text-[10.5px] text-slate-600 truncate">
-                              {im.caption || `Hình minh họa trang ${item.pageNumber}`}
-                            </span>
-                            <ZoomIn className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#008689] shrink-0" />
-                          </div>
-                        </button>
-                      </div>
-                    );
-                  })}
+            return (
+              <div
+                key={item.chunkId || idx}
+                className="p-4 bg-white border border-slate-200/80 rounded-2xl shadow-2xs space-y-2.5"
+              >
+                <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                  <span className="text-[11px] font-bold text-[#008689] truncate">{item.chapter}</span>
+                  <span className="shrink-0 px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 font-mono text-[10.5px] font-bold">
+                    Trang {item.pageNumber}
+                  </span>
                 </div>
-              )}
-            </div>
-          ))}
+
+                <div className="space-y-1.5">{blockNodes}</div>
+
+                {remainingImages.length > 0 && (
+                  <div className="pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {remainingImages.map(({ im, imIdx }) => {
+                      const imgSrc = resolveImageUrl(im.url || '');
+                      if (!imgSrc) return null;
+                      return (
+                        <div
+                          key={im.id || `${idx}-img-${imIdx}`}
+                          className="group relative rounded-xl border border-slate-200 bg-slate-50 overflow-hidden"
+                        >
+                          <button
+                            type="button"
+                            data-testid={`textbook-inspect-zoom-img-btn-${idx}-${imIdx}`}
+                            onClick={() => setZoomedImage({ url: imgSrc, caption: im.caption })}
+                            className="w-full block text-left cursor-pointer"
+                            title="Bấm để phóng to hình minh họa"
+                          >
+                            <img
+                              src={imgSrc}
+                              alt={im.caption || 'Hình minh họa'}
+                              loading="lazy"
+                              className="w-full max-h-44 object-contain bg-white p-1.5"
+                            />
+                            <div className="px-2.5 py-1.5 bg-slate-50 border-t border-slate-200/70 flex items-center justify-between gap-2">
+                              <span className="text-[10.5px] text-slate-600 truncate">
+                                {im.caption || `Hình minh họa trang ${item.pageNumber}`}
+                              </span>
+                              <ZoomIn className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#008689] shrink-0" />
+                            </div>
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
 
           {!isFetchingChunks && visibleCount < filteredItems.length && (
             <div className="pt-1 flex justify-center">

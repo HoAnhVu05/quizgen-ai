@@ -177,16 +177,31 @@ def _extract_docx_ordered_media_slots(
                         next_ctx = body_para_texts[j][:80]
                         break
 
-                # Tìm tất cả rId nằm trong blip (drawing) hoặc imagedata (VML / MathType)
+                # Chỉ duyệt `<mc:Choice>` bên trong `<mc:AlternateContent>` (tránh nhân đôi slot ảnh từ `<mc:Fallback>`)
                 found_rids: List[Tuple[str, bool]] = []
-                for el in block.iter():
-                    ln = _local_tag(el)
-                    is_ole = ln in ("imagedata", "OLEObject")
+                seen_rids_in_block: set = set()
+
+                def _walk_media_rids(node: Any) -> None:
+                    ln = _local_tag(node)
+                    if ln == "AlternateContent":
+                        choice_el = next((ch for ch in node if _local_tag(ch) == "Choice"), None)
+                        target_children = [choice_el] if choice_el is not None else list(node)
+                        for ch in target_children:
+                            _walk_media_rids(ch)
+                        return
                     if ln in ("blip", "imagedata", "OLEObject"):
-                        for attr_k, attr_v in el.attrib.items():
+                        is_ole = ln in ("imagedata", "OLEObject")
+                        for attr_k, attr_v in node.attrib.items():
                             ak = attr_k.rsplit("}", 1)[-1]
                             if ak in ("embed", "id") and attr_v in rels_map:
-                                found_rids.append((attr_v, is_ole))
+                                key_pair = (attr_v, is_ole)
+                                if key_pair not in seen_rids_in_block:
+                                    seen_rids_in_block.add(key_pair)
+                                    found_rids.append(key_pair)
+                    for ch in node:
+                        _walk_media_rids(ch)
+
+                _walk_media_rids(block)
 
                 for rid, is_ole in found_rids:
                     media_path = rels_map.get(rid, "")
