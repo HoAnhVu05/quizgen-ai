@@ -166,6 +166,8 @@ export function useTextbookDocuments({
   onShowToastRef.current = onShowToast;
   const textbooksRef = useRef<TextbookFile[]>(textbooks);
   textbooksRef.current = textbooks;
+  const libraryTextbooksRef = useRef<TextbookFile[]>(libraryTextbooks);
+  libraryTextbooksRef.current = libraryTextbooks;
   const pendingPollCountRef = useRef<number>(0);
   const planCodeUpper = String(subscriptionInfo?.plan_code || 'FREE').trim().toUpperCase();
   const isFreePlan = subscriptionInfo ? Boolean(subscriptionInfo.is_free) || planCodeUpper === 'FREE' : true;
@@ -320,15 +322,21 @@ export function useTextbookDocuments({
     void fetchUploadGuardStatus();
   }, [fetchDocuments, fetchUploadGuardStatus]);
 
-  const hasPendingDocs = textbooks.some(
-    (b) =>
-      b.status === 'screening' ||
-      b.status === 'uploading' ||
-      b.status === 'extracting' ||
-      b.status === 'embedding' ||
-      b.workerStatus === 'queued' ||
-      b.workerStatus === 'processing'
-  );
+  const patchBookAcrossLists = useCallback((docId: string, patch: Partial<TextbookFile>) => {
+    setTextbooks((prev) => prev.map((b) => (b.id === docId ? { ...b, ...patch } : b)));
+    setLibraryTextbooks((prev) => prev.map((b) => (b.id === docId ? { ...b, ...patch } : b)));
+    setInspectingBook((prev) => (prev && prev.id === docId ? { ...prev, ...patch } : prev));
+  }, []);
+
+  const isDocActiveOrQueued = (b: TextbookFile) =>
+    b.status === 'screening' ||
+    b.status === 'uploading' ||
+    b.status === 'extracting' ||
+    b.status === 'embedding' ||
+    b.workerStatus === 'queued' ||
+    b.workerStatus === 'processing';
+
+  const hasPendingDocs = textbooks.some(isDocActiveOrQueued) || libraryTextbooks.some(isDocActiveOrQueued);
 
   useEffect(() => {
     const waitingBook = textbooks.find(
@@ -357,15 +365,14 @@ export function useTextbookDocuments({
     const runPoll = async () => {
       if (cancelled) return;
       pendingPollCountRef.current += 1;
-      const activePending = textbooksRef.current.filter(
-        (b) =>
-          b.status === 'screening' ||
-          b.status === 'uploading' ||
-          b.status === 'extracting' ||
-          b.status === 'embedding' ||
-          b.workerStatus === 'queued' ||
-          b.workerStatus === 'processing'
-      );
+      const mergedMap = new Map<string, TextbookFile>();
+      for (const b of textbooksRef.current) {
+        if (isDocActiveOrQueued(b)) mergedMap.set(b.id, b);
+      }
+      for (const b of libraryTextbooksRef.current) {
+        if (isDocActiveOrQueued(b) && !mergedMap.has(b.id)) mergedMap.set(b.id, b);
+      }
+      const activePending = Array.from(mergedMap.values());
       let anyFinished = false;
       for (const book of activePending) {
         if (cancelled) return;
@@ -433,7 +440,7 @@ export function useTextbookDocuments({
                 workerStage: nextWorkerStage,
                 workerCompletedAt: nextWorkerCompletedAt,
               };
-              setTextbooks((prev) => prev.map((b) => (b.id === book.id ? patchedBook : b)));
+              patchBookAcrossLists(book.id, patchedBook);
               if (nextStatus === 'awaiting_ocr_confirm' && !seenOcrConfirmIdsRef.current.has(book.id)) {
                 seenOcrConfirmIdsRef.current.add(book.id);
                 setOcrConfirmBook(patchedBook);
@@ -472,7 +479,7 @@ export function useTextbookDocuments({
       cancelled = true;
       if (timerId) clearTimeout(timerId);
     };
-  }, [hasPendingDocs, fetchDocuments, fetchUploadGuardStatus]);
+  }, [hasPendingDocs, fetchDocuments, fetchUploadGuardStatus, patchBookAcrossLists]);
 
   const handleUploadFiles = async (
     files: File[],
@@ -733,7 +740,7 @@ export function useTextbookDocuments({
       setInspectingChunkItems(parsed.items);
       setInspectingChunks(previews);
       if (Object.keys(parsed.patchedMeta).length > 0) {
-        setInspectingBook((prev) => (prev && prev.id === book.id ? { ...prev, ...parsed.patchedMeta } : prev));
+        patchBookAcrossLists(book.id, parsed.patchedMeta);
       }
     } catch {
       setInspectingChunkItems([]);

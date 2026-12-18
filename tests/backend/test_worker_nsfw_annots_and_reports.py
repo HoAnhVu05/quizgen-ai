@@ -1023,6 +1023,104 @@ class TestWorkerNsfwAnnotsAndReports(unittest.TestCase):
             self.assertTrue(mgr._force_paddle_cpu)
             self.assertFalse(mgr._can_use_paddle_gpu())
 
+    def test_11_latex_contract_and_figure_label_cleanup(self) -> None:
+        if not (_has_real_pkg("PIL", "Image") and _HAS_HTTPX):
+            self.skipTest("PIL + httpx required to load quizgen_worker module")
+        import importlib.util
+
+        w_path = ROOT_DIR / "services" / "document-service" / "src" / "worker_kit" / "quizgen_worker.py"
+        spec = importlib.util.spec_from_file_location("quizgen_worker_mod_t11", str(w_path))
+        qw = importlib.util.module_from_spec(spec)
+        assert spec and spec.loader
+        spec.loader.exec_module(qw)
+
+        # Runaway repetition, unbalanced braces, and mojibake must be rejected
+        self.assertIsNone(qw._validate_latex_formula("\\mathbb{E}=\\operatorname{PT}(n=1 n=1 n=1 n=1 n=1)"))
+        self.assertIsNone(qw._validate_latex_formula("\\frac{a}{b"))
+        self.assertIsNone(qw._validate_latex_formula("x \\"))
+        self.assertIsNone(qw._validate_latex_formula("十 a+b"))
+        self.assertEqual(qw._validate_latex_formula("$$\\Delta G = \\Delta H - T\\Delta S$$"), "$\\Delta G = \\Delta H - T\\Delta S$")
+        self.assertEqual(qw._validate_latex_formula("E = mc^2"), "$E = mc^2$")
+
+        # Figure label cleanup must drop lone CJK/symbol noise and deduplicate tokens
+        cleaned = qw._clean_figure_labels("十, ▶, NO, O3, NO, O3, ▭, Activation energy")
+        self.assertEqual(cleaned, "NO, O3, Activation energy")
+
+        # OCR quality guard rejects replacement/box corruption when clean digital hint exists
+        hint = "Chương 7: Động hóa học và các yếu tố ảnh hưởng đến tốc độ phản ứng hóa học cơ bản."
+        self.assertFalse(qw._passes_ocr_quality_contract("Ch-ng 7: ▭t=o ▭t ãkã " + hint, hint))
+        self.assertTrue(qw._passes_ocr_quality_contract("Chương 7: Động hóa học và cân bằng hóa học tốc độ phản ứng.", hint))
+
+    def test_12_clean_digital_pdf_preserved_and_full_page_nsfw_audited(self) -> None:
+        if not (_HAS_FASTAPI and _HAS_PIL and _HAS_FITZ):
+            self.skipTest("FastAPI + PIL + PyMuPDF required for digital PDF & full-page audit test")
+        from PIL import Image, ImageDraw
+        import importlib.util
+        import fitz
+
+        # 1) Clean digital PDF with math symbols (ΔG = ΔH - TΔS) must stay figure_and_formula_augment, NOT full_page_replace
+        pdf_doc = fitz.open()
+        pg = pdf_doc.new_page()
+        pg.insert_text(
+            (50, 80),
+            "Chuong 7: Dong hoa hoc. Dieu kien de phan ung dien ra tu nhien: dG = dH - T*dS < 0.\n"
+            "Toc do phan ung phu thuoc nong do, nhiet do, ap suat va chat xuc tac trong binh.",
+        )
+        pdf_bytes = pdf_doc.tobytes()
+        pdf_doc.close()
+
+        pages_in = [{"page_number": 1, "text": "Chuong 7: Dong hoa hoc. Dieu kien de phan ung dien ra tu nhien: dG = dH - T*dS < 0. Toc do phan ung phu thuoc nong do, nhiet do, ap suat.", "images": []}]
+        with patch("services.document-service.src.pdf_semantic_helper.assess_page_selective_vision_need", return_value=True):
+            raw_slots, slots = self.bundle_builder._extract_pdf_hard_page_slots(pdf_bytes, pages_in)
+        if slots:
+            self.assertEqual(slots[0]["mode"], "figure_and_formula_augment")
+            self.assertNotEqual(raw_slots[0]["text"].strip(), "[[MEDIA_SLOT:pdf_p_0001]]")
+
+        # 2) apply_worker_patch_to_slots strips legacy duplicate diagram keyword dumps & arrow noise
+        cleaned_lbl = self.bundle_builder._clean_figure_labels("十, Stability, NO, O3, NO, O3, ←ree")
+        self.assertEqual(cleaned_lbl, "Stability, NO, O3, ree")
+
+        # 3) Worker process_bundle_zip emits audit/{sid}_page.jpg even if LayoutDetection finds 0 figures
+        if _HAS_HTTPX:
+            w_path = ROOT_DIR / "services" / "document-service" / "src" / "worker_kit" / "quizgen_worker.py"
+            spec = importlib.util.spec_from_file_location("quizgen_worker_mod_t12", str(w_path))
+            qw = importlib.util.module_from_spec(spec)
+            assert spec and spec.loader
+            spec.loader.exec_module(qw)
+
+            im = Image.new("RGB", (600, 800), (245, 210, 195))
+            buf = io.BytesIO()
+            im.save(buf, format="PNG")
+            zbuf = io.BytesIO()
+            with zipfile.ZipFile(zbuf, "w") as zf:
+                zf.writestr("slots/pdf_p_0001.png", buf.getvalue())
+                zf.writestr("manifest.json", json.dumps({
+                    "documentId": "doc-audit-12",
+                    "runId": "run-12",
+                    "scanLanguage": "vi",
+                    "totalSlots": 1,
+                    "slots": [{
+                        "slotId": "pdf_p_0001",
+                        "kind": "pdf_page",
+                        "mode": "full_page_replace",
+                        "ext": "png",
+                        "file": "slots/pdf_p_0001.png",
+                        "pageNumber": 1,
+                    }],
+                }))
+
+            class _StubMgr:
+                def get_paddle_ocr(self, lang="vi"): return None
+                def get_vietocr(self): return None
+                def get_latex_ocr(self): return None
+                def get_layout_detector(self): return None
+
+            import threading
+            out_zip = qw.process_bundle_zip(zbuf.getvalue(), _StubMgr(), threading.Event(), lambda p, s: None)
+            with zipfile.ZipFile(io.BytesIO(out_zip)) as rz:
+                self.assertIn("audit/pdf_p_0001_page.jpg", rz.namelist())
+                self.assertGreater(len(rz.read("audit/pdf_p_0001_page.jpg")), 200)
+
 
 if __name__ == "__main__":
     unittest.main()

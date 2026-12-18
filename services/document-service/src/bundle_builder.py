@@ -50,6 +50,27 @@ PARSED_CACHE_DIR = DATA_DIR / "parsed_cache"
 WORKER_BUNDLES_DIR = DATA_DIR / "worker_bundles"
 
 _SLOT_RE = re.compile(r"\[\[MEDIA_SLOT:([A-Za-z0-9_\-]+)\]\]")
+_LEGACY_DIAG_TAG_RE = re.compile(r"^\[Từ khóa sơ đồ trang[^\]]*\]$", re.IGNORECASE)
+_CORRUPT_GLYPH_RE = re.compile(r"[\ufffd\ue000-\uf8ff\u25a0-\u25cf]")
+
+
+def _clean_figure_labels(raw_labels: str) -> str:
+    """Loại bỏ ký tự nhiễu/ký hiệu đơn lẻ và khử trùng lặp nhãn OCR trên hình minh họa."""
+    if not raw_labels:
+        return ""
+    seen: set = set()
+    cleaned: List[str] = []
+    for part in str(raw_labels).split(","):
+        tok = re.sub(r"[\ufffd\ue000-\uf8ff\u25a0-\u25cf▶◀▲▼►◄→←↔↑↓]", "", part).strip()
+        # Bỏ các ký tự Hán/Nhật/Hàn đơn lẻ bị OCR nhầm từ dấu '+' hoặc trục tọa độ (vd: '十')
+        if not tok or len(tok) <= 1 or re.fullmatch(r"[\u4e00-\u9fff\W_]+", tok):
+            continue
+        low = tok.lower()
+        if low in seen:
+            continue
+        seen.add(low)
+        cleaned.append(tok)
+    return ", ".join(cleaned[:12])[:220]
 _CAPTION_HINT_RE = re.compile(
     r"(?:Hình|Sơ đồ|Biểu đồ|Đồ thị|Figure|Fig\.?|Diagram|Chart)\s+[0-9A-Za-z\.\-]+[^\n\r]{0,90}",
     re.IGNORECASE,
@@ -394,10 +415,12 @@ def _extract_pdf_hard_page_slots(
             pg_obj = doc[p_idx]
             pg_text = raw_pages[p_idx]["text"]
             ev = VietnameseLexicalScorer.assess_text(pg_text) if len(pg_text.strip()) >= 20 else {"needs_ocr": True, "corrupted_ratio": 1.0}
+            has_corrupt_glyphs = len(_CORRUPT_GLYPH_RE.findall(pg_text)) >= 2
             needs_deep_ocr = (
                 len(pg_text.strip()) < 45
                 or bool(ev.get("needs_ocr"))
                 or float(ev.get("corrupted_ratio") or 0.0) > 0.04
+                or has_corrupt_glyphs
             )
             has_images = bool(pg_obj.get_images(full=False))
             is_hard_math = False
@@ -423,7 +446,9 @@ def _extract_pdf_hard_page_slots(
 
             page_num = raw_pages[p_idx]["page_number"]
             slot_id = f"pdf_p_{page_num:04d}"
-            mode = "full_page_replace" if (needs_deep_ocr or is_hard_math) else "figure_and_formula_augment"
+            # Kiến trúc bất biến: Chỉ dùng full_page_replace khi văn bản gốc bị scan/thiếu/vỡ font;
+            # trang PDF số đã có text sạch (kể cả khi chứa công thức) luôn giữ prose gốc, chỉ bổ sung hình & công thức.
+            mode = "full_page_replace" if needs_deep_ocr else "figure_and_formula_augment"
             slot_modes = raw_pages[p_idx].setdefault("slotModes", {})
             slot_modes[slot_id] = mode
             if mode == "full_page_replace":
@@ -595,6 +620,8 @@ def apply_worker_patch_to_slots(
 
             res_kind = str(res.get("resultType") or "text").lower()
             out_text = str(res.get("text") or "").strip()
+            if not is_full_replace and out_text and _LEGACY_DIAG_TAG_RE.match(out_text):
+                out_text = ""
             figs = res.get("figures") or []
 
             # Lưu các ảnh Figure cắt gọn từ trang scan hoặc ảnh nhúng được giữ lại
@@ -605,7 +632,7 @@ def apply_worker_patch_to_slots(
                 fig_file_key = str(fig.get("file") or "")
                 fig_bytes = cropped_figures_map.get(fig_file_key)
                 cap = str(fig.get("caption") or "").strip() or f"Hình minh họa trang {page_num} (#{f_idx + 1})"
-                ocr_labels = str(fig.get("labels") or "").strip()
+                ocr_labels = _clean_figure_labels(str(fig.get("labels") or ""))
                 desc = str(fig.get("description") or "").strip()
 
                 if fig_bytes and len(fig_bytes) >= 150:
