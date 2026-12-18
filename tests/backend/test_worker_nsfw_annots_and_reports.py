@@ -1041,6 +1041,55 @@ class TestWorkerNsfwAnnotsAndReports(unittest.TestCase):
         self.assertIsNone(qw._validate_latex_formula("十 a+b"))
         self.assertEqual(qw._validate_latex_formula("$$\\Delta G = \\Delta H - T\\Delta S$$"), "$\\Delta G = \\Delta H - T\\Delta S$")
         self.assertEqual(qw._validate_latex_formula("E = mc^2"), "$E = mc^2$")
+        # Repeated RapidLaTeXOCR \boldmath hallucination must be rejected; mild syntax slips repaired cleanly
+        self.assertIsNone(
+            qw._validate_latex_formula(
+                r"\mathrm{V=-\nabla\\frac{dC_{A}}{d t}=+\frac{1}{\mathrm{\boldmath{\bf{\nabla}}}}=+\frac{1}{\mathrm{\boldmath{\boldmath{C_{D}}}}}}"
+            )
+        )
+        self.assertEqual(qw._validate_latex_formula(r"\\frac{\partialC_{A}}{dt}"), r"$\frac{\partial C_{A}}{dt}$")
+
+        # Chunker must not collide Hình minh họa #5 with #50
+        TextChunker = importlib.import_module("services.document-service.src.chunker").TextChunker
+        chs = [
+            {"page_number": 1, "text": "[HÌNH VẼ: Hình minh họa #50]", "images": []},
+            {"page_number": 1, "text": "[HÌNH VẼ: Hình minh họa #5]", "images": []},
+        ]
+        TextChunker.assign_images_to_chunks(chs, {1: [{"caption": "Hình minh họa #5"}]})
+        self.assertEqual(len(chs[0]["images"]), 0)
+        self.assertEqual(len(chs[1]["images"]), 1)
+
+        # DOCX _extract_docx_ordered_media_slots must ignore <mc:Fallback> duplicate images
+        import io, zipfile
+        from PIL import Image
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as dz:
+            im = Image.new("RGB", (180, 120), color=(240, 248, 255))
+            ib = io.BytesIO()
+            im.save(ib, format="PNG")
+            dz.writestr("word/media/image1.png", ib.getvalue())
+            dz.writestr(
+                "word/_rels/document.xml.rels",
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/>'
+                '</Relationships>',
+            )
+            dz.writestr(
+                "word/document.xml",
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
+                'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" '
+                'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+                'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+                'xmlns:v="urn:schemas-microsoft-com:vml">'
+                '<w:body><w:p><w:r><mc:AlternateContent>'
+                '<mc:Choice Requires="wps"><w:drawing><a:blip r:embed="rId1"/></w:drawing></mc:Choice>'
+                '<mc:Fallback><w:pict><v:shape><v:imagedata r:id="rId1"/></v:shape></w:pict></mc:Fallback>'
+                '</mc:AlternateContent></w:r></w:p></w:body></w:document>',
+            )
+        dedup_slots = self.bundle_builder._extract_docx_ordered_media_slots(buf.getvalue())
+        self.assertEqual(len(dedup_slots), 1)
 
         # Figure label cleanup must drop lone CJK/symbol noise and deduplicate tokens
         cleaned = qw._clean_figure_labels("十, ▶, NO, O3, NO, O3, ▭, Activation energy")

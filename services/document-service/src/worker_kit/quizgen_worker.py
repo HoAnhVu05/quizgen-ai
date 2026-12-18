@@ -1157,8 +1157,8 @@ def _refine_vietnamese_lines(
 
 def _validate_latex_formula(raw_latex: str) -> Optional[str]:
     """
-    Hợp đồng kiểm định cấu trúc LaTeX: từ chối đầu ra cân bằng ngoặc sai, lặp token vô hạn (`n=1 n=1...`),
-    hoặc ký tự vỡ/CJK trước khi đóng gói `$...$`.
+    Hợp đồng kiểm định & chuẩn hóa cấu trúc LaTeX tương thích KaTeX: từ chối đầu ra ảo giác (`\boldmath` lặp,
+    ngoặc lệch, token lặp vô hạn hoặc ký tự vỡ/CJK) và sửa các lỗi cú pháp nhẹ (`\\frac`, `\partialC`).
     """
     inner = str(raw_latex or "").strip()
     if inner.startswith("$$") and inner.endswith("$$") and len(inner) >= 4:
@@ -1170,6 +1170,27 @@ def _validate_latex_formula(raw_latex: str) -> Optional[str]:
     if inner.endswith("\\"):
         return None
     if re.search(r"[\u4e00-\u9fff\ufffd\ue000-\uefff\uf100-\uf8df\u25a0\u25a1\u25ac\u25ad\u25ae\u25af]", inner):
+        return None
+    # Chặn đầu ra ảo giác lặp \boldmath / \scriptsize / \bf đặc trưng của RapidLaTeXOCR trên ảnh quá dài
+    if len(re.findall(r"\\boldmath\b", inner)) >= 2 or len(re.findall(r"\\scriptsize\b", inner)) >= 2:
+        return None
+    if inner.count("~") >= 4 or re.search(r"\\mathrm\{\\boldmath", inner):
+        return None
+    inner = re.sub(
+        r"(?<!\\)\\\\(?=(?:frac|dfrac|tfrac|sqrt|sum|int|lim|prod|left|right|mathrm|mathbf)\b)",
+        r"\\",
+        inner,
+    )
+    inner = re.sub(
+        r"\\(partial|nabla|Delta|Sigma|Omega|Gamma|Theta|Lambda|Phi|Psi|alpha|beta|gamma|delta|epsilon|lambda|mu|pi|rho|sigma|tau|phi|omega|times|cdot|div|pm|leq|geq|neq|approx|to|rightarrow|leftrightarrow)([A-Za-z])",
+        r"\\\1 \2",
+        inner,
+    )
+    inner = re.sub(r"\\boldmath\s*\{", r"\\mathbf{", inner)
+    inner = re.sub(r"\\boldmath\b", "", inner)
+    inner = re.sub(r"\\bm\s*\{", r"\\boldsymbol{", inner)
+    inner = re.sub(r"\{\s*\\bf\b([^}]*)\}", r"\\mathbf{\1}", inner)
+    if re.search(r"\\(?:frac|dfrac|tfrac)\s*\{\s*\}\s*\{\s*\}", inner):
         return None
     depth = 0
     for ch in inner:

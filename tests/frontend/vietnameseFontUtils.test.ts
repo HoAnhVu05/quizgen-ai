@@ -7,6 +7,7 @@ import {
   repairLatexControlChars,
 } from '../../src/utils/vietnameseFontUtils';
 import { renderFormattedBlock } from '../../src/components/textbook/InspectChunksModal';
+import { sanitizeLatexForKatex } from '../../src/components/MathRenderer';
 
 describe('vietnameseFontUtils', () => {
   it('repairs swallowed LaTeX control sequences without breaking normal prose', () => {
@@ -105,6 +106,28 @@ describe('vietnameseFontUtils', () => {
     expect(cleaned).toContain('Điều kiện <0\nI. MỘT SỐ KHÁI NIỆM');
     expect(cleaned).toContain('Nhiệt động hóa học\n✓Khảo sát hệ');
     expect(cleaned).toContain('✓Khảo sát hệ\n[HÌNH VẼ: Sơ đồ]');
+  });
+
+  it('renders matched images inline at [HÌNH VẼ:] position and sanitizes KaTeX commands', () => {
+    const zoomed: Array<{ url: string; caption?: string }> = [];
+    const nodes = renderFormattedBlock(
+      'Đoạn trước hình\n[HÌNH VẼ: Hình minh họa #5 | Từ khóa trên hình: Ea, NO]\nĐoạn sau hình',
+      'inline-test',
+      [
+        { id: 'img-50', url: '/api/v1/documents/images/fig50.png', caption: 'Hình minh họa #50' },
+        { id: 'img-5', url: '/api/v1/documents/images/fig5.png', caption: 'Hình minh họa #5' },
+      ],
+      (im) => zoomed.push(im),
+      0
+    ) as any[];
+    const flatJson = JSON.stringify(nodes, (_k, v) => (typeof v === 'symbol' ? undefined : v));
+    expect(flatJson).toContain('fig5.png');
+    expect(flatJson).not.toContain('fig50.png');
+
+    const cleaned = sanitizeLatexForKatex('\\mathrm{V=-\\\\frac{dC_A}{dt}+\\boldmath{x}+\\partialC}');
+    expect(cleaned).not.toContain('\\boldmath');
+    expect(cleaned).toContain('\\frac');
+    expect(cleaned).toContain('\\partial C');
   });
 
   it('never hangs renderFormattedBlock on standalone pipe lines or malformed tables', () => {
