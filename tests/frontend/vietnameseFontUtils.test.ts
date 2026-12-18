@@ -82,6 +82,29 @@ describe('vietnameseFontUtils', () => {
     ]);
     expect(realTcvn3.isCorrupted).toBe(true);
     expect(realTcvn3.brokenCount).toBeGreaterThanOrEqual(2);
+
+    const deltaFormulaClean = assessVietnameseFontCorruption([
+      'Điều kiện để pư diễn ra: △P = nRT/V, △H < 0, biến thiên △ và điểm ● hay ○, nghiên cứu thành tựu cũ cựu học sinh, khuỷu tay.',
+    ]);
+    expect(deltaFormulaClean.isCorrupted).toBe(false);
+    expect(deltaFormulaClean.brokenCount).toBe(0);
+    expect(deltaFormulaClean.sampleWords).toEqual([]);
+
+    const realTofuBroken = assessVietnameseFontCorruption([
+      'Phương trình □t□o và ▭t không đọc được do mất glyph ▭.',
+    ]);
+    expect(realTofuBroken.isCorrupted).toBe(true);
+    expect(realTofuBroken.brokenCount).toBeGreaterThanOrEqual(2);
+  });
+
+  it('preserves newlines before Markdown headings, Roman headings, checkmarks, and figure tags', () => {
+    const cleaned = cleanExtractedChunkPreview(
+      'Chương 7\n## ĐỘNG HÓA HỌC\nĐiều kiện <0\nI. MỘT SỐ KHÁI NIỆM\nNhiệt động hóa học\n✓Khảo sát hệ\n[HÌNH VẼ: Sơ đồ]'
+    );
+    expect(cleaned).toContain('Chương 7\n## ĐỘNG HÓA HỌC');
+    expect(cleaned).toContain('Điều kiện <0\nI. MỘT SỐ KHÁI NIỆM');
+    expect(cleaned).toContain('Nhiệt động hóa học\n✓Khảo sát hệ');
+    expect(cleaned).toContain('✓Khảo sát hệ\n[HÌNH VẼ: Sơ đồ]');
   });
 
   it('never hangs renderFormattedBlock on standalone pipe lines or malformed tables', () => {

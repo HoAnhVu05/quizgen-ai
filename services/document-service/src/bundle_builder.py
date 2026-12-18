@@ -51,7 +51,7 @@ WORKER_BUNDLES_DIR = DATA_DIR / "worker_bundles"
 
 _SLOT_RE = re.compile(r"\[\[MEDIA_SLOT:([A-Za-z0-9_\-]+)\]\]")
 _LEGACY_DIAG_TAG_RE = re.compile(r"^\[Từ khóa sơ đồ trang[^\]]*\]$", re.IGNORECASE)
-_CORRUPT_GLYPH_RE = re.compile(r"[\ufffd\ue000-\uf8ff\u25a0-\u25cf]")
+_CORRUPT_GLYPH_RE = re.compile(r"[\ufffd\ue000-\uefff\uf100-\uf8df\u25a0\u25a1\u25ac\u25ad\u25ae\u25af]")
 
 
 def _clean_figure_labels(raw_labels: str) -> str:
@@ -61,7 +61,7 @@ def _clean_figure_labels(raw_labels: str) -> str:
     seen: set = set()
     cleaned: List[str] = []
     for part in str(raw_labels).split(","):
-        tok = re.sub(r"[\ufffd\ue000-\uf8ff\u25a0-\u25cf▶◀▲▼►◄→←↔↑↓]", "", part).strip()
+        tok = re.sub(r"[\ufffd\ue000-\uefff\uf100-\uf8df\u25a0\u25a1\u25ac\u25ad\u25ae\u25af○●▶◀▲▼►◄→←↔↑↓]", "", part).strip()
         # Bỏ các ký tự Hán/Nhật/Hàn đơn lẻ bị OCR nhầm từ dấu '+' hoặc trục tọa độ (vd: '十')
         if not tok or len(tok) <= 1 or re.fullmatch(r"[\u4e00-\u9fff\W_]+", tok):
             continue

@@ -1085,7 +1085,7 @@ def _clean_figure_labels(raw_labels: str) -> str:
     seen: set = set()
     out: List[str] = []
     for part in str(raw_labels).split(","):
-        tok = re.sub(r"[\ufffd\ue000-\uf8ff\u25a0-\u25cf▶◀▲▼►◄→←↔↑↓]", "", part).strip()
+        tok = re.sub(r"[\ufffd\ue000-\uefff\uf100-\uf8df\u25a0\u25a1\u25ac\u25ad\u25ae\u25af○●▶◀▲▼►◄→←↔↑↓]", "", part).strip()
         if not tok or len(tok) <= 1 or re.fullmatch(r"[\u4e00-\u9fff\W_]+", tok):
             continue
         low = tok.lower()
@@ -1169,7 +1169,7 @@ def _validate_latex_formula(raw_latex: str) -> Optional[str]:
         return None
     if inner.endswith("\\"):
         return None
-    if re.search(r"[\u4e00-\u9fff\ufffd\ue000-\uf8ff\u25a0-\u25cf]", inner):
+    if re.search(r"[\u4e00-\u9fff\ufffd\ue000-\uefff\uf100-\uf8df\u25a0\u25a1\u25ac\u25ad\u25ae\u25af]", inner):
         return None
     depth = 0
     for ch in inner:
@@ -1196,8 +1196,8 @@ def _passes_ocr_quality_contract(new_text: str, existing_hint: str) -> bool:
         return False
     if len(hint) < 45:
         return True
-    corrupt_new = len(re.findall(r"[\ufffd\ue000-\uf8ff\u25a0-\u25cf]", cand))
-    corrupt_old = len(re.findall(r"[\ufffd\ue000-\uf8ff\u25a0-\u25cf]", hint))
+    corrupt_new = len(re.findall(r"[\ufffd\ue000-\uefff\uf100-\uf8df\u25a0\u25a1\u25ac\u25ad\u25ae\u25af]", cand))
+    corrupt_old = len(re.findall(r"[\ufffd\ue000-\uefff\uf100-\uf8df\u25a0\u25a1\u25ac\u25ad\u25ae\u25af]", hint))
     if corrupt_new >= 2 and corrupt_new > corrupt_old:
         return False
     if len(cand) < max(20, len(hint) // 2):

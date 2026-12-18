@@ -16,7 +16,7 @@ from typing import Any, Dict, List, Tuple
 
 # Khoảng ký tự TCVN3 / PUA hay lọt vào text Unicode khi font cũ bị lỗi bóc tách
 # KHÔNG đưa nguyên âm hoa tiếng Việt hợp lệ (È É Ê Ì Í Ò Ó Ô Õ Ù Ú Ý) vào đây để tránh báo động giả!
-_MOJIBAKE_CHAR_SET = set("×¬¸¶µ¹»¼½¾ÆÇÐÑØÞß\ufffd\u25a0\u25a1\u25ae\u25af\u01a2\u01a3")
+_MOJIBAKE_CHAR_SET = set("×¬¸¶µ¹»¼½¾ÆÇÐÑØÞß\ufffd\u25a0\u25a1\u25ac\u25ad\u25ae\u25af\u01a2\u01a3")
 # Toán tử nhân (×, ×j) và đơn vị SI vi mô (µm, µg, µmol...) không phải lỗi font TCVN3
 _SAFE_MATH_TIMES_OR_SI_RE = re.compile(
     r"^(?:×+|[A-Z0-9]*×[0-9ijkmnxyzA-Z]?|µ(?:m|g|l|L|s|A|V|F|W|Hz|mol|N|Pa|J|C|T|k)?|σµ)$"
@@ -36,7 +36,7 @@ def _has_mojibake_char(word: str) -> bool:
     return False
 # Chỉ coi vùng PUA chữ gãy (U+E000..U+EFFF) và cuối BMP ngoài Symbol/MT Extra là vỡ CMap;
 # Tách riêng dải Symbol/Equation (U+F020..U+F0FF, U+F8E0..U+F8FF) để ánh xạ thành + - = ± • thay vì ép OCR.
-_PUA_CHAR_RE = re.compile(r"[\u0080-\u009f\ue000-\uefff\uf100-\uf8df\u25a0\u25a1\u25ae\u25af\ufffd]")
+_PUA_CHAR_RE = re.compile(r"[\u0080-\u009f\ue000-\uefff\uf100-\uf8df\u25a0\u25a1\u25ac\u25ad\u25ae\u25af\ufffd]")
 # Vần bị PDF tách khoảng trắng không thể đứng làm một âm tiết/từ độc lập trong tiếng Việt chuẩn
 _SPLIT_RHYME_FRAGMENTS_BASE = {
     "ên", "êt", "êc", "ơng", "in",
@@ -118,7 +118,7 @@ _SCIENCE_LOANWORDS = {
     "wđ", "fđh", "gpư", "smôi", "shệ", "scô", "qhê", "ngtử", "ptử", "đc",
 }
 _SCIENCE_SYMBOL_RE = re.compile(r"^(?:[QFWPSE][a-zà-ỹđ]{1,4}|[A-Z][đư][a-z0-9]{0,2})$")
-_WORD_TOKEN_RE = re.compile(r"[A-Za-zÀ-ỹ\u0100-\u0101\u0112-\u0113\u012a-\u012b\u014c-\u014d\u016a-\u016b\u01cd-\u01dc\u01a2\u01a3\u1ea0-\u1ef9\u0400-\u04ffäöüÄÖÜßçÇœŒ\u0080-\u009f\ue000-\uf8ff®§×¬¸Õ¶µ¹»¼½¾ÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÖØÙÚÛÜÝÞß\ufffd\u25a0\u25a1\u25ae\u25af]+")
+_WORD_TOKEN_RE = re.compile(r"[A-Za-zÀ-ỹ\u0100-\u0101\u0112-\u0113\u012a-\u012b\u014c-\u014d\u016a-\u016b\u01cd-\u01dc\u01a2\u01a3\u1ea0-\u1ef9\u0400-\u04ffäöüÄÖÜßçÇœŒ\u0080-\u009f\ue000-\uf8ff®§×¬¸Õ¶µ¹»¼½¾ÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÖØÙÚÛÜÝÞß\ufffd\u25a0\u25a1\u25ac\u25ad\u25ae\u25af]+")
 _VN_START_VOWELS = set("aăâeêioôơuưy")
 # CHÚ Ý: Khối U+1EA0..U+1EF9 xen kẽ Hoa-Thường từng cặp (Ạ=1EA0, ạ=1EA1...), KHÔNG được viết dải [Ạ-Ỹ]!
 _UPPER_ACCENT_CHARS = (
@@ -427,7 +427,7 @@ class VietnameseLexicalScorer:
             }
 
         # Nếu tất cả token lạ chỉ chứa ký hiệu toán/Hy Lạp `×` hoặc `µ` trên trang ngoại ngữ thuần (0 chữ Việt, có từ tiếng Anh/Âu) -> BYPASS
-        _strict_tcvn3_mojibake = set("®§¬¸¶¹»¼½¾ÆÇÐÑØÞß\ufffd\u25a0\u25a1\u25ae\u25af\u01a2\u01a3")
+        _strict_tcvn3_mojibake = set("®§¬¸¶¹»¼½¾ÆÇÐÑØÞß\ufffd\u25a0\u25a1\u25ac\u25ad\u25ae\u25af\u01a2\u01a3")
         _eu_stop = {
             "the", "and", "of", "in", "to", "is", "for", "with", "that", "this",
             "from", "are", "was", "by", "on", "as", "an", "be", "can", "or",
