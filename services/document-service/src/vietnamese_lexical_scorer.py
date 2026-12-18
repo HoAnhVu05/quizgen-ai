@@ -17,6 +17,23 @@ from typing import Any, Dict, List, Tuple
 # Khoảng ký tự TCVN3 / PUA hay lọt vào text Unicode khi font cũ bị lỗi bóc tách
 # KHÔNG đưa nguyên âm hoa tiếng Việt hợp lệ (È É Ê Ì Í Ò Ó Ô Õ Ù Ú Ý) vào đây để tránh báo động giả!
 _MOJIBAKE_CHAR_SET = set("×¬¸¶µ¹»¼½¾ÆÇÐÑØÞß\ufffd\u25a0\u25a1\u25ae\u25af\u01a2\u01a3")
+# Toán tử nhân (×, ×j) và đơn vị SI vi mô (µm, µg, µmol...) không phải lỗi font TCVN3
+_SAFE_MATH_TIMES_OR_SI_RE = re.compile(
+    r"^(?:×+|[A-Z0-9]*×[0-9ijkmnxyzA-Z]?|µ(?:m|g|l|L|s|A|V|F|W|Hz|mol|N|Pa|J|C|T|k)?|σµ)$"
+)
+_TCVN3_TIMES_OR_MU_WORD_RE = re.compile(r"(?:[a-zà-ỹ]×|×[a-zà-ỹ]|µ[bcdfghjknpqrtvwxz])", re.IGNORECASE)
+_NON_TIMES_MOJIBAKE_SET = _MOJIBAKE_CHAR_SET - {"×", "µ"}
+
+
+def _has_mojibake_char(word: str) -> bool:
+    if not word or _SAFE_MATH_TIMES_OR_SI_RE.match(word):
+        return False
+    low = word.lower()
+    if any(ch in _NON_TIMES_MOJIBAKE_SET for ch in low):
+        return True
+    if ("×" in word or "µ" in word) and _TCVN3_TIMES_OR_MU_WORD_RE.search(word):
+        return True
+    return False
 # Chỉ coi vùng PUA chữ gãy (U+E000..U+EFFF) và cuối BMP ngoài Symbol/MT Extra là vỡ CMap;
 # Tách riêng dải Symbol/Equation (U+F020..U+F0FF, U+F8E0..U+F8FF) để ánh xạ thành + - = ± • thay vì ép OCR.
 _PUA_CHAR_RE = re.compile(r"[\u0080-\u009f\ue000-\uefff\uf100-\uf8df\u25a0\u25a1\u25ae\u25af\ufffd]")
@@ -119,7 +136,7 @@ def _strip_tone_only(word: str) -> Tuple[str, int, bool]:
     Trả về: (chữ không dấu thanh NFC, số lượng dấu thanh, có chứa ký tự ngoài bảng Việt chuẩn).
     """
     lower = word.lower()
-    if any(ch in _MOJIBAKE_CHAR_SET for ch in lower) or _PUA_CHAR_RE.search(lower):
+    if _has_mojibake_char(word) or _PUA_CHAR_RE.search(lower):
         return lower, 0, True
 
     nfd = unicodedata.normalize("NFD", lower)
@@ -191,7 +208,8 @@ def is_valid_vietnamese_syllable(word: str) -> bool:
 def _has_vietnamese_marker(word: str) -> bool:
     """Từ có chứa dấu thanh/mũ tiếng Việt hoặc ký tự vỡ CMap/TCVN3/PUA khả nghi."""
     return (
-        any((ch in _VN_SPECIFIC_LETTERS or ch in _MOJIBAKE_CHAR_SET) for ch in word.lower())
+        any((ch in _VN_SPECIFIC_LETTERS) for ch in word.lower())
+        or _has_mojibake_char(word)
         or bool(_MIXED_CASE_ACCENT_RE.search(word))
         or bool(_PUA_CHAR_RE.search(word))
     )
@@ -326,7 +344,7 @@ class VietnameseLexicalScorer:
         hard_glyph_broken = sum(
             1
             for tok in broken_list
-            if any(ch in _MOJIBAKE_CHAR_SET for ch in tok.lower())
+            if _has_mojibake_char(tok)
             or _PUA_CHAR_RE.search(tok)
             or _MIXED_CASE_ACCENT_RE.search(tok)
         )
@@ -392,7 +410,7 @@ class VietnameseLexicalScorer:
         nfd_joined = unicodedata.normalize("NFD", "".join(vn_marked_tokens).lower())
         has_distinctive_vn_or_mojibake = (
             any(ch in nfd_joined for ch in "\u0306\u031b\u0309\u0323đ")
-            or any(ch in _MOJIBAKE_CHAR_SET for ch in nfd_joined)
+            or any(_has_mojibake_char(t) for t in vn_marked_tokens)
             or bool(_PUA_CHAR_RE.search(nfd_joined))
             or any(_MIXED_CASE_ACCENT_RE.search(t) for t in vn_marked_tokens)
         )
@@ -436,7 +454,7 @@ class VietnameseLexicalScorer:
         hard_glyph_broken = sum(
             1
             for tok in broken_list
-            if any(ch in _MOJIBAKE_CHAR_SET for ch in tok.lower())
+            if _has_mojibake_char(tok)
             or _PUA_CHAR_RE.search(tok)
             or _MIXED_CASE_ACCENT_RE.search(tok)
         )
@@ -505,7 +523,7 @@ class VietnameseLexicalScorer:
                 len(tok) < 4
                 or len(tok) > 22
                 or not _has_vietnamese_marker(tok)
-                or any(ch in _MOJIBAKE_CHAR_SET for ch in tok.lower())
+                or _has_mojibake_char(tok)
                 or _is_valid_vietnamese_syllable(tok)
             ):
                 return tok

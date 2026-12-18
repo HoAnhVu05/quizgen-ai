@@ -409,14 +409,25 @@ export function cleanSymbolFontChars(text: string): string {
 
 const COMBINING_TONE_RE = /[\u0300\u0301\u0303\u0309\u0323]/g;
 // Chỉ đánh dấu ký tự vỡ thực sự (TCVN3/PUA ngoài Symbol/replacement), KHÔNG đưa È É Ê Ì Í Ò Ó Ô Õ Ù Ú Ý hay ß tiếng Đức vào báo động giả!
-const MOJIBAKE_OR_BROKEN_WORD_RE = /[×¬¸¶µ¹»¼½¾ÆÇÐÑØÞ\u0080-\u009f\ue000-\uefff\uf100-\uf8df\ufffd\u25a0-\u25cf\u01a2\u01a3]/;
+const MOJIBAKE_OR_BROKEN_WORD_RE = /[¬¸¶¹»¼½¾ÆÇÐÑØÞ\u0080-\u009f\ue000-\uefff\uf100-\uf8df\ufffd\u25a0-\u25cf\u01a2\u01a3]/;
+const TCVN3_TIMES_OR_MU_WORD_RE = /(?:[a-zà-ỹ]×|×[a-zà-ỹ]|µ[bcdfghjknpqrtvwxz])/i;
+const SAFE_MATH_OR_SI_TOKEN_RE = /^(?:×+|[A-Z0-9]*×[0-9ijkmnxyzA-Z]?|µ(?:m|g|l|L|s|A|V|F|W|Hz|mol|N|Pa|J|C|T|k)?|σµ)$/;
 const SPLIT_RHYME_UI_RE = /^(?:ển|ết|ến|ễn|ếc|ơng|ĩn|iển|iết|iễn|iêc|iêm|iên|iêng|iêp|iêt|ươc|ươn|ương|ươp|ươt|uộc|uốc|uôn|uông|uôt)$/i;
 const VN_VOWEL_WITH_TONE_RE = /[àáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/i;
 const GLUED_SYLLABLE_SIGN_RE = /(?:của|võng|nhất|tích|vào|được|trình|hành|nội)$/i;
 
+function isMojibakeOrBrokenToken(tok: string): boolean {
+  if (!tok || SAFE_MATH_OR_SI_TOKEN_RE.test(tok)) return false;
+  return (
+    MOJIBAKE_OR_BROKEN_WORD_RE.test(tok) ||
+    MIXED_CASE_ACCENT_UI_RE.test(tok) ||
+    TCVN3_TIMES_OR_MU_WORD_RE.test(tok)
+  );
+}
+
 /**
  * Kiểm tra nhanh danh sách đoạn trích (chunks) trên UI xem có dấu hiệu lỗi font/lệch CMap tiếng Việt không.
- * Tự động bỏ qua từ in hoa tiếng Việt hợp lệ (CHÍNH, TÍCH, THÔNG), Symbol toán học và văn bản ngoại ngữ/ASCII chuẩn.
+ * Tự động bỏ qua từ in hoa tiếng Việt hợp lệ (CHÍNH, TÍCH, THÔNG), Symbol toán học (×, µm) và ngoại ngữ/ASCII chuẩn.
  */
 export function assessVietnameseFontCorruption(chunks: string[]): {
   isCorrupted: boolean;
@@ -441,13 +452,14 @@ export function assessVietnameseFontCorruption(chunks: string[]): {
     if (hasGermanUmlauts && /^[a-zäöüß]+$/i.test(tok) && /[äöüß]/i.test(tok)) {
       continue;
     }
-    const hasMojibake = MOJIBAKE_OR_BROKEN_WORD_RE.test(tok) || MIXED_CASE_ACCENT_UI_RE.test(tok);
+    const hasMojibake = isMojibakeOrBrokenToken(tok);
     const hasVn = VN_VOWEL_WITH_TONE_RE.test(tok) || /[ăâêôơưđ]/i.test(tok);
     if (!hasMojibake && !hasVn) continue;
     vnCount++;
     const nfd = tok.normalize('NFD');
     const toneMatches = nfd.match(COMBINING_TONE_RE);
-    const hasImpossiblePair = /(?:a[ụựứ]|e[ọồờự]|o[ụự]|u[ảủự]|i[ọự]|ự[uư]|ụ[ự]|ể[aă])/i.test(tok);
+    // Không bắt nhầm âm ghép hợp lệ 'quả/quản/quảng/quải' (u thuộc âm đầu qu-)
+    const hasImpossiblePair = /(?:a[ụựứ]|e[ọồờự]|o[ụự]|(?<![qQ])uả|u[ủự]|i[ọự]|ự[uư]|ụ[ự]|ể[aă])/i.test(tok);
     const hasGlued = tok.length >= 6 && hasVn && GLUED_SYLLABLE_SIGN_RE.test(tok) && !/^(?:của|võng|nhất|tích|vào|được|trình|hành|nội)$/i.test(tok);
     const hasSplitRhyme = SPLIT_RHYME_UI_RE.test(tok);
     if (hasMojibake) hardMojibakeCount++;

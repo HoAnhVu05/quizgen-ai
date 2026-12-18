@@ -160,9 +160,19 @@ class DocumentParser:
 
         fn = (font_name or "").strip().lower()
         if any(k in fn for k in ("wingdings", "webdings", "symbol", "mt extra", "cmsy", "cmex", "euclid", "wp math")):
-            cleaned = UniversalFontEngine.clean_symbol_font_chars(txt)
             if "wingdings" in fn or "webdings" in fn:
-                cleaned = re.sub(r"[\uf000-\uf0ff]", "•", cleaned)
+                # Wingdings/Webdings dùng PUA riêng (khác bảng ký hiệu Hy Lạp của font Symbol), không để \uf076 biến thành ϖ!
+                wingdings_fixed = (
+                    txt.replace("\uf0fc", "✓ ")
+                    .replace("\uf0fe", "✓ ")
+                    .replace("\uf0fd", "✗ ")
+                    .replace("\uf0e0", "→ ")
+                    .replace("\uf0e8", "→ ")
+                    .replace("\uf0df", "← ")
+                    .replace("\uf0e7", "← ")
+                )
+                return re.sub(r"[\uf000-\uf0ff]", "• ", wingdings_fixed), False
+            cleaned = UniversalFontEngine.clean_symbol_font_chars(txt)
             return cleaned, False
 
         if "vni" in fn:

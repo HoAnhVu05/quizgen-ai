@@ -68,6 +68,22 @@ describe('vietnameseFontUtils', () => {
     expect(report14.brokenCount).toBeGreaterThanOrEqual(3);
   });
 
+  it('does not false-flag valid qu- words (quả, quản, quảng) or math/SI symbols (×, µm) while catching real TCVN3 mojibake', () => {
+    const cleanStem = assessVietnameseFontCorruption([
+      'Kết quả thí nghiệm chứng minh hiệu quả xúc tác khi hạt có kích thước 5 µm, nồng độ 2 × 10^-3 và 3 × 4 = 12.',
+      'Quả thực quá trình quản lý và quảng bá phương trình hóa học cho kết quả chính xác với 10 µmol và 4 × 5.',
+    ]);
+    expect(cleanStem.isCorrupted).toBe(false);
+    expect(cleanStem.brokenCount).toBe(0);
+    expect(cleanStem.sampleWords).toEqual([]);
+
+    const realTcvn3 = assessVietnameseFontCorruption([
+      'H×nh vÏ minh häa lµ qu¸ tr×nh hµm sè.',
+    ]);
+    expect(realTcvn3.isCorrupted).toBe(true);
+    expect(realTcvn3.brokenCount).toBeGreaterThanOrEqual(2);
+  });
+
   it('never hangs renderFormattedBlock on standalone pipe lines or malformed tables', () => {
     const blocks = renderFormattedBlock(
       'Đoạn mở đầu\n|AB| = 5 cm\n|---|---|\nKết thúc phương trình hóa học HH2-10.',
