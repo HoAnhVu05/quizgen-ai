@@ -796,22 +796,23 @@ class TestWorkerNsfwAnnotsAndReports(unittest.TestCase):
         import tempfile
         from datetime import datetime, timedelta, timezone
 
-        w_path = ROOT_DIR / "services" / "document-service" / "src" / "worker_kit" / "quizgen_worker.py"
-        spec = importlib.util.spec_from_file_location("quizgen_worker_mod_t09", str(w_path))
-        qw = importlib.util.module_from_spec(spec)
-        assert spec and spec.loader
-        spec.loader.exec_module(qw)
-
         with tempfile.TemporaryDirectory() as td_raw:
             td = Path(td_raw)
-            # 1) Verify stable worker_id across restarts in the same directory
-            tmp_kit_dir = td / "kit_stable_test"
-            tmp_kit_dir.mkdir(parents=True, exist_ok=True)
-            with patch.object(qw, "__file__", str(tmp_kit_dir / "quizgen_worker.py")):
-                p1 = qw.detect_hardware_profile(prefer_gpu=False, worker_token="qgw_test_tok")
-                p2 = qw.detect_hardware_profile(prefer_gpu=False, worker_token="qgw_test_tok")
-                self.assertEqual(p1["worker_id"], p2["worker_id"])
-                self.assertTrue((tmp_kit_dir / ".worker_instance_id").exists())
+            # 1) Verify stable worker_id across restarts in the same directory (requires PIL + httpx from worker kit)
+            if _has_real_pkg("PIL", "Image") and _HAS_HTTPX:
+                w_path = ROOT_DIR / "services" / "document-service" / "src" / "worker_kit" / "quizgen_worker.py"
+                spec = importlib.util.spec_from_file_location("quizgen_worker_mod_t09", str(w_path))
+                qw = importlib.util.module_from_spec(spec)
+                assert spec and spec.loader
+                spec.loader.exec_module(qw)
+
+                tmp_kit_dir = td / "kit_stable_test"
+                tmp_kit_dir.mkdir(parents=True, exist_ok=True)
+                with patch.object(qw, "__file__", str(tmp_kit_dir / "quizgen_worker.py")):
+                    p1 = qw.detect_hardware_profile(prefer_gpu=False, worker_token="qgw_test_tok")
+                    p2 = qw.detect_hardware_profile(prefer_gpu=False, worker_token="qgw_test_tok")
+                    self.assertEqual(p1["worker_id"], p2["worker_id"])
+                    self.assertTrue((tmp_kit_dir / ".worker_instance_id").exists())
 
             db = self.doc_db.SessionLocal()
             try:
