@@ -447,6 +447,8 @@ class TestWorkerNsfwAnnotsAndReports(unittest.TestCase):
                 self.assertIn("paddle", bat_text)
                 self.assertIn(".venv", bat_text)
                 self.assertIn("PIP_NO_CACHE_DIR=1", bat_text)
+                self.assertIn("PIP_PREFER_BINARY=1", bat_text)
+                self.assertIn("PY_BIN", bat_text)
                 self.assertIn("PADDLE_PDX_CACHE_HOME", bat_text)
                 self.assertNotIn("|| (", bat_text)
                 self.assertNotIn("(khong chiem o C)", bat_text)
@@ -458,6 +460,7 @@ class TestWorkerNsfwAnnotsAndReports(unittest.TestCase):
                 self.assertIn("worker_config.json", readme_text)
                 req_text = kzip.read("requirements_worker.txt").decode("utf-8")
                 self.assertIn("rapid-latex-ocr>=0.0.9", req_text)
+                self.assertIn("numpy>=2.0.0,<2.4.0; python_version >= \"3.13\"", req_text)
         finally:
             db.close()
 

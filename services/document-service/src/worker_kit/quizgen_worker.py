@@ -91,8 +91,11 @@ def _detect_nvidia_gpu() -> Optional[Tuple[str, str, int]]:
 
 def _bootstrap_dependencies() -> None:
     """Tự động cài đặt thư viện thiếu từ requirements_worker.txt nếu chạy trực tiếp mà máy chưa có."""
+    mods = ["httpx", "PIL", "paddleocr", "onnxruntime"]
+    if sys.version_info < (3, 13):
+        mods.append("rapid_latex_ocr")
     missing = False
-    for mod in ("httpx", "PIL", "paddleocr", "rapid_latex_ocr"):
+    for mod in mods:
         try:
             __import__(mod)
         except ImportError:
