@@ -206,27 +206,28 @@ def _ensure_gpu_packages(force_retry: bool = False) -> bool:
                     ],
                     watch_dirs=[Path(tmp_whl), tmp_root],
                     stall_timeout_sec=45,
-                    max_total_sec=480,
+                    max_total_sec=900,
                 )
                 if dl_stalled:
                     print(f"[GPU Setup] Tải `paddlepaddle-gpu` ({cuda_tag}) bị treo/chậm bất thường -> chuyển dự phòng ổn định.")
                     break
-                if dl_rc == 0 and any(Path(tmp_whl).glob("*.whl")):
+                whl_files = sorted(Path(tmp_whl).glob("*.whl"))
+                if dl_rc == 0 and whl_files:
                     subprocess.run([sys.executable, "-m", "pip", "uninstall", "-y", "paddlepaddle"], check=False)
                     paddle_cpu_ok = False
                     inst_rc, inst_stalled = _run_pip_with_stall_guard(
                         [
                             sys.executable, "-m", "pip", "install", "--no-cache-dir",
                             "--default-timeout=25", "--retries=1",
-                            "--find-links", tmp_whl, "paddlepaddle-gpu>=3.0.0",
+                            "--find-links", tmp_whl, str(whl_files[0]),
                             "--extra-index-url", idx_url,
                         ],
                         watch_dirs=[kit_dir / ".venv", tmp_root],
                         stall_timeout_sec=60,
-                        max_total_sec=480,
+                        max_total_sec=1800,
                     )
                     if inst_stalled:
-                        print(f"[GPU Setup] Cài đặt phụ thuộc CUDA ({cuda_tag}) bị treo quá 60s -> khôi phục CPU.")
+                        print(f"[GPU Setup] Cài đặt phụ thuộc CUDA ({cuda_tag}) bị treo hoặc quá thời gian -> khôi phục CPU.")
                         break
                     if inst_rc == 0:
                         paddle_ok = True
