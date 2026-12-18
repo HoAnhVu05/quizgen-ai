@@ -549,6 +549,12 @@ class TestFontHealingAndShareEmail(unittest.TestCase):
         self.assertFalse(ev_vn_stem["needs_ocr"], msg=f"Unexpected needs_ocr on clean STEM text: {ev_vn_stem}")
         self.assertEqual(ev_vn_stem["broken_tokens"], 0)
 
+        # 1d. Wingdings \uf076 chuyển thành bullet '• ' trước khi clean_symbol_font_chars ép sang ϖ, và nhãn △P được giữ nguyên
+        parser_cls = importlib.import_module("src.parser").DocumentParser
+        bundle_mod = importlib.import_module("src.bundle_builder")
+        self.assertEqual(parser_cls._decode_docx_run_text("\uf076", "Wingdings").strip(), "•")
+        self.assertEqual(bundle_mod._clean_figure_labels("△P, △H, 十, →, Stability"), "△P, △H, Stability")
+
         # 2. Mocked PDF find_tables() interleaves Markdown table and omits duplicate cell spans
         class _FakeTable:
             bbox = (50.0, 120.0, 500.0, 220.0)

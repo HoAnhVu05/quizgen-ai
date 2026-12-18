@@ -154,24 +154,27 @@ class DocumentParser:
         - Font Unnamed-T3 / Type3 -> convert_tcvn3_span + đánh dấu needs_type3_check
         - Font Unicode chuẩn (Times New Roman, Arial, Calibri, CMR...) -> bảo toàn nguyên vẹn!
         """
-        txt = UniversalFontEngine.clean_pdf_ligatures(raw_text or "").replace("\u01a2", "Ư").replace("\u01a3", "ư")
-        if not txt.strip():
-            return txt, False
+        txt_raw = raw_text or ""
+        if not txt_raw.strip():
+            return txt_raw, False
 
         fn = (font_name or "").strip().lower()
-        if any(k in fn for k in ("wingdings", "webdings", "symbol", "mt extra", "cmsy", "cmex", "euclid", "wp math")):
-            if "wingdings" in fn or "webdings" in fn:
-                # Wingdings/Webdings dùng PUA riêng (khác bảng ký hiệu Hy Lạp của font Symbol), không để \uf076 biến thành ϖ!
-                wingdings_fixed = (
-                    txt.replace("\uf0fc", "✓ ")
-                    .replace("\uf0fe", "✓ ")
-                    .replace("\uf0fd", "✗ ")
-                    .replace("\uf0e0", "→ ")
-                    .replace("\uf0e8", "→ ")
-                    .replace("\uf0df", "← ")
-                    .replace("\uf0e7", "← ")
-                )
-                return re.sub(r"[\uf000-\uf0ff]", "• ", wingdings_fixed), False
+        if "wingdings" in fn or "webdings" in fn:
+            # Kiểm tra Wingdings/Webdings TRƯỚC clean_pdf_ligatures/clean_symbol_font_chars để \uf076 không bị dịch nhầm sang chữ Hy Lạp ϖ!
+            wingdings_pre = txt_raw.translate(UniversalFontEngine._LIGATURES_TRANSLATE_TABLE)
+            wingdings_fixed = (
+                wingdings_pre.replace("\uf0fc", "✓ ")
+                .replace("\uf0fe", "✓ ")
+                .replace("\uf0fd", "✗ ")
+                .replace("\uf0e0", "→ ")
+                .replace("\uf0e8", "→ ")
+                .replace("\uf0df", "← ")
+                .replace("\uf0e7", "← ")
+            )
+            return re.sub(r"[\uf000-\uf0ff]", "• ", wingdings_fixed), False
+
+        txt = UniversalFontEngine.clean_pdf_ligatures(txt_raw).replace("\u01a2", "Ư").replace("\u01a3", "ư")
+        if any(k in fn for k in ("symbol", "mt extra", "cmsy", "cmex", "euclid", "wp math")):
             cleaned = UniversalFontEngine.clean_symbol_font_chars(txt)
             return cleaned, False
 
@@ -955,7 +958,7 @@ class DocumentParser:
                             txt_chk = "\n".join(page_lines or []).strip()
                             if len(txt_chk) < 30:
                                 return False
-                            if re.search(r"[\u0080-\u009f\ue000-\uf8ff\ufffd\u25a0-\u25cf×¬¸¶µ¹»¼½¾ÆÇÐÑØÞß\u01a2\u01a3]", txt_chk):
+                            if re.search(r"[\u0080-\u009f\ue000-\uefff\uf100-\uf8df\ufffd\u25a0\u25a1\u25ac\u25ad\u25ae\u25af¬¸¶¹»¼½¾ÆÇÐÑØÞß\u01a2\u01a3]", txt_chk):
                                 return False
                             ev_chk = VietnameseLexicalScorer.assess_text(txt_chk)
                             return int(ev_chk.get("broken_tokens", 0) or 0) == 0 and not ev_chk.get("needs_ocr")
@@ -994,7 +997,7 @@ class DocumentParser:
                         new_ratio = float(new_eval.get("corrupted_ratio", 1.0) or 0.0)
                         new_broken = int(new_eval.get("broken_tokens", 0) or 0)
                         has_old_mojibake = bool(
-                            re.search(r"[\u0080-\u009f\ue000-\uf8ff\ufffd\u25a0-\u25cf×¬¸¶µ¹»¼½¾ÆÇÐÑØÞß\u01a2\u01a3]", old_txt)
+                            re.search(r"[\u0080-\u009f\ue000-\uefff\uf100-\uf8df\ufffd\u25a0\u25a1\u25ac\u25ad\u25ae\u25af¬¸¶¹»¼½¾ÆÇÐÑØÞß\u01a2\u01a3]", old_txt)
                             or re.search(r"[a-zà-ỹ][ƯƠ]|(?:khi\s+ển|thi\s+ết|tuy\s+ến)", old_txt, re.IGNORECASE)
                         )
                         old_is_clean = (
@@ -1011,7 +1014,7 @@ class DocumentParser:
                             or (bool(old_eval.get("needs_ocr")) and not new_eval.get("needs_ocr") and new_broken <= max(old_broken, 1))
                             or (
                                 has_old_mojibake
-                                and not re.search(r"[\ue000-\uf8ff\ufffd\u25a0-\u25cf]", candidate_txt)
+                                and not re.search(r"[\ue000-\uefff\uf100-\uf8df\ufffd\u25a0\u25a1\u25ac\u25ad\u25ae\u25af]", candidate_txt)
                                 and new_broken <= max(old_broken, 1)
                             )
                             or (len(old_txt.strip()) < 30 and len(candidate_txt.strip()) >= 30 and not new_eval.get("needs_ocr"))
