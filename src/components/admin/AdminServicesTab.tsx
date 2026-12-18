@@ -12,6 +12,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { MicroserviceStatus, VmHardwareMetrics } from './adminTypes';
+import { AdminWorkerPanel } from './AdminWorkerPanel';
 
 export interface AdminServicesTabProps {
   servicesStatus: MicroserviceStatus[];
@@ -24,6 +25,7 @@ export interface AdminServicesTabProps {
   onOpenPipelineMonitor?: () => void;
   pipelineSummary?: any;
   pipelineTasks?: any[];
+  onShowToast?: (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => void;
 }
 
 const fmtGbFromMb = (mb: number): string => {
@@ -48,6 +50,7 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
   onOpenPipelineMonitor,
   pipelineSummary = null,
   pipelineTasks = [],
+  onShowToast,
 }) => {
   const [vmHoverIdx, setVmHoverIdx] = useState<number | null>(null);
   const history = vmMetrics?.history || [];
@@ -543,6 +546,8 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
               );
             })}
           </div>
+
+          <AdminWorkerPanel onShowToast={onShowToast} />
         </div>
 
   );

@@ -104,6 +104,9 @@ export interface PlanItem {
   max_documents: number;
   max_questions_month: number;
   max_exams_month: number;
+  max_upload_mb?: number;
+  upload_burst_2m?: number;
+  upload_hourly?: number;
   token_limit?: number;
   allow_qti_export: boolean;
   allow_full_bloom: boolean;

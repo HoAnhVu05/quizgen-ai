@@ -40,6 +40,8 @@ export interface ChannelDetailsModalProps {
   onKickMember?: (email: string, name: string) => void;
   onRespondJoinRequest?: (requestId: string, email: string, action: 'approve' | 'reject') => void;
   onOpenProfile?: (email: string, name?: string) => void;
+  getFriendshipState?: (email: string) => { type: string };
+  onSendFriendRequestToMember?: (email: string, name?: string) => void;
   onTransferOwnershipToMember?: (email: string) => void;
   onSaveSettings?: (name: string, department: string, description: string, joinPolicy: 'open' | 'approval_required' | 'invite_only') => void;
   onDisbandGroup?: () => void;
@@ -66,6 +68,8 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
   onKickMember,
   onRespondJoinRequest,
   onOpenProfile,
+  getFriendshipState,
+  onSendFriendRequestToMember,
   onTransferOwnershipToMember,
   onSaveSettings,
   onDisbandGroup,
@@ -82,8 +86,9 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
   const isOwner = (group.ownerEmail || '').toLowerCase() === myEmail.toLowerCase();
   const pendingRequests = group.pendingRequests || [];
 
-  // Danh sách thành viên quản lý nội bộ để cập nhật tức thì (0ms) khi bấm kick
+  // Danh sách thành viên quản lý nội bộ để cập nhật tức thì (0ms) khi bấm kick hoặc gửi kết bạn
   const [membersList, setMembersList] = useState<string[]>(group.members || []);
+  const [locallySentFriends, setLocallySentFriends] = useState<Set<string>>(new Set());
   useEffect(() => {
     setMembersList(group.members || []);
   }, [group.members]);
@@ -806,10 +811,55 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
                           </div>
                         </div>
 
-                        {/* Admin Action Buttons on Members */}
-                        {isOwner && !isMemOwner && !isSelf && (
+                        {/* Friendship & Admin Action Buttons on Members */}
+                        {!isSelf && (
                           <div className="flex items-center gap-1.5 shrink-0">
-                            {onTransferOwnershipToMember && (
+                            {!isExcludedAdminAccount(memEmail, displayName, rawTitle) && (() => {
+                              const fType = locallySentFriends.has(lowerMem)
+                                ? 'sent_pending'
+                                : getFriendshipState
+                                ? getFriendshipState(memEmail)?.type
+                                : frUser
+                                ? 'friend'
+                                : 'none';
+                              if (fType === 'friend') {
+                                return (
+                                  <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 inline-flex items-center gap-1">
+                                    <Check className="w-2.5 h-2.5" />
+                                    <span>Bạn bè</span>
+                                  </span>
+                                );
+                              }
+                              if (fType === 'sent_pending' || fType === 'received_pending') {
+                                return (
+                                  <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 inline-flex items-center gap-1">
+                                    <Clock className="w-2.5 h-2.5" />
+                                    <span>{fType === 'received_pending' ? 'Chờ phản hồi' : 'Đã gửi'}</span>
+                                  </span>
+                                );
+                              }
+                              if (onSendFriendRequestToMember) {
+                                return (
+                                  <button
+                                    data-testid={`qgroup-details-add-friend-member-btn-${idx}`}
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setLocallySentFriends((prev) => new Set(prev).add(lowerMem));
+                                      onSendFriendRequestToMember(memEmail, displayName);
+                                    }}
+                                    className="px-2 py-1 rounded-md text-[10.5px] font-semibold text-[#008689] bg-teal-50 hover:bg-teal-100 border border-teal-200 flex items-center gap-1 transition-colors cursor-pointer"
+                                    title={`Gửi lời mời kết bạn tới ${displayName}`}
+                                  >
+                                    <UserPlus className="w-3 h-3" />
+                                    <span>Kết bạn</span>
+                                  </button>
+                                );
+                              }
+                              return null;
+                            })()}
+
+                            {isOwner && !isMemOwner && onTransferOwnershipToMember && (
                               <button
                                 data-testid={`qgroup-details-transfer-member-btn-${idx}`}
                                 type="button"
@@ -825,7 +875,7 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
                               </button>
                             )}
 
-                            {onKickMember && (
+                            {isOwner && !isMemOwner && onKickMember && (
                               <button
                                 data-testid={`qgroup-details-kick-member-btn-${idx}`}
                                 type="button"

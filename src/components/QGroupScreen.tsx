@@ -1427,6 +1427,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
           totalInvitations={totalInvitations}
           friendRequests={mergedFriendRequests}
           sentFriendRequests={mergedSentFriendRequests}
+          acceptedFriendRequests={invitations.acceptedFriendRequests}
           groupInvitations={invitations.groupInvitations}
           onAcceptFriend={(req) =>
             (req as any)._isStudentSocial
@@ -1443,6 +1444,22 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
               ? void studentSocial.cancelStudentFriendRequest(reqId)
               : void invitations.handleCancelFriendRequest(reqId)
           }
+          onOpenAcceptedChat={(partnerEmail) => {
+            const cleanPartner = partnerEmail.trim().toLowerCase();
+            const dm = mergedAllGroups.find((g) => {
+              if (!g.isDirect || g.isUnfriended) return false;
+              const info = resolveChatDisplayInfo(g, myEmail);
+              return (info.partnerEmail || '').trim().toLowerCase() === cleanPartner;
+            });
+            if (dm) {
+              setFilterTab('all');
+              setOpenCreateStudyModal(false);
+              setSelectedStudyGroupId('');
+              setSelectedGroupId(dm.id);
+              setShowMobileChat(true);
+              markGroupAsRead(dm.id);
+            }
+          }}
           onAcceptGroup={invitations.handleAcceptGroupInv}
           onRejectGroup={invitations.handleRejectGroupInv}
           onOpenAddFriend={() => lookup.setIsAddFriendOpen(true)}
@@ -1586,7 +1603,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
                   void handleTogglePinStudyMessage(activeGroup.id, msgId);
                   return;
                 }
-                messagesHook.handleTogglePinMessage(msgId);
+                void messagesHook.handleTogglePinMessage(msgId);
               }}
               onScrollToMessage={messagesHook.handleJumpToMessage}
             />
@@ -1612,7 +1629,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
                   messagesHook.setEditingMessageId(null);
                   return;
                 }
-                messagesHook.handleSaveEditMessage(msgId);
+                void messagesHook.handleSaveEditMessage(msgId);
               }}
               handleJumpToMessage={messagesHook.handleJumpToMessage}
               handleOpenUserProfile={handleOpenUserProfile}
@@ -1627,7 +1644,14 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
                   void handleTogglePinStudyMessage(activeGroup.id, msgId);
                   return;
                 }
-                messagesHook.handleTogglePinMessage(msgId);
+                void messagesHook.handleTogglePinMessage(msgId);
+              }}
+              handleRecallMessage={(msgId) => {
+                if (activeGroup.id.startsWith('sdm::') && activeGroup.directPartnerEmail) {
+                  void studentSocial.mutateStudentDmMessage(activeGroup.directPartnerEmail, 'delete', msgId);
+                  return;
+                }
+                messagesHook.handleRecallMessage(msgId);
               }}
               handleDeleteMessage={(msgId) => {
                 if (activeGroup.id.startsWith('sdm::') && activeGroup.directPartnerEmail) {
@@ -1641,7 +1665,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
                   void studentSocial.mutateStudentDmMessage(activeGroup.directPartnerEmail, 'react', msgId, emoji);
                   return;
                 }
-                messagesHook.handleToggleReaction(msgId, emoji);
+                void messagesHook.handleToggleReaction(msgId, emoji);
               }}
               handleRetryMessage={handleRetryMessage}
               setPreviewMediaUrl={setPreviewMediaUrl}
@@ -1756,6 +1780,20 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
           onKickMember={(em, nm) => void adminActions.handleKickMember(liveDetailsGroup, em, nm)}
           onRespondJoinRequest={(rid, em, act) => void adminActions.handleRespondJoinRequest(liveDetailsGroup, rid, em, act)}
           onOpenProfile={handleOpenUserProfile}
+          getFriendshipState={lookup.getFriendshipState}
+          onSendFriendRequestToMember={(em, nm) => {
+            const cleanTarget = em.trim().toLowerCase();
+            if (isStudentTargetEmail(cleanTarget)) {
+              const meta = systemUsersList.find((u) => u.email.toLowerCase() === cleanTarget) || {
+                email: cleanTarget,
+                fullName: nm || cleanTarget.split('@')[0],
+                role: 'student',
+              };
+              void studentSocial.sendStudentFriendRequest(cleanTarget, meta as any);
+              return;
+            }
+            void actions.handleSendFriendRequest(cleanTarget, { keepModalOpen: true });
+          }}
           onTransferOwnershipToMember={(em) => management.handleOpenTransferOwnership(liveDetailsGroup, em)}
           onSaveSettings={(n, d, ds, jp) => void adminActions.handleSaveGroupSettings(liveDetailsGroup, n, d, ds, jp)}
           onDisbandGroup={() => { setIsChannelDetailsOpen(false); void management.handleDisbandGroup(liveDetailsGroup); }}

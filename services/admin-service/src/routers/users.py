@@ -552,6 +552,50 @@ def lock_user_endpoint(user_id: str, req: LockUserRequest, db: Session = Depends
         "lockedUntil": locked_until_str
     }
 
+def _clear_user_upload_guard_state(user_ids: List[str]) -> None:
+    """Dọn sạch Redis upload_cooldown + auth:session_barrier và đánh dấu đã xử lý các Strike 24h trong document_abuse_logs."""
+    clean_ids = [str(uid).strip() for uid in (user_ids or []) if str(uid).strip()]
+    if not clean_ids:
+        return
+
+    # 1. Xóa Redis upload_cooldown & auth:session_barrier
+    try:
+        import redis
+        redis_url = os.getenv("REDIS_URL")
+        if redis_url:
+            r_client = redis.from_url(redis_url, decode_responses=True, socket_connect_timeout=1.5, socket_timeout=1.5)
+        else:
+            r_client = redis.Redis(
+                host=os.getenv("REDIS_HOST", "localhost"),
+                port=int(os.getenv("REDIS_PORT", "6379")),
+                db=int(os.getenv("REDIS_DB", "0")),
+                password=os.getenv("REDIS_PASSWORD") or None,
+                decode_responses=True,
+                socket_connect_timeout=1.5,
+                socket_timeout=1.5,
+            )
+        keys_to_del: List[str] = []
+        for uid in clean_ids:
+            keys_to_del.append(f"upload_cooldown:{uid}")
+            keys_to_del.append(f"auth:session_barrier:{uid}")
+        if keys_to_del:
+            r_client.delete(*keys_to_del)
+    except Exception:
+        pass
+
+    # 2. Đánh dấu các bản ghi document_abuse_logs unresolved là resolved = 1
+    try:
+        with get_doc_connection() as d_conn:
+            for uid in clean_ids:
+                d_conn.execute(
+                    "UPDATE document_abuse_logs SET resolved = 1 WHERE user_id = ? AND resolved = 0",
+                    (uid,),
+                )
+            d_conn.commit()
+    except Exception:
+        pass
+
+
 @router.post("/users/{user_id}/unlock")
 def unlock_user_endpoint(user_id: str, db: Session = Depends(get_db)):
     """Quản trị viên mở khóa tài khoản bất cứ lúc nào"""
@@ -577,6 +621,8 @@ def unlock_user_endpoint(user_id: str, db: Session = Depends(get_db)):
         )
         conn.commit()
         user_email = user["email"]
+
+    _clear_user_upload_guard_state([user_id])
 
     db.add(AdminAuditLogDB(
         actor_email="quizgen.ai.team@gmail.com",
@@ -807,21 +853,29 @@ def review_lecturer_proof(user_id: str, req: Dict[str, Any], db: Session = Depen
         "message": f"Đã {'phê duyệt' if action == 'approve' else 'từ chối'} hồ sơ minh chứng cho {user_email}.",
     }
 
+def _normalize_granted_plan_tier(raw_plan: Optional[str]) -> str:
+    raw = (raw_plan or "FREE").strip().upper()
+    if raw in ["PRO", "STANDARD", "PRO_MONTH"]:
+        return "PRO_MONTH"
+    if raw in ["PRO_YEAR", "YEAR"]:
+        return "PRO_YEAR"
+    if raw == "ENTERPRISE":
+        return "ENTERPRISE"
+    if raw == "FREE":
+        return "FREE"
+    import re as _re
+    if _re.fullmatch(r"[A-Z0-9_-]{2,40}", raw):
+        return raw
+    return "FREE"
+
+
 @router.post("/users/{user_id}/grant-plan")
 def grant_user_plan_endpoint(user_id: str, req: GrantPlanRequest, db: Session = Depends(get_db)):
     """Cấp gói dịch vụ và tùy biến Quota đặc quyền cho người dùng, đồng bộ trực tiếp sang auth.db và payment.db"""
     clean_actor = (req.actor_email or "").strip().lower() or ROOT_ADMIN_EMAIL
 
-    # Chuẩn hóa mã gói cước về 4 mã chuẩn của hệ thống: FREE, PRO_MONTH, PRO_YEAR, ENTERPRISE
-    raw_tier = (req.plan_tier or "FREE").strip().upper()
-    if raw_tier in ["PRO", "STANDARD", "PRO_MONTH"]:
-        norm_tier = "PRO_MONTH"
-    elif raw_tier in ["PRO_YEAR", "YEAR"]:
-        norm_tier = "PRO_YEAR"
-    elif raw_tier in ["ENTERPRISE"]:
-        norm_tier = "ENTERPRISE"
-    else:
-        norm_tier = "FREE"
+    # Chuẩn hóa mã gói cước (giữ nguyên gói tùy biến như ULTRA, TEAM, v.v.)
+    norm_tier = _normalize_granted_plan_tier(req.plan_tier)
 
     now_dt = datetime.now(timezone.utc).replace(tzinfo=None)
     now_str = now_dt.strftime("%Y-%m-%d %H:%M:%S")
@@ -835,11 +889,18 @@ def grant_user_plan_endpoint(user_id: str, req: GrantPlanRequest, db: Session = 
     custom_quota_exams = req.custom_quota_exams if norm_tier != "FREE" else (req.custom_quota_exams if req.custom_quota_exams is not None else 2)
     custom_quota_storage_mb = req.custom_quota_storage_mb if norm_tier != "FREE" else (req.custom_quota_storage_mb if req.custom_quota_storage_mb is not None else 100)
 
+    from shared.db_compat import resolve_canonical_account_ids, strip_scoped_user_suffix
+    base_target_uid = strip_scoped_user_suffix(user_id)
+
     with get_auth_connection() as conn:
-        user = conn.execute("SELECT id, email, role, plan_tier FROM users WHERE id = ?", (user_id,)).fetchone()
+        user = conn.execute(
+            "SELECT id, email, role, plan_tier FROM users WHERE id = ? OR id = ? LIMIT 1",
+            (user_id, base_target_uid),
+        ).fetchone()
         if not user:
             raise HTTPException(status_code=404, detail="Không tìm thấy người dùng.")
 
+        canonical_uid = str(user["id"]).strip()
         user_email = user["email"].strip().lower()
 
         # Đảm bảo schema có đủ các cột (an toàn transaction)
@@ -849,19 +910,27 @@ def grant_user_plan_endpoint(user_id: str, req: GrantPlanRequest, db: Session = 
             """UPDATE users 
                SET plan_tier = ?, plan_expires_at = ?, custom_quota_exams = ?, custom_quota_storage_mb = ?, updated_at = ?
                WHERE id = ?""",
-            (norm_tier, expires_at_str, custom_quota_exams, custom_quota_storage_mb, now_str, user_id)
+            (norm_tier, expires_at_str, custom_quota_exams, custom_quota_storage_mb, now_str, canonical_uid)
         )
         conn.commit()
 
-    # [ĐỒNG BỘ ĐẶC QUYỀN SANG payment.db] - Đảm bảo User thực sự sở hữu Subscription và Quotas
+    _, all_target_uids, _ = resolve_canonical_account_ids(
+        canonical_uid,
+        email=user_email,
+        auth_db_path=AUTH_DB_PATH,
+    )
+    sync_uids = [u for u in all_target_uids if u] or [canonical_uid]
+
+    # [ĐỒNG BỘ ĐẶC QUYỀN SANG payment.db] - Đảm bảo User thực sự sở hữu Subscription và Quotas trên cả base ID & scoped ID
     try:
         p_conn = get_payment_connection()
         if p_conn:
             p_cur = p_conn.cursor()
-            # 1. Hủy mọi subscription đang active trước đó của user
+            ph_sync = ",".join("?" for _ in sync_uids)
+            # 1. Hủy mọi subscription đang active trước đó của user (gồm cả __staff / __stu nếu có)
             p_cur.execute(
-                "UPDATE subscriptions SET status = 'cancelled' WHERE user_id = ? AND status = 'active'",
-                (user_id,)
+                f"UPDATE subscriptions SET status = 'cancelled' WHERE user_id IN ({ph_sync}) AND status = 'active'",
+                tuple(sync_uids),
             )
 
             if norm_tier != "FREE":
@@ -877,29 +946,30 @@ def grant_user_plan_endpoint(user_id: str, req: GrantPlanRequest, db: Session = 
                 p_cur.execute(
                     """INSERT INTO subscriptions (id, user_id, plan_id, plan_code, status, starts_at, expires_at, created_at, updated_at)
                        VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?)""",
-                    (sub_id, user_id, plan_id, norm_tier, now_str, expires_at_str, now_str, now_str)
+                    (sub_id, canonical_uid, plan_id, norm_tier, now_str, expires_at_str, now_str, now_str)
                 )
 
                 # Upsert user_quotas
-                p_cur.execute("SELECT user_id FROM user_quotas WHERE user_id = ?", (user_id,))
+                p_cur.execute("SELECT user_id FROM user_quotas WHERE user_id = ?", (canonical_uid,))
                 q_row = p_cur.fetchone()
                 reset_date = (now_dt + timedelta(days=30)).strftime("%Y-%m-%d")
                 if q_row:
                     p_cur.execute(
-                        "UPDATE user_quotas SET plan_code = ?, updated_at = ? WHERE user_id = ?",
-                        (norm_tier, now_str, user_id)
+                        f"UPDATE user_quotas SET plan_code = ?, updated_at = ? WHERE user_id IN ({ph_sync})",
+                        (norm_tier, now_str, *sync_uids),
                     )
                 else:
                     p_cur.execute(
                         """INSERT INTO user_quotas (user_id, plan_code, documents_used, questions_used_month, exams_used_month, quota_reset_date, updated_at)
                            VALUES (?, ?, 0, 0, 0, ?, ?)""",
-                        (user_id, norm_tier, reset_date, now_str)
+                        (canonical_uid, norm_tier, reset_date, now_str)
                     )
             else:
-                # Trả về FREE trong user_quotas
-                p_cur.execute("SELECT user_id FROM user_quotas WHERE user_id = ?", (user_id,))
-                if p_cur.fetchone():
-                    p_cur.execute("UPDATE user_quotas SET plan_code = 'FREE', updated_at = ? WHERE user_id = ?", (now_str, user_id))
+                # Trả về FREE trong user_quotas trên mọi ID liên kết
+                p_cur.execute(
+                    f"UPDATE user_quotas SET plan_code = 'FREE', updated_at = ? WHERE user_id IN ({ph_sync})",
+                    (now_str, *sync_uids),
+                )
 
             p_conn.commit()
             p_conn.close()
@@ -934,15 +1004,7 @@ def bulk_grant_plan_endpoint(req: BulkGrantPlanRequest, db: Session = Depends(ge
         raise HTTPException(status_code=400, detail="Danh sách người dùng không được để trống.")
     
     clean_actor = (req.actor_email or "").strip().lower() or ROOT_ADMIN_EMAIL
-    raw_tier = (req.plan_tier or "FREE").strip().upper()
-    if raw_tier in ["PRO", "STANDARD", "PRO_MONTH"]:
-        norm_tier = "PRO_MONTH"
-    elif raw_tier in ["PRO_YEAR", "YEAR"]:
-        norm_tier = "PRO_YEAR"
-    elif raw_tier in ["ENTERPRISE"]:
-        norm_tier = "ENTERPRISE"
-    else:
-        norm_tier = "FREE"
+    norm_tier = _normalize_granted_plan_tier(req.plan_tier)
 
     now_dt = datetime.now(timezone.utc).replace(tzinfo=None)
     now_str = now_dt.strftime("%Y-%m-%d %H:%M:%S")
@@ -969,13 +1031,25 @@ def bulk_grant_plan_endpoint(req: BulkGrantPlanRequest, db: Session = Depends(ge
             updated_emails.append(u_email)
         conn.commit()
 
+    from shared.db_compat import resolve_canonical_account_ids, strip_scoped_user_suffix
+
     # Đồng bộ sang payment.db
     try:
         p_conn = get_payment_connection()
         if p_conn:
             p_cur = p_conn.cursor()
             for uid in req.user_ids:
-                p_cur.execute("UPDATE subscriptions SET status = 'cancelled' WHERE user_id = ? AND status = 'active'", (uid,))
+                canon_uid, all_uids, _ = resolve_canonical_account_ids(
+                    strip_scoped_user_suffix(uid),
+                    auth_db_path=AUTH_DB_PATH,
+                )
+                target_uid = canon_uid or strip_scoped_user_suffix(uid) or uid
+                sync_uids = [u for u in all_uids if u] or [target_uid]
+                ph_sync = ",".join("?" for _ in sync_uids)
+                p_cur.execute(
+                    f"UPDATE subscriptions SET status = 'cancelled' WHERE user_id IN ({ph_sync}) AND status = 'active'",
+                    tuple(sync_uids),
+                )
                 if norm_tier != "FREE":
                     p_cur.execute("SELECT id FROM plans WHERE code = ? LIMIT 1", (norm_tier,))
                     p_row = p_cur.fetchone()
@@ -984,22 +1058,26 @@ def bulk_grant_plan_endpoint(req: BulkGrantPlanRequest, db: Session = Depends(ge
                     p_cur.execute(
                         """INSERT INTO subscriptions (id, user_id, plan_id, plan_code, status, starts_at, expires_at, created_at, updated_at)
                            VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?)""",
-                        (sub_id, uid, p_id, norm_tier, now_str, expires_at_str, now_str, now_str)
+                        (sub_id, target_uid, p_id, norm_tier, now_str, expires_at_str, now_str, now_str)
                     )
                     reset_date = (now_dt + timedelta(days=30)).strftime("%Y-%m-%d")
-                    p_cur.execute("SELECT user_id FROM user_quotas WHERE user_id = ?", (uid,))
+                    p_cur.execute("SELECT user_id FROM user_quotas WHERE user_id = ?", (target_uid,))
                     if p_cur.fetchone():
-                        p_cur.execute("UPDATE user_quotas SET plan_code = ?, updated_at = ? WHERE user_id = ?", (norm_tier, now_str, uid))
+                        p_cur.execute(
+                            f"UPDATE user_quotas SET plan_code = ?, updated_at = ? WHERE user_id IN ({ph_sync})",
+                            (norm_tier, now_str, *sync_uids),
+                        )
                     else:
                         p_cur.execute(
                             """INSERT INTO user_quotas (user_id, plan_code, documents_used, questions_used_month, exams_used_month, quota_reset_date, updated_at)
                                VALUES (?, ?, 0, 0, 0, ?, ?)""",
-                            (uid, norm_tier, reset_date, now_str)
+                            (target_uid, norm_tier, reset_date, now_str)
                         )
                 else:
-                    p_cur.execute("SELECT user_id FROM user_quotas WHERE user_id = ?", (uid,))
-                    if p_cur.fetchone():
-                        p_cur.execute("UPDATE user_quotas SET plan_code = 'FREE', updated_at = ? WHERE user_id = ?", (now_str, uid))
+                    p_cur.execute(
+                        f"UPDATE user_quotas SET plan_code = 'FREE', updated_at = ? WHERE user_id IN ({ph_sync})",
+                        (now_str, *sync_uids),
+                    )
             p_conn.commit()
             p_conn.close()
     except Exception as e:
@@ -1078,6 +1156,7 @@ def bulk_unlock_users_endpoint(req: BulkUnlockUsersRequest, db: Session = Depend
     clean_actor = (req.actor_email or "").strip().lower() or ROOT_ADMIN_EMAIL
     now_str = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
     unlocked_emails = []
+    unlocked_ids = []
 
     with get_auth_connection() as conn:
         for uid in req.user_ids:
@@ -1092,7 +1171,10 @@ def bulk_unlock_users_endpoint(req: BulkUnlockUsersRequest, db: Session = Depend
                 (now_str, uid)
             )
             unlocked_emails.append(u_email)
+            unlocked_ids.append(uid)
         conn.commit()
+
+    _clear_user_upload_guard_state(unlocked_ids)
 
     db.add(AdminAuditLogDB(
         actor_email=clean_actor,
@@ -1152,15 +1234,7 @@ def import_users_batch_endpoint(req: ImportUsersBatchRequest, db: Session = Depe
             if u_role == "admin" and clean_actor != ROOT_ADMIN_EMAIL:
                 u_role = "lecturer"  # Chỉ root admin mới được nạp admin
 
-            raw_tier = (item.plan_tier or req.default_plan_tier or "FREE").strip().upper()
-            if raw_tier in ["PRO", "STANDARD", "PRO_MONTH"]:
-                norm_tier = "PRO_MONTH"
-            elif raw_tier in ["PRO_YEAR", "YEAR"]:
-                norm_tier = "PRO_YEAR"
-            elif raw_tier in ["ENTERPRISE"]:
-                norm_tier = "ENTERPRISE"
-            else:
-                norm_tier = "FREE"
+            norm_tier = _normalize_granted_plan_tier(item.plan_tier or req.default_plan_tier or "FREE")
 
             uid = f"usr-{u_role[:3]}-{uuid.uuid4().hex[:8]}"
 

@@ -18,31 +18,38 @@ const initials = (name: string) =>
     .toUpperCase();
 
 export interface InvitationsPanelProps {
+  myEmail?: string;
   friendRequests: FriendRequest[];
   sentFriendRequests?: FriendRequest[];
+  acceptedFriendRequests?: FriendRequest[];
   groupInvitations: QGroupInvitation[];
   onAcceptFriend: (r: FriendRequest) => void;
   onRejectFriend: (r: FriendRequest) => void;
   onCancelFriend?: (reqId: string) => void;
+  onOpenAcceptedChat?: (partnerEmail: string) => void;
   onAcceptGroup: (i: QGroupInvitation) => void;
   onRejectGroup: (i: QGroupInvitation) => void;
   onBack: () => void;
 }
 
 export const InvitationsPanel: React.FC<InvitationsPanelProps> = ({
+  myEmail = '',
   friendRequests,
   sentFriendRequests = [],
+  acceptedFriendRequests = [],
   groupInvitations,
   onAcceptFriend,
   onRejectFriend,
   onCancelFriend,
+  onOpenAcceptedChat,
   onAcceptGroup,
   onRejectGroup,
   onBack,
 }) => {
-  const [subTab, setSubTab] = useState<'received' | 'sent'>('received');
+  const [subTab, setSubTab] = useState<'received' | 'sent' | 'accepted'>('received');
   const totalReceived = friendRequests.length + groupInvitations.length;
   const totalSent = sentFriendRequests.length;
+  const totalAccepted = acceptedFriendRequests.length;
 
   return (
     <div className="flex-1 overflow-y-auto p-3.5 space-y-3">
@@ -90,10 +97,27 @@ export const InvitationsPanel: React.FC<InvitationsPanelProps> = ({
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          <span>Lời mời đã gửi</span>
+          <span>Đã gửi</span>
           {totalSent > 0 && (
             <span className="px-1.5 rounded-full text-[10px] font-semibold bg-slate-200 text-slate-700">
               {totalSent}
+            </span>
+          )}
+        </button>
+        <button
+          data-testid="qgroup-invite-tab-accepted-btn"
+          type="button"
+          onClick={() => setSubTab('accepted')}
+          className={`flex-1 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+            subTab === 'accepted'
+              ? 'bg-white text-emerald-800 shadow-2xs font-bold'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <span>Đã đồng ý</span>
+          {totalAccepted > 0 && (
+            <span className="px-1.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-800">
+              {totalAccepted}
             </span>
           )}
         </button>
@@ -218,7 +242,7 @@ export const InvitationsPanel: React.FC<InvitationsPanelProps> = ({
             </div>
           )}
         </div>
-      ) : (
+      ) : subTab === 'sent' ? (
         /* TAB SUB-TAB: ĐÃ GỬI (OUTGOING SENT) */
         <div className="space-y-3">
           {sentFriendRequests.length > 0 ? (
@@ -271,6 +295,77 @@ export const InvitationsPanel: React.FC<InvitationsPanelProps> = ({
               <Send className="w-8 h-8 mx-auto text-slate-300" />
               <p className="text-xs font-semibold text-slate-700">Chưa gửi lời mời kết bạn nào</p>
               <p className="text-[11px]">Bấm biểu tượng thêm bạn ở thanh công cụ để mời đồng nghiệp kết nối.</p>
+            </div>
+          )}
+        </div>
+      ) : (
+        /* TAB SUB-TAB: LỊCH SỬ THÔNG BÁO ĐÃ ĐỒNG Ý KẾT BẠN */
+        <div className="space-y-3">
+          {acceptedFriendRequests.length > 0 ? (
+            <div className="space-y-2">
+              <span className="text-[11px] font-semibold text-emerald-700 uppercase tracking-wide flex items-center gap-1">
+                <UserCheck className="w-3.5 h-3.5 text-emerald-600" />
+                Thông báo kết bạn thành công ({acceptedFriendRequests.length})
+              </span>
+              {acceptedFriendRequests.map((req) => {
+                const cleanMe = myEmail.trim().toLowerCase();
+                const isSentByMe = (req.senderEmail || '').trim().toLowerCase() === cleanMe;
+                const partnerEmail = isSentByMe
+                  ? req.targetEmail || req.recipientEmail || ''
+                  : req.senderEmail || '';
+                const partnerName = isSentByMe
+                  ? (req as any).targetName || partnerEmail.split('@')[0]
+                  : req.senderName || partnerEmail.split('@')[0];
+                const rawTime = (req as any).respondedAt || req.requestedAt || '';
+                const timeText = rawTime ? new Date(rawTime).toLocaleString('vi-VN') : '';
+                return (
+                  <div
+                    key={`acc-${req.id}-${partnerEmail}`}
+                    className="p-3 bg-emerald-50/40 rounded-xl border border-emerald-200/80 shadow-2xs space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <UserAvatar
+                          email={partnerEmail}
+                          name={partnerName}
+                          size="sm"
+                          rounded="rounded-lg"
+                          className="shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-900 truncate">
+                            {partnerName}
+                          </p>
+                          <p className="text-[10.5px] text-emerald-700 font-medium leading-snug">
+                            {isSentByMe
+                              ? 'Đã đồng ý lời mời kết bạn của bạn'
+                              : 'Bạn đã đồng ý lời mời kết bạn'}
+                          </p>
+                          {timeText && (
+                            <p className="text-[10px] text-slate-400 font-mono mt-0.5">{timeText}</p>
+                          )}
+                        </div>
+                      </div>
+                      {onOpenAcceptedChat && partnerEmail && (
+                        <button
+                          data-testid={`qgroup-invite-open-dm-btn-${req.id}`}
+                          type="button"
+                          onClick={() => onOpenAcceptedChat(partnerEmail)}
+                          className="px-2.5 py-1.5 rounded-lg bg-[#008689] hover:bg-[#006f72] text-white font-semibold text-[11px] transition-colors cursor-pointer shrink-0"
+                        >
+                          Nhắn tin
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="p-8 text-center text-slate-400 space-y-2">
+              <UserCheck className="w-8 h-8 mx-auto text-slate-300" />
+              <p className="text-xs font-semibold text-slate-700">Chưa có thông báo đồng ý kết bạn mới</p>
+              <p className="text-[11px]">Khi đồng nghiệp chấp nhận lời mời kết bạn, thông báo sẽ được lưu tại đây để xem lại.</p>
             </div>
           )}
         </div>

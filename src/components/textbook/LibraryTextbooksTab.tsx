@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertCircle,
   BookOpen,
   Search,
   CheckCircle2,
@@ -21,6 +22,7 @@ export interface LibraryTextbooksTabProps {
   handleInspectChunks: (book: TextbookFile) => void | Promise<void>;
   handleViewOriginalDocument: (book: TextbookFile) => void;
   onShareBook?: (book: TextbookFile) => void;
+  onReportBook?: (book: TextbookFile) => void;
   handleUseBook: (book: TextbookFile) => void;
   currentUser?: UserProfile | null;
   onStatusChange?: (updated: TextbookFile) => void;
@@ -35,10 +37,8 @@ export const LibraryTextbooksTab: React.FC<LibraryTextbooksTabProps> = ({
   handleInspectChunks,
   handleViewOriginalDocument,
   onShareBook,
+  onReportBook,
   handleUseBook,
-  currentUser,
-  onStatusChange,
-  onShowToast,
   onOpenLineage,
 }) => {
   const [majorFilter, setMajorFilter] = useState<string>('all');
@@ -284,6 +284,19 @@ export const LibraryTextbooksTab: React.FC<LibraryTextbooksTabProps> = ({
                     title="Chia sẻ qua Q-Group, Diễn đàn hoặc Email"
                   >
                     <Share2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+
+                {onReportBook && (
+                  <button
+                    type="button"
+                    data-testid={`textbook-library-report-btn-${book.id}`}
+                    data-doc-id={book.id}
+                    onClick={() => onReportBook(book)}
+                    className="w-8 h-8 rounded-lg border border-slate-200 text-slate-400 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200 transition-colors cursor-pointer inline-flex items-center justify-center shrink-0"
+                    title="Báo cáo giáo trình bị lỗi font/công thức hoặc vi phạm tới Admin"
+                  >
+                    <AlertCircle className="w-3.5 h-3.5" />
                   </button>
                 )}
 

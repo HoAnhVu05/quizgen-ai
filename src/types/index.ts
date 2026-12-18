@@ -92,6 +92,9 @@ export interface UserSubscriptionInfo {
     questions_used_month: number;
     max_exams_month: number;
     exams_used_month: number;
+    max_upload_mb?: number;
+    upload_burst_2m?: number;
+    upload_hourly?: number;
     allow_qti_export: boolean;
     allow_full_bloom: boolean;
   };

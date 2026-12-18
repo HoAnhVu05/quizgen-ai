@@ -659,18 +659,24 @@ async def toggle_message_reaction_endpoint(group_id: str, message_id: str, reque
 @router.post("/qgroups/{group_id}/messages/{message_id}/recall")
 @router.post("/documents/qgroups/{group_id}/messages/{message_id}/recall")
 async def recall_message_endpoint(group_id: str, message_id: str):
-    """Thu hồi tin nhắn vĩnh viễn trên máy chủ"""
+    """Thu hồi tin nhắn với mọi người trên máy chủ (gỡ sạch cả văn bản lẫn tệp đính kèm)."""
+    import re as _re
+    base_msg_id = _re.sub(r"-att-\d+$", "", str(message_id or ""))
     with QGROUP_LOCK:
         groups = load_server_qgroups()
         changed = False
         target = _find_group(groups, group_id)
         if target:
             for m in target.get("messages", []):
-                if str(m.get("id")) == str(message_id):
+                cur_id = str(m.get("id") or "")
+                if cur_id == str(message_id) or (base_msg_id and cur_id == base_msg_id):
                     m["isRecalled"] = True
                     m["text"] = "Tin nhắn đã được thu hồi"
                     m["attachment"] = None
+                    m["attachments"] = []
                     m["sharedPost"] = None
+                    m["reactions"] = {}
+                    m["isPinned"] = False
                     changed = True
                     break
         if changed and target:

@@ -539,8 +539,6 @@ class TextChunker:
 
             if len(raw_chunk) >= min_chunk_chars:
                 page_num, chunk_chapter = resolve_page_and_chapter(curr_start)
-                chunk_images = page_images_map.get(page_num, [])
-
                 chunks.append({
                     "chunk_id": f"{document_id}_c{chunk_idx:04d}",
                     "document_id": document_id,
@@ -548,8 +546,8 @@ class TextChunker:
                     "chapter": chunk_chapter,
                     "text": raw_chunk,
                     "char_count": len(raw_chunk),
-                    "images": chunk_images,
-                    "associated_images": chunk_images
+                    "images": [],
+                    "associated_images": [],
                 })
                 chunk_idx += 1
 
@@ -568,7 +566,6 @@ class TextChunker:
         if not chunks:
             if total_len >= 20:
                 page_num, chunk_chapter = resolve_page_and_chapter(0)
-                chunk_images = page_images_map.get(page_num, [])
                 chunks.append({
                     "chunk_id": f"{document_id}_c0001",
                     "document_id": document_id,
@@ -576,13 +573,15 @@ class TextChunker:
                     "chapter": chunk_chapter,
                     "text": full_doc_text.strip(),
                     "char_count": len(full_doc_text.strip()),
-                    "images": chunk_images,
-                    "associated_images": chunk_images
+                    "images": [],
+                    "associated_images": [],
                 })
             else:
                 raise EmptyChunksException(
                     f"Tổng lượng ký tự trong tài liệu quá ít ({total_len} ký tự), không đủ điều kiện tối thiểu để tạo đoạn trích RAG."
                 )
+
+        cls.assign_images_to_chunks(chunks, page_images_map)
 
         # Bước 4: Chuẩn hóa siêu dữ liệu danh mục chương/mục
         chapters_metadata = []
@@ -645,3 +644,52 @@ class TextChunker:
             }]
 
         return chunks, chapters_metadata
+
+    @staticmethod
+    def assign_images_to_chunks(
+        chunks: List[Dict[str, Any]],
+        page_images_map: Dict[int, List[Dict[str, Any]]],
+    ) -> None:
+        """
+        Gắn mỗi hình ảnh vào ĐÚNG 1 chunk phù hợp nhất trên trang của nó (khớp caption/nhãn trước,
+        sau đó theo vị trí tương đối `page_pos_ratio`, hoặc rải đều), tuyệt đối tránh lặp nguyên chùm ảnh
+        qua tất cả các chunk cùng trang.
+        """
+        for ch in chunks:
+            ch["images"] = []
+            ch["associated_images"] = []
+        if not chunks or not page_images_map:
+            return
+
+        by_page: Dict[int, List[Dict[str, Any]]] = {}
+        for ch in chunks:
+            p_num = int(ch.get("page_number") or 1)
+            by_page.setdefault(p_num, []).append(ch)
+
+        for p_num, p_imgs in page_images_map.items():
+            if not p_imgs:
+                continue
+            page_chunks = by_page.get(int(p_num))
+            if not page_chunks:
+                nearest_p = min(by_page.keys(), key=lambda k: abs(k - int(p_num)))
+                page_chunks = by_page[nearest_p]
+            n_ch = len(page_chunks)
+            n_im = len(p_imgs)
+            for im_idx, im in enumerate(p_imgs):
+                cap = str(im.get("caption") or "").strip()
+                target_chunk = None
+                if cap and len(cap) >= 6:
+                    cap_key = cap[:24].lower()
+                    for ch in page_chunks:
+                        if cap_key in str(ch.get("text") or "").lower():
+                            target_chunk = ch
+                            break
+                if target_chunk is None:
+                    pos_raw = im.get("page_pos_ratio")
+                    if isinstance(pos_raw, (int, float)) and 0.0 <= float(pos_raw) <= 1.0:
+                        c_idx = min(n_ch - 1, max(0, int(float(pos_raw) * n_ch)))
+                    else:
+                        c_idx = min(n_ch - 1, (im_idx * n_ch) // max(1, n_im))
+                    target_chunk = page_chunks[c_idx]
+                target_chunk["images"].append(im)
+                target_chunk["associated_images"].append(im)

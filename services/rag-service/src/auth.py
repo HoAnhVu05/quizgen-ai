@@ -21,7 +21,10 @@ def _is_trusted_gateway(secret_header: Optional[str]) -> bool:
         return True
     if not isinstance(secret_header, str) or not secret_header.strip():
         return False
-    return hmac.compare_digest(secret_header.strip(), expected)
+    return hmac.compare_digest(
+        secret_header.strip().encode("utf-8"),
+        expected.encode("utf-8"),
+    )
 
 
 def decode_jwt_token(token: str) -> Dict[str, Any]:
@@ -31,8 +34,11 @@ def decode_jwt_token(token: str) -> Dict[str, Any]:
     - Xác thực chữ ký với SECRET_KEY
     - Kiểm tra thời gian hết hạn (claim 'exp')
     """
+    allow_mock = os.getenv("ALLOW_MOCK_AUTH", str(ALLOW_MOCK_AUTH)).lower() == "true"
+    secret_key = os.getenv("SECRET_KEY", SECRET_KEY)
+
     if token.strip().startswith("mock-jwt-"):
-        if not ALLOW_MOCK_AUTH:
+        if not allow_mock:
             raise ValueError("Mock token bị vô hiệu hóa.")
         parts_mock = token.strip().split("-")
         role_part = parts_mock[3] if len(parts_mock) > 3 else "lecturer"
@@ -46,7 +52,7 @@ def decode_jwt_token(token: str) -> Dict[str, Any]:
 
     # 1. Xác thực chữ ký HMAC-SHA256
     msg = f"{header_b64}.{payload_b64}".encode("utf-8")
-    expected_sig = hmac.new(SECRET_KEY.encode("utf-8"), msg, hashlib.sha256).digest()
+    expected_sig = hmac.new(secret_key.encode("utf-8"), msg, hashlib.sha256).digest()
 
     sig_padding = "=" * (-len(signature_b64) % 4)
     try:
@@ -142,4 +148,75 @@ def get_optional_user_id(
     try:
         return get_current_user_id(credentials, authorization, x_user_id, x_internal_gateway_secret)
     except HTTPException:
+        return None
+
+
+def get_current_user_info(
+    credentials: Optional[HTTPAuthorizationCredentials] = Security(security),
+    authorization: Optional[str] = Header(None, alias="Authorization"),
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
+) -> Dict[str, Any]:
+    """Trích xuất đầy đủ thông tin người dùng (id, role, email) từ Gateway headers tin cậy hoặc JWT."""
+    trusted_gw = _is_trusted_gateway(x_internal_gateway_secret)
+    user_info: Dict[str, Any] = {
+        "id": None,
+        "user_id": None,
+        "role": x_user_role.strip().lower() if (trusted_gw and x_user_role) else None,
+        "email": x_user_email.strip().lower() if (trusted_gw and x_user_email) else None,
+    }
+
+    if trusted_gw and x_user_id and x_user_id.strip():
+        uid = x_user_id.strip()
+        user_info["id"] = uid
+        user_info["user_id"] = uid
+
+    token = None
+    if credentials and credentials.credentials:
+        token = credentials.credentials.strip()
+    elif authorization:
+        auth_str = authorization.strip()
+        token = auth_str[7:].strip() if auth_str.lower().startswith("bearer ") else auth_str
+
+    if token:
+        try:
+            payload = decode_jwt_token(token)
+            uid = payload.get("id") or payload.get("user_id") or payload.get("sub")
+            if uid:
+                user_info["id"] = str(uid)
+                user_info["user_id"] = str(uid)
+            if payload.get("role"):
+                user_info["role"] = str(payload.get("role")).lower()
+            if payload.get("email"):
+                user_info["email"] = str(payload.get("email")).lower()
+            elif payload.get("sub") and "@" in str(payload.get("sub")):
+                user_info["email"] = str(payload.get("sub")).lower()
+        except Exception:
+            pass
+
+    if not user_info["id"]:
+        env = os.getenv("ENVIRONMENT", "development").lower()
+        if env in ["development", "dev", "local"] and not user_info["role"]:
+            user_info["role"] = "lecturer"
+
+    return user_info
+
+
+def get_optional_user_info(
+    credentials: Optional[HTTPAuthorizationCredentials] = Security(security),
+    authorization: Optional[str] = Header(None, alias="Authorization"),
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
+) -> Optional[Dict[str, Any]]:
+    """Phiên bản tùy chọn trích xuất user_info mà không ném lỗi 401 khi chưa đăng nhập."""
+    try:
+        info = get_current_user_info(
+            credentials, authorization, x_user_id, x_user_role, x_user_email, x_internal_gateway_secret
+        )
+        return info if info.get("id") else None
+    except Exception:
         return None

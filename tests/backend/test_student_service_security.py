@@ -268,7 +268,11 @@ class StudentServiceSecurityTests(unittest.TestCase):
                 _stub_mod("fpdf", {"FPDF": type("FPDF", (), {})})
             if not _has_pkg("docx"):
                 shared_mod = _stub_mod("docx.shared", {"Inches": lambda x: x, "Pt": lambda x: x, "RGBColor": lambda *a: a})
-                enum_text = _stub_mod("docx.enum.text", {"WD_ALIGN_PARAGRAPH": types.SimpleNamespace(CENTER=1, LEFT=0, RIGHT=2)})
+                enum_text = _stub_mod("docx.enum.text", {
+                    "WD_ALIGN_PARAGRAPH": types.SimpleNamespace(CENTER=1, LEFT=0, RIGHT=2),
+                    "WD_TAB_ALIGNMENT": types.SimpleNamespace(LEFT=0, CENTER=1, RIGHT=2),
+                    "WD_TAB_LEADER": types.SimpleNamespace(SPACES=0, DOTS=1, DASHES=2, LINES=3),
+                })
                 enum_tbl = _stub_mod("docx.enum.table", {"WD_TABLE_ALIGNMENT": types.SimpleNamespace(CENTER=1, LEFT=0, RIGHT=2)})
                 enum_mod = _stub_mod("docx.enum", {"text": enum_text, "table": enum_tbl}, is_pkg=True)
                 oxml_ns = _stub_mod("docx.oxml.ns", {"qn": lambda x: x, "nsdecls": lambda *a: ""})

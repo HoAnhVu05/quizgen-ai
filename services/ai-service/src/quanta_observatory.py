@@ -72,7 +72,7 @@ _IMPLICIT_NEGATIVE_RE = re.compile(
     re.IGNORECASE,
 )
 _IMPLICIT_POSITIVE_RE = re.compile(
-    r"(?:^(?:cảm\s*ơn|thanks?|ok|chuẩn\s*rồi|tốt\s*quá|được\s*rồi|ngon\s*rồi)\b|tuyệt\s*vời)",
+    r"(?:(?:^(?:cảm\s*ơn|thanks?|ok|chuẩn\s*rồi|tốt\s*quá|được\s*rồi|ngon\s*rồi)\b)|tuyệt\s*vời)",
     re.IGNORECASE,
 )
 _FACTUAL_OR_ACTION_RE = re.compile(

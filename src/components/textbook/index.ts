@@ -5,6 +5,7 @@ export * from './TextbookOcrConfirmModal';
 export * from './LibraryTextbooksTab';
 export * from './ShareEmailModal';
 export * from './InspectChunksModal';
+export * from './TextbookReportModal';
 export * from './BookLineageModal';
 export * from './SmartDeduplicationModal';
 export * from './TextbookHodBadge';

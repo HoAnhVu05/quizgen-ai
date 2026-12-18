@@ -21,7 +21,7 @@ import os
 import sys
 import time
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
 try:
@@ -51,9 +51,9 @@ except ImportError:
 logger = logging.getLogger("document-service.abuse_guard")
 
 EXEMPT_ROLES = {"admin", "head_of_department"}
-BURST_LIMIT_FILES = int(os.getenv("UPLOAD_BURST_LIMIT", "5"))
+BURST_LIMIT_FILES = int(os.getenv("UPLOAD_BURST_LIMIT", "3"))
 BURST_WINDOW_SECONDS = int(os.getenv("UPLOAD_BURST_WINDOW_SEC", "120"))
-HOURLY_LIMIT_FILES = int(os.getenv("UPLOAD_HOURLY_LIMIT", "25"))
+HOURLY_LIMIT_FILES = int(os.getenv("UPLOAD_HOURLY_LIMIT", "15"))
 HOURLY_WINDOW_SECONDS = int(os.getenv("UPLOAD_HOURLY_WINDOW_SEC", "3600"))
 COOLDOWN_SECONDS = int(os.getenv("UPLOAD_COOLDOWN_SECONDS", "1800"))  # 30 phút
 AUTO_LOCK_HOURS = int(os.getenv("UPLOAD_AUTO_LOCK_HOURS", "24"))
@@ -143,10 +143,11 @@ def _write_admin_audit_log(actor_email: str, action: str, detail: str, severity:
         if not conn:
             return
         try:
-            now_str = _utc_now_naive().strftime("%Y-%m-%d %H:%M:%S")
+            now_dt = _utc_now_naive()
+            log_id = f"aud-{uuid4().hex[:12]}"
             conn.execute(
-                "INSERT INTO admin_audit_logs (actor_email, action, detail, severity, created_at) VALUES (?, ?, ?, ?, ?)",
-                (actor_email or "system-guard@quizgen.ai", action, detail, severity, now_str),
+                "INSERT INTO admin_audit_logs (id, actor_email, action, detail, severity, timestamp) VALUES (?, ?, ?, ?, ?, ?)",
+                (log_id, actor_email or "system-guard@quizgen.ai", action, detail, severity, now_dt),
             )
             conn.commit()
         finally:
@@ -336,6 +337,28 @@ def get_user_upload_guard_status(db: Any, user_id: str, role: Optional[str], cac
     }
 
 
+def get_users_cooldown_map(cache_client: Any, user_ids: List[str]) -> Dict[str, Dict[str, Any]]:
+    """Tra cứu trạng thái Cooldown Redis hiện hành theo danh sách user_id để hiển thị trên Admin Portal."""
+    out: Dict[str, Dict[str, Any]] = {}
+    now_ts = time.time()
+    for uid in {str(u).strip() for u in (user_ids or []) if str(u).strip()}:
+        cd_raw = _get_redis_kv(cache_client, f"upload_cooldown:{uid}")
+        if not cd_raw:
+            continue
+        try:
+            cd_data = json.loads(cd_raw)
+            until_ts = float(cd_data.get("until", 0))
+            if until_ts > now_ts:
+                out[uid] = {
+                    "isCooldownActive": True,
+                    "cooldownRemainingSeconds": max(1, int(until_ts - now_ts)),
+                    "cooldownUntil": datetime.fromtimestamp(until_ts).strftime("%H:%M %d/%m"),
+                }
+        except Exception:
+            pass
+    return out
+
+
 def record_violation_and_enforce(
     db: Any,
     cache_client: Any,
@@ -350,7 +373,11 @@ def record_violation_and_enforce(
 ) -> Dict[str, Any]:
     """Ghi nhận vi phạm, cộng điểm Strike 24h theo cấu hình Admin và trả thông điệp cảnh báo rõ ràng."""
     real_role = _resolve_real_role(user_id, role)
-    pts = 5 if severity == "critical" else (3 if severity == "high" else 1)
+    mod_policy = get_moderation_policy()
+    pts_low = int(mod_policy.get("strike_points_low", 1) or 1)
+    pts_high = int(mod_policy.get("strike_points_high", 3) or 3)
+    pts_critical = int(mod_policy.get("strike_points_critical", 5) or 5)
+    pts = pts_critical if severity == "critical" else (pts_high if severity == "high" else pts_low)
 
     log_row = DocumentAbuseLogDB(
         id=f"ab-{uuid4().hex[:12]}",
@@ -379,9 +406,6 @@ def record_violation_and_enforce(
         .all()
     )
     total_points = sum(int(getattr(r, "strike_points", 0) or 0) for r in recent_logs)
-    high_count = sum(1 for r in recent_logs if getattr(r, "severity", "") in ("high", "critical"))
-
-    mod_policy = get_moderation_policy()
     cd_pts = int(mod_policy.get("cooldown_strike_points", 3))
     cd_mins = int(mod_policy.get("cooldown_minutes", 30))
     lock_pts = int(mod_policy.get("lock_strike_points", 5))
@@ -396,7 +420,7 @@ def record_violation_and_enforce(
             "warningMessage": f"Cảnh báo nội dung (+{pts} điểm, tổng 24h: {total_points}/{lock_pts} — tài khoản quản trị/trưởng bộ môn được miễn khóa).",
         }
 
-    if total_points >= lock_pts or high_count >= 2 or severity == "critical":
+    if total_points >= lock_pts or severity == "critical":
         reason = f"Hệ thống tự động tạm khóa {lock_hrs} giờ do tích lũy {total_points}/{lock_pts} điểm vi phạm ({violation_type})."
         was_locked = _auto_lock_user_account(user_id, cache_client, reason, lock_hours=lock_hrs)
         if was_locked:
@@ -537,9 +561,10 @@ def clear_strikes_and_maybe_unlock(
         .all()
     )
     rem_points = sum(int(getattr(r, "strike_points", 0) or 0) for r in remaining_logs)
+    lock_pts = int(get_moderation_policy().get("lock_strike_points", 5))
     unlocked = False
 
-    if rem_points < 5:
+    if rem_points < lock_pts:
         try:
             conn = _open_compat_conn(AUTH_DB_PATH, "auth,public", readonly=False)
             if conn:

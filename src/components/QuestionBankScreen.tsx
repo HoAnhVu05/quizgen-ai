@@ -463,7 +463,7 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
             examCodes: item.examCodes || availableCodes,
             includeAnswerKey: true,
             includeExplanation: true,
-            includeOmrSheet: format === 'pdf',
+            includeOmrSheet: format === 'pdf' || format === 'docx',
             format,
           },
           questions: examQs,

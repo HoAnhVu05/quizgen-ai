@@ -833,6 +833,14 @@
       "openTriggerId": "admin-subtab-academic-library-btn",
       "openCheckSelector": "[data-testid=\"admin-library-refresh-btn\"]"
     },
+    "admin.library_policy": {
+      "screen": "admin_portal",
+      "parentZone": "admin.exams",
+      "label": "Tab Chính sách Upload theo Gói cước và Ngưỡng Kiểm duyệt Bảo vệ",
+      "containerSelector": "[data-testid=\"admin-upload-policy-save-btn\"]",
+      "openTriggerId": "admin-subtab-academic-policy-btn",
+      "openCheckSelector": "[data-testid=\"admin-upload-policy-save-btn\"]"
+    },
     "admin.quarantine": {
       "screen": "admin_portal",
       "parentZone": "admin.exams",
@@ -1060,6 +1068,14 @@
       "containerSelector": "[data-testid=\"admin-obs-trace-modal\"]",
       "openTriggerId": null,
       "openCheckSelector": "[data-testid=\"admin-obs-trace-modal\"]"
+    },
+    "textbook.report_modal": {
+      "screen": "upload",
+      "parentZone": "textbook.library_tab",
+      "label": "Hộp thoại Báo cáo giáo trình trên Thư viện về cho Admin",
+      "containerSelector": "[data-testid=\"textbook-report-modal\"]",
+      "openTriggerId": "textbook-library-report-item-btn",
+      "openCheckSelector": "[data-testid=\"textbook-report-modal\"]"
     }
   },
   "elements": {
@@ -3353,6 +3369,21 @@
       "label": "Nút Xem file gốc (PDF/Word) ở chân Modal Xem trích đoạn RAG",
       "type": "modal_trigger",
       "selector": "[data-testid=\"textbook-inspect-view-original-btn\"]",
+      "file": "src/components/textbook/InspectChunksModal.tsx"
+    },
+    "textbook-inspect-filter-input": {
+      "zone": "textbook.inspect_modal",
+      "label": "Ô tìm kiếm và lọc đoạn trích giáo trình theo chương, trang hoặc từ khóa",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"textbook-inspect-filter-input\"]",
+      "file": "src/components/textbook/InspectChunksModal.tsx"
+    },
+    "textbook-inspect-load-more-btn": {
+      "zone": "textbook.inspect_modal",
+      "label": "Nút Xem thêm các đoạn trích giáo trình còn lại trong Modal đọc sách",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-inspect-load-more-btn\"]",
       "file": "src/components/textbook/InspectChunksModal.tsx"
     },
     "textbook-share-email-modal": {
@@ -8118,6 +8149,13 @@
       "selector": "[data-testid=\"qgroup-invite-tab-sent-btn\"]",
       "file": "src/components/qgroup/InvitationsPanel.tsx"
     },
+    "qgroup-invite-tab-accepted-btn": {
+      "zone": "qgroup.invitations_panel",
+      "label": "Tab xem lại thông báo lời mời kết bạn đã đồng ý trong Trung tâm Lời mời",
+      "type": "button",
+      "selector": "[data-testid=\"qgroup-invite-tab-accepted-btn\"]",
+      "file": "src/components/qgroup/InvitationsPanel.tsx"
+    },
     "qgroup-lightbox-back-btn": {
       "zone": "qgroup.lightbox_modal",
       "label": "Nút Quay lại đóng trình xem ảnh Lightbox",
@@ -9115,26 +9153,33 @@
       "selector": "[data-testid=\"admin-overview-ai-model-select\"]",
       "file": "src/components/admin/AdminOverviewTab.tsx"
     },
-    "admin-overview-upload-25-btn": {
+    "admin-overview-upload-policy-link-btn": {
       "zone": "admin.overview",
-      "label": "Đặt hạn mức tải giáo trình tối đa 25MB",
+      "label": "Nút mở nhanh màn hình Chính sách Upload và Kiểm duyệt ở Kho Giáo trình",
       "type": "button",
-      "selector": "[data-testid=\"admin-overview-upload-25-btn\"]",
+      "selector": "[data-testid=\"admin-overview-upload-policy-link-btn\"]",
       "file": "src/components/admin/AdminOverviewTab.tsx"
     },
-    "admin-overview-upload-50-btn": {
-      "zone": "admin.overview",
-      "label": "Đặt hạn mức tải giáo trình tối đa 50MB",
+    "admin-subtab-academic-policy-btn": {
+      "zone": "admin.exams",
+      "label": "Nút chuyển sang phân mục Chính sách Upload và Bảo vệ tài nguyên",
       "type": "button",
-      "selector": "[data-testid=\"admin-overview-upload-50-btn\"]",
-      "file": "src/components/admin/AdminOverviewTab.tsx"
+      "selector": "[data-testid=\"admin-subtab-academic-policy-btn\"]",
+      "file": "src/components/AdminPortalScreen.tsx"
     },
-    "admin-overview-upload-100-btn": {
-      "zone": "admin.overview",
-      "label": "Đặt hạn mức tải giáo trình tối đa 100MB",
+    "admin-library-view-policy-btn": {
+      "zone": "admin.library",
+      "label": "Nút chuyển chế độ xem Chính sách Upload và Ngưỡng kiểm duyệt",
       "type": "button",
-      "selector": "[data-testid=\"admin-overview-upload-100-btn\"]",
-      "file": "src/components/admin/AdminOverviewTab.tsx"
+      "selector": "[data-testid=\"admin-library-view-policy-btn\"]",
+      "file": "src/components/admin/AdminLibraryTab.tsx"
+    },
+    "admin-quarantine-filter-rejected-btn": {
+      "zone": "admin.quarantine",
+      "label": "Nút lọc danh sách tài liệu đã từ chối vĩnh viễn trong Khu cách ly",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quarantine-filter-rejected-btn\"]",
+      "file": "src/components/admin/AdminQuarantineTab.tsx"
     },
     "admin-overview-peak-mode-btn": {
       "zone": "admin.overview",
@@ -9649,11 +9694,59 @@
       "file": "src/components/admin/AdminPaymentsTab.tsx",
       "inputMode": "replace"
     },
+    "admin-plan-create-max-upload-mb-input": {
+      "zone": "admin.plan_modals",
+      "label": "Ô nhập dung lượng tệp tối đa theo MB khi tạo gói cước mới",
+      "type": "input",
+      "selector": "[data-testid=\"admin-plan-create-max-upload-mb-input\"]",
+      "file": "src/components/admin/AdminPaymentsTab.tsx",
+      "inputMode": "replace"
+    },
+    "admin-plan-create-burst-2m-input": {
+      "zone": "admin.plan_modals",
+      "label": "Ô nhập số lần tải lên tối đa mỗi 2 phút khi tạo gói cước mới",
+      "type": "input",
+      "selector": "[data-testid=\"admin-plan-create-burst-2m-input\"]",
+      "file": "src/components/admin/AdminPaymentsTab.tsx",
+      "inputMode": "replace"
+    },
+    "admin-plan-create-hourly-input": {
+      "zone": "admin.plan_modals",
+      "label": "Ô nhập số lần tải lên tối đa mỗi giờ khi tạo gói cước mới",
+      "type": "input",
+      "selector": "[data-testid=\"admin-plan-create-hourly-input\"]",
+      "file": "src/components/admin/AdminPaymentsTab.tsx",
+      "inputMode": "replace"
+    },
     "admin-plan-edit-token-limit-input": {
       "zone": "admin.plan_modals",
       "label": "Ô chỉnh sửa hạn mức Token AI của gói cước",
       "type": "input",
       "selector": "[data-testid=\"admin-plan-edit-token-limit-input\"]",
+      "file": "src/components/AdminPortalScreen.tsx",
+      "inputMode": "replace"
+    },
+    "admin-plan-edit-max-upload-mb-input": {
+      "zone": "admin.plan_modals",
+      "label": "Ô chỉnh sửa dung lượng tệp tối đa theo MB của gói cước",
+      "type": "input",
+      "selector": "[data-testid=\"admin-plan-edit-max-upload-mb-input\"]",
+      "file": "src/components/AdminPortalScreen.tsx",
+      "inputMode": "replace"
+    },
+    "admin-plan-edit-burst-2m-input": {
+      "zone": "admin.plan_modals",
+      "label": "Ô chỉnh sửa số lần tải lên tối đa mỗi 2 phút của gói cước",
+      "type": "input",
+      "selector": "[data-testid=\"admin-plan-edit-burst-2m-input\"]",
+      "file": "src/components/AdminPortalScreen.tsx",
+      "inputMode": "replace"
+    },
+    "admin-plan-edit-hourly-input": {
+      "zone": "admin.plan_modals",
+      "label": "Ô chỉnh sửa số lần tải lên tối đa mỗi giờ của gói cước",
+      "type": "input",
+      "selector": "[data-testid=\"admin-plan-edit-hourly-input\"]",
       "file": "src/components/AdminPortalScreen.tsx",
       "inputMode": "replace"
     },
@@ -13477,6 +13570,20 @@
       "selector": "[data-testid=\"review-evidence-split-toggle-btn\"]",
       "file": "src/components/ReviewWorkspaceScreen.tsx"
     },
+    "review-evidence-fullscreen-split-btn": {
+      "zone": "review.main",
+      "label": "Nút mở rộng hoặc thoát chế độ đọc giáo trình song song chia đôi hai nửa toàn màn hình",
+      "type": "button",
+      "selector": "[data-testid=\"review-evidence-fullscreen-split-btn\"]",
+      "file": "src/components/ReviewWorkspaceScreen.tsx"
+    },
+    "review-split-jump-q-select": {
+      "zone": "review.main",
+      "label": "Ô chọn nhảy nhanh tới câu hỏi cần đối chiếu trong chế độ đọc giáo trình song song",
+      "type": "select",
+      "selector": "[data-testid=\"review-split-jump-q-select\"]",
+      "file": "src/components/ReviewWorkspaceScreen.tsx"
+    },
     "review-split-prev-q-btn": {
       "zone": "review.main",
       "label": "Nút chuyển về câu hỏi trước khi đang bật chế độ đọc giáo trình song song",
@@ -13563,19 +13670,34 @@
       "selector": "[data-testid=\"qbank-struct-show-all-sections-btn\"]",
       "file": "src/components/questionbank/SectionStructureModal.tsx"
     },
-    "admin-library-reprocess-fonts-btn": {
+    "admin-library-unified-reprocess-btn": {
       "zone": "admin.library",
-      "label": "Nút Admin quét lỗi font tiếng Việt và đồng bộ lại chỉ mục RAG cho giáo trình",
+      "label": "Nút chạy luồng hợp nhất xử lý lại font, OCR và đồng bộ chỉ mục RAG cho giáo trình đã chọn hoặc toàn kho",
       "type": "button",
-      "selector": "[data-testid=\"admin-library-reprocess-fonts-btn\"]",
+      "selector": "[data-testid=\"admin-library-unified-reprocess-btn\"]",
       "file": "src/components/admin/AdminLibraryTab.tsx"
     },
-    "admin-library-batch-scope-select": {
+    "admin-library-clear-selection-btn": {
       "zone": "admin.library",
-      "label": "Ô chọn phạm vi quét Font và đồng bộ RAG (chỉ cuốn lỗi hay toàn bộ kho)",
-      "type": "select",
-      "selector": "[data-testid=\"admin-library-batch-scope-select\"]",
+      "label": "Nút bỏ chọn toàn bộ các giáo trình đang được đánh dấu xử lý lại trong bảng Admin",
+      "type": "button",
+      "selector": "[data-testid=\"admin-library-clear-selection-btn\"]",
       "file": "src/components/admin/AdminLibraryTab.tsx"
+    },
+    "admin-library-select-all-checkbox": {
+      "zone": "admin.library",
+      "label": "Ô tick chọn hoặc bỏ chọn tất cả giáo trình hợp lệ trên trang hiện tại của bảng Admin",
+      "type": "checkbox",
+      "selector": "[data-testid=\"admin-library-select-all-checkbox\"]",
+      "file": "src/components/admin/AdminLibraryTab.tsx"
+    },
+    "admin-library-row-select-checkbox": {
+      "zone": "admin.library",
+      "label": "Ô tick chọn từng giáo trình riêng lẻ để chạy xử lý lại và đồng bộ RAG hàng loạt",
+      "type": "checkbox",
+      "selector": "[data-testid^=\"admin-library-row-select-checkbox\"]",
+      "file": "src/components/admin/AdminLibraryTab.tsx",
+      "isDynamic": true
     },
     "admin-library-batch-close-btn": {
       "zone": "admin.library",
@@ -13748,11 +13870,11 @@
       "selector": "[data-testid=\"admin-quick-health-open-services-btn\"]",
       "file": "src/components/admin/QuickHealthModal.tsx"
     },
-    "admin-library-reindex-row-dynamic-btn": {
+    "admin-library-row-unified-reprocess-btn": {
       "zone": "admin.library",
-      "label": "Nút sửa lỗi font, chạy OCR và đồng bộ lại RAG cho từng giáo trình riêng lẻ trong bảng Admin",
+      "label": "Nút xử lý lại font, OCR và đồng bộ lại RAG ngay cho một giáo trình riêng lẻ trong bảng Admin",
       "type": "dynamic_item",
-      "selector": "[data-testid^=\"admin-library-reindex-\"]",
+      "selector": "[data-testid^=\"admin-library-row-unified-reprocess-btn\"]",
       "file": "src/components/admin/AdminLibraryTab.tsx",
       "isDynamic": true
     },
@@ -15027,6 +15149,13 @@
       "selector": "button[data-testid^=\"textbook-my-cancel-btn-\"]",
       "file": "src/components/textbook/MyTextbooksTab.tsx"
     },
+    "textbook-my-retry-item-btn": {
+      "zone": "textbook.my_tab",
+      "label": "Nút chạy quét lại giáo trình đã dừng quét hoặc bị lỗi từ tệp gốc trên máy chủ",
+      "type": "dynamic_item",
+      "selector": "button[data-testid^=\"textbook-my-retry-btn-\"]",
+      "file": "src/components/textbook/MyTextbooksTab.tsx"
+    },
     "textbook-ocr-confirm-close-btn": {
       "zone": "textbook.ocr_confirm_modal",
       "label": "Nút đóng tạm hộp thoại xác nhận quét OCR nhưng giữ nguyên tài liệu ở trạng thái chờ",
@@ -15299,110 +15428,45 @@
       "file": "src/components/textbook/BookLineageModal.tsx"
     },
     "admin-upload-policy-save-btn": {
-      "zone": "admin.overview",
+      "zone": "admin.library_policy",
       "label": "Nút lưu và áp dụng chính sách giới hạn gói tải lên và kiểm duyệt tài liệu",
       "type": "button",
       "selector": "[data-testid=\"admin-upload-policy-save-btn\"]",
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
-    "admin-policy-free-max-mb-input": {
-      "zone": "admin.overview",
-      "label": "Ô nhập dung lượng tệp tối đa theo MB cho gói Miễn Phí",
-      "type": "input",
-      "inputMode": "replace",
-      "selector": "[data-testid=\"admin-policy-free-max-mb-input\"]",
+    "admin-policy-goto-payments-btn": {
+      "zone": "admin.library_policy",
+      "label": "Nút chuyển sang Tài chính và Gói cước để chỉnh hạn mức upload theo gói",
+      "type": "button",
+      "selector": "[data-testid=\"admin-policy-goto-payments-btn\"]",
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
-    "admin-policy-free-max-docs-input": {
-      "zone": "admin.overview",
-      "label": "Ô nhập số giáo trình lưu trữ tối đa cho gói Miễn Phí",
+    "admin-policy-strike-low-input": {
+      "zone": "admin.library_policy",
+      "label": "Ô nhập số điểm Strike cộng thêm cho mỗi lần vi phạm mức độ nhẹ",
       "type": "input",
       "inputMode": "replace",
-      "selector": "[data-testid=\"admin-policy-free-max-docs-input\"]",
+      "selector": "[data-testid=\"admin-policy-strike-low-input\"]",
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
-    "admin-policy-free-burst-input": {
-      "zone": "admin.overview",
-      "label": "Ô nhập số tệp tải lên tối đa trong 2 phút cho gói Miễn Phí",
+    "admin-policy-strike-high-input": {
+      "zone": "admin.library_policy",
+      "label": "Ô nhập số điểm Strike cộng thêm cho mỗi lần vi phạm mức độ nặng",
       "type": "input",
       "inputMode": "replace",
-      "selector": "[data-testid=\"admin-policy-free-burst-input\"]",
+      "selector": "[data-testid=\"admin-policy-strike-high-input\"]",
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
-    "admin-policy-free-hourly-input": {
-      "zone": "admin.overview",
-      "label": "Ô nhập số tệp tải lên tối đa trong 1 giờ cho gói Miễn Phí",
+    "admin-policy-strike-critical-input": {
+      "zone": "admin.library_policy",
+      "label": "Ô nhập số điểm Strike cộng thêm cho hành vi phá hoại tài nguyên hệ thống",
       "type": "input",
       "inputMode": "replace",
-      "selector": "[data-testid=\"admin-policy-free-hourly-input\"]",
-      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
-    },
-    "admin-policy-pro-max-mb-input": {
-      "zone": "admin.overview",
-      "label": "Ô nhập dung lượng tệp tối đa theo MB cho gói PRO",
-      "type": "input",
-      "inputMode": "replace",
-      "selector": "[data-testid=\"admin-policy-pro-max-mb-input\"]",
-      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
-    },
-    "admin-policy-pro-max-docs-input": {
-      "zone": "admin.overview",
-      "label": "Ô nhập số giáo trình lưu trữ tối đa cho gói PRO",
-      "type": "input",
-      "inputMode": "replace",
-      "selector": "[data-testid=\"admin-policy-pro-max-docs-input\"]",
-      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
-    },
-    "admin-policy-pro-burst-input": {
-      "zone": "admin.overview",
-      "label": "Ô nhập số tệp tải lên tối đa trong 2 phút cho gói PRO",
-      "type": "input",
-      "inputMode": "replace",
-      "selector": "[data-testid=\"admin-policy-pro-burst-input\"]",
-      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
-    },
-    "admin-policy-pro-hourly-input": {
-      "zone": "admin.overview",
-      "label": "Ô nhập số tệp tải lên tối đa trong 1 giờ cho gói PRO",
-      "type": "input",
-      "inputMode": "replace",
-      "selector": "[data-testid=\"admin-policy-pro-hourly-input\"]",
-      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
-    },
-    "admin-policy-enterprise-max-mb-input": {
-      "zone": "admin.overview",
-      "label": "Ô nhập dung lượng tệp tối đa theo MB cho gói Enterprise và Bộ môn",
-      "type": "input",
-      "inputMode": "replace",
-      "selector": "[data-testid=\"admin-policy-enterprise-max-mb-input\"]",
-      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
-    },
-    "admin-policy-enterprise-max-docs-input": {
-      "zone": "admin.overview",
-      "label": "Ô nhập số giáo trình lưu trữ tối đa cho gói Enterprise và Bộ môn",
-      "type": "input",
-      "inputMode": "replace",
-      "selector": "[data-testid=\"admin-policy-enterprise-max-docs-input\"]",
-      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
-    },
-    "admin-policy-enterprise-burst-input": {
-      "zone": "admin.overview",
-      "label": "Ô nhập số tệp tải lên tối đa trong 2 phút cho gói Enterprise",
-      "type": "input",
-      "inputMode": "replace",
-      "selector": "[data-testid=\"admin-policy-enterprise-burst-input\"]",
-      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
-    },
-    "admin-policy-enterprise-hourly-input": {
-      "zone": "admin.overview",
-      "label": "Ô nhập số tệp tải lên tối đa trong 1 giờ cho gói Enterprise",
-      "type": "input",
-      "inputMode": "replace",
-      "selector": "[data-testid=\"admin-policy-enterprise-hourly-input\"]",
+      "selector": "[data-testid=\"admin-policy-strike-critical-input\"]",
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
     "admin-policy-max-pdf-pages-input": {
-      "zone": "admin.overview",
+      "zone": "admin.library_policy",
       "label": "Ô nhập trần số trang PDF tối đa trước khi chặn chống tấn công tài nguyên",
       "type": "input",
       "inputMode": "replace",
@@ -15410,7 +15474,7 @@
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
     "admin-policy-max-quarantine-input": {
-      "zone": "admin.overview",
+      "zone": "admin.library_policy",
       "label": "Ô nhập số lượng tệp cách ly tối đa trước khi tạm ngừng nhận tệp mới",
       "type": "input",
       "inputMode": "replace",
@@ -15418,7 +15482,7 @@
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
     "admin-policy-simhash-pct-input": {
-      "zone": "admin.overview",
+      "zone": "admin.library_policy",
       "label": "Ô nhập ngưỡng phần trăm tương đồng SimHash nhận diện tệp chỉnh sửa đối phó",
       "type": "input",
       "inputMode": "replace",
@@ -15426,7 +15490,7 @@
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
     "admin-policy-shingle-pct-input": {
-      "zone": "admin.overview",
+      "zone": "admin.library_policy",
       "label": "Ô nhập ngưỡng phần trăm trùng cụm Shingle nhận diện tệp chỉnh sửa đối phó",
       "type": "input",
       "inputMode": "replace",
@@ -15434,7 +15498,7 @@
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
     "admin-policy-cooldown-pts-input": {
-      "zone": "admin.overview",
+      "zone": "admin.library_policy",
       "label": "Ô nhập ngưỡng điểm phạt vi phạm kích hoạt tạm khóa quyền tải lên",
       "type": "input",
       "inputMode": "replace",
@@ -15442,7 +15506,7 @@
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
     "admin-policy-cooldown-mins-input": {
-      "zone": "admin.overview",
+      "zone": "admin.library_policy",
       "label": "Ô nhập thời gian tạm khóa quyền tải lên tính theo phút",
       "type": "input",
       "inputMode": "replace",
@@ -15450,7 +15514,7 @@
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
     "admin-policy-lock-pts-input": {
-      "zone": "admin.overview",
+      "zone": "admin.library_policy",
       "label": "Ô nhập ngưỡng điểm phạt vi phạm kích hoạt tự động tạm khóa tài khoản",
       "type": "input",
       "inputMode": "replace",
@@ -15458,11 +15522,65 @@
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
     "admin-policy-lock-hrs-input": {
-      "zone": "admin.overview",
+      "zone": "admin.library_policy",
       "label": "Ô nhập thời gian tự động tạm khóa tài khoản vi phạm tính theo giờ",
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"admin-policy-lock-hrs-input\"]",
+      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
+    },
+    "admin-policy-max-ocr-pages-input": {
+      "zone": "admin.library_policy",
+      "label": "Ô nhập số trang phải OCR tối đa cho mỗi giáo trình tải lên hệ thống",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"admin-policy-max-ocr-pages-input\"]",
+      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
+    },
+    "admin-policy-confirm-ocr-threshold-input": {
+      "zone": "admin.library_policy",
+      "label": "Ô nhập ngưỡng số trang scan bắt đầu bật hộp thoại hỏi người dùng xác nhận OCR",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"admin-policy-confirm-ocr-threshold-input\"]",
+      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
+    },
+    "admin-policy-ocr-max-seconds-input": {
+      "zone": "admin.library_policy",
+      "label": "Ô nhập thời gian chạy OCR tối đa cho một giáo trình tính theo giây",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"admin-policy-ocr-max-seconds-input\"]",
+      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
+    },
+    "admin-policy-pending-ocr-limit-input": {
+      "zone": "admin.library_policy",
+      "label": "Ô nhập số lượng tệp tối đa được phép nằm ở hàng đợi chờ xác nhận OCR",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"admin-policy-pending-ocr-limit-input\"]",
+      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
+    },
+    "admin-policy-nsfw-guard-checkbox": {
+      "zone": "admin.library_policy",
+      "label": "Công tắc bật hoặc tắt bộ quét ảnh nhúng nhạy cảm 18+ bằng NudeNet ONNX và Gemini Vision",
+      "type": "checkbox",
+      "selector": "[data-testid=\"admin-policy-nsfw-guard-checkbox\"]",
+      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
+    },
+    "admin-policy-nsfw-onnx-threshold-input": {
+      "zone": "admin.library_policy",
+      "label": "Ô nhập ngưỡng phần trăm nghi ngờ ONNX để chuyển ảnh sang Gemini Vision hậu kiểm",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"admin-policy-nsfw-onnx-threshold-input\"]",
+      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
+    },
+    "admin-policy-ai-moderation-checkbox": {
+      "zone": "admin.library_policy",
+      "label": "Công tắc bật hoặc tắt lớp hậu kiểm ngữ cảnh học thuật bằng AI Gemini",
+      "type": "checkbox",
+      "selector": "[data-testid=\"admin-policy-ai-moderation-checkbox\"]",
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
     "admin-confirm-modal-cancel-btn": {
@@ -15520,6 +15638,187 @@
       "type": "button",
       "selector": "[data-testid=\"exam-mobile-nav-close-btn\"]",
       "file": "src/components/student/SebExamRunnerModal.tsx"
+    },
+    "textbook-library-report-item-btn": {
+      "zone": "textbook.library_tab",
+      "label": "Nút dấu chấm than mở hộp thoại báo cáo giáo trình bị lỗi hoặc vi phạm",
+      "type": "dynamic_item",
+      "selector": "button[data-testid^=\"textbook-library-report-btn-\"]",
+      "file": "src/components/textbook/LibraryTextbooksTab.tsx"
+    },
+    "textbook-inspect-zoom-img-item-btn": {
+      "zone": "textbook.inspect_modal",
+      "label": "Nút bấm vào hình minh họa để phóng to xem chi tiết trong bài đọc",
+      "type": "dynamic_item",
+      "selector": "button[data-testid^=\"textbook-inspect-zoom-img-btn-\"]",
+      "file": "src/components/textbook/InspectChunksModal.tsx"
+    },
+    "textbook-inspect-image-lightbox": {
+      "zone": "textbook.inspect_modal",
+      "label": "Khung nền hộp thoại phóng to hình minh họa giáo trình",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"textbook-inspect-image-lightbox\"]",
+      "file": "src/components/textbook/InspectChunksModal.tsx"
+    },
+    "textbook-inspect-zoom-close-btn": {
+      "zone": "textbook.inspect_modal",
+      "label": "Nút đóng cửa sổ phóng to hình minh họa giáo trình",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-inspect-zoom-close-btn\"]",
+      "file": "src/components/textbook/InspectChunksModal.tsx"
+    },
+    "textbook-report-modal": {
+      "zone": "textbook.report_modal",
+      "label": "Khung biểu mẫu Báo cáo giáo trình trên Thư viện",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"textbook-report-modal\"]",
+      "file": "src/components/textbook/TextbookReportModal.tsx"
+    },
+    "textbook-report-close-btn": {
+      "zone": "textbook.report_modal",
+      "label": "Nút đóng hộp thoại Báo cáo giáo trình",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-report-close-btn\"]",
+      "file": "src/components/textbook/TextbookReportModal.tsx"
+    },
+    "textbook-report-category-select": {
+      "zone": "textbook.report_modal",
+      "label": "Ô chọn loại lỗi hoặc vi phạm của giáo trình cần báo cáo",
+      "type": "select",
+      "selector": "[data-testid=\"textbook-report-category-select\"]",
+      "file": "src/components/textbook/TextbookReportModal.tsx"
+    },
+    "textbook-report-page-input": {
+      "zone": "textbook.report_modal",
+      "label": "Ô nhập số trang hoặc tên chương bị lỗi trong giáo trình",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"textbook-report-page-input\"]",
+      "file": "src/components/textbook/TextbookReportModal.tsx"
+    },
+    "textbook-report-reason-input": {
+      "zone": "textbook.report_modal",
+      "label": "Ô nhập mô tả chi tiết lỗi font, công thức hoặc nội dung vi phạm",
+      "type": "textarea",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"textbook-report-reason-input\"]",
+      "file": "src/components/textbook/TextbookReportModal.tsx"
+    },
+    "textbook-report-cancel-btn": {
+      "zone": "textbook.report_modal",
+      "label": "Nút Hủy bỏ đóng biểu mẫu báo cáo giáo trình",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-report-cancel-btn\"]",
+      "file": "src/components/textbook/TextbookReportModal.tsx"
+    },
+    "textbook-report-submit-btn": {
+      "zone": "textbook.report_modal",
+      "label": "Nút Gửi báo cáo giáo trình về cho Quản trị viên xử lý",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-report-submit-btn\"]",
+      "file": "src/components/textbook/TextbookReportModal.tsx"
+    },
+    "admin-quarantine-filter-reports-btn": {
+      "zone": "admin.quarantine",
+      "label": "Nút chuyển sang danh sách báo cáo lỗi giáo trình từ Thư viện",
+      "type": "button",
+      "selector": "[data-testid=\"admin-quarantine-filter-reports-btn\"]",
+      "file": "src/components/admin/AdminQuarantineTab.tsx"
+    },
+    "admin-report-revoke-item-btn": {
+      "zone": "admin.quarantine",
+      "label": "Nút Thu hồi và cách ly giáo trình theo báo cáo từ Thư viện",
+      "type": "dynamic_item",
+      "selector": "button[data-testid^=\"admin-report-revoke-btn-\"]",
+      "file": "src/components/admin/AdminDocumentReportsPanel.tsx"
+    },
+    "admin-report-dismiss-item-btn": {
+      "zone": "admin.quarantine",
+      "label": "Nút Bỏ qua báo cáo giáo trình không vi phạm",
+      "type": "dynamic_item",
+      "selector": "button[data-testid^=\"admin-report-dismiss-btn-\"]",
+      "file": "src/components/admin/AdminDocumentReportsPanel.tsx"
+    },
+    "admin-worker-panel": {
+      "zone": "admin.services",
+      "label": "Bảng quản trị cụm GPU và CPU Worker xử lý giáo trình phân tán",
+      "type": "heading",
+      "selector": "[data-testid=\"admin-worker-panel\"]",
+      "file": "src/components/admin/AdminWorkerPanel.tsx"
+    },
+    "admin-worker-token-name-input": {
+      "zone": "admin.services",
+      "label": "Ô đặt tên máy trạm Worker trước khi tải gói cài đặt",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"admin-worker-token-name-input\"]",
+      "file": "src/components/admin/AdminWorkerPanel.tsx"
+    },
+    "admin-worker-download-kit-btn": {
+      "zone": "admin.services",
+      "label": "Nút tạo Token và tải file zip bộ chạy Worker về máy trạm",
+      "type": "button",
+      "selector": "[data-testid=\"admin-worker-download-kit-btn\"]",
+      "file": "src/components/admin/AdminWorkerPanel.tsx"
+    },
+    "admin-worker-refresh-btn": {
+      "zone": "admin.services",
+      "label": "Nút làm mới trạng thái kết nối các máy Worker và hàng đợi",
+      "type": "button",
+      "selector": "[data-testid=\"admin-worker-refresh-btn\"]",
+      "file": "src/components/admin/AdminWorkerPanel.tsx"
+    },
+    "admin-worker-revoke-token-item-btn": {
+      "zone": "admin.services",
+      "label": "Nút Thu hồi Token để ngắt kết nối máy trạm Worker từ xa",
+      "type": "dynamic_item",
+      "selector": "button[data-testid^=\"admin-worker-revoke-token-btn-\"]",
+      "file": "src/components/admin/AdminWorkerPanel.tsx"
+    },
+    "admin-worker-dispatch-enabled-checkbox": {
+      "zone": "admin.services",
+      "label": "Công tắc bật tự động tách phần ảnh và công thức khó sang hàng đợi Worker GPU hoặc CPU",
+      "type": "checkbox",
+      "selector": "[data-testid=\"admin-worker-dispatch-enabled-checkbox\"]",
+      "file": "src/components/admin/AdminWorkerPanel.tsx"
+    },
+    "admin-worker-lease-ttl-input": {
+      "zone": "admin.services",
+      "label": "Ô nhập thời gian giữ khóa lease TTL tính theo giây cho mỗi tác vụ Worker",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"admin-worker-lease-ttl-input\"]",
+      "file": "src/components/admin/AdminWorkerPanel.tsx"
+    },
+    "admin-worker-max-attempts-input": {
+      "zone": "admin.services",
+      "label": "Ô nhập số lần thử lại tối đa khi máy trạm Worker gặp lỗi xử lý",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"admin-worker-max-attempts-input\"]",
+      "file": "src/components/admin/AdminWorkerPanel.tsx"
+    },
+    "admin-worker-auto-retry-checkbox": {
+      "zone": "admin.services",
+      "label": "Công tắc bật tự động trả tác vụ về hàng đợi khi máy trạm Worker rớt kết nối",
+      "type": "checkbox",
+      "selector": "[data-testid=\"admin-worker-auto-retry-checkbox\"]",
+      "file": "src/components/admin/AdminWorkerPanel.tsx"
+    },
+    "admin-worker-config-save-btn": {
+      "zone": "admin.services",
+      "label": "Nút lưu cấu hình luồng điều phối Worker và xử lý phân tán toàn hệ thống",
+      "type": "button",
+      "selector": "[data-testid=\"admin-worker-config-save-btn\"]",
+      "file": "src/components/admin/AdminWorkerPanel.tsx"
+    },
+    "admin-grant-plan-tier-dynamic-card": {
+      "zone": "admin.grant_plan_modal",
+      "label": "Thẻ chọn gói cước đồng bộ trực tiếp từ bảng giá Payment (bao gồm gói tùy biến)",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"admin-grant-plan-tier-\"]",
+      "file": "src/components/admin/AdminGrantPlanModal.tsx",
+      "isDynamic": true
     }
   }
 }

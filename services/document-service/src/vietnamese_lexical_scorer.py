@@ -527,7 +527,7 @@ class VietnameseLexicalScorer:
         (re.compile(r"\b([Bb]ị)\s+hặn\b"), r"\1 chặn"),
         (re.compile(r"\b([Nn]gược|[Kk]hác|[Tt]hực|[Pp]hức)\s+ña\b"), r"\1 của"),
         # Sửa lỗi thiếu dấu móc ơ->ư trong vần ươ có âm cuối (truờng -> trường, phuơng -> phương, ĐUỜNG -> ĐƯỜNG)
-        (re.compile(r"\b(ph|tr|ch|ngh|nh|kh|ng|th|đ|Đ|c|d|h|l|m|n|s|t|v|x|PH|TR|Đ)u([ơờớởỡợƠỜỚỞỠỢ])(c|i|m|n|ng|p|t|C|I|M|N|NG|P|T)\b"), r"\1ư\2\3"),
+        (re.compile(r"\b(ph|tr|ch|ngh|nh|kh|ng|th|đ|Đ|c|d|h|l|m|n|s|t|v|x|PH|TR)u([ơờớởỡợƠỜỚỞỠỢ])(c|i|m|n|ng|p|t|C|I|M|N|NG|P|T)\b"), r"\1ư\2\3"),
     )
 
     @staticmethod

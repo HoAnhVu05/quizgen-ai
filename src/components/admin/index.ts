@@ -4,6 +4,8 @@ export * from './AdminPipelineTab';
 export * from './AdminUsersTab';
 export * from './AdminRbacTab';
 export * from './AdminServicesTab';
+export * from './AdminWorkerPanel';
+export * from './AdminDocumentReportsPanel';
 export * from './AdminAuditTab';
 export * from './AdminExamsTab';
 export * from './AdminExamPreviewModal';

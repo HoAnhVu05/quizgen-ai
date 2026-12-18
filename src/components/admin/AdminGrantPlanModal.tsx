@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
-import { X, Crown, Calendar, Sparkles, Database, Check, ShieldAlert } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { X, Crown, Calendar, Sparkles, Check } from 'lucide-react';
 import { UserProfile } from '../../types';
+import apiClient, { API_BASE } from '../../services/apiClient';
+import { PlanItem } from './adminTypes';
 
 export interface GrantPlanPayload {
   userId: string;
@@ -19,6 +21,134 @@ export interface AdminGrantPlanModalProps {
   onGrantPlan: (payload: GrantPlanPayload) => Promise<void>;
 }
 
+interface GrantPlanOption {
+  id: string;
+  name: string;
+  desc: string;
+  color: string;
+  activeColor: string;
+  defaultExams: number;
+  defaultStorage: number;
+  defaultDuration: string;
+  isActive?: boolean;
+}
+
+const DEFAULT_FALLBACK_PLAN_OPTIONS: GrantPlanOption[] = [
+  {
+    id: 'FREE',
+    name: 'Gói Trải Nghiệm (Free)',
+    desc: '3 giáo trình (≤ 15MB/tệp), 50 câu hỏi AI & 2 đề thi/tháng',
+    color: 'border-slate-200 bg-slate-50 text-slate-700',
+    activeColor: 'border-slate-400 bg-slate-100 ring-2 ring-slate-400',
+    defaultExams: 2,
+    defaultStorage: 100,
+    defaultDuration: '30d',
+  },
+  {
+    id: 'PRO_MONTH',
+    name: 'Gói PRO Giảng Viên (1 Tháng)',
+    desc: 'Giáo trình không giới hạn (≤ 50MB/tệp), 1.000 câu/tháng, 4 mức tư duy Bloom',
+    color: 'border-teal-200 bg-teal-50 text-[#008689]',
+    activeColor: 'border-[#008689] bg-teal-50/80 ring-2 ring-[#008689]',
+    defaultExams: 100,
+    defaultStorage: 2048,
+    defaultDuration: '30d',
+  },
+  {
+    id: 'PRO_YEAR',
+    name: 'Gói PRO Giảng Viên (1 Năm)',
+    desc: 'Đầy đủ đặc quyền PRO (≤ 50MB/tệp), RAG chuyên sâu, thời hạn trọn 365 ngày',
+    color: 'border-indigo-200 bg-indigo-50 text-indigo-700',
+    activeColor: 'border-indigo-500 bg-indigo-50/80 ring-2 ring-indigo-500',
+    defaultExams: 500,
+    defaultStorage: 5120,
+    defaultDuration: '365d',
+  },
+  {
+    id: 'ENTERPRISE',
+    name: 'Gói Bộ Môn / Viện (Enterprise)',
+    desc: 'Tải tệp lớn (≤ 80MB/tệp), không giới hạn câu hỏi & đề thi, ngân hàng dùng chung',
+    color: 'border-amber-200 bg-amber-50 text-amber-900',
+    activeColor: 'border-amber-500 bg-amber-50/80 ring-2 ring-amber-500',
+    defaultExams: -1,
+    defaultStorage: 10240,
+    defaultDuration: '365d',
+  },
+];
+
+function getDefaultMbForCode(code: string): number {
+  if (code === 'FREE') return 15;
+  if (code === 'ENTERPRISE') return 80;
+  return 50;
+}
+
+function getStyleForPlanCode(code: string): { color: string; activeColor: string } {
+  if (code === 'FREE') {
+    return {
+      color: 'border-slate-200 bg-slate-50 text-slate-700',
+      activeColor: 'border-slate-400 bg-slate-100 ring-2 ring-slate-400',
+    };
+  }
+  if (code === 'PRO_YEAR') {
+    return {
+      color: 'border-indigo-200 bg-indigo-50 text-indigo-700',
+      activeColor: 'border-indigo-500 bg-indigo-50/80 ring-2 ring-indigo-500',
+    };
+  }
+  if (code === 'ENTERPRISE') {
+    return {
+      color: 'border-amber-200 bg-amber-50 text-amber-900',
+      activeColor: 'border-amber-500 bg-amber-50/80 ring-2 ring-amber-500',
+    };
+  }
+  if (code === 'PRO_MONTH' || code === 'PRO') {
+    return {
+      color: 'border-teal-200 bg-teal-50 text-[#008689]',
+      activeColor: 'border-[#008689] bg-teal-50/80 ring-2 ring-[#008689]',
+    };
+  }
+  return {
+    color: 'border-violet-200 bg-violet-50 text-violet-800',
+    activeColor: 'border-violet-500 bg-violet-50/80 ring-2 ring-violet-500',
+  };
+}
+
+function mapLivePlanToOption(p: PlanItem): GrantPlanOption {
+  const code = String(p.code || '').trim().toUpperCase();
+  const maxMb = Number(p.max_upload_mb) > 0 ? Number(p.max_upload_mb) : getDefaultMbForCode(code);
+  const docsLabel = p.max_documents >= 999999 ? 'Giáo trình không giới hạn' : `${p.max_documents} giáo trình`;
+  const examsLabel = p.max_exams_month >= 999999 ? 'Không giới hạn đề thi' : `${p.max_exams_month} đề thi/tháng`;
+  const qLabel =
+    p.max_questions_month >= 999999
+      ? 'Không giới hạn câu hỏi'
+      : `${Number(p.max_questions_month || 0).toLocaleString('vi-VN')} câu/tháng`;
+  const { color, activeColor } = getStyleForPlanCode(code);
+  const dur =
+    code === 'FREE' || p.duration_days === 0
+      ? 'permanent'
+      : p.duration_days >= 365
+      ? '365d'
+      : p.duration_days >= 90
+      ? '90d'
+      : p.duration_days <= 7
+      ? '7d'
+      : '30d';
+  const defaultStorage =
+    code === 'FREE' ? 100 : code === 'ENTERPRISE' ? 10240 : code === 'PRO_YEAR' ? 5120 : 2048;
+
+  return {
+    id: code,
+    name: p.name || code,
+    desc: `${docsLabel} (≤ ${maxMb}MB/tệp) • ${qLabel} • ${examsLabel}`,
+    color,
+    activeColor,
+    defaultExams: p.max_exams_month >= 999999 ? -1 : p.max_exams_month,
+    defaultStorage,
+    defaultDuration: dur,
+    isActive: p.is_active !== false,
+  };
+}
+
 export const AdminGrantPlanModal: React.FC<AdminGrantPlanModalProps> = ({
   user,
   isOpen,
@@ -26,11 +156,10 @@ export const AdminGrantPlanModal: React.FC<AdminGrantPlanModalProps> = ({
   onGrantPlan,
 }) => {
   const getInitialPlan = (tier?: string) => {
-    const raw = (tier || '').toUpperCase();
-    if (raw === 'ENTERPRISE') return 'ENTERPRISE';
-    if (raw === 'PRO_YEAR') return 'PRO_YEAR';
-    if (raw === 'PRO_MONTH' || raw === 'PRO') return 'PRO_MONTH';
-    return 'PRO_MONTH';
+    const raw = (tier || '').trim().toUpperCase();
+    if (!raw) return 'PRO_MONTH';
+    if (raw === 'PRO') return 'PRO_MONTH';
+    return raw;
   };
 
   const [selectedPlan, setSelectedPlan] = useState<string>(getInitialPlan(user.planTier));
@@ -39,55 +168,45 @@ export const AdminGrantPlanModal: React.FC<AdminGrantPlanModalProps> = ({
   const [customQuotaStorageMb, setCustomQuotaStorageMb] = useState<number>(2048);
   const [reason, setReason] = useState<string>('Đặc quyền Ban Giám hiệu / Quản trị viên cấp');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [planOptions, setPlanOptions] = useState<GrantPlanOption[]>(DEFAULT_FALLBACK_PLAN_OPTIONS);
+  const [loadingPlans, setLoadingPlans] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setSelectedPlan(getInitialPlan(user.planTier));
+    let active = true;
+    setLoadingPlans(true);
+    void apiClient
+      .fetch(`${API_BASE}/payment/plans?include_all=true`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active) return;
+        const rawPlans: PlanItem[] = Array.isArray(data?.plans)
+          ? data.plans
+          : Array.isArray(data)
+          ? data
+          : [];
+        if (rawPlans.length > 0) {
+          const mapped = rawPlans
+            .filter((p) => Boolean(p?.code))
+            .map(mapLivePlanToOption);
+          if (mapped.length > 0) {
+            setPlanOptions(mapped);
+          }
+        }
+      })
+      .catch(() => {
+        // Fallback cleanly to default 4 plans when offline
+      })
+      .finally(() => {
+        if (active) setLoadingPlans(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOpen, user.id, user.planTier]);
 
   if (!isOpen) return null;
-
-  const planOptions = [
-    {
-      id: 'FREE',
-      name: 'Gói Trải Nghiệm (Free)',
-      desc: '3 giáo trình (≤ 15MB/tệp), 50 câu hỏi AI & 2 đề thi/tháng',
-      badge: 'Cơ bản',
-      color: 'border-slate-200 bg-slate-50 text-slate-700',
-      activeColor: 'border-slate-400 bg-slate-100 ring-2 ring-slate-400',
-      defaultExams: 2,
-      defaultStorage: 100,
-      defaultDuration: '30d',
-    },
-    {
-      id: 'PRO_MONTH',
-      name: 'Gói PRO Giảng Viên (1 Tháng)',
-      desc: 'Giáo trình không giới hạn (≤ 50MB/tệp), 1.000 câu/tháng, 4 mức tư duy Bloom',
-      badge: 'Phổ biến',
-      color: 'border-teal-200 bg-teal-50 text-[#008689]',
-      activeColor: 'border-[#008689] bg-teal-50/80 ring-2 ring-[#008689]',
-      defaultExams: 100,
-      defaultStorage: 2048,
-      defaultDuration: '30d',
-    },
-    {
-      id: 'PRO_YEAR',
-      name: 'Gói PRO Giảng Viên (1 Năm)',
-      desc: 'Đầy đủ đặc quyền PRO (≤ 50MB/tệp), RAG chuyên sâu, thời hạn trọn 365 ngày',
-      badge: 'Ưu đãi 1 Năm',
-      color: 'border-indigo-200 bg-indigo-50 text-indigo-700',
-      activeColor: 'border-indigo-500 bg-indigo-50/80 ring-2 ring-indigo-500',
-      defaultExams: 500,
-      defaultStorage: 5120,
-      defaultDuration: '365d',
-    },
-    {
-      id: 'ENTERPRISE',
-      name: 'Gói Bộ Môn / Viện (Enterprise)',
-      desc: 'Tải tệp lớn (≤ 100MB/tệp), không giới hạn câu hỏi & đề thi, ngân hàng dùng chung',
-      badge: 'Cao cấp',
-      color: 'border-amber-200 bg-amber-50 text-amber-900',
-      activeColor: 'border-amber-500 bg-amber-50/80 ring-2 ring-amber-500',
-      defaultExams: -1,
-      defaultStorage: 10240,
-      defaultDuration: '365d',
-    },
-  ];
 
   const handleSelectPlan = (planId: string) => {
     setSelectedPlan(planId);
@@ -161,7 +280,7 @@ export const AdminGrantPlanModal: React.FC<AdminGrantPlanModalProps> = ({
         </div>
 
         {/* Content Form */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-5 overflow-y-auto flex-1">
+        <form onSubmit={(e) => void handleSubmit(e)} className="p-6 space-y-5 overflow-y-auto flex-1">
           {/* User Profile Mini Bar */}
           <div className="bg-slate-50 border border-slate-200/70 rounded-2xl p-3.5 flex items-center justify-between text-xs">
             <div>
@@ -178,10 +297,15 @@ export const AdminGrantPlanModal: React.FC<AdminGrantPlanModalProps> = ({
 
           {/* 1. Chọn Gói */}
           <div className="space-y-2">
-            <label className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-              <Crown className="w-3.5 h-3.5 text-amber-500" />
-              <span>1. Chọn Cấp Gói Dịch Vụ</span>
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                <Crown className="w-3.5 h-3.5 text-amber-500" />
+                <span>1. Chọn Cấp Gói Dịch Vụ</span>
+              </label>
+              {loadingPlans && (
+                <span className="text-[10px] font-semibold text-slate-400">Đang đồng bộ gói cước...</span>
+              )}
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {planOptions.map((opt) => (
                 <div
@@ -193,9 +317,12 @@ export const AdminGrantPlanModal: React.FC<AdminGrantPlanModalProps> = ({
                     selectedPlan === opt.id ? opt.activeColor : `${opt.color} hover:bg-white`
                   }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-xs">{opt.name}</span>
-                    {selectedPlan === opt.id && <Check className="w-4 h-4 text-emerald-600" />}
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="font-bold text-xs truncate">
+                      {opt.name}
+                      {opt.isActive === false ? ' (Tạm dừng)' : ''}
+                    </span>
+                    {selectedPlan === opt.id && <Check className="w-4 h-4 text-emerald-600 shrink-0" />}
                   </div>
                   <p className="text-[11px] text-slate-600 mt-1 leading-snug">{opt.desc}</p>
                 </div>

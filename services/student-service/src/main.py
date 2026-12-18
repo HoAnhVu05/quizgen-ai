@@ -93,6 +93,9 @@ app.add_middleware(
 )
 
 
+_background_tasks: set = set()
+
+
 @app.on_event("startup")
 async def _start_assignment_reminder_worker():
     async def _loop():
@@ -103,7 +106,9 @@ async def _start_assignment_reminder_worker():
                 print(f"[STUDENT REMINDER LOOP] Error: {err}")
             await asyncio.sleep(30)
 
-    asyncio.create_task(_loop())
+    task = asyncio.create_task(_loop())
+    _background_tasks.add(task)
+    task.add_done_callback(_background_tasks.discard)
 
 
 @app.get("/health")

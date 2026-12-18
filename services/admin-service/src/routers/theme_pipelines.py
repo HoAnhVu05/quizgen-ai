@@ -4,8 +4,11 @@ import json
 import time
 import uuid
 import asyncio
+import logging
 import sqlite3
 import httpx
+
+logger = logging.getLogger("admin-service.pipelines")
 from datetime import datetime, timedelta, timezone
 from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status

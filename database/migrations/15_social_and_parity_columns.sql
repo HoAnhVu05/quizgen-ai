@@ -147,3 +147,7 @@ CREATE TABLE IF NOT EXISTS ai.ai_token_usage_logs (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_ai_token_usage_user ON ai.ai_token_usage_logs(user_id, created_at);
+
+ALTER TABLE payments.plans ADD COLUMN IF NOT EXISTS max_upload_mb INTEGER;
+ALTER TABLE payments.plans ADD COLUMN IF NOT EXISTS upload_burst_2m INTEGER;
+ALTER TABLE payments.plans ADD COLUMN IF NOT EXISTS upload_hourly INTEGER;

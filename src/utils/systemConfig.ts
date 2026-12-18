@@ -22,14 +22,28 @@ export interface UploadModerationPolicy {
   max_quarantined_files: number;
   simhash_threshold_pct: number;
   shingle_threshold_pct: number;
+  strike_points_low: number;
+  strike_points_high: number;
+  strike_points_critical: number;
   cooldown_strike_points: number;
   cooldown_minutes: number;
   lock_strike_points: number;
   lock_hours: number;
+  max_ocr_pages_per_doc: number;
+  confirm_ocr_threshold_pages: number;
+  ocr_max_seconds_per_doc: number;
+  pending_ocr_confirm_limit: number;
+  nsfw_guard_enabled: boolean;
+  nsfw_onnx_threshold_pct: number;
+  ai_moderation_enabled: boolean;
+  worker_dispatch_enabled: boolean;
+  worker_lease_ttl_seconds: number;
+  worker_max_attempts: number;
+  worker_auto_retry_on_fail: boolean;
 }
 
 export interface UploadPolicyConfig {
-  tiers: {
+  tiers: Record<string, UploadTierPolicy> & {
     free: UploadTierPolicy;
     pro: UploadTierPolicy;
     enterprise: UploadTierPolicy;
@@ -50,19 +64,33 @@ export interface SystemOperationalConfig {
 
 export const DEFAULT_UPLOAD_POLICY: UploadPolicyConfig = {
   tiers: {
-    free: { max_mb: 15, max_docs: 3, burst_2m: 3, hourly: 10 },
-    pro: { max_mb: 50, max_docs: 999999, burst_2m: 5, hourly: 25 },
-    enterprise: { max_mb: 100, max_docs: 999999, burst_2m: 15, hourly: 100 },
+    free: { max_mb: 15, max_docs: 3, burst_2m: 2, hourly: 8 },
+    pro: { max_mb: 50, max_docs: 999999, burst_2m: 3, hourly: 15 },
+    enterprise: { max_mb: 80, max_docs: 999999, burst_2m: 5, hourly: 30 },
   },
   moderation: {
     max_pdf_pages: 2000,
     max_quarantined_files: 10,
     simhash_threshold_pct: 85,
     shingle_threshold_pct: 75,
+    strike_points_low: 1,
+    strike_points_high: 3,
+    strike_points_critical: 5,
     cooldown_strike_points: 3,
     cooldown_minutes: 30,
     lock_strike_points: 5,
     lock_hours: 24,
+    max_ocr_pages_per_doc: 300,
+    confirm_ocr_threshold_pages: 10,
+    ocr_max_seconds_per_doc: 1800,
+    pending_ocr_confirm_limit: 3,
+    nsfw_guard_enabled: true,
+    nsfw_onnx_threshold_pct: 35,
+    ai_moderation_enabled: true,
+    worker_dispatch_enabled: true,
+    worker_lease_ttl_seconds: 300,
+    worker_max_attempts: 3,
+    worker_auto_retry_on_fail: true,
   },
 };
 
@@ -83,34 +111,108 @@ export const DEFAULT_SYSTEM_CONFIG: SystemOperationalConfig = {
 
 function normalizeUploadPolicy(raw: any): UploadPolicyConfig {
   const def = DEFAULT_UPLOAD_POLICY;
-  const pickTier = (key: 'free' | 'pro' | 'enterprise'): UploadTierPolicy => {
+  const pickPosNum = (val: unknown, fallback: number): number => {
+    const n = Number(val);
+    return Number.isFinite(n) && n > 0 ? n : fallback;
+  };
+  const pickBool = (val: unknown, fallback: boolean): boolean =>
+    typeof val === 'boolean' ? val : fallback;
+  const pickTier = (key: string, fallback: UploadTierPolicy): UploadTierPolicy => {
     const src = raw?.tiers?.[key];
-    const d = def.tiers[key];
     return {
-      max_mb: Number(src?.max_mb) > 0 ? Number(src.max_mb) : d.max_mb,
-      max_docs: Number(src?.max_docs) > 0 ? Number(src.max_docs) : d.max_docs,
-      burst_2m: Number(src?.burst_2m) > 0 ? Number(src.burst_2m) : d.burst_2m,
-      hourly: Number(src?.hourly) > 0 ? Number(src.hourly) : d.hourly,
+      max_mb: pickPosNum(src?.max_mb, fallback.max_mb),
+      max_docs: pickPosNum(src?.max_docs, fallback.max_docs),
+      burst_2m: pickPosNum(src?.burst_2m, fallback.burst_2m),
+      hourly: pickPosNum(src?.hourly, fallback.hourly),
     };
   };
+  const tiers: UploadPolicyConfig['tiers'] = {
+    free: pickTier('free', def.tiers.free),
+    pro: pickTier('pro', def.tiers.pro),
+    enterprise: pickTier('enterprise', def.tiers.enterprise),
+  };
+  if (raw?.tiers && typeof raw.tiers === 'object') {
+    for (const key of Object.keys(raw.tiers)) {
+      if (key === 'free' || key === 'pro' || key === 'enterprise') continue;
+      if (!/^[A-Za-z0-9_-]{2,40}$/.test(key)) continue;
+      const fallback = key.toUpperCase().includes('ENTERPRISE') ? def.tiers.enterprise : def.tiers.pro;
+      tiers[key] = pickTier(key, fallback);
+    }
+  }
   const m = raw?.moderation;
   const dm = def.moderation;
   return {
-    tiers: {
-      free: pickTier('free'),
-      pro: pickTier('pro'),
-      enterprise: pickTier('enterprise'),
-    },
+    tiers,
     moderation: {
-      max_pdf_pages: Number(m?.max_pdf_pages) > 0 ? Number(m.max_pdf_pages) : dm.max_pdf_pages,
-      max_quarantined_files: Number(m?.max_quarantined_files) > 0 ? Number(m.max_quarantined_files) : dm.max_quarantined_files,
-      simhash_threshold_pct: Number(m?.simhash_threshold_pct) > 0 ? Number(m.simhash_threshold_pct) : dm.simhash_threshold_pct,
-      shingle_threshold_pct: Number(m?.shingle_threshold_pct) > 0 ? Number(m.shingle_threshold_pct) : dm.shingle_threshold_pct,
-      cooldown_strike_points: Number(m?.cooldown_strike_points) > 0 ? Number(m.cooldown_strike_points) : dm.cooldown_strike_points,
-      cooldown_minutes: Number(m?.cooldown_minutes) > 0 ? Number(m.cooldown_minutes) : dm.cooldown_minutes,
-      lock_strike_points: Number(m?.lock_strike_points) > 0 ? Number(m.lock_strike_points) : dm.lock_strike_points,
-      lock_hours: Number(m?.lock_hours) > 0 ? Number(m.lock_hours) : dm.lock_hours,
+      max_pdf_pages: pickPosNum(m?.max_pdf_pages, dm.max_pdf_pages),
+      max_quarantined_files: pickPosNum(m?.max_quarantined_files, dm.max_quarantined_files),
+      simhash_threshold_pct: pickPosNum(m?.simhash_threshold_pct, dm.simhash_threshold_pct),
+      shingle_threshold_pct: pickPosNum(m?.shingle_threshold_pct, dm.shingle_threshold_pct),
+      strike_points_low: pickPosNum(m?.strike_points_low, dm.strike_points_low),
+      strike_points_high: pickPosNum(m?.strike_points_high, dm.strike_points_high),
+      strike_points_critical: pickPosNum(m?.strike_points_critical, dm.strike_points_critical),
+      cooldown_strike_points: pickPosNum(m?.cooldown_strike_points, dm.cooldown_strike_points),
+      cooldown_minutes: pickPosNum(m?.cooldown_minutes, dm.cooldown_minutes),
+      lock_strike_points: pickPosNum(m?.lock_strike_points, dm.lock_strike_points),
+      lock_hours: pickPosNum(m?.lock_hours, dm.lock_hours),
+      max_ocr_pages_per_doc: pickPosNum(m?.max_ocr_pages_per_doc, dm.max_ocr_pages_per_doc),
+      confirm_ocr_threshold_pages: pickPosNum(m?.confirm_ocr_threshold_pages, dm.confirm_ocr_threshold_pages),
+      ocr_max_seconds_per_doc: pickPosNum(m?.ocr_max_seconds_per_doc, dm.ocr_max_seconds_per_doc),
+      pending_ocr_confirm_limit: pickPosNum(m?.pending_ocr_confirm_limit, dm.pending_ocr_confirm_limit),
+      nsfw_guard_enabled: pickBool(m?.nsfw_guard_enabled, dm.nsfw_guard_enabled),
+      nsfw_onnx_threshold_pct: pickPosNum(m?.nsfw_onnx_threshold_pct, dm.nsfw_onnx_threshold_pct),
+      ai_moderation_enabled: pickBool(m?.ai_moderation_enabled, dm.ai_moderation_enabled),
+      worker_dispatch_enabled: pickBool(m?.worker_dispatch_enabled, dm.worker_dispatch_enabled),
+      worker_lease_ttl_seconds: pickPosNum(m?.worker_lease_ttl_seconds, dm.worker_lease_ttl_seconds),
+      worker_max_attempts: pickPosNum(m?.worker_max_attempts, dm.worker_max_attempts),
+      worker_auto_retry_on_fail: pickBool(m?.worker_auto_retry_on_fail, dm.worker_auto_retry_on_fail),
     },
+  };
+}
+
+export function resolveUploadTierPolicy(
+  policy: UploadPolicyConfig | undefined,
+  planCode?: string | null,
+  planQuotas?: {
+    max_documents?: number;
+    max_upload_mb?: number;
+    upload_burst_2m?: number;
+    upload_hourly?: number;
+  } | null,
+  isExemptRole = false
+): UploadTierPolicy {
+  const safePolicy = policy || DEFAULT_UPLOAD_POLICY;
+  if (isExemptRole) {
+    return { ...safePolicy.tiers.enterprise, max_docs: 999999 };
+  }
+  const codeUpper = String(planCode || 'FREE').trim().toUpperCase();
+  const baseKey =
+    codeUpper === 'FREE'
+      ? 'free'
+      : codeUpper === 'ENTERPRISE'
+      ? 'enterprise'
+      : codeUpper === 'PRO' || codeUpper === 'PRO_MONTH' || codeUpper === 'PRO_YEAR' || codeUpper === 'STANDARD'
+      ? 'pro'
+      : '';
+  const directTier = safePolicy.tiers[codeUpper] || safePolicy.tiers[codeUpper.toLowerCase()];
+  const baseTier = directTier || (baseKey ? safePolicy.tiers[baseKey] : safePolicy.tiers.pro);
+  return {
+    max_mb:
+      typeof planQuotas?.max_upload_mb === 'number' && planQuotas.max_upload_mb > 0
+        ? planQuotas.max_upload_mb
+        : directTier?.max_mb ?? baseTier.max_mb,
+    max_docs:
+      typeof planQuotas?.max_documents === 'number' && planQuotas.max_documents > 0
+        ? planQuotas.max_documents
+        : directTier?.max_docs ?? baseTier.max_docs,
+    burst_2m:
+      typeof planQuotas?.upload_burst_2m === 'number' && planQuotas.upload_burst_2m > 0
+        ? planQuotas.upload_burst_2m
+        : directTier?.burst_2m ?? baseTier.burst_2m,
+    hourly:
+      typeof planQuotas?.upload_hourly === 'number' && planQuotas.upload_hourly > 0
+        ? planQuotas.upload_hourly
+        : directTier?.hourly ?? baseTier.hourly,
   };
 }
 
@@ -150,7 +252,7 @@ export function getCachedSystemConfig(): SystemOperationalConfig {
     const storedModel = localStorage.getItem('quizgen_cfg_ai_model');
     if (storedModel) aiModel = storedModel;
     const storedMb = parseInt(localStorage.getItem('quizgen_cfg_max_upload_mb') || '', 10);
-    if ([15, 25, 50, 100].includes(storedMb)) maxUploadMb = storedMb;
+    if (Number.isFinite(storedMb) && storedMb >= 1 && storedMb <= 500) maxUploadMb = storedMb;
     peakMode = localStorage.getItem('quizgen_cfg_peak_mode') === 'true';
     const storedPolicy = localStorage.getItem('quizgen_cfg_upload_policy');
     if (storedPolicy) {
@@ -190,7 +292,7 @@ export function broadcastSystemConfig(cfg: Partial<SystemOperationalConfig>): Sy
     ),
     default_ai_model: normalizedModel,
     max_upload_mb:
-      typeof cfg.max_upload_mb === 'number' && [15, 25, 50, 100].includes(cfg.max_upload_mb)
+      typeof cfg.max_upload_mb === 'number' && cfg.max_upload_mb >= 1 && cfg.max_upload_mb <= 500
         ? cfg.max_upload_mb
         : current.max_upload_mb,
     peak_exam_mode: Boolean(

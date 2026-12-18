@@ -409,7 +409,7 @@ services:
     container_name: quizgen-cloudflared
     profiles: ["tunnel"]
     restart: always
-    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    command: tunnel --no-autoupdate --protocol ${CLOUDFLARED_PROTOCOL:-auto} run --token ${CLOUDFLARE_TUNNEL_TOKEN}
     depends_on:
       - api-gateway
     networks:

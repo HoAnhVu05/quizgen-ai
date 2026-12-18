@@ -1,5 +1,6 @@
 import os
 import re
+import sys
 import time
 import uuid
 import json
@@ -1123,19 +1124,6 @@ def refresh_token_endpoint(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Mock token không hợp lệ cho thao tác làm mới phiên đăng nhập."
         )
-        return {
-            "access_token": f"mock-jwt-access-{r_part}-{int(time.time())}",
-            "refresh_token": f"mock-jwt-refresh-{r_part}-{int(time.time())}",
-            "token_type": "bearer",
-            "expires_in": ACCESS_TOKEN_EXPIRE_MINUTES * 60,
-            "user": {
-                "id": "usr-adm-quizgen" if r_part == "admin" else "usr-lec-001",
-                "email": email,
-                "full_name": "Ban Quản trị QuizGen AI" if r_part == "admin" else "Thầy / Cô Nguyễn Văn Tân",
-                "role": r_part,
-                "profile_completed": True
-            }
-        }
 
     # Kiểm tra Redis Blacklist
     token_hash = hashlib.sha256(token.encode()).hexdigest()

@@ -34,10 +34,12 @@ export interface ChannelSidebarProps {
   totalInvitations: number;
   friendRequests: FriendRequest[];
   sentFriendRequests: FriendRequest[];
+  acceptedFriendRequests?: FriendRequest[];
   groupInvitations: QGroupInvitation[];
   onAcceptFriend: (req: FriendRequest) => void;
   onRejectFriend: (req: FriendRequest) => void;
   onCancelFriend: (reqId: string) => void;
+  onOpenAcceptedChat?: (partnerEmail: string) => void;
   onAcceptGroup: (inv: QGroupInvitation) => void;
   onRejectGroup: (inv: QGroupInvitation) => void;
   onOpenAddFriend: () => void;
@@ -74,10 +76,12 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
   totalInvitations,
   friendRequests,
   sentFriendRequests,
+  acceptedFriendRequests,
   groupInvitations,
   onAcceptFriend,
   onRejectFriend,
   onCancelFriend,
+  onOpenAcceptedChat,
   onAcceptGroup,
   onRejectGroup,
   onOpenAddFriend,
@@ -271,12 +275,15 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
       {/* Main Conversation List / Invitations */}
       {filterTab === 'invitations' ? (
         <InvitationsPanel
+          myEmail={myEmail}
           friendRequests={friendRequests}
           sentFriendRequests={sentFriendRequests}
+          acceptedFriendRequests={acceptedFriendRequests}
           groupInvitations={groupInvitations}
           onAcceptFriend={onAcceptFriend}
           onRejectFriend={onRejectFriend}
           onCancelFriend={onCancelFriend}
+          onOpenAcceptedChat={onOpenAcceptedChat}
           onAcceptGroup={onAcceptGroup}
           onRejectGroup={onRejectGroup}
           onBack={() => setFilterTab('all')}

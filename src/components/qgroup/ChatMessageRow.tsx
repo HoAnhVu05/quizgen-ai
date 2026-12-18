@@ -26,6 +26,7 @@ export interface ChatMessageRowProps {
   handleStartReply: (msg: QGroupMessage) => void;
   handleStartEditMessage: (msg: QGroupMessage) => void;
   handleTogglePinMessage: (msgId: string) => void;
+  handleRecallMessage?: (msgId: string) => void;
   handleDeleteMessage: (msgId: string) => void;
   handleToggleReaction: (msgId: string, emoji: string) => void;
   handleRetryMessage?: (msg: QGroupMessage) => void;
@@ -62,6 +63,7 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = ({
   handleStartReply,
   handleStartEditMessage,
   handleTogglePinMessage,
+  handleRecallMessage,
   handleDeleteMessage,
   handleToggleReaction,
   handleRetryMessage,
@@ -377,7 +379,7 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = ({
               <Pin className="w-3.5 h-3.5" />
             </button>
           )}
-          {isMe && (
+          {isMe && !msg.isSystem && (
             <button
               data-testid={`qgroup-msg-edit-btn-${msg.id}`}
               type="button"
@@ -386,6 +388,17 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = ({
               title="Chỉnh sửa tin nhắn"
             >
               <Pencil className="w-3.5 h-3.5" />
+            </button>
+          )}
+          {isMe && !msg.isSystem && handleRecallMessage && (
+            <button
+              data-testid={`qgroup-msg-recall-btn-${msg.id}`}
+              type="button"
+              onClick={() => handleRecallMessage(msg.id)}
+              className="w-6 h-6 rounded hover:bg-amber-50 text-slate-500 hover:text-amber-700 flex items-center justify-center text-xs cursor-pointer"
+              title="Thu hồi tin nhắn với mọi người"
+            >
+              <Undo2 className="w-3.5 h-3.5" />
             </button>
           )}
           {(isMe || isOwner) && (

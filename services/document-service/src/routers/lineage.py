@@ -62,12 +62,12 @@ def list_document_versions(
     if not doc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy tài liệu.")
 
-    caller_uid = (user_info or {}).get("id")
+    caller_uid = str((user_info or {}).get("id") or (user_info or {}).get("user_id") or "").strip() or None
     caller_role = str((user_info or {}).get("role") or "").strip().lower()
     is_admin = caller_role == "admin"
 
     # Kiểm tra quyền xem cơ bản (chủ sở hữu, tài liệu chia sẻ công khai, hoặc Admin)
-    if not is_admin and not getattr(doc, "is_shared", 0) and caller_uid and doc.user_id != caller_uid:
+    if not is_admin and not getattr(doc, "is_shared", 0) and (not caller_uid or doc.user_id != caller_uid):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Bạn không có quyền xem tài liệu riêng tư này.")
 
     eff_lineage = getattr(doc, "lineage_id", None) or doc.id
@@ -119,10 +119,21 @@ def set_default_document_version(
             detail="Chỉ chủ sở hữu tệp (người tải lên) mới có quyền đặt phiên bản làm bản mặc định.",
         )
 
-    if target.status in ("awaiting_ocr_confirm", "cancelled", "quarantined", "appealing", "rejected_final", "error"):
+    if target.status in (
+        "awaiting_ocr_confirm",
+        "cancelled",
+        "quarantined",
+        "appealing",
+        "rejected_final",
+        "error",
+        "uploading",
+        "screening",
+        "extracting",
+        "embedding",
+    ):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Không thể đặt phiên bản đang lỗi hoặc bị cách ly làm bản mặc định.",
+            detail="Không thể đặt phiên bản chưa hoàn tất, đang lỗi hoặc bị cách ly làm bản mặc định.",
         )
 
     eff_lineage = getattr(target, "lineage_id", None) or target.id

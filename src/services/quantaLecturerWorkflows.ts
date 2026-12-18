@@ -146,19 +146,17 @@ export class QuantaLecturerWorkflows {
     const fmt = (params.format || 'docx').toLowerCase() === 'pdf' ? 'pdf' : 'docx';
     const examTitle = params.examTitle || params.examSubject || 'De_Thi_QuizGen_AI';
     try {
-      const endpoint = fmt === 'pdf' ? `${API_BASE}/exams/export` : `${API_BASE}/ai/chat/export-docx`;
-      const bodyPayload =
-        fmt === 'pdf'
-          ? {
-              examTitle,
-              title: examTitle,
-              subjectName: params.examSubject || examTitle,
-              subject: params.examSubject || examTitle,
-              format: 'pdf',
-              questions: qs,
-              includeAnswerKey: true,
-            }
-          : { title: examTitle, questions: qs };
+      const endpoint = `${API_BASE}/exams/export`;
+      const bodyPayload = {
+        examTitle,
+        title: examTitle,
+        subjectName: params.examSubject || examTitle,
+        subject: params.examSubject || examTitle,
+        format: fmt,
+        questions: qs,
+        includeAnswerKey: true,
+        includeOmrSheet: true,
+      };
       const resp = await apiClient.fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

@@ -103,6 +103,16 @@ export const BookLineageModal: React.FC<BookLineageModalProps> = ({
     }
   };
 
+  const sortedLiveSiblings = [...versions].sort(
+    (a, b) => Number(a.versionNumber || 0) - Number(b.versionNumber || 0)
+  );
+  const maxVersionNumber = versions.reduce(
+    (max, item) => Math.max(max, Number(item.versionNumber || 0)),
+    Number(book.versionNumber || 0)
+  );
+  const nextVersionNumber = Math.max(1, maxVersionNumber) + 1;
+  const resolvedParentDocumentId = sortedLiveSiblings[0]?.id || book.id || book.lineageId || '';
+
   const handleSelectVersionFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -110,7 +120,7 @@ export const BookLineageModal: React.FC<BookLineageModalProps> = ({
     setUploadingNew(true);
     try {
       await onUploadNewVersion([file], {
-        parentDocumentId: book.lineageId || book.id,
+        parentDocumentId: resolvedParentDocumentId,
         versionNote: versionNote.trim() || `Cập nhật phiên bản mới (${file.name})`,
       });
       setVersionNote('');
@@ -297,7 +307,7 @@ export const BookLineageModal: React.FC<BookLineageModalProps> = ({
                 className="w-full py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
               >
                 {uploadingNew ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-                <span>Chọn tệp để nạp phiên bản mới v{versions.length + 1}</span>
+                <span>Chọn tệp để nạp phiên bản mới v{nextVersionNumber}</span>
               </button>
             </div>
           )}

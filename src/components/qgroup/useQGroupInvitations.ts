@@ -35,6 +35,7 @@ export function useQGroupInvitations({
   const [locallyInvitedGroupMembers, setLocallyInvitedGroupMembers] = useState<Set<string>>(new Set());
   const [friendRequests, setFriendRequests] = useState<FriendRequest[]>([]);
   const [sentFriendRequests, setSentFriendRequests] = useState<FriendRequest[]>([]);
+  const [acceptedFriendRequests, setAcceptedFriendRequests] = useState<FriendRequest[]>([]);
   const [invitationsTab, setInvitationsTab] = useState<'received' | 'sent' | 'groups'>('received');
   const [isInvitationsOpen, setIsInvitationsOpen] = useState(false);
 
@@ -71,22 +72,44 @@ export function useQGroupInvitations({
       const inUrl = new URL(`${API_BASE}/documents/friend-requests`, window.location.origin);
       inUrl.searchParams.set('email', cleanEmail);
       inUrl.searchParams.set('type', 'received');
-      const resIn = await apiClient.fetch(inUrl.toString());
-      if (resIn.ok) {
-        const data = await resIn.json();
-        if (Array.isArray(data))
-          setFriendRequests(data.filter((r: FriendRequest) => !r?.status || r?.status === 'pending'));
-      }
-
       const outUrl = new URL(`${API_BASE}/documents/friend-requests`, window.location.origin);
       outUrl.searchParams.set('email', cleanEmail);
       outUrl.searchParams.set('type', 'sent');
-      const resOut = await apiClient.fetch(outUrl.toString());
+      const [resIn, resOut] = await Promise.all([
+        apiClient.fetch(inUrl.toString()),
+        apiClient.fetch(outUrl.toString()),
+      ]);
+      const acceptedMap = new Map<string, FriendRequest>();
+      if (resIn.ok) {
+        const data = await resIn.json();
+        if (Array.isArray(data)) {
+          setFriendRequests(data.filter((r: FriendRequest) => !r?.status || r?.status === 'pending'));
+          data
+            .filter((r: FriendRequest) => r?.status === 'accepted')
+            .forEach((r: FriendRequest) => {
+              const partner = (r.senderEmail || '').trim().toLowerCase();
+              if (partner && !acceptedMap.has(partner)) acceptedMap.set(partner, r);
+            });
+        }
+      }
       if (resOut.ok) {
         const dataOut = await resOut.json();
-        if (Array.isArray(dataOut))
+        if (Array.isArray(dataOut)) {
           setSentFriendRequests(dataOut.filter((r: FriendRequest) => !r?.status || r?.status === 'pending'));
+          dataOut
+            .filter((r: FriendRequest) => r?.status === 'accepted')
+            .forEach((r: FriendRequest) => {
+              const partner = (r.targetEmail || r.recipientEmail || '').trim().toLowerCase();
+              if (partner) acceptedMap.set(partner, r);
+            });
+        }
       }
+      const acceptedList = Array.from(acceptedMap.values()).sort((a: any, b: any) => {
+        const ta = String(b?.respondedAt || b?.requestedAt || '');
+        const tb = String(a?.respondedAt || a?.requestedAt || '');
+        return ta.localeCompare(tb);
+      });
+      setAcceptedFriendRequests(acceptedList);
     } catch {}
   }, [myEmail]);
 
@@ -203,6 +226,7 @@ export function useQGroupInvitations({
     setFriendRequests,
     sentFriendRequests,
     setSentFriendRequests,
+    acceptedFriendRequests,
     invitationsTab,
     setInvitationsTab,
     isInvitationsOpen,

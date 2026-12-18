@@ -1,3 +1,4 @@
+import hmac
 import os
 import time
 import threading
@@ -5,7 +6,8 @@ from datetime import datetime, timezone
 from typing import Dict, List, Literal, Optional, Any
 from uuid import uuid4
 
-from fastapi import Depends, FastAPI, HTTPException, Query, status
+import httpx
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -14,8 +16,9 @@ from .database import Base, engine, get_db
 from .models import RetrievalLogDB, VectorIndexDB, UsageQuotaDB
 from .vector_store import RAGVectorStore
 from .system_knowledge import SystemKnowledgeStore
+from .nsfw_scorer import nsfw_scorer
 from .cache import cache
-from .auth import get_current_user_id, get_optional_user_id
+from .auth import get_current_user_id, get_optional_user_id, get_optional_user_info
 
 try:
     from dotenv import load_dotenv
@@ -69,6 +72,10 @@ class IndexChunksRequest(BaseModel):
     chunks: List[Dict[str, Any]]
     replace_existing: bool = False
     replaceExisting: Optional[bool] = None
+    silent_reindex: bool = False
+    silentReindex: Optional[bool] = None
+    chunk_offset: int = 0
+    chunkOffset: Optional[int] = None
 
     def get_document_id(self) -> str:
         doc_id = (self.document_id or self.documentId or "").strip()
@@ -81,6 +88,32 @@ class IndexChunksRequest(BaseModel):
             return self.replaceExisting
         return self.replace_existing
 
+    def is_silent(self) -> bool:
+        if self.silentReindex is not None:
+            return self.silentReindex
+        return bool(self.silent_reindex)
+
+    def get_chunk_offset(self) -> int:
+        raw = self.chunkOffset if self.chunkOffset is not None else self.chunk_offset
+        return max(0, int(raw or 0))
+
+
+class PruneExceptRequest(BaseModel):
+    keep_ids: Optional[List[str]] = None
+    keepIds: Optional[List[str]] = None
+
+
+class NsfwScoreImageItem(BaseModel):
+    id: str
+    w: int = Field(..., ge=1, le=2048)
+    h: int = Field(..., ge=1, le=2048)
+    rgb_b64_zlib: Optional[str] = None
+    rgbB64Zlib: Optional[str] = None
+
+
+class NsfwScoreRequest(BaseModel):
+    images: List[NsfwScoreImageItem] = Field(..., min_length=1, max_length=64)
+
 
 class QueryContextRequest(BaseModel):
     query: str
@@ -88,8 +121,8 @@ class QueryContextRequest(BaseModel):
     documentId: Optional[str] = None
     chapter: Optional[str] = None
     chapters: Optional[List[str]] = None
-    top_k: int = Field(default=DEFAULT_TOP_K, ge=1)
-    topK: Optional[int] = None
+    top_k: Optional[int] = Field(default=None, ge=1, le=50)
+    topK: Optional[int] = Field(default=None, ge=1, le=50)
     use_mmr: Optional[bool] = True
     useMmr: Optional[bool] = None
     lambda_param: Optional[float] = 0.75
@@ -110,7 +143,10 @@ class QueryContextRequest(BaseModel):
         return doc_id.strip() if doc_id else None
 
     def get_top_k(self) -> int:
-        return self.topK or self.top_k or DEFAULT_TOP_K
+        val = self.topK if self.topK is not None else self.top_k
+        if val is None:
+            return max(1, DEFAULT_TOP_K)
+        return max(1, min(50, int(val)))
 
     def should_use_mmr(self) -> bool:
         if self.useMmr is not None:
@@ -149,7 +185,40 @@ def health():
     }
 
 
-@app.post("/index-chunks", status_code=status.HTTP_200_OK)
+def _require_internal_service(
+    request: Request,
+    user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
+) -> None:
+    """Bảo vệ các endpoint nội bộ của RAG Service trước truy cập trái phép ở Production."""
+    expected_secret = os.getenv("INTERNAL_GATEWAY_SECRET", "").strip()
+    provided_secret = (request.headers.get("x-internal-gateway-secret") or "").strip()
+
+    if expected_secret and provided_secret:
+        if hmac.compare_digest(provided_secret.encode("utf-8"), expected_secret.encode("utf-8")):
+            return
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="X-Internal-Gateway-Secret không hợp lệ.",
+        )
+
+    role = str((user_info or {}).get("role") or "").strip().lower()
+    if role in ("admin", "staff", "internal"):
+        return
+
+    env = os.getenv("ENVIRONMENT", "development").strip().lower()
+    if env in ("development", "dev", "local") or not expected_secret:
+        return
+
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Endpoint nội bộ của RAG Service yêu cầu xác thực nội bộ hoặc quyền quản trị.",
+    )
+
+
+_require_internal_or_staff = _require_internal_service
+
+
+@app.post("/index-chunks", status_code=status.HTTP_200_OK, dependencies=[Depends(_require_internal_service)])
 def index_chunks(
     req: IndexChunksRequest,
     user_id: Optional[str] = Depends(get_optional_user_id),
@@ -179,13 +248,15 @@ def index_chunks(
                 detail="Tất cả các đoạn trích trong danh sách đều không có nội dung văn bản hợp lệ."
             )
 
-        # Cập nhật thông báo xếp hàng điều phối AI
-        cache.set_upload_progress(
-            doc_id,
-            progress=70,
-            status="embedding",
-            stage="queued_for_rag"
-        )
+        # Cập nhật thông báo xếp hàng điều phối AI (bỏ qua nếu là nâng cấp nền silent_reindex)
+        silent_mode = req.is_silent()
+        if not silent_mode:
+            cache.set_upload_progress(
+                doc_id,
+                progress=70,
+                status="embedding",
+                stage="queued_for_rag"
+            )
 
         # Chờ lượt trong hàng đợi điều phối (tối đa 15 phút)
         acquired = indexing_semaphore.acquire(timeout=900.0)
@@ -196,16 +267,19 @@ def index_chunks(
             )
 
         try:
-            cache.set_upload_progress(
-                doc_id,
-                progress=80,
-                status="embedding",
-                stage="indexing_vectors"
-            )
+            if not silent_mode:
+                cache.set_upload_progress(
+                    doc_id,
+                    progress=80,
+                    status="embedding",
+                    stage="indexing_vectors"
+                )
             indexed_count = vector_store.add_chunks(
                 document_id=doc_id,
                 chunks=valid_chunks,
                 replace_existing=req.should_replace(),
+                silent_reindex=silent_mode,
+                chunk_offset=req.get_chunk_offset(),
             )
         finally:
             indexing_semaphore.release()
@@ -216,6 +290,8 @@ def index_chunks(
         index_row = db.execute(
             select(VectorIndexDB).where(VectorIndexDB.document_id == doc_id)
         ).scalar_one_or_none()
+        prev_vectors = int(index_row.total_vectors or 0) if index_row else 0
+        prev_user_id = index_row.user_id if index_row else None
         
         if not index_row:
             index_row = VectorIndexDB(
@@ -239,23 +315,33 @@ def index_chunks(
             index_row.status = "ready"
             index_row.indexed_at = datetime.now(timezone.utc).replace(tzinfo=None)
 
-        # Tính toán token thực tế và cập nhật UsageQuotaDB (Zero Mock Data)
+        # Tính toán delta thực tế cho UsageQuotaDB (không cộng dồn trùng khi replace_existing / silent_reindex)
         estimated_tokens = sum(max(1, len((c.get("text") or c.get("text_snippet") or "").strip()) // 4) for c in valid_chunks)
-        effective_user = user_id or "lec-001"
+        delta_vectors = vector_count - prev_vectors
+        if silent_mode:
+            tokens_delta = 0
+        elif req.should_replace():
+            tokens_delta = int(estimated_tokens * min(1.0, delta_vectors / max(1, indexed_count))) if delta_vectors > 0 else 0
+        elif prev_vectors == 0:
+            tokens_delta = estimated_tokens
+        else:
+            tokens_delta = int(estimated_tokens * min(1.0, delta_vectors / max(1, indexed_count))) if delta_vectors > 0 else 0
+
+        effective_user = user_id or prev_user_id or "lec-001"
         quota = db.query(UsageQuotaDB).filter(UsageQuotaDB.user_id == effective_user).first()
         if not quota:
             quota = UsageQuotaDB(
                 id=f"quota-{uuid4().hex[:12]}",
                 user_id=effective_user,
                 max_tokens=1000000,
-                used_tokens=estimated_tokens,
-                total_embeddings_count=indexed_count,
+                used_tokens=max(0, tokens_delta),
+                total_embeddings_count=max(0, vector_count),
                 updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
             )
             db.add(quota)
         else:
-            quota.used_tokens += estimated_tokens
-            quota.total_embeddings_count += indexed_count
+            quota.used_tokens = max(0, int(quota.used_tokens or 0) + tokens_delta)
+            quota.total_embeddings_count = max(0, int(quota.total_embeddings_count or 0) + delta_vectors)
             quota.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
 
         db.commit()
@@ -281,6 +367,130 @@ def index_chunks(
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Lỗi khi index vectors vào ChromaDB: {str(e)}")
 
 
+_BLOCKED_DOC_STATUSES = {"quarantined", "appealing", "rejected_final", "cancelled", "awaiting_ocr_confirm"}
+
+
+def _resolve_document_service_url() -> str:
+    raw = os.getenv("DOCUMENT_SERVICE_URL", "").strip()
+    if raw:
+        return raw.rstrip("/")
+    if os.path.exists("/.dockerenv") or os.getenv("CHROMA_PERSIST_DIR", "").startswith("/app"):
+        return "http://document-service:8002"
+    return "http://127.0.0.1:8002"
+
+
+def _verify_document_chunk_access(
+    document_id: str,
+    request: Request,
+    user_info: Optional[Dict[str, Any]],
+    db: Session,
+) -> None:
+    """Xác thực quyền đọc & trạng thái kiểm duyệt (chặn bypass tài liệu cách ly/riêng tư)."""
+    is_dev = os.getenv("ENVIRONMENT", "development").lower() in ("development", "dev", "local")
+    actor_id = str((user_info or {}).get("user_id") or (user_info or {}).get("id") or "").strip() or None
+    actor_role = str((user_info or {}).get("role") or "").strip().lower()
+    is_staff = actor_role in ("admin", "head_of_department", "staff")
+
+    if not is_dev and not actor_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Yêu cầu xác thực để truy xuất đoạn trích tài liệu.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    fwd_headers: Dict[str, str] = {}
+    for hdr in ("authorization", "x-user-id", "x-user-role", "x-user-email", "x-internal-gateway-secret"):
+        val = request.headers.get(hdr)
+        if val:
+            fwd_headers[hdr] = val
+
+    doc_svc_url = _resolve_document_service_url()
+    try:
+        with httpx.Client(timeout=2.5) as client:
+            res = client.get(f"{doc_svc_url}/documents/{document_id}", headers=fwd_headers)
+        if res.status_code == 403:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Bạn không có quyền truy cập giáo trình riêng tư của giảng viên khác.",
+            )
+        if res.status_code == 404:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Không tìm thấy tài liệu có mã {document_id}.",
+            )
+        if res.status_code == 200:
+            doc_meta = res.json() or {}
+            doc_status = str(doc_meta.get("status") or "").strip().lower()
+            if doc_status in _BLOCKED_DOC_STATUSES:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Tài liệu chưa qua kiểm duyệt hoặc chưa hoàn tất xác nhận OCR.",
+                )
+            is_shared = bool(doc_meta.get("isShared") or doc_meta.get("is_shared")) or (
+                str(doc_meta.get("sharingScope") or doc_meta.get("sharing_scope") or "private").strip().lower() != "private"
+            )
+            doc_owner = str(doc_meta.get("userId") or doc_meta.get("user_id") or "").strip()
+            if not is_shared and not is_staff and doc_owner and actor_id and actor_id != doc_owner:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Bạn không có quyền truy cập giáo trình riêng tư của giảng viên khác.",
+                )
+            return
+    except HTTPException:
+        raise
+    except httpx.RequestError:
+        pass
+
+    index_row = db.execute(
+        select(VectorIndexDB).where(VectorIndexDB.document_id == document_id)
+    ).scalar_one_or_none()
+    if index_row:
+        idx_status = str(index_row.status or "").strip().lower()
+        if idx_status in _BLOCKED_DOC_STATUSES:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Tài liệu chưa qua kiểm duyệt hoặc chưa hoàn tất xác nhận OCR.",
+            )
+        if index_row.user_id and not is_staff:
+            if not actor_id or actor_id != index_row.user_id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Bạn không có quyền truy cập đoạn trích của tài liệu này.",
+                )
+    elif not is_dev:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Không thể xác minh quyền truy cập tài liệu.",
+        )
+
+
+def _build_query_cache_target(req: QueryContextRequest, top_k: int) -> str:
+    chapters_key = ",".join(sorted(c.strip() for c in (req.chapters or []) if c and c.strip()))
+    chapter_key = (req.chapter or "").strip()
+    return (
+        f"q={req.query.strip().lower()}|k={top_k}|ch={chapter_key}|chs={chapters_key}"
+        f"|mmr={int(req.should_use_mmr())}|lam={req.get_lambda_param():.3f}|exp={int(req.should_expand_context())}"
+    )
+
+
+def _build_citation_cards(contexts: List[Dict[str, Any]], doc_id: Optional[str]) -> List[Dict[str, Any]]:
+    return [
+        {
+            "chunkId": c.get("chunkId"),
+            "documentId": c.get("documentId", doc_id or ""),
+            "documentName": c.get("documentName", "Giáo trình"),
+            "chapter": c.get("chapter", ""),
+            "pageNumber": c.get("pageNumber", 1),
+            "relevanceScore": c.get("relevanceScore", 0.0),
+            "denseScore": c.get("denseScore", 0.0),
+            "lexicalScore": c.get("lexicalScore", 0.0),
+            "citationRef": c.get("citationRef") or f"Trang {c.get('pageNumber', 1)} ({c.get('chapter', '')})",
+            "highlightExcerpt": c.get("highlightExcerpt") or (c.get("textSnippet", "")[:280] + ("..." if len(c.get("textSnippet", "")) > 280 else ""))
+        }
+        for c in contexts
+    ]
+
+
 @app.post("/query-context")
 def query_context(
     req: QueryContextRequest,
@@ -290,13 +500,13 @@ def query_context(
     """
     Truy vấn tương đồng ngữ nghĩa hybrid phục vụ sinh câu hỏi hoặc đối soát:
     1. Kiểm tra Rate Limiting theo user_id nếu có
-    2. Kiểm tra Redis RAG Cache
+    2. Kiểm tra Redis RAG Cache (đầy đủ tham số & schema phản hồi chuẩn)
     3. Tìm kiếm Top-K vector kết hợp Dense Cosine + Lexical Overlap trong ChromaDB
     4. Ghi nhận log truy vấn và độ trễ vào PostgreSQL rag.retrieval_logs kèm user_id thật
     5. Trả về contexts kèm relevanceScore (%) và số trang
     """
     start_time = time.perf_counter()
-    top_k = min(req.get_top_k(), MAX_TOP_K)
+    top_k = max(1, min(req.get_top_k(), MAX_TOP_K))
     doc_id = req.get_document_id()
 
     # 1. Kiểm tra rate limit theo user_id thật nếu có
@@ -308,22 +518,18 @@ def query_context(
                 detail="Vượt quá giới hạn tần suất truy vấn RAG (Rate limit exceeded). Vui lòng thử lại sau."
             )
 
-    # 2. Kiểm tra Redis RAG Cache
-    cache_target = req.chapter if req.chapter else ("+".join(req.chapters) if req.chapters else req.query)
+    # 2. Kiểm tra Redis RAG Cache (bao gồm use_mmr, lambda_param, expand_context, chapters)
+    cache_target = _build_query_cache_target(req, top_k)
     if doc_id:
-        cached_chunks = cache.get_cached_rag_chunks(doc_id, cache_target)
-        if cached_chunks:
+        cached_response = cache.get_cached_rag_response(doc_id, cache_target)
+        if cached_response and isinstance(cached_response.get("contexts"), list):
             return {
-                "query": req.query,
-                "requested_top_k": req.get_top_k(),
-                "applied_top_k": top_k,
-                "total_retrieved": len(cached_chunks),
+                **cached_response,
                 "latencyMs": 1,
                 "latency_ms": 1.0,
                 "meetsSla200ms": True,
-                "chunks": cached_chunks[:top_k],
                 "cached": True,
-                "userId": user_id
+                "userId": user_id,
             }
 
     try:
@@ -337,9 +543,6 @@ def query_context(
             lambda_param=req.get_lambda_param(),
             expand_context=req.should_expand_context(),
         )
-        # Lưu vào cache nếu có doc_id
-        if doc_id and contexts:
-            cache.cache_rag_chunks(doc_id, cache_target, contexts, ttl=21600)
 
         perf_metrics = vector_store.get_last_query_metrics()
         exact_latency_ms = perf_metrics.get("totalLatencyMs", round((time.perf_counter() - start_time) * 1000, 2))
@@ -364,45 +567,42 @@ def query_context(
         except Exception:
             db.rollback()
 
-        citation_cards = [
-            {
-                "chunkId": c.get("chunkId"),
-                "documentId": c.get("documentId", doc_id or ""),
-                "documentName": c.get("documentName", "Giáo trình"),
-                "chapter": c.get("chapter", ""),
-                "pageNumber": c.get("pageNumber", 1),
-                "relevanceScore": c.get("relevanceScore", 0.0),
-                "denseScore": c.get("denseScore", 0.0),
-                "lexicalScore": c.get("lexicalScore", 0.0),
-                "citationRef": c.get("citationRef") or f"Trang {c.get('pageNumber', 1)} ({c.get('chapter', '')})",
-                "highlightExcerpt": c.get("highlightExcerpt") or (c.get("textSnippet", "")[:280] + ("..." if len(c.get("textSnippet", "")) > 280 else ""))
-            }
-            for c in contexts
-        ]
-
-        return {
+        citation_cards = _build_citation_cards(contexts, doc_id)
+        response_payload = {
             "query": req.query,
             "totalMatches": len(contexts),
             "total_retrieved": len(contexts),
             "latencyMs": latency_ms,
             "latency_ms": exact_latency_ms,
-            "meetsSla200ms": perf_metrics.get("meetsSla200ms", True),
+            "meetsSla200ms": exact_latency_ms < 200.0,
             "mmrApplied": req.should_use_mmr(),
             "contextExpanded": req.should_expand_context(),
-            "meetsSla200ms": exact_latency_ms < 200.0,
             "performance": perf_metrics,
             "contexts": contexts,
             "chunks": contexts,
             "citationCards": citation_cards,
-            "userId": user_id
+            "cached": False,
+            "userId": user_id,
         }
+
+        if doc_id and contexts:
+            cache.cache_rag_response(doc_id, cache_target, response_payload, ttl=21600)
+
+        return response_payload
     except Exception as e:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Lỗi khi truy vấn RAG Vector Store: {str(e)}")
 
 
 @app.get("/documents/{document_id}/chunks")
-def get_document_chunks(document_id: str, limit: int = 20):
-    """Lấy danh sách các chunk đã lập chỉ mục của một tài liệu. Trả về 404 Not Found nếu không có chunk nào."""
+def get_document_chunks(
+    document_id: str,
+    request: Request,
+    limit: int = 20,
+    user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
+    db: Session = Depends(get_db),
+):
+    """Lấy danh sách các chunk đã lập chỉ mục của một tài liệu (có kiểm tra quyền & kiểm duyệt)."""
+    _verify_document_chunk_access(document_id, request, user_info, db)
     try:
         if not isinstance(limit, int) or limit < 1:
             limit = 20
@@ -426,7 +626,12 @@ def get_document_chunks(document_id: str, limit: int = 20):
 
 
 @app.get("/chunks/{chunk_id}")
-def get_chunk(chunk_id: str):
+def get_chunk(
+    chunk_id: str,
+    request: Request,
+    user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
+    db: Session = Depends(get_db),
+):
     """
     Lấy chi tiết văn bản chunk theo ID làm minh chứng cho Review Workspace.
     Nếu không tìm thấy chunk, trả về mã lỗi 404 Not Found theo chuẩn HTTP, tuyệt đối không trả dữ liệu mock mẫu.
@@ -437,11 +642,14 @@ def get_chunk(chunk_id: str):
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Không tìm thấy đoạn trích (chunk) với mã định danh '{chunk_id}' trong kho vector."
         )
+    doc_id = str(chunk.get("documentId") or "").strip()
+    if doc_id:
+        _verify_document_chunk_access(doc_id, request, user_info, db)
     return chunk
 
 
-@app.delete("/vectors/document/{document_id}")
-@app.delete("/documents/{document_id}")
+@app.delete("/vectors/document/{document_id}", dependencies=[Depends(_require_internal_service)])
+@app.delete("/documents/{document_id}", dependencies=[Depends(_require_internal_service)])
 def delete_document_vectors(document_id: str, db: Session = Depends(get_db)):
     """Xóa sạch toàn bộ vectors của tài liệu khỏi ChromaDB khi giảng viên xóa giáo trình"""
     try:
@@ -451,10 +659,12 @@ def delete_document_vectors(document_id: str, db: Session = Depends(get_db)):
             select(VectorIndexDB).where(VectorIndexDB.document_id == document_id)
         ).scalar_one_or_none()
         if index_row:
-            if index_row.user_id:
+            prev_vectors = int(index_row.total_vectors or 0)
+            decrement_count = max(deleted_count, prev_vectors) if deleted_count > 0 else prev_vectors
+            if index_row.user_id and decrement_count > 0:
                 user_quota = db.query(UsageQuotaDB).filter(UsageQuotaDB.user_id == index_row.user_id).first()
                 if user_quota:
-                    user_quota.total_embeddings_count = max(0, user_quota.total_embeddings_count - deleted_count)
+                    user_quota.total_embeddings_count = max(0, int(user_quota.total_embeddings_count or 0) - decrement_count)
                     user_quota.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
             db.delete(index_row)
             db.commit()
@@ -591,7 +801,7 @@ def get_user_quota(user_id: Optional[str] = Depends(get_optional_user_id), db: S
 def get_operational_diagnostics():
     """Kiểm tra toàn diện trạng thái vận hành của RAG Service"""
     stats = vector_store.get_collection_stats()
-    metrics = vector_store.get_last_query_metrics()
+    metrics = vector_store.get_last_global_query_metrics()
     return {
         "service": "rag-service",
         "status": "healthy",
@@ -645,7 +855,7 @@ def get_system_knowledge_stats():
     return {"status": "success", **system_knowledge_store.get_stats()}
 
 
-@app.post("/system-knowledge/sync")
+@app.post("/system-knowledge/sync", dependencies=[Depends(_require_internal_service)])
 def sync_system_knowledge(req: Optional[SyncSystemKnowledgeRequest] = None):
     """Đồng bộ lại toàn bộ Zone Passports + `docs/` vào collection `system_knowledge_chunks`."""
     force = req.force if req is not None else True
@@ -658,7 +868,7 @@ class EmbedTextsRequest(BaseModel):
     mode: Literal["query", "passage"] = "query"
 
 
-@app.post("/embed")
+@app.post("/embed", dependencies=[Depends(_require_internal_service)])
 def embed_texts_endpoint(req: EmbedTextsRequest):
     """Nhúng batch văn bản dùng chung ONNX session duy nhất của `rag-service` (cho Intent Router / microservices nội bộ)."""
     start_t = time.perf_counter()
@@ -703,3 +913,56 @@ def query_system_knowledge(req: QuerySystemKnowledgeRequest):
         "latencyMs": latency_ms,
         "contexts": contexts,
     }
+
+
+@app.post("/vectors/document/{document_id}/prune-except", dependencies=[Depends(_require_internal_service)])
+@app.post("/documents/{document_id}/prune-except", dependencies=[Depends(_require_internal_service)])
+def prune_stale_document_vectors(
+    document_id: str,
+    req: PruneExceptRequest,
+    db: Session = Depends(get_db),
+):
+    """Xóa các vector phiên bản cũ của document_id sau khi upsert xong toàn bộ vector phiên bản mới."""
+    try:
+        keep_ids = req.keep_ids if req.keep_ids is not None else (req.keepIds or [])
+        deleted_count = vector_store.prune_except_chunk_ids(document_id=document_id, keep_chunk_ids=keep_ids)
+        vector_count = vector_store.count_by_document_id(document_id)
+        index_row = db.execute(
+            select(VectorIndexDB).where(VectorIndexDB.document_id == document_id)
+        ).scalar_one_or_none()
+        if index_row:
+            prev_vectors = int(index_row.total_vectors or 0)
+            delta_vectors = vector_count - prev_vectors
+            index_row.total_vectors = vector_count
+            index_row.status = "ready"
+            index_row.indexed_at = datetime.now(timezone.utc).replace(tzinfo=None)
+            if index_row.user_id and delta_vectors != 0:
+                user_quota = db.query(UsageQuotaDB).filter(UsageQuotaDB.user_id == index_row.user_id).first()
+                if user_quota:
+                    user_quota.total_embeddings_count = max(0, int(user_quota.total_embeddings_count or 0) + delta_vectors)
+                    user_quota.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+            db.commit()
+        return {
+            "status": "success",
+            "documentId": document_id,
+            "deletedStale": deleted_count,
+            "totalVectors": vector_count,
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Lỗi khi dọn dẹp vectors cũ của tài liệu {document_id}: {str(e)}",
+        )
+
+
+@app.post("/nsfw-score", dependencies=[Depends(_require_internal_service)])
+def score_nsfw_images(req: NsfwScoreRequest):
+    """Chấm điểm nguy cơ ảnh nhạy cảm 18+ dùng chung ONNX Runtime của rag-service (0 token)."""
+    start_t = time.perf_counter()
+    items = [it.model_dump() for it in req.images]
+    res = nsfw_scorer.score_batch(items)
+    res["latencyMs"] = round((time.perf_counter() - start_t) * 1000, 2)
+    return res

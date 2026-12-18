@@ -1,11 +1,13 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { TextbookFile, ScreenId, UserSubscriptionInfo, UserProfile } from '../../types';
 import apiClient, { isMockAuthAllowedClient } from '../../services/apiClient';
+import { uploadFileSmart } from './chunkedUploadClient';
 import { normalizeVietnameseLegacyFont } from '../../utils/vietnameseFontUtils';
 import {
   DEFAULT_UPLOAD_POLICY,
   fetchPublicSystemConfig,
   getCachedSystemConfig,
+  resolveUploadTierPolicy,
   SYSTEM_CONFIG_EVENT,
   SystemOperationalConfig,
   UploadPolicyConfig,
@@ -57,6 +59,16 @@ const normalizeTextbook = (item: any): TextbookFile => ({
   approvedAt: item.approvedAt || undefined,
   usageCount: typeof item.usageCount === 'number' ? item.usageCount : undefined,
   ocrMeta: item.ocrMeta || item.ocr_meta || undefined,
+  lineageId: item.lineageId || item.lineage_id || undefined,
+  versionNumber:
+    typeof (item.versionNumber ?? item.version_number) === 'number'
+      ? Number(item.versionNumber ?? item.version_number)
+      : undefined,
+  isActiveVersion:
+    typeof (item.isActiveVersion ?? item.is_active_version) === 'boolean'
+      ? Boolean(item.isActiveVersion ?? item.is_active_version)
+      : undefined,
+  versionNote: item.versionNote || item.version_note || undefined,
 });
 
 const parseErrorMessage = async (res: Response): Promise<string> => {
@@ -101,8 +113,18 @@ export function useTextbookDocuments({
   const [librarySearchQuery, setLibrarySearchQuery] = useState('');
   const [inspectingBook, setInspectingBook] = useState<TextbookFile | null>(null);
   const [inspectingChunks, setInspectingChunks] = useState<string[]>([]);
+  const [inspectingChunkItems, setInspectingChunkItems] = useState<
+    Array<{
+      chunkId?: string;
+      pageNumber: number;
+      chapter: string;
+      text: string;
+      images?: Array<{ id?: string; url?: string; caption?: string }>;
+    }>
+  >([]);
   const [isFetchingChunks, setIsFetchingChunks] = useState(false);
   const [isReprocessingFont, setIsReprocessingFont] = useState(false);
+  const [reprocessProgress, setReprocessProgress] = useState<number>(0);
   const [previewDocumentFile, setPreviewDocumentFile] = useState<{
     url: string;
     name: string;
@@ -138,8 +160,19 @@ export function useTextbookDocuments({
   const textbooksRef = useRef<TextbookFile[]>(textbooks);
   textbooksRef.current = textbooks;
   const pendingPollCountRef = useRef<number>(0);
-  const isEnterprise = subscriptionInfo?.plan_code === 'ENTERPRISE';
-  const isPro = subscriptionInfo?.plan_code === 'PRO_MONTH' || subscriptionInfo?.plan_code === 'PRO_YEAR' || isEnterprise;
+  const planCodeUpper = String(subscriptionInfo?.plan_code || 'FREE').trim().toUpperCase();
+  const isFreePlan = subscriptionInfo ? Boolean(subscriptionInfo.is_free) || planCodeUpper === 'FREE' : true;
+  const isEnterprise = planCodeUpper === 'ENTERPRISE';
+  const isPro = !isFreePlan || isEnterprise;
+  const planName =
+    subscriptionInfo?.plan_name?.trim() ||
+    (isEnterprise
+      ? 'Gói Khoa & Bộ Môn'
+      : isPro
+      ? planCodeUpper.startsWith('PRO')
+        ? 'Gói PRO'
+        : `Gói ${planCodeUpper}`
+      : 'Gói Miễn Phí');
   const [sysMaxUploadMb, setSysMaxUploadMb] = useState<number>(() => getCachedSystemConfig().max_upload_mb);
   const [uploadPolicy, setUploadPolicy] = useState<UploadPolicyConfig>(
     () => getCachedSystemConfig().upload_policy || DEFAULT_UPLOAD_POLICY
@@ -149,10 +182,19 @@ export function useTextbookDocuments({
   const [lineageModalBook, setLineageModalBook] = useState<TextbookFile | null>(null);
   const [ocrConfirmBook, setOcrConfirmBook] = useState<TextbookFile | null>(null);
   const [isSubmittingOcrConfirm, setIsSubmittingOcrConfirm] = useState(false);
+  const [retryingDocId, setRetryingDocId] = useState<string | null>(null);
   const seenOcrConfirmIdsRef = useRef<Set<string>>(new Set());
   const seenParseWarnIdsRef = useRef<Set<string>>(new Set());
-  const activeXhrRef = useRef<XMLHttpRequest | null>(null);
+  const activeXhrRef = useRef<{ abort: () => void } | null>(null);
   const uploadAbortedRef = useRef(false);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const fetchUploadGuardStatus = useCallback(async () => {
     try {
@@ -184,12 +226,13 @@ export function useTextbookDocuments({
   }, []);
 
   const isExemptRole = currentUser?.role === 'admin' || currentUser?.role === 'head_of_department';
-  const activeTierPolicy = isEnterprise || isExemptRole
-    ? uploadPolicy.tiers.enterprise
-    : isPro
-    ? uploadPolicy.tiers.pro
-    : uploadPolicy.tiers.free;
-  const maxUploadMb = activeTierPolicy.max_mb || (isEnterprise ? 100 : isPro ? (sysMaxUploadMb || 50) : 15);
+  const activeTierPolicy = resolveUploadTierPolicy(
+    uploadPolicy,
+    planCodeUpper,
+    subscriptionInfo?.quotas,
+    isExemptRole
+  );
+  const maxUploadMb = activeTierPolicy.max_mb || (isEnterprise ? 80 : isPro ? (sysMaxUploadMb || 50) : 15);
   const maxDocsLimit = isExemptRole ? 999999 : (activeTierPolicy.max_docs || (isPro ? 999999 : 3));
   const activeDocsCount = textbooks.filter(
     (t) => !['error', 'cancelled', 'awaiting_ocr_confirm', 'quarantined', 'rejected_final'].includes(t.status)
@@ -289,22 +332,38 @@ export function useTextbookDocuments({
       pendingPollCountRef.current = 0;
       return;
     }
-    const interval = setInterval(async () => {
-      if (pendingPollCountRef.current >= 450) return;
+    let cancelled = false;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+
+    const getPollDelayMs = (tick: number): number => {
+      if (tick <= 45) return 4000;
+      if (tick <= 120) return 8000;
+      return 12000;
+    };
+
+    const runPoll = async () => {
+      if (cancelled) return;
       pendingPollCountRef.current += 1;
-      // Sau 3 phút đầu (45 nhịp x 4s), giảm tần suất còn mỗi 8s cho file OCR dài
-      if (pendingPollCountRef.current > 45 && pendingPollCountRef.current % 2 === 1) return;
       const activePending = textbooksRef.current.filter(
         (b) => b.status === 'screening' || b.status === 'uploading' || b.status === 'extracting' || b.status === 'embedding'
       );
       let anyFinished = false;
       for (const book of activePending) {
+        if (cancelled) return;
         try {
           const progRes = await apiClient.fetch(`${API_BASE}/documents/documents/${book.id}/progress`);
           if (progRes.ok) {
             const progData = await progRes.json();
             const nextStatus = (progData?.status || book.status) as TextbookFile['status'];
             const nextOcrMeta = progData?.ocrMeta || progData?.ocr_meta || book.ocrMeta;
+            const nextModReason =
+              progData?.moderationReason ||
+              progData?.moderation_reason ||
+              (nextStatus === 'quarantined' || nextStatus === 'rejected_final'
+                ? progData?.errorMessage || progData?.error_message || book.moderationReason
+                : book.moderationReason);
+            const nextModCategory =
+              progData?.moderationCategory || progData?.moderation_category || book.moderationCategory;
             if (
               nextStatus === 'ready' ||
               nextStatus === 'error' ||
@@ -317,13 +376,19 @@ export function useTextbookDocuments({
             }
             if (
               progData &&
-              (progData.progress !== book.progress || nextStatus !== book.status || Boolean(progData.ocrMeta))
+              (progData.progress !== book.progress ||
+                nextStatus !== book.status ||
+                Boolean(progData.ocrMeta) ||
+                nextModReason !== book.moderationReason ||
+                nextModCategory !== book.moderationCategory)
             ) {
               const patchedBook: TextbookFile = {
                 ...book,
                 status: nextStatus,
                 progress: progData.progress ?? book.progress,
                 errorMessage: progData.errorMessage || progData.error_message || book.errorMessage,
+                moderationReason: nextModReason,
+                moderationCategory: nextModCategory,
                 totalPages: progData.totalPages || book.totalPages,
                 chaptersCount: progData.chaptersCount || book.chaptersCount,
                 ocrMeta: nextOcrMeta,
@@ -348,12 +413,25 @@ export function useTextbookDocuments({
           }
         } catch {}
       }
-      if (anyFinished) {
+      if (!cancelled && anyFinished) {
         void fetchDocuments(true);
         void fetchUploadGuardStatus();
       }
+      if (!cancelled) {
+        timerId = setTimeout(() => {
+          void runPoll();
+        }, getPollDelayMs(pendingPollCountRef.current));
+      }
+    };
+
+    timerId = setTimeout(() => {
+      void runPoll();
     }, 4000);
-    return () => clearInterval(interval);
+
+    return () => {
+      cancelled = true;
+      if (timerId) clearTimeout(timerId);
+    };
   }, [hasPendingDocs, fetchDocuments, fetchUploadGuardStatus]);
 
   const handleUploadFiles = async (
@@ -398,6 +476,7 @@ export function useTextbookDocuments({
     }
 
     setIsUploading(true);
+    pendingPollCountRef.current = 0;
     const totalFiles = validFiles.length;
     let successCount = 0;
     const token = apiClient.getAccessToken() || localStorage.getItem('quizgen_auth_token') || localStorage.getItem('quizgen_token');
@@ -421,84 +500,61 @@ export function useTextbookDocuments({
           stage: totalFiles > 1 ? `Đang chuẩn bị tệp ${idx + 1}/${totalFiles}...` : `Chuẩn bị tải lên... 0/${totalMB} MB`,
         });
 
-        const formData = new FormData();
-        formData.append('file', file);
-        formData.append('subject_code', 'GEN001');
-        formData.append('scan_language', scanLanguage || 'auto');
-        if (opts?.parentDocumentId) {
-          formData.append('parent_document_id', opts.parentDocumentId);
-        }
-        if (opts?.versionNote) {
-          formData.append('version_note', opts.versionNote);
-        }
-
-        await new Promise<any>((resolve, reject) => {
-          const xhr = new XMLHttpRequest();
-          activeXhrRef.current = xhr;
-          uploadAbortedRef.current = false;
-          const startTime = Date.now();
-          xhr.upload.onprogress = (event) => {
-            if (event.lengthComputable && event.total > 0) {
-              const filePercent = Math.min(100, Math.round((event.loaded / event.total) * 100));
-              const loadedMB = (event.loaded / (1024 * 1024)).toFixed(1);
-              const elapsedSec = Math.max(0.1, (Date.now() - startTime) / 1000);
-              const speedMBs = (event.loaded / (1024 * 1024) / elapsedSec).toFixed(1);
-              const overallPercent = totalFiles > 1 ? Math.min(100, Math.round(((idx + event.loaded / event.total) / totalFiles) * 100)) : filePercent;
-              setUploadProgressState({
-                fileName: totalFiles > 1 ? `[${idx + 1}/${totalFiles}] ${file.name}` : file.name,
-                fileSize: `${totalMB} MB`,
-                progress: overallPercent,
-                stage: filePercent < 100 ? `Đang truyền tệp: ${loadedMB}/${totalMB} MB (${speedMBs} MB/s)` : `Đã truyền xong 100%! Đang kết nối máy chủ...`,
-              });
-            }
-          };
-          xhr.onload = () => {
-            activeXhrRef.current = null;
-            if (xhr.status >= 200 && xhr.status < 300) {
-              try {
-                const resData = JSON.parse(xhr.responseText);
-                const doc = resData?.document || resData;
-                if (doc?.id && doc?.status === 'ready') {
-                  localStorage.setItem('quizgen_selected_book_id', doc.id);
-                  localStorage.setItem('quizgen_selected_book_name', doc.name || file.name);
-                }
-                if (resData?.isDuplicate && doc?.id) {
-                  setDuplicateModalData({
-                    isOpen: true,
-                    type: resData.duplicateType || 'exact',
-                    message: resData.message || 'Tài liệu này đã tồn tại trong thư viện.',
-                    existingDocument: doc,
-                    newFileName: file.name,
-                  });
-                }
-              } catch {}
-              setUploadProgressState({ fileName: file.name, fileSize: `${totalMB} MB`, progress: 100, stage: 'Máy chủ đã tiếp nhận xong (100%)!' });
-              resolve(null);
-            } else {
-              let errorMsg = `Không thể nạp tệp "${file.name}".`;
-              try { const errData = JSON.parse(xhr.responseText); if (errData?.detail) errorMsg = errData.detail; } catch {}
-              if (xhr.status === 401 && errorMsg.toLowerCase().includes('mock token')) {
-                apiClient.notifyAuthRevoked(errorMsg);
-              }
-              reject(new Error(errorMsg));
-            }
-          };
-          xhr.onabort = () => {
-            activeXhrRef.current = null;
-            reject(new Error('UPLOAD_ABORTED_BY_USER'));
-          };
-          xhr.onerror = () => {
-            activeXhrRef.current = null;
-            reject(new Error(`Lỗi kết nối mạng khi tải tệp "${file.name}".`));
-          };
-          xhr.ontimeout = () => {
-            activeXhrRef.current = null;
-            reject(new Error(`Quá thời gian kết nối tệp "${file.name}".`));
-          };
-          xhr.open('POST', `${API_BASE}/documents/upload`);
-          Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
-          xhr.send(formData);
+        uploadAbortedRef.current = false;
+        const resData = await uploadFileSmart({
+          apiBase: API_BASE,
+          file,
+          headers,
+          scanLanguage: scanLanguage || 'auto',
+          parentDocumentId: opts?.parentDocumentId,
+          versionNote: opts?.versionNote,
+          onRegisterAbort: (abortFn) => {
+            activeXhrRef.current = { abort: abortFn };
+          },
+          onProgress: ({ loadedBytes, percent, speedMBs, phase, parallelStreams }) => {
+            const loadedMB = (loadedBytes / (1024 * 1024)).toFixed(1);
+            const overallPercent =
+              totalFiles > 1
+                ? Math.min(100, Math.round(((idx + percent / 100) / totalFiles) * 100))
+                : percent;
+            const streamPrefix = parallelStreams > 1 ? `[Song song ${parallelStreams} luồng] ` : '';
+            setUploadProgressState({
+              fileName: totalFiles > 1 ? `[${idx + 1}/${totalFiles}] ${file.name}` : file.name,
+              fileSize: `${totalMB} MB`,
+              progress: overallPercent,
+              stage:
+                phase === 'uploading' && percent < 100
+                  ? `${streamPrefix}Đang truyền tệp: ${loadedMB}/${totalMB} MB (${speedMBs} MB/s)`
+                  : `Đã truyền xong 100%! Đang ghép & kiểm tra tệp...`,
+            });
+          },
+        }).catch((err: any) => {
+          const msg = String(err?.message || '');
+          if (!isMockAuthAllowedClient() && msg.toLowerCase().includes('mock token')) {
+            apiClient.notifyAuthRevoked(msg);
+          }
+          throw err;
         });
+
+        activeXhrRef.current = null;
+        try {
+          const doc = resData?.document || resData;
+          if (doc?.id && doc?.status === 'ready') {
+            localStorage.setItem('quizgen_selected_book_id', doc.id);
+            localStorage.setItem('quizgen_selected_book_name', doc.name || file.name);
+          }
+          if (resData?.isDuplicate && doc?.id) {
+            setDuplicateModalData({
+              isOpen: true,
+              type: resData.duplicateType || 'exact',
+              message: resData.message || 'Tài liệu này đã tồn tại trong thư viện.',
+              existingDocument: doc,
+              newFileName: file.name,
+            });
+          }
+        } catch {}
+        setUploadProgressState({ fileName: file.name, fileSize: `${totalMB} MB`, progress: 100, stage: 'Máy chủ đã tiếp nhận xong (100%)!' });
+        pendingPollCountRef.current = 0;
         successCount++;
         await fetchDocuments(true);
       }
@@ -588,6 +644,12 @@ export function useTextbookDocuments({
 
   const handleDelete = async (id: string, name: string) => {
     setTextbooks((prev) => prev.filter((b) => b.id !== id));
+    setLibraryTextbooks((prev) => prev.filter((b) => b.id !== id));
+    setInspectingBook((prev) => (prev?.id === id ? null : prev));
+    setOcrConfirmBook((prev) => (prev?.id === id ? null : prev));
+    setLineageModalBook((prev) => (prev?.id === id ? null : prev));
+    seenOcrConfirmIdsRef.current.delete(id);
+    seenParseWarnIdsRef.current.delete(id);
     try {
       const savedLocal: TextbookFile[] = JSON.parse(localStorage.getItem(userStorageKey) || '[]').filter((d: any) => d && d.id !== id);
       localStorage.setItem(userStorageKey, JSON.stringify(savedLocal));
@@ -617,21 +679,38 @@ export function useTextbookDocuments({
     setInspectingBook(book);
     setIsFetchingChunks(true);
     setInspectingChunks([]);
+    setInspectingChunkItems([]);
     try {
-      let res = await apiClient.fetch(`${API_BASE}/documents/documents/${book.id}/chunks?limit=20`);
+      const res = await apiClient.fetch(`${API_BASE}/documents/documents/${book.id}/chunks?limit=200`);
       if (!res.ok) {
-        res = await apiClient.fetch(`${API_BASE}/rag/documents/${book.id}/chunks?limit=20`);
+        const errMsg = await parseErrorMessage(res);
+        onShowToast('warning', 'Không thể mở bản đọc tài liệu', errMsg);
+        return;
       }
-      if (!res.ok) throw new Error(await parseErrorMessage(res));
       const payload = await res.json();
       const chunks = Array.isArray(payload) ? payload : (payload?.chunks ?? []);
-      const previews = chunks.map((c: any) => {
+      const richItems = chunks.map((c: any, idx: number) => {
         const ch = normalizeVietnameseLegacyFont(String(c?.metadata?.chapter ?? c?.chapter ?? 'Không rõ chương'));
         const txt = normalizeVietnameseLegacyFont(String(c?.text ?? c?.textSnippet ?? ''));
-        return `[Trang ${c?.metadata?.page_number ?? c?.pageNumber ?? '?'}] ${ch}: ${txt}`;
+        const pg = Number(c?.metadata?.page_number ?? c?.pageNumber ?? idx + 1) || 1;
+        const imgs = Array.isArray(c?.images)
+          ? c.images
+          : Array.isArray(c?.associated_images)
+            ? c.associated_images
+            : [];
+        return {
+          chunkId: String(c?.chunkId ?? c?.id ?? `chunk-${idx}`),
+          pageNumber: pg,
+          chapter: ch,
+          text: txt,
+          images: imgs,
+        };
       });
+      const previews = richItems.map((it: { pageNumber: number; chapter: string; text: string }) => `[Trang ${it.pageNumber}] ${it.chapter}: ${it.text}`);
+      setInspectingChunkItems(richItems);
       setInspectingChunks(previews);
     } catch {
+      setInspectingChunkItems([]);
       setInspectingChunks([]);
     } finally {
       setIsFetchingChunks(false);
@@ -641,29 +720,74 @@ export function useTextbookDocuments({
   const handleReprocessFont = async (book: TextbookFile) => {
     if (!book?.id || isReprocessingFont) return;
     setIsReprocessingFont(true);
+    setReprocessProgress(15);
+    pendingPollCountRef.current = 0;
     try {
       const res = await apiClient.fetch(
-        `${API_BASE}/documents/documents/${book.id}/reprocess?mode=unified&force_reparse=true`,
+        `${API_BASE}/documents/documents/${book.id}/reprocess?mode=unified&force_reparse=true&background=true`,
         {
           method: 'POST',
         }
       );
       if (!res.ok) throw new Error(await parseErrorMessage(res));
-      const stats = await res.json();
+      let stats: any = await res.json().catch(() => ({}));
+      if (stats?.status === 'started') {
+        setReprocessProgress(Number(stats?.progress || 15));
+        setTextbooks((prev) =>
+          prev.map((item) =>
+            item.id === book.id
+              ? { ...item, status: 'extracting', progress: Number(stats?.progress || 15), errorMessage: undefined }
+              : item
+          )
+        );
+        const deadline = Date.now() + 15 * 60 * 1000;
+        while (isMountedRef.current && Date.now() < deadline) {
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+          if (!isMountedRef.current) return;
+          const progRes = await apiClient.fetch(`${API_BASE}/documents/documents/${book.id}/progress`);
+          if (!progRes.ok) continue;
+          const progData = await progRes.json().catch(() => ({}));
+          const progStatus = String(progData?.status || '').toLowerCase();
+          const progPct = Number(progData?.progress ?? 0);
+          if (Number.isFinite(progPct) && progPct > 0) {
+            setReprocessProgress(Math.min(99, progPct));
+          }
+          if (progStatus === 'ready') {
+            setReprocessProgress(100);
+            stats = { ...stats, ...progData };
+            break;
+          }
+          if (
+            progStatus === 'error' ||
+            progStatus === 'cancelled' ||
+            progStatus === 'quarantined' ||
+            progStatus === 'rejected_final'
+          ) {
+            throw new Error(progData?.errorMessage || progData?.error_message || 'Quá trình phục hồi font giáo trình gặp sự cố.');
+          }
+        }
+      }
+      if (!isMountedRef.current) return;
       await Promise.all([handleInspectChunks(book), fetchDocuments(true)]);
       const isDeep =
         stats?.mode === 'full_file_reparse_and_ocr' ||
         stats?.mode === 'deep_unified_reprocess' ||
-        stats?.mode === 'vision_ai_reprocess';
+        stats?.mode === 'vision_ai_reprocess' ||
+        stats?.mode === 'unified';
       onShowToast(
         'success',
         'Đã phục hồi & quét lại giáo trình',
-        `Xử lý lại ${stats?.chunksCount || 0} đoạn trích (${isDeep ? 'OCR & bóc tách file gốc' : 'chuẩn hóa dữ liệu chữ'}) và cập nhật RAG.`
+        `Xử lý lại ${stats?.chaptersCount || book.chaptersCount || 0} chương (${isDeep ? 'OCR & bóc tách file gốc' : 'chuẩn hóa dữ liệu chữ'}) và cập nhật RAG.`
       );
     } catch (err: any) {
-      onShowToast('error', 'Không thể phục hồi font giáo trình', err?.message || 'Vui lòng thử lại.');
+      if (isMountedRef.current) {
+        onShowToast('error', 'Không thể phục hồi font giáo trình', err?.message || 'Vui lòng thử lại.');
+      }
     } finally {
-      setIsReprocessingFont(false);
+      if (isMountedRef.current) {
+        setIsReprocessingFont(false);
+        setReprocessProgress(0);
+      }
     }
   };
 
@@ -747,6 +871,10 @@ export function useTextbookDocuments({
         throw new Error(msg);
       }
       const data = await res.json();
+      seenOcrConfirmIdsRef.current.delete(docId);
+      if (action === 'proceed') {
+        pendingPollCountRef.current = 0;
+      }
       setOcrConfirmBook(null);
       onShowToast(
         action === 'proceed' ? 'info' : 'warning',
@@ -794,18 +922,52 @@ export function useTextbookDocuments({
     }
   };
 
+  const handleRetryScan = async (book: TextbookFile) => {
+    setRetryingDocId(book.id);
+    seenOcrConfirmIdsRef.current.delete(book.id);
+    pendingPollCountRef.current = 0;
+    try {
+      const res = await apiClient.fetch(`${API_BASE}/documents/documents/${book.id}/retry-scan`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.detail || 'Không thể chạy quét lại tài liệu này.');
+      }
+      setTextbooks((prev) =>
+        prev.map((item) =>
+          item.id === book.id
+            ? {
+                ...item,
+                status: 'screening',
+                progress: 10,
+                errorMessage: undefined,
+              }
+            : item
+        )
+      );
+      onShowToast('success', 'Đã khởi động quét lại', data?.message || `Đang quét lại giáo trình "${book.name}".`);
+      await fetchDocuments(true);
+    } catch (err: any) {
+      onShowToast('error', 'Không thể quét lại', err?.message || 'Tệp gốc không còn trên máy chủ, vui lòng tải lên lại.');
+    } finally {
+      setRetryingDocId(null);
+    }
+  };
+
   return {
     textbooks, setTextbooks, libraryTextbooks, searchQuery, setSearchQuery,
     librarySearchQuery, setLibrarySearchQuery, inspectingBook, setInspectingBook,
-    inspectingChunks, isFetchingChunks, isReprocessingFont, previewDocumentFile, setPreviewDocumentFile,
+    inspectingChunks, inspectingChunkItems, isFetchingChunks, isReprocessingFont, reprocessProgress, previewDocumentFile, setPreviewDocumentFile,
     isLoadingDocuments, isUploading, uploadProgressState,
     isShareEmailModalOpen, setIsShareEmailModalOpen, selectedBookForEmail, setSelectedBookForEmail,
     targetColleagueEmail, setTargetColleagueEmail, shareEmailMessage, setShareEmailMessage,
-    duplicateModalData, setDuplicateModalData, fileInputRef, isEnterprise, isPro,
+    duplicateModalData, setDuplicateModalData, fileInputRef, isEnterprise, isPro, planName,
     maxUploadMb, maxDocsLimit, activeDocsCount, scanLanguage, setScanLanguage, uploadGuardStatus,
     lineageModalBook, setLineageModalBook,
-    ocrConfirmBook, setOcrConfirmBook, isSubmittingOcrConfirm,
-    fetchDocuments, fetchUploadGuardStatus, handleUploadFiles, handleAbortUpload, handleConfirmOcr, handleCancelProcessing,
+    ocrConfirmBook, setOcrConfirmBook, isSubmittingOcrConfirm, retryingDocId,
+    fetchDocuments, fetchUploadGuardStatus, handleUploadFiles, handleAbortUpload, handleConfirmOcr, handleCancelProcessing, handleRetryScan,
     handleSubmitAppeal, handleToggleShare,
     handleUseBook, handleDelete, handleInspectChunks, handleReprocessFont, handleViewOriginalDocument, handleSendDirectEmailShare
   };

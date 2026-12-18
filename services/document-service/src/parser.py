@@ -857,12 +857,16 @@ class DocumentParser:
                                         target_file.write_bytes(img_bytes)
                                         saved_path = str(target_file)
 
+                                    pos_ratio = 0.0
+                                    if img_bbox and getattr(page, "rect", None) and float(page.rect.height or 0) > 0:
+                                        pos_ratio = round(max(0.0, min(1.0, float(img_bbox[1]) / float(page.rect.height))), 3)
                                     page_imgs.append({
                                         "id": f"img-{document_id}-p{page_idx+1}-{img_count}",
                                         "url": f"/api/v1/documents/images/{filename}",
                                         "path": saved_path,
                                         "page": page_idx + 1,
                                         "page_number": page_idx + 1,
+                                        "page_pos_ratio": pos_ratio,
                                         "width": w,
                                         "height": h,
                                         "sha256": img_sha,
@@ -1318,30 +1322,43 @@ class DocumentParser:
         return "\n".join(table_rows)
 
     @staticmethod
-    def _pack_blocks_into_pseudo_pages(blocks: List[str], target_words: int = 400) -> List[Dict[str, Any]]:
+    def _pack_blocks_into_pseudo_pages(
+        blocks: List[str],
+        target_words: int = 400,
+        block_page_map_out: Optional[Dict[int, tuple]] = None,
+    ) -> List[Dict[str, Any]]:
         """Đóng gói danh sách đoạn văn/bảng thành các trang giả lập (~400 từ/trang) mà không cắt gãy cấu trúc."""
         pseudo_pages: List[Dict[str, Any]] = []
         current_blocks: List[str] = []
+        current_indices: List[int] = []
         current_words = 0
 
-        for block in blocks:
+        def _flush_page() -> None:
+            if not current_blocks:
+                return
+            p_num = len(pseudo_pages) + 1
+            pseudo_pages.append({
+                "page_number": p_num,
+                "text": "\n\n".join(current_blocks),
+            })
+            if block_page_map_out is not None and current_indices:
+                span = max(1, len(current_indices) - 1)
+                for pos_i, orig_idx in enumerate(current_indices):
+                    block_page_map_out[orig_idx] = (p_num, round(pos_i / span, 3))
+
+        for b_idx, block in enumerate(blocks):
             b_words = len(block.split())
             if current_blocks and (current_words + b_words) > target_words and current_words >= 150:
-                pseudo_pages.append({
-                    "page_number": len(pseudo_pages) + 1,
-                    "text": "\n\n".join(current_blocks),
-                })
+                _flush_page()
                 current_blocks = [block]
+                current_indices = [b_idx]
                 current_words = b_words
             else:
                 current_blocks.append(block)
+                current_indices.append(b_idx)
                 current_words += b_words
 
-        if current_blocks:
-            pseudo_pages.append({
-                "page_number": len(pseudo_pages) + 1,
-                "text": "\n\n".join(current_blocks),
-            })
+        _flush_page()
         return pseudo_pages
 
     @staticmethod
@@ -1397,6 +1414,32 @@ class DocumentParser:
 
         style_fonts, default_font = extract_docx_style_font_map(doc)
         full_text_blocks: List[str] = []
+        rel_parts_body = getattr(getattr(doc, "part", None), "related_parts", None) or {}
+        sha_to_block_idx: Dict[str, int] = {}
+
+        def _record_element_image_positions(xml_el: Any, block_idx_val: int) -> None:
+            if xml_el is None or not isinstance(rel_parts_body, dict):
+                return
+            try:
+                for node in xml_el.iter():
+                    attrib = getattr(node, "attrib", None) or {}
+                    for attr_k, attr_v in attrib.items():
+                        if not attr_v:
+                            continue
+                        low_k = str(attr_k).lower()
+                        if not (low_k.endswith("}embed") or low_k.endswith("}id") or low_k in ("r:embed", "r:id")):
+                            continue
+                        rp = rel_parts_body.get(str(attr_v))
+                        if rp is None:
+                            continue
+                        ct = str(getattr(rp, "content_type", "") or "").lower()
+                        blob = getattr(rp, "blob", None)
+                        if ct.startswith("image/") and blob:
+                            sha16 = hashlib.sha256(blob).hexdigest()[:16]
+                            sha_to_block_idx.setdefault(sha16, block_idx_val)
+            except Exception:
+                pass
+
         body = getattr(getattr(doc, "element", None), "body", None)
         if body is not None:
             para_map = {p._element: p for p in doc.paragraphs}
@@ -1404,6 +1447,7 @@ class DocumentParser:
             for child in body:
                 if cancel_check and cancel_check():
                     raise DocumentProcessingCancelled("Đã dừng xử lý theo yêu cầu người dùng")
+                _record_element_image_positions(child, len(full_text_blocks))
                 if child in para_map:
                     para = para_map[child]
                     clean_para = DocumentParser._extract_docx_paragraph_text(
@@ -1544,7 +1588,28 @@ class DocumentParser:
             filter_fn=DocumentParser._is_non_diagram_image,
             all_text=combined,
         )
-        pseudo_pages = DocumentParser._pack_blocks_into_pseudo_pages(full_text_blocks)
-        for p_idx, p_item in enumerate(pseudo_pages):
-            p_item["images"] = docx_images if (p_idx == 0 and docx_images) else []
+        block_page_map: Dict[int, tuple] = {}
+        pseudo_pages = DocumentParser._pack_blocks_into_pseudo_pages(
+            full_text_blocks,
+            block_page_map_out=block_page_map,
+        )
+        for p_item in pseudo_pages:
+            p_item["images"] = []
+        if docx_images and pseudo_pages:
+            n_pages = len(pseudo_pages)
+            max_blk_idx = max(0, len(full_text_blocks) - 1)
+            for idx_im, im in enumerate(docx_images):
+                sha16 = str(im.get("sha256") or "")
+                b_idx = sha_to_block_idx.get(sha16)
+                if b_idx is not None and block_page_map:
+                    clamped_idx = min(max(0, b_idx), max_blk_idx)
+                    target_p, pos_r = block_page_map.get(clamped_idx, (n_pages, 1.0))
+                else:
+                    target_p = min(n_pages, (idx_im * n_pages) // max(1, len(docx_images)) + 1)
+                    pos_r = 0.0
+                p_item = pseudo_pages[max(0, min(n_pages - 1, target_p - 1))]
+                im["page"] = target_p
+                im["page_number"] = target_p
+                im["page_pos_ratio"] = pos_r
+                p_item["images"].append(im)
         return pseudo_pages

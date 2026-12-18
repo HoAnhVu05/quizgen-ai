@@ -120,8 +120,13 @@ class RedisCacheClient:
         total_pages: int = 0,
         chapters_count: int = 0,
         ttl: int = 7200,
+        run_id: Optional[str] = None,
         **kwargs
     ) -> bool:
+        if run_id:
+            active_run = self.get_active_run_id(document_id)
+            if active_run and active_run != run_id:
+                return False
         key = f"task:upload:progress:{document_id}"
         data = {
             "document_id": document_id,
@@ -132,6 +137,8 @@ class RedisCacheClient:
             "chapters_count": str(chapters_count),
             "updated_at": str(time.time())
         }
+        if run_id:
+            data["run_id"] = str(run_id)
         try:
             if self.is_connected and self.client:
                 self.client.hset(key, mapping=data)
@@ -350,7 +357,8 @@ class RedisCacheClient:
         key = f"task:cancel:{document_id}"
         try:
             if self.is_connected and self.client:
-                if self.client.exists(key):
+                exists_res = self.client.exists(key)
+                if isinstance(exists_res, (int, bool)) and exists_res:
                     return True
         except Exception as e:
             logger.warning(f"[CACHE] Redis is_cancel_requested error: {e}")
@@ -366,6 +374,39 @@ class RedisCacheClient:
         if key in self._memory_store:
             del self._memory_store[key]
         return True
+
+    def set_active_run_id(self, document_id: str, run_id: str, ttl: int = 14400) -> bool:
+        key = f"task:run:{document_id}"
+        try:
+            if self.is_connected and self.client:
+                self.client.set(key, str(run_id), ex=ttl)
+        except Exception as e:
+            logger.warning(f"[CACHE] Redis set_active_run_id error: {e}")
+        self._mem_set(key, str(run_id), ttl=ttl)
+        return True
+
+    def get_active_run_id(self, document_id: str) -> Optional[str]:
+        key = f"task:run:{document_id}"
+        try:
+            if self.is_connected and self.client:
+                val = self.client.get(key)
+                if isinstance(val, bytes):
+                    val = val.decode("utf-8", errors="ignore")
+                if isinstance(val, str) and val:
+                    return val
+        except Exception as e:
+            logger.warning(f"[CACHE] Redis get_active_run_id error: {e}")
+        mem_val = self._mem_get(key)
+        return str(mem_val) if isinstance(mem_val, str) and mem_val else None
+
+    def is_run_stale_or_cancelled(self, document_id: str, run_id: Optional[str] = None) -> bool:
+        if self.is_cancel_requested(document_id):
+            return True
+        if run_id:
+            active = self.get_active_run_id(document_id)
+            if active and active != run_id:
+                return True
+        return False
 
 # Singleton instance
 cache = RedisCacheClient()

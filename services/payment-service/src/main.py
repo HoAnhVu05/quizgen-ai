@@ -1,7 +1,10 @@
 import os
+import re
 import sys
+import hmac
 import time
 import uuid
+import asyncio
 import random
 import sqlite3
 import json
@@ -68,11 +71,13 @@ PAYMENT_DB_PATH = os.path.join(DATA_DIR, "payment.db")
 
 AUTH_SERVICE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "auth-service", "data"))
 AUTH_DB_PATH = os.path.join(AUTH_SERVICE_DIR, "auth.db")
+DOCUMENT_SERVICE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "document-service", "data"))
+DOCUMENT_DB_PATH = os.path.join(DOCUMENT_SERVICE_DIR, "documents.db")
 
 _REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
-from shared.db_compat import open_db_connection  # noqa: E402
+from shared.db_compat import open_db_connection, resolve_canonical_account_ids  # noqa: E402
 from .database import DATABASE_URL  # noqa: E402
 
 def get_db_connection():
@@ -108,13 +113,23 @@ def init_db():
     );
     """)
 
-    # Migration an toàn cho DB hiện có: bổ sung cột token_limit liên kết trực tiếp với hệ thống Token AI
+    # Migration an toàn cho DB hiện có: bổ sung cột token_limit & hạn mức upload động theo từng gói
     cursor.execute("PRAGMA table_info(plans)")
     existing_plan_cols = {row[1] for row in cursor.fetchall()}
     added_token_col = False
     if "token_limit" not in existing_plan_cols:
         cursor.execute("ALTER TABLE plans ADD COLUMN token_limit INTEGER NOT NULL DEFAULT 200000")
         added_token_col = True
+    for col_name, col_type in (
+        ("max_upload_mb", "INTEGER"),
+        ("upload_burst_2m", "INTEGER"),
+        ("upload_hourly", "INTEGER"),
+    ):
+        if col_name not in existing_plan_cols:
+            try:
+                cursor.execute(f"ALTER TABLE plans ADD COLUMN {col_name} {col_type}")
+            except Exception:
+                pass
 
     # 2. Bảng gói đăng ký của người dùng
     cursor.execute("""
@@ -220,7 +235,7 @@ def init_db():
                 "plan_free", "Gói Trải Nghiệm", "FREE", 0, 0,
                 3, 50, 2, 200000, False, False,
                 json.dumps([
-                    "Tối đa 3 giáo trình lưu trữ (≤ 10MB/file)",
+                    "Tối đa 3 giáo trình lưu trữ (≤ 15MB/file)",
                     "Sinh 50 câu hỏi AI/tháng (Mức Bloom 1 & 2)",
                     "Xuất 2 đề thi Word/PDF mỗi tháng",
                     "Hỗ trợ đảo tối đa 2 mã đề thi hoán vị"
@@ -339,6 +354,9 @@ class PlanCreateRequest(BaseModel):
     max_questions_month: int = 500
     max_exams_month: int = 50
     token_limit: int = 200000
+    max_upload_mb: Optional[int] = None
+    upload_burst_2m: Optional[int] = None
+    upload_hourly: Optional[int] = None
     allow_qti_export: bool = True
     allow_full_bloom: bool = True
     features: Optional[List[str]] = None
@@ -353,11 +371,38 @@ class PlanUpdateRequest(BaseModel):
     max_questions_month: Optional[int] = None
     max_exams_month: Optional[int] = None
     token_limit: Optional[int] = None
+    max_upload_mb: Optional[int] = None
+    upload_burst_2m: Optional[int] = None
+    upload_hourly: Optional[int] = None
     allow_qti_export: Optional[bool] = None
     allow_full_bloom: Optional[bool] = None
     features: Optional[List[str]] = None
     is_popular: Optional[bool] = None
     is_active: Optional[bool] = None
+
+
+def _default_upload_limits_for_plan(code: str, price_vnd: int = 0) -> tuple[int, int, int]:
+    """Hạn mức upload mặc định khi gói động mới tạo chưa thiết lập riêng (không giáng gói trả phí về FREE)."""
+    c = (code or "FREE").strip().upper()
+    if c == "FREE":
+        return (15, 2, 8)
+    if c == "ENTERPRISE" or int(price_vnd or 0) >= 500000:
+        return (80, 5, 30)
+    return (50, 3, 15)
+
+
+def _enrich_plan_upload_fields(p: Dict[str, Any]) -> Dict[str, Any]:
+    def_mb, def_burst, def_hourly = _default_upload_limits_for_plan(
+        str(p.get("code") or "FREE"),
+        int(p.get("price_vnd") or 0),
+    )
+    mb = p.get("max_upload_mb")
+    b2 = p.get("upload_burst_2m")
+    hr = p.get("upload_hourly")
+    p["max_upload_mb"] = max(1, min(100, int(mb))) if mb is not None and int(mb) > 0 else def_mb
+    p["upload_burst_2m"] = max(1, min(50, int(b2))) if b2 is not None and int(b2) > 0 else def_burst
+    p["upload_hourly"] = max(1, min(500, int(hr))) if hr is not None and int(hr) > 0 else def_hourly
+    return p
 
 # ─── BANK & PAYOS GATEWAY CONFIGURATION ─────────────────────────────────────
 BANK_ID = os.getenv("VIETQR_BANK_ID", "970422") # MB Bank VietQR PRO
@@ -412,13 +457,13 @@ def get_plans(include_all: bool = False):
     for r in rows:
         p = dict(r)
         p["features"] = json.loads(p["features_json"]) if p.get("features_json") else []
+        _enrich_plan_upload_fields(p)
         plans.append(p)
     return {"plans": plans}
 
 @app.post("/plans")
 def create_plan(payload: PlanCreateRequest):
     """Tạo gói cước mới trong danh mục bảng giá (Dành cho Admin)."""
-    import re
     clean_code = re.sub(r"[^A-Z0-9_]", "_", (payload.code or "").strip().upper()).strip("_")
     clean_name = (payload.name or "").strip()
     if not clean_code or len(clean_code) < 2:
@@ -438,14 +483,19 @@ def create_plan(payload: PlanCreateRequest):
     plan_id = f"plan_{clean_code.lower()}_{uuid.uuid4().hex[:6]}"
     features_list = [f.strip() for f in (payload.features or []) if f and f.strip()]
     tok_limit = max(0, int(payload.token_limit if payload.token_limit is not None else 200000))
+    def_mb, def_burst, def_hourly = _default_upload_limits_for_plan(clean_code, int(payload.price_vnd or 0))
+    eff_mb = max(1, min(100, int(payload.max_upload_mb))) if payload.max_upload_mb is not None else def_mb
+    eff_burst = max(1, min(50, int(payload.upload_burst_2m))) if payload.upload_burst_2m is not None else def_burst
+    eff_hourly = max(1, min(500, int(payload.upload_hourly))) if payload.upload_hourly is not None else def_hourly
     cursor.execute(
         """
         INSERT INTO plans (
             id, name, code, price_vnd, duration_days,
             max_documents, max_questions_month, max_exams_month, token_limit,
+            max_upload_mb, upload_burst_2m, upload_hourly,
             allow_qti_export, allow_full_bloom, features_json,
             is_popular, is_active
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             plan_id,
@@ -457,6 +507,9 @@ def create_plan(payload: PlanCreateRequest):
             int(payload.max_questions_month),
             int(payload.max_exams_month),
             tok_limit,
+            eff_mb,
+            eff_burst,
+            eff_hourly,
             bool(payload.allow_qti_export),
             bool(payload.allow_full_bloom),
             json.dumps(features_list, ensure_ascii=False),
@@ -469,6 +522,7 @@ def create_plan(payload: PlanCreateRequest):
     created = dict(cursor.fetchone())
     conn.close()
     created["features"] = json.loads(created["features_json"]) if created.get("features_json") else []
+    _enrich_plan_upload_fields(created)
     return {"status": "created", "message": f"Đã tạo gói cước {clean_name} ({clean_code}) thành công!", "plan": created}
 
 @app.delete("/plans/{plan_id}")
@@ -547,6 +601,17 @@ def update_plan(plan_id: str, payload: PlanUpdateRequest):
     if payload.token_limit is not None:
         updates.append("token_limit = ?")
         values.append(max(0, int(payload.token_limit)))
+    clamped_mb: Optional[int] = None
+    if payload.max_upload_mb is not None:
+        clamped_mb = max(1, min(100, int(payload.max_upload_mb)))
+        updates.append("max_upload_mb = ?")
+        values.append(clamped_mb)
+    if payload.upload_burst_2m is not None:
+        updates.append("upload_burst_2m = ?")
+        values.append(max(1, min(50, int(payload.upload_burst_2m))))
+    if payload.upload_hourly is not None:
+        updates.append("upload_hourly = ?")
+        values.append(max(1, min(500, int(payload.upload_hourly))))
     if payload.allow_qti_export is not None:
         updates.append("allow_qti_export = ?")
         values.append(bool(payload.allow_qti_export))
@@ -556,6 +621,21 @@ def update_plan(plan_id: str, payload: PlanUpdateRequest):
     if payload.features is not None:
         updates.append("features_json = ?")
         values.append(json.dumps(payload.features, ensure_ascii=False))
+    elif clamped_mb is not None and plan["features_json"]:
+        try:
+            existing_feats = json.loads(plan["features_json"])
+            if isinstance(existing_feats, list):
+                updated_feats = [
+                    re.sub(r"≤\s*\d+\s*MB", f"≤ {clamped_mb}MB", str(item), flags=re.IGNORECASE)
+                    if isinstance(item, str)
+                    else item
+                    for item in existing_feats
+                ]
+                if updated_feats != existing_feats:
+                    updates.append("features_json = ?")
+                    values.append(json.dumps(updated_feats, ensure_ascii=False))
+        except Exception:
+            pass
     if payload.is_popular is not None:
         updates.append("is_popular = ?")
         values.append(bool(payload.is_popular))
@@ -575,6 +655,7 @@ def update_plan(plan_id: str, payload: PlanUpdateRequest):
     
     res = dict(updated_row)
     res["features"] = json.loads(res["features_json"]) if res.get("features_json") else []
+    _enrich_plan_upload_fields(res)
     print(f"[PAYMENT-SERVICE] Đã cập nhật gói cước {actual_id}: {res['name']} - {res['price_vnd']:,}đ")
     return {"message": "Cập nhật gói cước thành công", "plan": res}
 
@@ -630,6 +711,7 @@ def get_payment_admin_overview():
     for r in plan_rows:
         p = dict(r)
         p["features"] = json.loads(p["features_json"]) if p.get("features_json") else []
+        _enrich_plan_upload_fields(p)
         plans.append(p)
         
     # 5. Đơn hàng gần đây
@@ -718,106 +800,168 @@ def admin_reject_order(order_id: str, payload: Optional[RejectOrderRequest] = No
         "cancel_reason": reason
     }
 
+def _count_actual_user_documents(candidate_uids: List[str]) -> Optional[int]:
+    """Đếm số lượng giáo trình thực tế của người dùng trên toàn bộ các định danh liên kết (base + __staff/__stu)."""
+    uids = [u for u in candidate_uids if u]
+    if not uids:
+        return None
+    doc_conn = open_db_connection(
+        DOCUMENT_DB_PATH,
+        search_path="documents,public",
+        database_url=DATABASE_URL,
+        readonly=True,
+        timeout=2.5,
+    )
+    if not doc_conn:
+        return None
+    try:
+        cur = doc_conn.cursor()
+        ph = ",".join("?" for _ in uids)
+        cur.execute(
+            f"""
+            SELECT COUNT(*) FROM documents
+            WHERE user_id IN ({ph})
+              AND COALESCE(status, '') NOT IN ('error', 'cancelled', 'awaiting_ocr_confirm', 'quarantined', 'rejected_final')
+            """,
+            tuple(uids),
+        )
+        row = cur.fetchone()
+        return int(row[0]) if row and row[0] is not None else 0
+    except Exception:
+        return None
+    finally:
+        doc_conn.close()
+
+
 @app.get("/subscription/my")
-def get_my_subscription(user_id: str = Query(...)):
-    """Lấy thông tin gói cước và hạn mức tài nguyên của người dùng."""
+def get_my_subscription(user_id: str = Query(...), email: Optional[str] = Query(None)):
+    """Lấy thông tin gói cước và hạn mức tài nguyên của người dùng (hỗ trợ cả scoped_user_id __staff / __stu)."""
+    canonical_uid, candidate_uids, a_user = resolve_canonical_account_ids(
+        user_id,
+        email=email,
+        auth_db_path=AUTH_DB_PATH,
+        database_url=DATABASE_URL,
+    )
+    lookup_uids = [u for u in candidate_uids if u] or [user_id]
+    target_uid = canonical_uid or user_id
+    now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
+
     conn = get_db_connection()
     cursor = conn.cursor()
-    
-    # 1. Tìm subscription active
-    cursor.execute("""
-    SELECT s.*, p.name as plan_name, p.max_documents, p.max_questions_month, p.max_exams_month, p.allow_qti_export, p.allow_full_bloom
-    FROM subscriptions s
-    JOIN plans p ON s.plan_id = p.id
-    WHERE s.user_id = ? AND s.status = 'active'
-    ORDER BY s.created_at DESC LIMIT 1
-    """, (user_id,))
+
+    # 1. Tìm subscription active trên mọi ID liên kết của tài khoản (LEFT JOIN cả id lẫn code)
+    ph = ",".join("?" for _ in lookup_uids)
+    cursor.execute(
+        f"""
+        SELECT s.*,
+               COALESCE(p.name, s.plan_code) AS plan_name,
+               COALESCE(p.price_vnd, 0) AS plan_price_vnd,
+               COALESCE(p.max_documents, 999999) AS max_documents,
+               COALESCE(p.max_questions_month, 1000) AS max_questions_month,
+               COALESCE(p.max_exams_month, 999999) AS max_exams_month,
+               p.max_upload_mb AS max_upload_mb,
+               p.upload_burst_2m AS upload_burst_2m,
+               p.upload_hourly AS upload_hourly,
+               COALESCE(p.allow_qti_export, TRUE) AS allow_qti_export,
+               COALESCE(p.allow_full_bloom, TRUE) AS allow_full_bloom
+        FROM subscriptions s
+        LEFT JOIN plans p ON s.plan_id = p.id OR UPPER(s.plan_code) = UPPER(p.code)
+        WHERE s.user_id IN ({ph}) AND s.status = 'active'
+        ORDER BY s.created_at DESC LIMIT 1
+        """,
+        tuple(lookup_uids),
+    )
     sub_row = cursor.fetchone()
 
-    # 1.1 Thẩm tra chéo với auth để đồng bộ trạng thái thực tế
+    # 1.1 Tự động đồng bộ từ auth.users -> subscriptions nếu Admin đã cấp gói trong auth nhưng chưa có dòng subscription
     try:
-        auth_conn = open_db_connection(AUTH_DB_PATH, search_path="auth,public", database_url=DATABASE_URL, readonly=True, timeout=3.0)
-        if auth_conn:
-            auth_cur = auth_conn.cursor()
-            auth_cur.execute("SELECT email, role, plan_tier, plan_expires_at FROM users WHERE id = ?", (user_id,))
-            a_user = auth_cur.fetchone()
-            auth_conn.close()
-            if a_user:
-                auth_role = a_user["role"]
-                auth_email = (a_user["email"] or "").strip().lower()
-                raw_tier = (a_user["plan_tier"] or "").strip().upper()
-                if raw_tier in ["PRO", "STANDARD"]:
-                    raw_tier = "PRO_MONTH"
+        if a_user and not sub_row:
+            auth_email = (a_user.get("email") or "").strip().lower()
+            raw_tier = (a_user.get("plan_tier") or "").strip().upper()
+            if raw_tier in ["PRO", "STANDARD"]:
+                raw_tier = "PRO_MONTH"
+            if auth_email == "quizgen.ai.team@gmail.com" and not raw_tier:
+                raw_tier = "PRO_YEAR"
 
-                # NẾU USER BỊ ADMIN THU HỒI VỀ GÓI FREE:
-                if raw_tier == "FREE":
-                    if sub_row:
-                        # Hủy ngay lập tức mọi subscription active trong payment.db
-                        cursor.execute("UPDATE subscriptions SET status = 'cancelled' WHERE user_id = ? AND status = 'active'", (user_id,))
-                        cursor.execute("UPDATE user_quotas SET plan_code = 'FREE' WHERE user_id = ?", (user_id,))
-                        conn.commit()
-                        sub_row = None
-                else:
-                    # Chỉ tài khoản root admin tối cao mới được cấp mặc định PRO_YEAR nếu chưa có gói
-                    if auth_email == "quizgen.ai.team@gmail.com" and not raw_tier:
-                        raw_tier = "PRO_YEAR"
+            if raw_tier and raw_tier != "FREE":
+                plan_exp = a_user.get("plan_expires_at")
+                not_expired = True
+                if plan_exp:
+                    exp_time = _parse_dt_naive(plan_exp)
+                    if exp_time and now_naive > exp_time:
+                        not_expired = False
 
-                    if not sub_row and raw_tier in ["PRO_MONTH", "PRO_YEAR", "ENTERPRISE"]:
-                        plan_exp = a_user["plan_expires_at"]
-                        not_expired = True
-                        if plan_exp:
-                            try:
-                                exp_time = plan_exp if isinstance(plan_exp, datetime) else datetime.fromisoformat(str(plan_exp).replace("Z", "").replace("+00:00", ""))
-                                if datetime.now() > exp_time.replace(tzinfo=None):
-                                    not_expired = False
-                            except Exception:
-                                pass
-                        
-                        if not_expired:
-                            cursor.execute("SELECT * FROM plans WHERE code = ? LIMIT 1", (raw_tier,))
-                            p_match = cursor.fetchone()
-                            p_id = p_match["id"] if p_match else f"plan_{raw_tier.lower()}"
-                            auto_sub_id = f"sub_auto_sync_{uuid.uuid4().hex[:10]}"
-                            now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-                            cursor.execute(
-                                """INSERT INTO subscriptions (id, user_id, plan_id, plan_code, status, starts_at, expires_at)
-                                   VALUES (?, ?, ?, ?, 'active', ?, ?)""",
-                                (auto_sub_id, user_id, p_id, raw_tier, now_str, plan_exp)
-                            )
-                            conn.commit()
+                if not_expired:
+                    cursor.execute("SELECT * FROM plans WHERE UPPER(code) = ? LIMIT 1", (raw_tier,))
+                    p_match = cursor.fetchone()
+                    p_id = p_match["id"] if p_match else (
+                        "plan_pro_monthly" if raw_tier == "PRO_MONTH"
+                        else "plan_pro_yearly" if raw_tier == "PRO_YEAR"
+                        else "plan_enterprise" if raw_tier == "ENTERPRISE"
+                        else f"plan_{raw_tier.lower()}"
+                    )
+                    auto_sub_id = f"sub_auto_sync_{uuid.uuid4().hex[:10]}"
+                    now_str = now_naive.strftime("%Y-%m-%d %H:%M:%S")
+                    cursor.execute(
+                        """INSERT INTO subscriptions (id, user_id, plan_id, plan_code, status, starts_at, expires_at)
+                           VALUES (?, ?, ?, ?, 'active', ?, ?)""",
+                        (auto_sub_id, target_uid, p_id, raw_tier, now_str, plan_exp),
+                    )
+                    conn.commit()
 
-                            # Re-fetch sub_row
-                            cursor.execute("""
-                            SELECT s.*, p.name as plan_name, p.max_documents, p.max_questions_month, p.max_exams_month, p.allow_qti_export, p.allow_full_bloom
-                            FROM subscriptions s
-                            JOIN plans p ON s.plan_id = p.id
-                            WHERE s.user_id = ? AND s.status = 'active'
-                            ORDER BY s.created_at DESC LIMIT 1
-                            """, (user_id,))
-                            sub_row = cursor.fetchone()
+                    cursor.execute(
+                        f"""
+                        SELECT s.*,
+                               COALESCE(p.name, s.plan_code) AS plan_name,
+                               COALESCE(p.price_vnd, 0) AS plan_price_vnd,
+                               COALESCE(p.max_documents, 999999) AS max_documents,
+                               COALESCE(p.max_questions_month, 1000) AS max_questions_month,
+                               COALESCE(p.max_exams_month, 999999) AS max_exams_month,
+                               p.max_upload_mb AS max_upload_mb,
+                               p.upload_burst_2m AS upload_burst_2m,
+                               p.upload_hourly AS upload_hourly,
+                               COALESCE(p.allow_qti_export, TRUE) AS allow_qti_export,
+                               COALESCE(p.allow_full_bloom, TRUE) AS allow_full_bloom
+                        FROM subscriptions s
+                        LEFT JOIN plans p ON s.plan_id = p.id OR UPPER(s.plan_code) = UPPER(p.code)
+                        WHERE s.user_id IN ({ph}) AND s.status = 'active'
+                        ORDER BY s.created_at DESC LIMIT 1
+                        """,
+                        tuple(lookup_uids),
+                    )
+                    sub_row = cursor.fetchone()
     except Exception as e:
         print(f"[PAYMENT-SERVICE] Fallback auth sync warning: {e}")
-    
-    # 2. Lấy hoặc tạo user_quota
-    cursor.execute("SELECT * FROM user_quotas WHERE user_id = ?", (user_id,))
+
+    # 2. Lấy hoặc tạo user_quota theo target_uid
+    cursor.execute(f"SELECT * FROM user_quotas WHERE user_id IN ({ph}) LIMIT 1", tuple(lookup_uids))
     quota_row = cursor.fetchone()
     if not quota_row:
-        reset_date = (datetime.now() + timedelta(days=30)).strftime("%Y-%m-%d")
-        cursor.execute("""
-        INSERT INTO user_quotas (user_id, plan_code, documents_used, questions_used_month, exams_used_month, quota_reset_date)
-        VALUES (?, 'FREE', 0, 0, 0, ?)
-        """, (user_id, reset_date))
+        reset_date = (now_naive + timedelta(days=30)).strftime("%Y-%m-%d")
+        cursor.execute(
+            """
+            INSERT INTO user_quotas (user_id, plan_code, documents_used, questions_used_month, exams_used_month, quota_reset_date)
+            VALUES (?, 'FREE', 0, 0, 0, ?)
+            """,
+            (target_uid, reset_date),
+        )
         conn.commit()
-        cursor.execute("SELECT * FROM user_quotas WHERE user_id = ?", (user_id,))
+        cursor.execute("SELECT * FROM user_quotas WHERE user_id = ?", (target_uid,))
         quota_row = cursor.fetchone()
+
+    actual_docs_used = _count_actual_user_documents(lookup_uids)
+    docs_used_val = actual_docs_used if actual_docs_used is not None else int(quota_row["documents_used"] or 0)
 
     # Nếu chưa có gói mua nào, trả về gói FREE mặc định
     if not sub_row:
         cursor.execute("SELECT * FROM plans WHERE code = 'FREE' LIMIT 1")
         free_plan = cursor.fetchone()
         conn.close()
+        fp_dict = dict(free_plan) if free_plan else {"code": "FREE", "price_vnd": 0}
+        _enrich_plan_upload_fields(fp_dict)
         return {
             "user_id": user_id,
+            "canonical_user_id": target_uid,
             "plan_code": "FREE",
             "plan_name": free_plan["name"] if free_plan else "Gói Trải Nghiệm Miễn Phí",
             "status": "active",
@@ -826,28 +970,40 @@ def get_my_subscription(user_id: str = Query(...)):
             "expires_at": None,
             "quotas": {
                 "max_documents": free_plan["max_documents"] if free_plan else 3,
-                "documents_used": quota_row["documents_used"],
+                "documents_used": docs_used_val,
                 "max_questions_month": free_plan["max_questions_month"] if free_plan else 50,
                 "questions_used_month": quota_row["questions_used_month"],
                 "max_exams_month": free_plan["max_exams_month"] if free_plan else 2,
                 "exams_used_month": quota_row["exams_used_month"],
+                "max_upload_mb": fp_dict["max_upload_mb"],
+                "upload_burst_2m": fp_dict["upload_burst_2m"],
+                "upload_hourly": fp_dict["upload_hourly"],
                 "allow_qti_export": bool(free_plan["allow_qti_export"]) if free_plan else False,
                 "allow_full_bloom": bool(free_plan["allow_full_bloom"]) if free_plan else False
             }
         }
-    
+
     sub_data = dict(sub_row)
     conn.close()
-    
+
     # Kiểm tra hết hạn nếu có expires_at
     is_expired = False
     if sub_data.get("expires_at"):
         exp_time = _parse_dt_naive(sub_data["expires_at"])
-        if exp_time and datetime.now() > exp_time:
+        if exp_time and now_naive > exp_time:
             is_expired = True
+
+    def_mb, def_burst, def_hourly = _default_upload_limits_for_plan(
+        str(sub_data.get("plan_code") or "FREE"),
+        int(sub_data.get("plan_price_vnd") or 0),
+    )
+    eff_mb = max(1, min(100, int(sub_data["max_upload_mb"]))) if sub_data.get("max_upload_mb") else def_mb
+    eff_burst = max(1, min(50, int(sub_data["upload_burst_2m"]))) if sub_data.get("upload_burst_2m") else def_burst
+    eff_hourly = max(1, min(500, int(sub_data["upload_hourly"]))) if sub_data.get("upload_hourly") else def_hourly
 
     return {
         "user_id": user_id,
+        "canonical_user_id": target_uid,
         "subscription_id": sub_data["id"],
         "plan_id": sub_data["plan_id"],
         "plan_code": sub_data["plan_code"],
@@ -858,11 +1014,14 @@ def get_my_subscription(user_id: str = Query(...)):
         "expires_at": sub_data["expires_at"],
         "quotas": {
             "max_documents": sub_data["max_documents"],
-            "documents_used": quota_row["documents_used"],
+            "documents_used": docs_used_val,
             "max_questions_month": sub_data["max_questions_month"],
             "questions_used_month": quota_row["questions_used_month"],
             "max_exams_month": sub_data["max_exams_month"],
             "exams_used_month": quota_row["exams_used_month"],
+            "max_upload_mb": eff_mb,
+            "upload_burst_2m": eff_burst,
+            "upload_hourly": eff_hourly,
             "allow_qti_export": bool(sub_data["allow_qti_export"]),
             "allow_full_bloom": bool(sub_data["allow_full_bloom"])
         }
@@ -1208,16 +1367,29 @@ def _activate_subscription(order: dict, bank_ref: str = "QR_AUTO_PAY"):
     duration = plan["duration_days"] if plan else 30
     expires_at = (datetime.now() + timedelta(days=duration)).strftime("%Y-%m-%d %H:%M:%S")
     
-    # Vô hiệu hóa gói cũ nếu có
-    cursor.execute("UPDATE subscriptions SET status = 'cancelled' WHERE user_id = ? AND status = 'active'", (order["user_id"],))
-    
-    # Tạo subscription mới
+    canonical_order_uid, order_uids, _ = resolve_canonical_account_ids(
+        order["user_id"],
+        email=order.get("user_email"),
+        auth_db_path=AUTH_DB_PATH,
+        database_url=DATABASE_URL,
+    )
+    target_order_uid = canonical_order_uid or order["user_id"]
+    all_order_uids = [u for u in order_uids if u] or [target_order_uid]
+    ph_uids = ",".join("?" for _ in all_order_uids)
+
+    # Vô hiệu hóa gói cũ trên toàn bộ ID liên kết nếu có
+    cursor.execute(
+        f"UPDATE subscriptions SET status = 'cancelled' WHERE user_id IN ({ph_uids}) AND status = 'active'",
+        tuple(all_order_uids),
+    )
+
+    # Tạo subscription mới gắn với canonical user_id
     sub_id = f"sub_{uuid.uuid4().hex[:12]}"
     cursor.execute("""
     INSERT INTO subscriptions (id, user_id, plan_id, plan_code, status, starts_at, expires_at)
     VALUES (?, ?, ?, ?, 'active', ?, ?)
-    """, (sub_id, order["user_id"], order["plan_id"], order["plan_code"], now_str, expires_at))
-    
+    """, (sub_id, target_order_uid, order["plan_id"], order["plan_code"], now_str, expires_at))
+
     # Cập nhật user_quotas
     cursor.execute("""
     INSERT INTO user_quotas (user_id, plan_code, documents_used, questions_used_month, exams_used_month, quota_reset_date)
@@ -1225,12 +1397,12 @@ def _activate_subscription(order: dict, bank_ref: str = "QR_AUTO_PAY"):
     ON CONFLICT(user_id) DO UPDATE SET 
         plan_code = excluded.plan_code,
         updated_at = CURRENT_TIMESTAMP
-    """, (order["user_id"], order["plan_code"], (datetime.now() + timedelta(days=30)).strftime("%Y-%m-%d")))
-    
+    """, (target_order_uid, order["plan_code"], (datetime.now() + timedelta(days=30)).strftime("%Y-%m-%d")))
+
     conn.commit()
     conn.close()
 
-    # Cập nhật đồng bộ sang auth (users.plan_tier)
+    # Cập nhật đồng bộ sang auth (users.plan_tier & plan_expires_at)
     try:
         auth_conn = open_db_connection(AUTH_DB_PATH, search_path="auth,public", database_url=DATABASE_URL, timeout=5.0)
         if auth_conn:
@@ -1239,8 +1411,16 @@ def _activate_subscription(order: dict, bank_ref: str = "QR_AUTO_PAY"):
             cols = [c[1] for c in cursor_auth.fetchall()]
             if "plan_tier" not in cols:
                 cursor_auth.execute("ALTER TABLE users ADD COLUMN plan_tier TEXT DEFAULT 'FREE'")
-            cursor_auth.execute("UPDATE users SET plan_tier = ? WHERE id = ? OR email = ?",
-                                (order["plan_code"], order["user_id"], order["user_email"]))
+            if "plan_expires_at" in cols:
+                cursor_auth.execute(
+                    "UPDATE users SET plan_tier = ?, plan_expires_at = ? WHERE id = ? OR LOWER(email) = LOWER(?)",
+                    (order["plan_code"], expires_at, target_order_uid, order["user_email"]),
+                )
+            else:
+                cursor_auth.execute(
+                    "UPDATE users SET plan_tier = ? WHERE id = ? OR LOWER(email) = LOWER(?)",
+                    (order["plan_code"], target_order_uid, order["user_email"]),
+                )
             auth_conn.commit()
             auth_conn.close()
             print(f"[PAYMENT-SERVICE] Đã cập nhật plan_tier = {order['plan_code']} cho user {order['user_email']}")
@@ -1289,6 +1469,114 @@ def confirm_order(order_id: str, background_tasks: BackgroundTasks):
         detail=f"Chưa nhận được giao dịch chuyển khoản cho đơn hàng #{o['order_code']} ({o['amount_vnd']:,}đ). Vui lòng hoàn tất chuyển khoản trên ứng dụng ngân hàng với đúng nội dung '{o['transfer_content']}'."
     )
 
+def _process_payment_webhook_sync(data: Dict[str, Any], headers_lower: Dict[str, str]) -> Dict[str, Any]:
+    """Xử lý đồng bộ webhook thanh toán (SQLite/PostgreSQL, PayOS/SePay, kích hoạt gói & gửi email)."""
+    idem_key = headers_lower.get("x-idempotency-key") or str(data.get("referenceCode") or data.get("id") or "")
+    if not idem_key and "data" in data and isinstance(data["data"], dict):
+        idem_key = str(data["data"].get("reference") or data["data"].get("orderCode") or "")
+
+    conn = get_db_connection()
+    try:
+        cursor = conn.cursor()
+        if idem_key:
+            cursor.execute("SELECT response_payload FROM webhook_idempotency_logs WHERE idempotency_key = ?", (idem_key,))
+            cached_idem = cursor.fetchone()
+            if cached_idem:
+                try:
+                    resp_json = json.loads(cached_idem[0])
+                except Exception:
+                    resp_json = {"status": "idempotent_duplicate"}
+                return {
+                    **resp_json,
+                    "isIdempotentDuplicate": True,
+                    "idempotencyKey": idem_key,
+                    "message": "Giao dịch webhook đã được xử lý an toàn trước đó (Idempotency Protected)."
+                }
+
+        # A. Xử lý webhook PayOS
+        if payos_client and "data" in data and isinstance(data["data"], dict) and "orderCode" in data["data"]:
+            try:
+                verified_data = payos_client.verifyPaymentWebhookData(data)
+                order_code_num = verified_data.orderCode
+                cursor.execute("SELECT * FROM orders WHERE payos_order_code = ?", (order_code_num,))
+                order = cursor.fetchone()
+                if order:
+                    o = dict(order)
+                    if o["status"] != "COMPLETED":
+                        _activate_subscription(o, bank_ref=f"PAYOS_WEBHOOK_{order_code_num}")
+                        print(f"[PAYOS WEBHOOK] Kích hoạt thành công đơn hàng #{o['order_code']}!")
+
+                    resp = {"status": "success", "message": f"Duyệt thành công PayOS đơn #{order_code_num}"}
+                    if idem_key:
+                        cursor.execute("""
+                            INSERT OR REPLACE INTO webhook_idempotency_logs (idempotency_key, order_code, source, status, response_payload)
+                            VALUES (?, ?, ?, ?, ?)
+                        """, (idem_key, o["order_code"], "payos", "COMPLETED", json.dumps(resp)))
+                        conn.commit()
+                    return resp
+            except Exception as err:
+                print(f"[PAYOS WEBHOOK WARNING] Xác thực webhook PayOS lỗi: {err}")
+                raise HTTPException(status_code=401, detail="Chữ ký PayOS Webhook không hợp lệ.")
+
+        # B. Xử lý webhook SePay / Casso (Fail-closed khi chưa cấu hình secret ở Production)
+        webhook_secret = os.getenv("PAYMENT_WEBHOOK_SECRET", "").strip()
+        allow_unverified = os.getenv("ALLOW_UNVERIFIED_WEBHOOK", "false").lower() == "true"
+        if not webhook_secret:
+            if not allow_unverified:
+                raise HTTPException(
+                    status_code=503,
+                    detail="PAYMENT_WEBHOOK_SECRET chưa được cấu hình. Từ chối kích hoạt webhook tự động.",
+                )
+        else:
+            provided_secret = (
+                headers_lower.get("x-webhook-secret")
+                or headers_lower.get("authorization", "").replace("Apikey ", "").strip()
+            )
+            if not provided_secret or not hmac.compare_digest(provided_secret, webhook_secret):
+                raise HTTPException(status_code=401, detail="Webhook secret không hợp lệ.")
+
+        content = str(data.get("content") or data.get("description") or data.get("transfer_content") or "")
+        amount = int(data.get("transferAmount") or data.get("amount") or 0)
+
+        match = re.search(r"QUIZGEN\s*(QZ\d+)", content, re.IGNORECASE)
+        if not match:
+            return {"status": "ignored", "message": "Nội dung chuyển khoản không chứa mã QuizGen hợp lệ."}
+
+        order_code = match.group(1).upper()
+        cursor.execute("SELECT * FROM orders WHERE order_code = ?", (order_code,))
+        order = cursor.fetchone()
+
+        if not order:
+            return {"status": "not_found", "message": f"Không tìm thấy đơn hàng {order_code}."}
+
+        o = dict(order)
+        if o["status"] == "COMPLETED":
+            return {"status": "already_completed", "message": "Đơn hàng đã được duyệt trước đó."}
+
+        expected_amount = int(o.get("amount_vnd") or 0)
+        if amount <= 0 or amount < expected_amount:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Số tiền chuyển khoản ({amount}đ) không đủ để kích hoạt đơn hàng ({expected_amount}đ)."
+            )
+
+        _activate_subscription(o, bank_ref=str(data.get("referenceCode") or data.get("id") or "WEBHOOK_MATCH"))
+        resp = {"status": "success", "message": f"Đã duyệt tự động đơn hàng {order_code}."}
+
+        if idem_key:
+            try:
+                cursor.execute("""
+                    INSERT OR REPLACE INTO webhook_idempotency_logs (idempotency_key, order_code, source, status, response_payload)
+                    VALUES (?, ?, ?, ?, ?)
+                """, (idem_key, order_code, "sepay_casso", "COMPLETED", json.dumps(resp)))
+                conn.commit()
+            except Exception:
+                pass
+        return resp
+    finally:
+        conn.close()
+
+
 @app.post("/webhook")
 async def payment_webhook(request: Request):
     """
@@ -1296,126 +1584,17 @@ async def payment_webhook(request: Request):
     [SCRUM-99] Tích hợp cơ chế bảo vệ Idempotency chống trùng lặp callback.
     Khớp nội dung chuyển khoản cú pháp QUIZGEN QZxxxxx để duyệt tự động.
     """
+    raw_bytes = await request.body()
     try:
-        data = await request.json()
+        data = json.loads(raw_bytes.decode("utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("Payload must be a JSON object")
         print(f"[PAYMENT-WEBHOOK] Received callback: {data}")
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON payload")
 
-    # [SCRUM-99] Trích xuất Idempotency Key từ Header hoặc Payload
-    idem_key = request.headers.get("X-Idempotency-Key") or str(data.get("referenceCode") or data.get("id") or "")
-    if not idem_key and isinstance(data, dict) and "data" in data and isinstance(data["data"], dict):
-        idem_key = str(data["data"].get("reference") or data["data"].get("orderCode") or "")
-
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    if idem_key:
-        cursor.execute("SELECT response_payload FROM webhook_idempotency_logs WHERE idempotency_key = ?", (idem_key,))
-        cached_idem = cursor.fetchone()
-        if cached_idem:
-            conn.close()
-            try:
-                resp_json = json.loads(cached_idem[0])
-            except Exception:
-                resp_json = {"status": "idempotent_duplicate"}
-            return {
-                **resp_json,
-                "isIdempotentDuplicate": True,
-                "idempotencyKey": idem_key,
-                "message": "Giao dịch webhook đã được xử lý an toàn trước đó (Idempotency Protected)."
-            }
-
-    # A. Xử lý webhook PayOS
-    if payos_client and isinstance(data, dict) and "data" in data and isinstance(data["data"], dict) and "orderCode" in data["data"]:
-        try:
-            verified_data = payos_client.verifyPaymentWebhookData(data)
-            order_code_num = verified_data.orderCode
-            cursor.execute("SELECT * FROM orders WHERE payos_order_code = ?", (order_code_num,))
-            order = cursor.fetchone()
-            if order:
-                o = dict(order)
-                if o["status"] != "COMPLETED":
-                    _activate_subscription(o, bank_ref=f"PAYOS_WEBHOOK_{order_code_num}")
-                    print(f"[PAYOS WEBHOOK] Kích hoạt thành công đơn hàng #{o['order_code']}!")
-                
-                resp = {"status": "success", "message": f"Duyệt thành công PayOS đơn #{order_code_num}"}
-                if idem_key:
-                    cursor.execute("""
-                        INSERT OR REPLACE INTO webhook_idempotency_logs (idempotency_key, order_code, source, status, response_payload)
-                        VALUES (?, ?, ?, ?, ?)
-                    """, (idem_key, o["order_code"], "payos", "COMPLETED", json.dumps(resp)))
-                    conn.commit()
-                conn.close()
-                return resp
-        except Exception as err:
-            print(f"[PAYOS WEBHOOK WARNING] Xác thực webhook PayOS lỗi: {err}")
-            conn.close()
-            raise HTTPException(status_code=401, detail="Chữ ký PayOS Webhook không hợp lệ.")
-
-    # B. Xử lý webhook SePay / Casso (Fail-closed khi chưa cấu hình secret ở Production)
-    import hmac as _hmac
-    webhook_secret = os.getenv("PAYMENT_WEBHOOK_SECRET", "").strip()
-    allow_unverified = os.getenv("ALLOW_UNVERIFIED_WEBHOOK", "false").lower() == "true"
-    if not webhook_secret:
-        if not allow_unverified:
-            conn.close()
-            raise HTTPException(
-                status_code=503,
-                detail="PAYMENT_WEBHOOK_SECRET chưa được cấu hình. Từ chối kích hoạt webhook tự động.",
-            )
-    else:
-        provided_secret = (
-            request.headers.get("X-Webhook-Secret")
-            or request.headers.get("Authorization", "").replace("Apikey ", "").strip()
-        )
-        if not provided_secret or not _hmac.compare_digest(provided_secret, webhook_secret):
-            conn.close()
-            raise HTTPException(status_code=401, detail="Webhook secret không hợp lệ.")
-
-    content = str(data.get("content") or data.get("description") or data.get("transfer_content") or "")
-    amount = int(data.get("transferAmount") or data.get("amount") or 0)
-    
-    import re
-    match = re.search(r"QUIZGEN\s*(QZ\d+)", content, re.IGNORECASE)
-    if not match:
-        conn.close()
-        return {"status": "ignored", "message": "Nội dung chuyển khoản không chứa mã QuizGen hợp lệ."}
-    
-    order_code = match.group(1).upper()
-    cursor.execute("SELECT * FROM orders WHERE order_code = ?", (order_code,))
-    order = cursor.fetchone()
-    
-    if not order:
-        conn.close()
-        return {"status": "not_found", "message": f"Không tìm thấy đơn hàng {order_code}."}
-    
-    o = dict(order)
-    if o["status"] == "COMPLETED":
-        conn.close()
-        return {"status": "already_completed", "message": "Đơn hàng đã được duyệt trước đó."}
-
-    expected_amount = int(o.get("amount_vnd") or 0)
-    if amount <= 0 or amount < expected_amount:
-        conn.close()
-        raise HTTPException(
-            status_code=400,
-            detail=f"Số tiền chuyển khoản ({amount}đ) không đủ để kích hoạt đơn hàng ({expected_amount}đ)."
-        )
-        
-    _activate_subscription(o, bank_ref=str(data.get("referenceCode") or data.get("id") or "WEBHOOK_MATCH"))
-    resp = {"status": "success", "message": f"Đã duyệt tự động đơn hàng {order_code}."}
-    
-    if idem_key:
-        try:
-            cursor.execute("""
-                INSERT OR REPLACE INTO webhook_idempotency_logs (idempotency_key, order_code, source, status, response_payload)
-                VALUES (?, ?, ?, ?, ?)
-            """, (idem_key, order_code, "sepay_casso", "COMPLETED", json.dumps(resp)))
-            conn.commit()
-        except Exception:
-            pass
-    conn.close()
-    return resp
+    headers_lower = {k.lower(): v for k, v in request.headers.items()}
+    return await asyncio.to_thread(_process_payment_webhook_sync, data, headers_lower)
 
 @app.get("/admin/revenue-breakdown")
 def get_revenue_breakdown():
@@ -1510,16 +1689,27 @@ def get_order_history(user_id: Optional[str] = None, email: Optional[str] = None
     clean_email = email.strip().lower() if email else None
     clean_uid = user_id.strip() if user_id else None
 
-    # Bảo vệ quyền riêng tư: Nếu có user_id hoặc email thì chỉ lấy đơn của người đó
-    if clean_uid and clean_email:
-        query += " AND (user_id = ? OR LOWER(user_email) = ?)"
-        params.extend([clean_uid, clean_email])
-    elif clean_uid:
-        query += " AND user_id = ?"
-        params.append(clean_uid)
-    elif clean_email:
-        query += " AND LOWER(user_email) = ?"
-        params.append(clean_email)
+    # Bảo vệ quyền riêng tư: Nếu có user_id hoặc email thì lấy đủ đơn trên cả base ID lẫn scoped ID (__staff / __stu)
+    if clean_uid or clean_email:
+        _, cand_uids, _ = resolve_canonical_account_ids(
+            clean_uid,
+            email=clean_email,
+            auth_db_path=AUTH_DB_PATH,
+            database_url=DATABASE_URL,
+        )
+        valid_uids = [u for u in cand_uids if u]
+        if valid_uids and clean_email:
+            ph_u = ",".join("?" for _ in valid_uids)
+            query += f" AND (user_id IN ({ph_u}) OR LOWER(user_email) = ?)"
+            params.extend(valid_uids)
+            params.append(clean_email)
+        elif valid_uids:
+            ph_u = ",".join("?" for _ in valid_uids)
+            query += f" AND user_id IN ({ph_u})"
+            params.extend(valid_uids)
+        elif clean_email:
+            query += " AND LOWER(user_email) = ?"
+            params.append(clean_email)
 
     if status and status.upper() != "ALL":
         query += " AND status = ?"

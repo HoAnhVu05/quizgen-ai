@@ -946,17 +946,20 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                         <div className="flex flex-wrap gap-2">
                           {selectedTicket.attachments.map((att) => {
                             const isImg = att.mime_type.startsWith('image/');
+                            const attSrc = resolveApiUrl(
+                              `/api/v1/support/attachments/${encodeURIComponent(att.file_name)}`
+                            );
                             return isImg ? (
                               <div
                                 key={att.id}
                                 onClick={() => {
-                                  setLightboxImageUrl(att.file_url ? resolveApiUrl(att.file_url) : resolveApiUrl(`/api/v1/support/attachments/${att.file_name}`));
+                                  setLightboxImageUrl(attSrc);
                                   setLightboxCaption(att.file_name);
                                 }}
                                 className="relative rounded-lg overflow-hidden border border-slate-200 group cursor-pointer hover:border-[#008689] transition-colors shadow-2xs"
                               >
                                 <img
-                                  src={att.file_url ? resolveApiUrl(att.file_url) : resolveApiUrl(`/api/v1/support/attachments/${att.file_name}`)}
+                                  src={attSrc}
                                   alt={att.file_name}
                                   className="w-24 h-20 object-cover rounded-lg group-hover:scale-105 transition-transform"
                                 />
@@ -967,7 +970,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                             ) : (
                               <a
                                 key={att.id}
-                                href={att.file_url ? resolveApiUrl(att.file_url) : resolveApiUrl(`/api/v1/support/attachments/${att.file_name}`)}
+                                href={attSrc}
                                 download
                                 className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-[#008689] text-xs text-slate-700 transition-colors shadow-2xs"
                               >
@@ -1038,17 +1041,20 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                               <div className="mt-2.5 pt-2 border-t border-white/20 flex flex-wrap gap-2">
                                 {msg.attachments.map((att) => {
                                   const isImg = att.mime_type.startsWith('image/');
+                                  const msgAttSrc = resolveApiUrl(
+                                    `/api/v1/support/attachments/${encodeURIComponent(att.file_name)}`
+                                  );
                                   return isImg ? (
                                     <div
                                       key={att.id}
                                       onClick={() => {
-                                        setLightboxImageUrl(att.file_url ? resolveApiUrl(att.file_url) : resolveApiUrl(`/api/v1/support/attachments/${att.file_name}`));
+                                        setLightboxImageUrl(msgAttSrc);
                                         setLightboxCaption(att.file_name);
                                       }}
                                       className="relative rounded-lg overflow-hidden border border-slate-200/60 group cursor-pointer hover:border-white transition-colors shadow-2xs"
                                     >
                                       <img
-                                        src={att.file_url ? resolveApiUrl(att.file_url) : resolveApiUrl(`/api/v1/support/attachments/${att.file_name}`)}
+                                        src={msgAttSrc}
                                         alt={att.file_name}
                                         className="w-24 h-18 object-cover rounded-lg group-hover:scale-105 transition-transform"
                                       />
@@ -1059,7 +1065,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                                   ) : (
                                     <a
                                       key={att.id}
-                                      href={att.file_url ? resolveApiUrl(att.file_url) : resolveApiUrl(`/api/v1/support/attachments/${att.file_name}`)}
+                                      href={msgAttSrc}
                                       download
                                       className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/90 text-slate-800 text-[11px] font-medium transition-colors shadow-2xs"
                                     >
