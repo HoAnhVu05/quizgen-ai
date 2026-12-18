@@ -788,6 +788,168 @@ class TestWorkerNsfwAnnotsAndReports(unittest.TestCase):
         finally:
             db.close()
 
+    def test_09_worker_admin_observability_cancel_retry_and_doc_status(self) -> None:
+        if not (_HAS_FASTAPI and self.worker_queue is not None):
+            self.skipTest("FastAPI required for worker observability test")
+
+        import importlib.util
+        import tempfile
+        from datetime import datetime, timedelta, timezone
+
+        w_path = ROOT_DIR / "services" / "document-service" / "src" / "worker_kit" / "quizgen_worker.py"
+        spec = importlib.util.spec_from_file_location("quizgen_worker_mod_t09", str(w_path))
+        qw = importlib.util.module_from_spec(spec)
+        assert spec and spec.loader
+        spec.loader.exec_module(qw)
+
+        with tempfile.TemporaryDirectory() as td_raw:
+            td = Path(td_raw)
+            # 1) Verify stable worker_id across restarts in the same directory
+            tmp_kit_dir = td / "kit_stable_test"
+            tmp_kit_dir.mkdir(parents=True, exist_ok=True)
+            with patch.object(qw, "__file__", str(tmp_kit_dir / "quizgen_worker.py")):
+                p1 = qw.detect_hardware_profile(prefer_gpu=False, worker_token="qgw_test_tok")
+                p2 = qw.detect_hardware_profile(prefer_gpu=False, worker_token="qgw_test_tok")
+                self.assertEqual(p1["worker_id"], p2["worker_id"])
+                self.assertTrue((tmp_kit_dir / ".worker_instance_id").exists())
+
+            db = self.doc_db.SessionLocal()
+            try:
+                bpath = td / "bundle_t09.zip"
+                bpath.write_bytes(b"PK\x05\x06" + b"\x00" * 18)
+
+                doc = self.doc_models.DocumentDB(
+                    id="tb-obs-09",
+                    user_id="lec-001",
+                    name="Giao trinh Kiem thu Worker.pdf",
+                    file_path=str(td / "obs09.pdf"),
+                    file_size="1.2 MB",
+                    total_pages=18,
+                    chapters_count=4,
+                    status="ready",
+                    progress=100,
+                    worker_status="queued",
+                )
+                db.add(doc)
+                db.flush()
+
+                tok = self.doc_models.WorkerTokenDB(
+                    id="wtok-obs-09",
+                    name="Node Obs",
+                    token_hash=self.worker_queue._hash_token("qgw_obs_secret"),
+                    token_prefix="qgw_obs_secr...",
+                    is_active=1,
+                )
+                db.add(tok)
+                now = datetime.now(timezone.utc)
+                node_online = self.doc_models.WorkerNodeDB(
+                    id="node-online-09",
+                    token_id="wtok-obs-09",
+                    hostname="WORKSTATION-A",
+                    device_type="cuda",
+                    status="online",
+                    last_heartbeat_at=now,
+                )
+                node_offline = self.doc_models.WorkerNodeDB(
+                    id="node-offline-09",
+                    token_id="wtok-obs-09",
+                    hostname="WORKSTATION-OLD",
+                    device_type="cpu",
+                    status="offline",
+                    last_heartbeat_at=now - timedelta(hours=2),
+                )
+                db.add_all([node_online, node_offline])
+                db.commit()
+
+                job = self.worker_queue.enqueue_worker_upgrade_job(
+                    db=db,
+                    document_id="tb-obs-09",
+                    run_id="run-obs-09",
+                    bundle_path=str(bpath),
+                    scan_language="vi",
+                    total_slots=12,
+                )
+                self.doc_main.db = db
+
+                # Check admin status enrichment
+                status_res = self.worker_queue.get_worker_cluster_status(
+                    user_id="admin",
+                    user_info={"id": "admin", "role": "admin"},
+                    db=db,
+                )
+                self.assertGreaterEqual(status_res["onlineWorkers"], 1)
+                self.assertGreaterEqual(status_res["offlineWorkers"], 1)
+                tok_entry = next(t for t in status_res["tokens"] if t["id"] == "wtok-obs-09")
+                self.assertEqual(tok_entry["activeNodesCount"], 1)
+                job_entry = next(j for j in status_res["recentJobs"] if j["id"] == job.id)
+                self.assertEqual(job_entry["documentName"], "Giao trinh Kiem thu Worker.pdf")
+                self.assertEqual(job_entry["documentTotalPages"], 18)
+                self.assertIn("Đang chờ", job_entry["stageLabel"])
+
+                # Check clear offline nodes removes only offline node
+                clr_res = self.worker_queue.clear_offline_worker_nodes(
+                    user_id="admin",
+                    user_info={"id": "admin", "role": "admin"},
+                    db=db,
+                )
+                self.assertGreaterEqual(clr_res["removedCount"], 1)
+                self.assertIsNotNone(db.query(self.doc_models.WorkerNodeDB).filter_by(id="node-online-09").first())
+                self.assertIsNone(db.query(self.doc_models.WorkerNodeDB).filter_by(id="node-offline-09").first())
+
+                # Check /documents, /progress, and /chunks return workerStatus fields
+                docs_list = self.doc_main.list_documents(
+                    user_id="lec-001",
+                    scope="my",
+                    email=None,
+                    current_user_info={"id": "lec-001", "role": "lecturer"},
+                    db=db,
+                )
+                obs_item = next(d for d in docs_list if d["id"] == "tb-obs-09")
+                self.assertEqual(obs_item["workerStatus"], "queued")
+                self.assertEqual(obs_item["workerStage"], "queued")
+
+                prog_item = self.doc_main.get_document_progress(document_id="tb-obs-09", db=db)
+                self.assertEqual(prog_item["workerStatus"], "queued")
+
+                chunks_item = self.doc_main.get_document_chunks(
+                    document_id="tb-obs-09",
+                    page_start=None,
+                    page_end=None,
+                    chapter=None,
+                    keyword=None,
+                    limit=50,
+                    offset=0,
+                    user_info={"id": "admin", "role": "admin"},
+                    db=db,
+                )
+                self.assertEqual(chunks_item["documentName"], "Giao trinh Kiem thu Worker.pdf")
+                self.assertEqual(chunks_item["totalPages"], 18)
+                self.assertEqual(chunks_item["workerStatus"], "queued")
+
+                # Check cancel & retry job APIs
+                cancel_res = self.worker_queue.admin_cancel_worker_job(
+                    job_id=job.id,
+                    user_id="admin",
+                    user_info={"id": "admin", "role": "admin"},
+                    db=db,
+                )
+                self.assertEqual(cancel_res["status"], "success")
+                db.expire_all()
+                self.assertEqual(db.query(self.doc_models.DocumentDB).filter_by(id="tb-obs-09").first().worker_status, "cancelled")
+
+                retry_res = self.worker_queue.admin_retry_worker_job(
+                    job_id=job.id,
+                    user_id="admin",
+                    user_info={"id": "admin", "role": "admin"},
+                    db=db,
+                )
+                self.assertEqual(retry_res["status"], "success")
+                db.expire_all()
+                self.assertEqual(db.query(self.doc_models.DocumentDB).filter_by(id="tb-obs-09").first().worker_status, "queued")
+                self.assertEqual(db.query(self.doc_models.WorkerUpgradeJobDB).filter_by(id=job.id).first().status, "pending")
+            finally:
+                db.close()
+
 
 if __name__ == "__main__":
     unittest.main()

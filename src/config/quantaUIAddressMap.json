@@ -15742,6 +15742,77 @@
       "selector": "[data-testid=\"admin-worker-config-save-btn\"]",
       "file": "src/components/admin/AdminWorkerPanel.tsx"
     },
+    "admin-worker-clear-offline-btn": {
+      "zone": "admin.services",
+      "label": "Nút dọn sạch các thẻ máy trạm Worker đã ngắt kết nối khỏi danh sách theo dõi",
+      "type": "button",
+      "selector": "[data-testid=\"admin-worker-clear-offline-btn\"]",
+      "file": "src/components/admin/AdminWorkerPanel.tsx"
+    },
+    "admin-worker-node-preview-item-btn": {
+      "zone": "admin.services",
+      "label": "Nút mở xem nhanh nội dung giáo trình đang được máy trạm Worker xử lý",
+      "type": "dynamic_item",
+      "selector": "button[data-testid^=\"admin-worker-node-preview-btn-\"]",
+      "file": "src/components/admin/AdminWorkerPanel.tsx"
+    },
+    "admin-worker-jobs-search-input": {
+      "zone": "admin.services",
+      "label": "Ô tìm kiếm tên giáo trình hoặc mã tác vụ trong bảng hàng đợi Worker",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"admin-worker-jobs-search-input\"]",
+      "file": "src/components/admin/AdminWorkerJobsTable.tsx"
+    },
+    "admin-worker-jobs-filter-all-btn": {
+      "zone": "admin.services",
+      "label": "Nút lọc hiển thị tất cả tác vụ nâng cấp giáo trình của cụm Worker",
+      "type": "button",
+      "selector": "[data-testid=\"admin-worker-jobs-filter-all-btn\"]",
+      "file": "src/components/admin/AdminWorkerJobsTable.tsx"
+    },
+    "admin-worker-jobs-filter-active-btn": {
+      "zone": "admin.services",
+      "label": "Nút lọc xem các giáo trình đang chờ hoặc đang chạy OCR và LaTeX trên Worker",
+      "type": "button",
+      "selector": "[data-testid=\"admin-worker-jobs-filter-active-btn\"]",
+      "file": "src/components/admin/AdminWorkerJobsTable.tsx"
+    },
+    "admin-worker-jobs-filter-completed-btn": {
+      "zone": "admin.services",
+      "label": "Nút lọc xem danh sách các giáo trình đã được Worker nâng cấp thành công",
+      "type": "button",
+      "selector": "[data-testid=\"admin-worker-jobs-filter-completed-btn\"]",
+      "file": "src/components/admin/AdminWorkerJobsTable.tsx"
+    },
+    "admin-worker-jobs-filter-failed-btn": {
+      "zone": "admin.services",
+      "label": "Nút lọc xem các tác vụ nâng cấp giáo trình bị lỗi hoặc đã hủy trên Worker",
+      "type": "button",
+      "selector": "[data-testid=\"admin-worker-jobs-filter-failed-btn\"]",
+      "file": "src/components/admin/AdminWorkerJobsTable.tsx"
+    },
+    "admin-worker-job-preview-item-btn": {
+      "zone": "admin.services",
+      "label": "Nút xem nội dung văn bản, công thức và hình ảnh mới cập nhật của giáo trình từ bảng Worker",
+      "type": "dynamic_item",
+      "selector": "button[data-testid^=\"admin-worker-job-preview-btn-\"]",
+      "file": "src/components/admin/AdminWorkerJobsTable.tsx"
+    },
+    "admin-worker-job-retry-item-btn": {
+      "zone": "admin.services",
+      "label": "Nút đưa tác vụ nâng cấp bị lỗi hoặc đã hủy quay trở lại hàng đợi Worker",
+      "type": "dynamic_item",
+      "selector": "button[data-testid^=\"admin-worker-job-retry-btn-\"]",
+      "file": "src/components/admin/AdminWorkerJobsTable.tsx"
+    },
+    "admin-worker-job-cancel-item-btn": {
+      "zone": "admin.services",
+      "label": "Nút hủy bỏ tác vụ nâng cấp giáo trình đang chờ hoặc đang chạy trên Worker",
+      "type": "dynamic_item",
+      "selector": "button[data-testid^=\"admin-worker-job-cancel-btn-\"]",
+      "file": "src/components/admin/AdminWorkerJobsTable.tsx"
+    },
     "admin-grant-plan-tier-dynamic-card": {
       "zone": "admin.grant_plan_modal",
       "label": "Thẻ chọn gói cước đồng bộ trực tiếp từ bảng giá Payment (bao gồm gói tùy biến)",

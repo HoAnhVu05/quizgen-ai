@@ -261,6 +261,10 @@ class DocumentResponse(BaseModel):
     versionNumber: int = 1
     isActiveVersion: bool = True
     versionNote: Optional[str] = None
+    workerStatus: Optional[str] = "none"
+    workerProgress: Optional[int] = None
+    workerStage: Optional[str] = None
+    workerCompletedAt: Optional[str] = None
     uploadedAt: str
 
     class Config:
