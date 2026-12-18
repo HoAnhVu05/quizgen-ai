@@ -8,6 +8,7 @@ import {
 } from '../../utils/vietnameseFontUtils';
 import MathRenderer from '../MathRenderer';
 import { resolveImageUrl } from '../../services/apiClient';
+import { formatWorkerDateTime, WorkerStatusBadge } from './WorkerStatusBadge';
 
 export interface ChunkReaderImage {
   id?: string;
@@ -282,9 +283,20 @@ export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
               <BookOpen className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h3 className="font-bold text-slate-900 text-sm truncate">{normalizeVietnameseLegacyFont(inspectingBook.name)}</h3>
-              <p className="text-[11px] text-slate-500">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="font-bold text-slate-900 text-sm truncate">{normalizeVietnameseLegacyFont(inspectingBook.name)}</h3>
+                <WorkerStatusBadge
+                  workerStatus={inspectingBook.workerStatus}
+                  workerProgress={inspectingBook.workerProgress}
+                  workerCompletedAt={inspectingBook.workerCompletedAt}
+                  compact
+                />
+              </div>
+              <p className="text-[11px] text-slate-500 mt-0.5">
                 {inspectingBook.totalPages} trang • {inspectingBook.chaptersCount} chương • Bản đọc sạch (KaTeX &amp; Hình ảnh)
+                {inspectingBook.workerStatus === 'completed' && inspectingBook.workerCompletedAt
+                  ? ` • Nâng cấp lúc ${formatWorkerDateTime(inspectingBook.workerCompletedAt)}`
+                  : ''}
               </p>
             </div>
           </div>

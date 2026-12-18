@@ -299,8 +299,27 @@ def _detect_selected_gpu_index() -> Optional[str]:
     return None
 
 
+def _get_or_create_machine_node_suffix() -> str:
+    """Sinh và lưu cố định mã định danh máy trạm trong `.worker_instance_id` để không tạo trùng card khi bật/tắt Worker."""
+    kit_dir = Path(__file__).resolve().parent
+    id_file = kit_dir / ".worker_instance_id"
+    try:
+        if id_file.exists():
+            saved = re.sub(r"[^a-z0-9]", "", id_file.read_text(encoding="utf-8").strip().lower())[:12]
+            if len(saved) >= 6:
+                return saved
+    except Exception:
+        pass
+    fresh = secrets.token_hex(4)
+    try:
+        id_file.write_text(f"{fresh}\n", encoding="utf-8")
+    except Exception:
+        return f"p{os.getpid()}-{secrets.token_hex(2)}"
+    return fresh
+
+
 def detect_hardware_profile(prefer_gpu: bool = True, worker_token: Optional[str] = None) -> Dict[str, Any]:
-    """Nhận diện phần cứng máy trạm (CUDA GPU hoặc CPU đa nhân) và sinh worker_id duy nhất trên mỗi tiến trình/GPU."""
+    """Nhận diện phần cứng máy trạm (CUDA GPU hoặc CPU đa nhân) và sinh worker_id ổn định trên mỗi thư mục cài đặt."""
     hostname = socket.gethostname() or platform.node() or "worker-node"
     cpu_cores = max(1, int(os.cpu_count() or 1))
     device_type = "cpu"
@@ -348,7 +367,7 @@ def detect_hardware_profile(prefer_gpu: bool = True, worker_token: Optional[str]
     safe_host = re.sub(r"[^a-z0-9\-]", "-", hostname.lower()).strip("-")[:36] or "worker-node"
     gpu_idx = _detect_selected_gpu_index() if device_type == "cuda" else None
     gpu_part = f"g{gpu_idx}-" if gpu_idx is not None else ""
-    suffix_parts = [f"p{os.getpid()}", secrets.token_hex(2)]
+    suffix_parts = [_get_or_create_machine_node_suffix()]
     if worker_token:
         suffix_parts.append(hashlib.sha256(worker_token.encode("utf-8")).hexdigest()[:4])
     worker_id = f"{safe_host}-{device_type}-{gpu_part}{'-'.join(suffix_parts)}"[:78]

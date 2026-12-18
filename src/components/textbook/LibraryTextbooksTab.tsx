@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { TextbookFile, UserProfile } from '../../types';
 import { normalizeValidUniversity } from './universityUtils';
+import { WorkerStatusBadge } from './WorkerStatusBadge';
 
 export interface LibraryTextbooksTabProps {
   librarySearchQuery: string;
@@ -196,10 +197,18 @@ export const LibraryTextbooksTab: React.FC<LibraryTextbooksTabProps> = ({
                   <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 flex items-center justify-center shrink-0">
                     <BookOpen className="w-5 h-5" />
                   </div>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                    Sẵn sàng sinh đề
-                  </span>
+                  <div className="flex flex-wrap items-center justify-end gap-1">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                      Sẵn sàng sinh đề
+                    </span>
+                    <WorkerStatusBadge
+                      workerStatus={book.workerStatus}
+                      workerProgress={book.workerProgress}
+                      workerCompletedAt={book.workerCompletedAt}
+                      compact
+                    />
+                  </div>
                 </div>
 
                 <div>

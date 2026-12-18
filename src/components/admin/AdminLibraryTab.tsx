@@ -28,6 +28,7 @@ import { TextbookFile } from '../../types';
 import apiClient, { resolveApiUrl } from '../../services/apiClient';
 import { formatVietnameseDateTime } from '../../utils/dateUtils';
 import { InspectChunksModal, ChunkReaderItem } from '../textbook/InspectChunksModal';
+import { parseDocumentChunksPayload, WorkerStatusBadge } from '../textbook/WorkerStatusBadge';
 import { DocumentPreviewModal } from '../DocumentPreviewModal';
 import { downloadFileSafely } from '../../utils/fileDownloadHelper';
 import { normalizeVietnameseLegacyFont } from '../../utils/vietnameseFontUtils';
@@ -164,7 +165,9 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
         latest.progress === curr.progress &&
         latest.totalPages === curr.totalPages &&
         latest.chaptersCount === curr.chaptersCount &&
-        latest.errorMessage === curr.errorMessage
+        latest.errorMessage === curr.errorMessage &&
+        latest.workerStatus === curr.workerStatus &&
+        latest.workerProgress === curr.workerProgress
       ) {
         return curr;
       }
@@ -175,6 +178,9 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
         totalPages: latest.totalPages,
         chaptersCount: latest.chaptersCount,
         errorMessage: latest.errorMessage,
+        workerStatus: latest.workerStatus,
+        workerProgress: latest.workerProgress,
+        workerCompletedAt: latest.workerCompletedAt,
       };
     });
   }, [documents]);
@@ -199,20 +205,12 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
     setIsFetchingChunks(true);
     setInspectingChunkItems([]);
     try {
-      const res = await apiClient.get<any>(`/documents/${doc.id}/chunks?limit=50`);
-      const chunks = res?.chunks || res || [];
-      if (Array.isArray(chunks)) {
-        const items: ChunkReaderItem[] = chunks.map((c: any, idx: number) => ({
-          chunkId: String(c?.chunkId ?? c?.id ?? `adm-${idx}`),
-          pageNumber: Number(c?.pageNumber ?? c?.metadata?.page_number ?? idx + 1) || 1,
-          chapter: String(c?.chapter ?? c?.metadata?.chapter ?? 'Nội dung chung'),
-          text: typeof c === 'string' ? c : String(c?.text ?? c?.textSnippet ?? ''),
-          images: Array.isArray(c?.images) ? c.images : Array.isArray(c?.associated_images) ? c.associated_images : [],
-        }));
-        setInspectingChunkItems(items);
-        setInspectingChunks(items.map((it) => it.text));
-      } else {
-        setInspectingChunks([]);
+      const res = await apiClient.get<any>(`/documents/${doc.id}/chunks?limit=200`);
+      const parsed = parseDocumentChunksPayload(res);
+      setInspectingChunkItems(parsed.items);
+      setInspectingChunks(parsed.items.map((it) => it.text));
+      if (Object.keys(parsed.patchedMeta).length > 0) {
+        setPreviewDoc((prev) => (prev && prev.id === doc.id ? { ...prev, ...parsed.patchedMeta } : prev));
       }
     } catch {
       setInspectingChunkItems([]);
@@ -1383,9 +1381,19 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                         }
 
                         return (
-                          <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                            RAG sẵn sàng
+                          <div className="space-y-1">
+                            <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                              RAG sẵn sàng
+                            </div>
+                            <div>
+                              <WorkerStatusBadge
+                                workerStatus={doc.workerStatus}
+                                workerProgress={doc.workerProgress}
+                                workerCompletedAt={doc.workerCompletedAt}
+                                compact
+                              />
+                            </div>
                           </div>
                         );
                       })()}
