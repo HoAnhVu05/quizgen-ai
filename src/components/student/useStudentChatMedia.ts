@@ -11,6 +11,11 @@ import type { QGroupAttachment } from '../../types';
 
 interface UseStudentChatMediaParams {
   onSendUploadedAttachment: (att: QGroupAttachment, fallbackText?: string) => Promise<void>;
+  onSendOptimisticAttachment?: (opts: {
+    text: string;
+    optimisticAtt: QGroupAttachment;
+    uploadFn: () => Promise<QGroupAttachment | null>;
+  }) => Promise<void>;
   onShowToast: (type: 'success' | 'info' | 'warning' | 'error', title: string, message: string) => void;
 }
 
@@ -22,6 +27,7 @@ const formatVoiceDuration = (secs: number) => {
 
 export function useStudentChatMedia({
   onSendUploadedAttachment,
+  onSendOptimisticAttachment,
   onShowToast,
 }: UseStudentChatMediaParams) {
   const attachments = useQGroupAttachments({ onShowToast });
@@ -306,35 +312,66 @@ export function useStudentChatMedia({
       return;
     }
 
-    setIsUploadingToServer(true);
-    try {
-      let uploadBlob: Blob = audioBlob;
-      let uploadExt = 'wav';
-      let uploadMime = 'audio/wav';
-      try {
-        const converted = await convertBlobToUniversalWav(audioBlob, actualMime);
-        uploadBlob = converted.blob;
-        uploadExt = converted.ext;
-        uploadMime = converted.mime;
-      } catch {
-        uploadExt = actualMime.includes('mp4') ? 'm4a' : actualMime.includes('ogg') ? 'ogg' : 'webm';
-        uploadMime = actualMime;
-      }
+    const dur = Math.max(1, duration);
+    const voiceTitle = `Ghi âm (${formatVoiceDuration(dur)})`;
+    const localUrl = URL.createObjectURL(audioBlob);
+    const kb = Math.max(1, Math.round(audioBlob.size / 1024));
+    const sizeLabel = kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${kb} KB`;
+    const optimisticVoiceAtt: QGroupAttachment = {
+      type: 'audio',
+      id: `satt-voice-${Date.now()}`,
+      name: voiceTitle,
+      size: sizeLabel,
+      fileUrl: localUrl,
+      localPreviewUrl: localUrl,
+      fileType: actualMime,
+      duration: dur,
+      waveform: finalWaveform,
+    };
 
-      const voiceFile = new File([uploadBlob], `voice_${Date.now()}.${uploadExt}`, { type: uploadMime });
-      const uploaded = await uploadSingleFile(voiceFile);
-      if (uploaded) {
-        const dur = Math.max(1, duration);
+    const uploadVoiceTask = async (): Promise<QGroupAttachment | null> => {
+      setIsUploadingToServer(true);
+      try {
+        let uploadBlob: Blob = audioBlob;
+        let uploadExt = 'wav';
+        let uploadMime = 'audio/wav';
+        try {
+          const converted = await convertBlobToUniversalWav(audioBlob, actualMime);
+          uploadBlob = converted.blob;
+          uploadExt = converted.ext;
+          uploadMime = converted.mime;
+        } catch {
+          uploadExt = actualMime.includes('mp4') ? 'm4a' : actualMime.includes('ogg') ? 'ogg' : 'webm';
+          uploadMime = actualMime;
+        }
+
+        const voiceFile = new File([uploadBlob], `voice_${Date.now()}.${uploadExt}`, { type: uploadMime });
+        const uploaded = await uploadSingleFile(voiceFile);
+        if (!uploaded) return null;
         uploaded.type = 'audio';
-        uploaded.name = `Ghi âm (${formatVoiceDuration(dur)})`;
+        uploaded.name = voiceTitle;
         uploaded.duration = dur;
         uploaded.waveform = finalWaveform;
+        uploaded.localPreviewUrl = localUrl;
+        return uploaded;
+      } finally {
+        setIsUploadingToServer(false);
+      }
+    };
+
+    if (onSendOptimisticAttachment) {
+      await onSendOptimisticAttachment({
+        text: `🎙️ Tin nhắn thoại (${formatVoiceDuration(dur)})`,
+        optimisticAtt: optimisticVoiceAtt,
+        uploadFn: uploadVoiceTask,
+      });
+    } else {
+      const uploaded = await uploadVoiceTask();
+      if (uploaded) {
         await onSendUploadedAttachment(uploaded, `🎙️ Tin nhắn thoại (${formatVoiceDuration(dur)})`);
       }
-    } finally {
-      setIsUploadingToServer(false);
     }
-  }, [onSendUploadedAttachment, onShowToast, recordingSeconds, stopTracksAndTimers, uploadSingleFile]);
+  }, [onSendOptimisticAttachment, onSendUploadedAttachment, onShowToast, recordingSeconds, stopTracksAndTimers, uploadSingleFile]);
 
   return {
     attachments,
@@ -348,6 +385,7 @@ export function useStudentChatMedia({
     cycleMic,
     isUploadingToServer: isUploadingToServer || attachments.isUploadingAttachment,
     uploadProgressText: attachments.uploadProgressText || (isUploadingToServer ? 'Đang tải tin nhắn thoại...' : ''),
+    uploadSingleFile,
     uploadPendingQueue,
     startRecording,
     cancelRecording,
