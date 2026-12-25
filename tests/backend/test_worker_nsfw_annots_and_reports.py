@@ -448,6 +448,8 @@ class TestWorkerNsfwAnnotsAndReports(unittest.TestCase):
                 self.assertIn(".venv", bat_text)
                 self.assertIn("PIP_NO_CACHE_DIR=1", bat_text)
                 self.assertIn("PADDLE_PDX_CACHE_HOME", bat_text)
+                self.assertNotIn("|| (", bat_text)
+                self.assertNotIn("(khong chiem o C)", bat_text)
                 sh_text = kzip.read("start_worker.sh").decode("utf-8")
                 self.assertIn(".venv/bin/python", sh_text)
                 self.assertIn("PIP_NO_CACHE_DIR=1", sh_text)

@@ -130,6 +130,31 @@
         "Lưu và trả về traceId + userFeedback qua /ai/chat/history, giữ hover-only mượt và nổi bật nút đã chọn",
         "Nâng chuẩn routing_miss theo chữ ký tham số argsSig và tự đồng bộ Sổ Tiến Hóa đa phiên bản"
       ]
+    },
+    {
+      "id": "rel-v3-2",
+      "version": "v3.2",
+      "title": "Đợt 1 Tái cấu trúc Quanta v3.2: 0% Regex Đoán Ý, ONNX Multi-Window & Gate Thật",
+      "summary": "Gỡ sạch regex đoán ý 'hỏi vs làm' ở cả Backend (PlanExecutor, Executors, Tools Catalog, Orchestrator) lẫn Frontend (useCopilotActions), bổ sung PAUSED_CONFIRM cho qgroup.sendMessage broadcast và support.prepareTicket(autoSubmit=True), nâng cấp ONNX Router đa cửa sổ cho văn bản > 420 ký tự, Closed-World UI xuyên màn hình lọc RBAC và nâng cấp Release Gate kèm 20 ca lỗi đóng băng thật.",
+      "commitRef": "quanta-v3-2-batch1",
+      "jiraRefs": [],
+      "gateStatus": "PASSED",
+      "createdAt": "2026-12-21T05:49:00Z",
+      "metrics": {
+        "toolCount": 17,
+        "frozenCasesCount": 20,
+        "frozenCasesPassed": 20,
+        "frontendTestsPassed": 93,
+        "uiMapElements": 2039,
+        "uiMapZones": 137
+      },
+      "fixedIssues": [
+        "Bổ sung PAUSED_CONFIRM bắt buộc (dangerLevel='danger') cho qgroup.sendMessage(scope=all*) và support.prepareTicket(autoSubmit=True), thay bool('false')->True bằng parse_bool_arg",
+        "Xóa bỏ toàn bộ regex đoán ý exploratory/broadcast/topic ở Backend & useCopilotActions.ts (mở khóa câu nhờ lịch sự chứa '?' / 'được không')",
+        "ONNX Router đa cửa sổ (>420 ký tự -> head/mid/tail <= 340 ký tự, batch + max-pooling sau head) & compact >1800 ký tự tránh cắt mất lệnh cuối đoạn",
+        "Closed-World UI xuyên màn hình qua Hybrid UI Search (0.50 hybrid / 0.40 offline) có lọc phạm vi admin/student và mở rộng top 1-3 zones",
+        "Nâng cấp quanta_release_gate.py chạy thêm tests/contracts, cấm 0/0 và fallback_all silent pass, đóng băng 20 ca kiểm định thực tế vào frozen_cases.json"
+      ]
     }
   ]
 }

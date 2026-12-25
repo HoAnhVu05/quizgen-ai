@@ -1,0 +1,130 @@
+{
+  "suite": "quanta_v3_multiturn_real_state_live",
+  "executedAt": "2026-12-23T11:15:37Z",
+  "total": 4,
+  "passed": 0,
+  "failed": 4,
+  "passRatePct": 0.0,
+  "results": [
+    {
+      "id": "MT-02",
+      "group": "working_memory",
+      "desc": "Empty activeBookId; T1 summarizes Đường lối -> T2 creates 5 MCQ from summarized book",
+      "passed": false,
+      "detail": "gen_books=[]",
+      "latencyMs": 30320,
+      "turns": [
+        {
+          "v3Path": "react_readonly",
+          "tools": [
+            "doc.list",
+            "doc.readPages",
+            "doc.searchRag",
+            "doc.readPages"
+          ],
+          "toolErrors": [],
+          "actions": [],
+          "replySnippet": "Chào TS. Hồ Anh Vũ, dựa trên giáo trình **\"Đường lối cách mạng của Đảng cộng sản Việt Nam - 2016.pdf\"** hiện có trong hệ thống, em xin tóm tắt các nội dung cốt lõi của Chương 1 như sau:\n\n### **Tóm tắt"
+        },
+        {
+          "v3Path": "structured_plan",
+          "tools": [
+            "doc.list",
+            "doc.list"
+          ],
+          "toolErrors": [],
+          "actions": [
+            "disambiguation_choices"
+          ],
+          "replySnippet": "Dạ hệ thống tìm thấy nhiều kết quả khớp với yêu cầu của Thầy/Cô. Vui lòng chọn 1 mục bên dưới (nhắn số thứ tự hoặc bấm chọn) để em tiếp tục ạ:\n1. **HH2-1.pdf** — 90 trang • Tác giả: Giảng viên UTH\n2. "
+        }
+      ]
+    },
+    {
+      "id": "MT-07",
+      "group": "forum_be_first",
+      "desc": "T1 creates forum post -> T2 edits post just created via working memory",
+      "passed": false,
+      "detail": "new_posts_cnt=1, matched=False",
+      "latencyMs": 26247,
+      "turns": [
+        {
+          "v3Path": "structured_plan",
+          "tools": [
+            "forum.managePost"
+          ],
+          "toolErrors": [],
+          "actions": [
+            "virtual_hands"
+          ],
+          "replySnippet": "Dạ em đã đăng bài viết **Thông báo lịch thi cuối kỳ** lên Diễn đàn Học thuật ạ."
+        },
+        {
+          "v3Path": "structured_plan",
+          "tools": [],
+          "toolErrors": [
+            "v3_exception:504 DEADLINE_EXCEEDED. {'error': {'code': 504, 'message': 'Deadline expired befo"
+          ],
+          "actions": [],
+          "replySnippet": "Quanta v3.2 đã tiếp nhận yêu cầu về *\"Sửa bài viết vừa đăng, thêm dòng: Nhớ mang theo thẻ sinh viên\"*, nhưng kết nối AI đang gián đoạn tạm thời (504 DEADLINE_EXCEEDED. {'error': {'code': 504, 'message"
+        }
+      ]
+    },
+    {
+      "id": "MT-10",
+      "group": "clarify_resume",
+      "desc": "T1 cross-domain list exams + notify group -> T2 selects Q-Group (no duplicate exam.list routing_miss)",
+      "passed": false,
+      "detail": "msgs=1->1, t2_tools=[], vsteps=None",
+      "latencyMs": 74892,
+      "turns": [
+        {
+          "v3Path": "structured_plan",
+          "tools": [],
+          "toolErrors": [
+            "v3_exception:RATE_LIMIT_COOLDOWN: Các mô hình Gemini tạm thời đang trong thời gian chờ hồi hạ"
+          ],
+          "actions": [],
+          "replySnippet": "Dạ hệ thống AI Gemini (Free Tier) vừa chạm giới hạn lượt gọi/phút tạm thời. Thầy/Cô vui lòng chờ khoảng 15–30 giây rồi gửi lại, hoặc bổ sung API Key dự phòng vào `GEMINI_API_KEYS` ạ."
+        },
+        {
+          "v3Path": "structured_plan",
+          "tools": [],
+          "toolErrors": [
+            "v3_exception:RATE_LIMIT_COOLDOWN: Các mô hình Gemini tạm thời đang trong thời gian chờ hồi hạ"
+          ],
+          "actions": [],
+          "replySnippet": "Dạ hệ thống AI Gemini (Free Tier) vừa chạm giới hạn lượt gọi/phút tạm thời. Thầy/Cô vui lòng chờ khoảng 15–30 giây rồi gửi lại, hoặc bổ sung API Key dự phòng vào `GEMINI_API_KEYS` ạ."
+        }
+      ]
+    },
+    {
+      "id": "MT-11",
+      "group": "working_memory",
+      "desc": "T1 sends message to Nhóm Sức Bền -> T2 pins conversation just messaged",
+      "passed": false,
+      "detail": "msgs=1->1, pinned=None, t2_tools=[]",
+      "latencyMs": 51130,
+      "turns": [
+        {
+          "v3Path": "structured_plan",
+          "tools": [],
+          "toolErrors": [
+            "v3_exception:504 DEADLINE_EXCEEDED. {'error': {'code': 504, 'message': 'Deadline expired befo"
+          ],
+          "actions": [],
+          "replySnippet": "Quanta v3.2 đã tiếp nhận yêu cầu về *\"Nhắn cho nhóm Sức Bền nội dung: Chiều nay 14h họp bộ môn nhé\"*, nhưng kết nối AI đang gián đoạn tạm thời (504 DEADLINE_EXCEEDED. {'error': {'code': 504, 'message'"
+        },
+        {
+          "v3Path": "structured_plan",
+          "tools": [],
+          "toolErrors": [
+            "v3_exception:RATE_LIMIT_COOLDOWN: Các mô hình Gemini tạm thời đang trong thời gian chờ hồi hạ"
+          ],
+          "actions": [],
+          "replySnippet": "Dạ hệ thống AI Gemini (Free Tier) vừa chạm giới hạn lượt gọi/phút tạm thời. Thầy/Cô vui lòng chờ khoảng 15–30 giây rồi gửi lại, hoặc bổ sung API Key dự phòng vào `GEMINI_API_KEYS` ạ."
+        }
+      ]
+    }
+  ]
+}

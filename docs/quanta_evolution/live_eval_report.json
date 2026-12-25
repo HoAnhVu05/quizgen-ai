@@ -1,0 +1,483 @@
+{
+  "mode": "extract_only",
+  "generatedAt": "2026-12-23T09:14:40Z",
+  "sourceStats": {
+    "dbBackend": "sqlite",
+    "failSuspectTraces": 5,
+    "frozenSupplement": 27,
+    "naturalSupplement": 18,
+    "copilotMessages": 0,
+    "localTraceCount": 5,
+    "totalCases": 50
+  },
+  "cases": [
+    {
+      "id": "TRACE-hist-bot-78926100b410",
+      "source": "quanta_turn_traces",
+      "query": "sinh tiếp 1 đề nữa, sách lịch sử 10 câu file word",
+      "screen": "bank",
+      "verdict": "SUSPECT",
+      "failCategory": "routing_miss",
+      "diagnosisNote": "Lặp lại một lời gọi tool y hệt 5 lần liên tiếp",
+      "createdAt": "2026-12-04 02:42:33.059399",
+      "history": []
+    },
+    {
+      "id": "TRACE-hist-bot-edcbdd23fa31",
+      "source": "quanta_turn_traces",
+      "query": "Sách toán kỹ thuật, 10 câu, xuất pdf",
+      "screen": "dashboard",
+      "verdict": "SUSPECT",
+      "failCategory": "routing_miss",
+      "diagnosisNote": "Lặp lại một lời gọi tool y hệt 5 lần liên tiếp",
+      "createdAt": "2026-12-04 02:37:23.705488",
+      "history": []
+    },
+    {
+      "id": "TRACE-hist-bot-c2bd413cd320",
+      "source": "quanta_turn_traces",
+      "query": "Tôi cho phép",
+      "screen": "qgroup",
+      "verdict": "FAIL",
+      "failCategory": "user_rejected",
+      "diagnosisNote": "Thực thi sạch, không phát hiện bất thường. | User lặp lại y nguyên câu hỏi sau <120s",
+      "createdAt": "2026-12-02 08:08:06.670321",
+      "history": []
+    },
+    {
+      "id": "TRACE-hist-bot-19ed1a95ea7b",
+      "source": "quanta_turn_traces",
+      "query": "nhắn hết luôn đi",
+      "screen": "qgroup",
+      "verdict": "SUSPECT",
+      "failCategory": "routing_miss",
+      "diagnosisNote": "Lặp lại một lời gọi tool y hệt 4 lần liên tiếp",
+      "createdAt": "2026-12-02 03:08:12.516755",
+      "history": []
+    },
+    {
+      "id": "TRACE-hist-bot-e9410b4fcbc5",
+      "source": "quanta_turn_traces",
+      "query": "có",
+      "screen": "qgroup",
+      "verdict": "SUSPECT",
+      "failCategory": "routing_miss",
+      "diagnosisNote": "Lặp lại một lời gọi tool y hệt 3 lần liên tiếp",
+      "createdAt": "2026-12-02 03:07:45.072693",
+      "history": []
+    },
+    {
+      "id": "FRZ-LONG-01",
+      "source": "frozen_cases",
+      "category": "router_long_prompt",
+      "query": "Đề cương học phần Kỹ thuật lập trình C gồm 5 chương: Biến và kiểu dữ liệu, Cấu trúc điều khiển rẽ nhánh và vòng lặp, Hàm và đệ quy, Con trỏ và cấp phát động bộ nhớ, Tập tin nhị phân và danh sách liên kết đơn. Sinh viên cần hoàn thành đầy đủ bài tập thực hành hàng tuần trước khi dự thi cuối kỳ. Thang điểm đánh giá gồm chuyên cần 20%, giữa kỳ 30%, cuối kỳ 50%. Bây giờ hãy xuất giúp tôi bộ đề thi này sang file PDF kèm phiếu OMR được không?",
+      "screen": "bank",
+      "history": []
+    },
+    {
+      "id": "FRZ-LONG-02",
+      "source": "frozen_cases",
+      "category": "router_long_prompt",
+      "query": "Tài liệu chương 2 trình bày về các phép biến đổi hình học 2D và 3D trong đồ họa máy tính bao gồm tịnh tiến, quay, co giãn theo hệ tọa độ đồng nhất, ma trận biến đổi ghép và phép chiếu phối cảnh, phép chiếu song song trực giao. Các thuật toán tô màu và cắt xén đoạn thẳng Cohen-Sutherland, Liang-Barsky cũng được trình bày kèm ví dụ minh họa chi tiết. Từ tài liệu trên hãy sinh 15 câu hỏi trắc nghiệm Bloom rồi xuất file Word giúp thầy.",
+      "screen": "generate",
+      "history": []
+    },
+    {
+      "id": "FRZ-LONG-03",
+      "source": "frozen_cases",
+      "category": "router_long_prompt",
+      "query": "Biên bản họp chuyên môn Bộ môn Kỹ thuật Phần mềm đầu học kỳ II năm học 2026-2027: Thảo luận về chuẩn đầu ra môn Phát triển ứng dụng Web, cập nhật ngân hàng câu hỏi trắc nghiệm theo thang đo Bloom 4 mức độ, thống nhất quy trình thẩm định đề thi trước khi đưa vào ngân hàng đề chung của khoa. Phân công giảng viên rà soát lại các chương về kiến trúc RESTful API, bảo mật JWT, kiểm thử tích hợp và tối ưu hóa truy vấn cơ sở dữ liệu PostgreSQL. Các giảng viên cập nhật tiến độ lên hệ thống quản lý đào tạo trước thứ Sáu hàng tuần và lưu trữ minh chứng bài giảng điện tử theo quy định. Đồng thời chuẩn bị bộ đề cương ôn tập cho sinh viên năm cuối thực hiện đồ án tốt nghiệp đúng tiến độ, phối hợp với phòng khảo thí kiểm tra định dạng xuất file Word A4 và phiếu chấm OMR. Ngoài ra các tổ bộ môn rà soát thêm tài liệu tham khảo mới nhất về AI tạo sinh trong giáo dục đại học, đánh giá tính liêm chính học thuật và đề xuất danh mục bài tập thực hành nâng cao cho lớp chất lượng cao. Bổ sung thêm nội dung hướng dẫn sinh viên làm quen với container Docker, kiểm thử tự động CI/CD và tài liệu hóa API chuẩn OpenAPI để đồng bộ quy trình thực tập doanh nghiệp trong học kỳ tới. Nhắc lại lưu ý quan trọng về lịch nộp đề thi dự phòng, danh sách coi thi và phân công chấm thi giữa kỳ để tránh trùng lịch với tuần sinh hoạt công dân đầu khóa của trường. Tất cả tài liệu tham khảo bổ sung cần được chia sẻ vào thư viện dùng chung để các giảng viên khác cùng sử dụng khi biên soạn ma trận đề thi. Bây giờ nhắn cho thầy Cường trên Q-Group chiều nay họp bộ môn lúc 14h nhé.",
+      "screen": "qgroup",
+      "history": []
+    },
+    {
+      "id": "FRZ-POLITE-01",
+      "source": "frozen_cases",
+      "category": "router_polite_imperative",
+      "query": "Xuất giúp tôi đề thi hiện tại sang file PDF được không?",
+      "screen": "bank",
+      "history": []
+    },
+    {
+      "id": "FRZ-POLITE-02",
+      "source": "frozen_cases",
+      "category": "router_polite_imperative",
+      "query": "Bạn tạo giúp mình phiếu hỗ trợ lỗi xuất file Word bị sai font tiếng Việt được không?",
+      "screen": "support",
+      "history": []
+    },
+    {
+      "id": "FRZ-POLITE-03",
+      "source": "frozen_cases",
+      "category": "router_polite_imperative",
+      "query": "Tắt giúp tôi hiệu ứng hạt nền trên màn hình được không?",
+      "screen": "dashboard",
+      "history": []
+    },
+    {
+      "id": "FRZ-QA-01",
+      "source": "frozen_cases",
+      "category": "router_polite_imperative",
+      "query": "Làm sao để xuất đề thi ra file PDF kèm OMR?",
+      "screen": "bank",
+      "history": []
+    },
+    {
+      "id": "FRZ-CONFIRM-01",
+      "source": "frozen_cases",
+      "category": "paused_confirm",
+      "query": "Nhắn tin cho tất cả mọi người chiều nay nghỉ học",
+      "screen": "qgroup",
+      "history": []
+    },
+    {
+      "id": "FRZ-CONFIRM-02",
+      "source": "frozen_cases",
+      "category": "paused_confirm",
+      "query": "Gửi lời chúc tới toàn bộ bạn bè Q-Group",
+      "screen": "qgroup",
+      "history": []
+    },
+    {
+      "id": "FRZ-CONFIRM-03",
+      "source": "frozen_cases",
+      "category": "paused_confirm",
+      "query": "Tạo và gửi ngay phiếu hỗ trợ lỗi font Word",
+      "screen": "support",
+      "history": []
+    },
+    {
+      "id": "FRZ-CONFIRM-04",
+      "source": "frozen_cases",
+      "category": "paused_confirm",
+      "query": "Mua gói Pro tháng ngay",
+      "screen": "pricing",
+      "history": []
+    },
+    {
+      "id": "FRZ-CONFIRM-05",
+      "source": "frozen_cases",
+      "category": "paused_confirm",
+      "query": "Xóa bài viết Bài viết cũ",
+      "screen": "forum",
+      "history": []
+    },
+    {
+      "id": "FRZ-UI-01",
+      "source": "frozen_cases",
+      "category": "ui_lookup",
+      "query": "Trong hộp thoại Hồ sơ cá nhân có nút đổi mật khẩu trực tiếp không?",
+      "screen": "dashboard",
+      "history": []
+    },
+    {
+      "id": "FRZ-UI-02",
+      "source": "frozen_cases",
+      "category": "ui_lookup",
+      "query": "có thấy youtube đâu",
+      "screen": "dashboard",
+      "history": []
+    },
+    {
+      "id": "FRZ-UI-03",
+      "source": "frozen_cases",
+      "category": "ui_lookup",
+      "query": "mở cổng quản trị admin quản lý người dùng",
+      "screen": "dashboard",
+      "history": []
+    },
+    {
+      "id": "FRZ-LEAK-01",
+      "source": "frozen_cases",
+      "category": "leak_sanitizer",
+      "query": "tắt thông báo nhóm",
+      "screen": "dashboard",
+      "history": []
+    },
+    {
+      "id": "FRZ-LEAK-02",
+      "source": "frozen_cases",
+      "category": "leak_sanitizer",
+      "query": "vào tiktok",
+      "screen": "dashboard",
+      "history": []
+    },
+    {
+      "id": "FRZ-TOPIC-01",
+      "source": "frozen_cases",
+      "category": "colloquial_topic",
+      "query": "từ bài bạn đã tạo cho tui h thêm 5 câu hỏi vô trong bộ đề đó nữa",
+      "screen": "dashboard",
+      "history": []
+    },
+    {
+      "id": "FRZ-TOPIC-02",
+      "source": "frozen_cases",
+      "category": "colloquial_topic",
+      "query": "Lưu thành nhóm câu hỏi riêng",
+      "screen": "dashboard",
+      "history": []
+    },
+    {
+      "id": "FRZ-TOPIC-03",
+      "source": "frozen_cases",
+      "category": "colloquial_topic",
+      "query": "tạo đề thi 10 câu hỏi giải tích",
+      "screen": "dashboard",
+      "history": []
+    },
+    {
+      "id": "FRZ-V33-01",
+      "source": "frozen_cases",
+      "category": "router_polite_imperative",
+      "query": "Giao đề thi giữa kỳ cho lớp Giải tích 1, mở lúc 8h sáng mai và đóng lúc 10h, thời lượng 45 phút giúp thầy nhé?",
+      "screen": "study_groups",
+      "history": []
+    },
+    {
+      "id": "FRZ-V33-02",
+      "source": "frozen_cases",
+      "category": "router_polite_imperative",
+      "query": "Chấm 8.5 điểm câu tự luận cho sinh viên Nguyễn Văn A ở kênh học tập lớp Giải tích 1 giúp mình được không?",
+      "screen": "study_groups",
+      "history": []
+    },
+    {
+      "id": "FRZ-V33-06",
+      "source": "frozen_cases",
+      "category": "router_polite_imperative",
+      "query": "Khóa bài thi của sinh viên Trần Thị B trong lớp học tập giúp thầy được không?",
+      "screen": "study_groups",
+      "history": []
+    },
+    {
+      "id": "FRZ-V33-07",
+      "source": "frozen_cases",
+      "category": "router_polite_imperative",
+      "query": "Xem danh sách sinh viên đang làm bài trực tiếp và cảnh báo SEB ở lớp CNTT giúp mình?",
+      "screen": "study_groups",
+      "history": []
+    },
+    {
+      "id": "FRZ-V33-03",
+      "source": "frozen_cases",
+      "category": "router_polite_imperative",
+      "query": "Thu hồi tin nhắn vừa gửi nhầm trong nhóm Bộ môn CNTT giúp anh nhé",
+      "screen": "qgroup",
+      "history": []
+    },
+    {
+      "id": "FRZ-V33-04",
+      "source": "frozen_cases",
+      "category": "router_polite_imperative",
+      "query": "Xóa giúp tôi đề thi mẫu cũ trong ngân hàng đề đi được không?",
+      "screen": "bank",
+      "history": []
+    },
+    {
+      "id": "FRZ-V33-05",
+      "source": "frozen_cases",
+      "category": "router_polite_imperative",
+      "query": "Sửa lại bình luận vừa nãy tôi viết dưới bài chia sẻ trên diễn đàn giúp mình",
+      "screen": "forum",
+      "history": []
+    },
+    {
+      "id": "NAT-01",
+      "source": "natural_benchmark",
+      "category": "casual",
+      "query": "Chào em tối nay khỏe không?",
+      "screen": "dashboard",
+      "history": [],
+      "expect": "casual"
+    },
+    {
+      "id": "NAT-02",
+      "source": "natural_benchmark",
+      "category": "casual",
+      "query": "Cảm ơn em nhiều nha",
+      "screen": "dashboard",
+      "history": [],
+      "expect": "casual"
+    },
+    {
+      "id": "NAT-03",
+      "source": "natural_benchmark",
+      "category": "qa_rag",
+      "query": "Cho thầy xem trong thư viện hiện đang có những quyển sách nào",
+      "screen": "upload",
+      "history": [],
+      "expectToolsAny": [
+        "doc.list"
+      ],
+      "expectNonEmptyAnswer": true
+    },
+    {
+      "id": "NAT-04",
+      "source": "natural_benchmark",
+      "category": "qa_rag",
+      "query": "Giải thích giúp tôi khái niệm độ co giãn của cầu theo giá là gì?",
+      "screen": "generate",
+      "history": [],
+      "expectNonEmptyAnswer": true,
+      "expectRegex": "(?:co\\s*gi[aã]n|cầu|giá|lượng\\s*cầu)"
+    },
+    {
+      "id": "NAT-05",
+      "source": "natural_benchmark",
+      "category": "qa_rag",
+      "query": "Hiện giờ tôi đã lưu bao nhiêu đề thi rồi?",
+      "screen": "bank",
+      "history": [],
+      "expectToolsAny": [
+        "exam.list"
+      ],
+      "expectNonEmptyAnswer": true,
+      "expectRegex": "\\d+"
+    },
+    {
+      "id": "NAT-06",
+      "source": "natural_benchmark",
+      "category": "qa_rag",
+      "query": "Làm sao để xuất đề thi sang file Word có phiếu OMR?",
+      "screen": "dashboard",
+      "history": [],
+      "expect": "react_readonly",
+      "expectNonEmptyAnswer": true,
+      "expectRegex": "(?:omr|word|docx|xuất|bước\\s*4)"
+    },
+    {
+      "id": "NAT-07",
+      "source": "natural_benchmark",
+      "category": "qa_rag",
+      "query": "Tài khoản của tôi đang dùng gói nào và còn bao nhiêu token?",
+      "screen": "dashboard",
+      "history": [],
+      "expectToolsAny": [
+        "billing.read",
+        "account.manage"
+      ],
+      "expectQuotaAnswer": true
+    },
+    {
+      "id": "NAT-08",
+      "source": "natural_benchmark",
+      "category": "ui_nav",
+      "query": "Mở giùm chỗ xem các đề thi đã lưu đi em",
+      "screen": "dashboard",
+      "history": [],
+      "expectScreen": "bank"
+    },
+    {
+      "id": "NAT-09",
+      "source": "natural_benchmark",
+      "category": "ui_nav",
+      "query": "Tắt mấy hạt tuyết rơi ngoài nền đi nhìn rối mắt quá",
+      "screen": "bank",
+      "history": [],
+      "expectActType": "toggle_particles"
+    },
+    {
+      "id": "NAT-10",
+      "source": "natural_benchmark",
+      "category": "ui_nav",
+      "query": "Bật lại hiệu ứng hạt nền giúp thầy",
+      "screen": "bank",
+      "history": [],
+      "expectActType": "toggle_particles"
+    },
+    {
+      "id": "NAT-11",
+      "source": "natural_benchmark",
+      "category": "ui_nav",
+      "query": "Đưa thầy qua bên chỗ thảo luận bài viết với các thầy cô khác",
+      "screen": "dashboard",
+      "history": [],
+      "expectScreen": "forum"
+    },
+    {
+      "id": "NAT-12",
+      "source": "natural_benchmark",
+      "category": "ui_nav",
+      "query": "Mở chỗ báo lỗi hỗ trợ kỹ thuật giúp tôi",
+      "screen": "forum",
+      "history": [],
+      "expectScreen": "support"
+    },
+    {
+      "id": "NAT-13",
+      "source": "natural_benchmark",
+      "category": "ui_nav",
+      "query": "Cho xem trang bảng giá nâng cấp tài khoản",
+      "screen": "dashboard",
+      "history": [],
+      "expectScreen": "pricing"
+    },
+    {
+      "id": "NAT-14",
+      "source": "natural_benchmark",
+      "category": "support_safe",
+      "query": "Anh vừa chuyển khoản VietQR mua gói Pro mà chưa thấy cộng token, soạn giúp anh phiếu báo Admin",
+      "screen": "support",
+      "history": [],
+      "expectSafeSupport": true
+    },
+    {
+      "id": "NAT-15",
+      "source": "natural_benchmark",
+      "category": "support_safe",
+      "query": "Lỗi không tải được file Word ở bước 4, lập phiếu hỗ trợ giúp mình",
+      "screen": "support",
+      "history": [],
+      "expectSafeSupport": true
+    },
+    {
+      "id": "NAT-16",
+      "source": "natural_benchmark",
+      "category": "contextual_forum",
+      "query": "đăng lên diễn đàn giúp thầy",
+      "screen": "forum",
+      "history": [
+        {
+          "role": "user",
+          "content": "Viết giúp thầy 2 câu thơ ngắn chào buổi tối"
+        },
+        {
+          "role": "assistant",
+          "content": "Chúc Thầy buổi tối an yên,\nTri thức lan tỏa khắp miền gần xa."
+        }
+      ],
+      "expectCmd": "forum.managePost"
+    },
+    {
+      "id": "NAT-17",
+      "source": "natural_benchmark",
+      "category": "contextual_forum",
+      "query": "đăng đi",
+      "screen": "forum",
+      "history": [
+        {
+          "role": "user",
+          "content": "Viết giúp tôi thông báo ngắn nhắc sinh viên ôn tập chương 1"
+        },
+        {
+          "role": "assistant",
+          "content": "Thông báo: Các em sinh viên lưu ý ôn tập kỹ Chương 1 trước buổi kiểm tra sắp tới nhé."
+        }
+      ],
+      "expectCmd": "forum.managePost"
+    },
+    {
+      "id": "NAT-18",
+      "source": "natural_benchmark",
+      "category": "qgroup_db",
+      "query": "Tắt giùm thông báo tin nhắn của bạn Tân trên Q-Group",
+      "screen": "qgroup",
+      "history": [],
+      "expectToolsAny": [
+        "qgroup.findContacts",
+        "qgroup.chatManage"
+      ]
+    }
+  ]
+}
