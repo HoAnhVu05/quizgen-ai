@@ -216,14 +216,20 @@ class TestQGroupPersistenceAndMembership(unittest.TestCase):
         self.assertTrue(dm_grp["isDirect"])
         self.assertEqual(sorted(dm_grp["members"]), ["a@ut.edu.vn", "b@ut.edu.vn"])
 
-        # 4. Giảng viên không phải chủ phòng sẽ bị lọc sgrp-* ở get_qgroups khi có X-User-Role=lecturer
-        mixed_store = [corrupted_qg, study_grp]
+        # 4. Giảng viên không phải chủ phòng & không nằm trong members bị lọc sgrp-*; nhưng nếu ĐÃ nằm trong members thì vẫn thấy kênh
+        study_grp_with_lec = {**study_grp, "members": ["tan@ut.edu.vn", "sv1@ut.edu.vn", "lec2@ut.edu.vn"]}
+        mixed_store = [corrupted_qg, study_grp_with_lec]
         with mock.patch.object(qgroups_mod, "load_server_qgroups", side_effect=lambda: copy.deepcopy(mixed_store)):
-            res_lec = qgroups_mod.get_qgroups(
+            res_lec_outsider = qgroups_mod.get_qgroups(
                 email="avanimechannel@gmail.com",
                 request=_FakeRequest(headers={"x-user-role": "lecturer"}),
             )
-            self.assertEqual([g["id"] for g in res_lec], ["qg-1794974234661"])
+            self.assertEqual([g["id"] for g in res_lec_outsider], ["qg-1794974234661"])
+            res_lec_member = qgroups_mod.get_qgroups(
+                email="lec2@ut.edu.vn",
+                request=_FakeRequest(headers={"x-user-role": "lecturer"}),
+            )
+            self.assertEqual([g["id"] for g in res_lec_member], ["sgrp-a45efb7ba1"])
 
     def test_cleanup_helper_scrubs_dm_third_party_channel_notices_and_cross_room_dups(self):
         storage_mod = _load_doc_module("src.storage_helpers")

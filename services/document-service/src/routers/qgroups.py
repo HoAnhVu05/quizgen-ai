@@ -8,10 +8,11 @@ import uuid
 import logging
 from datetime import datetime
 from pathlib import Path
-from typing import List, Dict, Optional, Any, Tuple
+from typing import List, Dict, Optional, Any, Tuple, Union
 
-from fastapi import APIRouter, File, HTTPException, UploadFile, Depends, Query, status, Body, Request
+from fastapi import APIRouter, File, HTTPException, UploadFile, Depends, Query, status, Body, Request, Header
 from fastapi.responses import FileResponse
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
 from ..database import get_db, SessionLocal
@@ -35,10 +36,87 @@ from ..storage_helpers import (
     save_friend_requests,
     load_server_forum_posts,
     save_server_forum_posts,
+    coerce_router_payload,
 )
 
 logger = logging.getLogger("document-service")
 router = APIRouter()
+
+
+class QGroupUpsertRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    id: Optional[str] = None
+    code: Optional[str] = None
+    name: Optional[str] = None
+    description: Optional[str] = None
+    department: Optional[str] = None
+    ownerEmail: Optional[str] = None
+    directPartnerEmail: Optional[str] = None
+    members: Optional[List[str]] = None
+    messages: Optional[List[Dict[str, Any]]] = None
+    isDirect: Optional[bool] = None
+    isStudyChannel: Optional[bool] = None
+    type: Optional[str] = None
+    joinPolicy: Optional[str] = None
+    groups: Optional[List[Dict[str, Any]]] = None
+
+
+class QGroupMessageCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    id: Optional[str] = None
+    senderEmail: Optional[str] = None
+    senderName: Optional[str] = None
+    senderRole: Optional[str] = None
+    senderAvatarUrl: Optional[str] = None
+    content: Optional[str] = None
+    text: Optional[str] = None
+    isSystem: Optional[bool] = None
+    timestamp: Optional[str] = None
+    attachment: Optional[Dict[str, Any]] = None
+    attachments: Optional[List[Dict[str, Any]]] = None
+
+
+class QGroupMemberAddRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    email: Optional[str] = None
+    userEmail: Optional[str] = None
+    targetEmail: Optional[str] = None
+    name: Optional[str] = None
+    userName: Optional[str] = None
+    fullName: Optional[str] = None
+    inviterName: Optional[str] = None
+    group: Optional[Dict[str, Any]] = None
+
+
+class QGroupPatchRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    name: Optional[str] = None
+    description: Optional[str] = None
+    department: Optional[str] = None
+    joinPolicy: Optional[str] = None
+    members: Optional[List[str]] = None
+    memberCount: Optional[int] = None
+    muted: Optional[bool] = None
+    pinned: Optional[bool] = None
+    pinnedBy: Optional[List[str]] = None
+    group: Optional[Dict[str, Any]] = None
+
+
+class QGroupDisbandRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    ownerEmail: Optional[str] = None
+
+
+class QGroupLeaveRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    userEmail: Optional[str] = None
+    userName: Optional[str] = None
 
 MAX_CHAT_ATTACHMENT_BYTES = 25 * 1024 * 1024
 _VIDEO_MIN_COMPRESS_BYTES = 3 * 1024 * 1024
@@ -348,9 +426,19 @@ def _find_group(groups: list, group_id: str, *, allow_code_fallback: bool = Fals
     )
 
 
-@router.get("/qgroups")
+@router.get(
+    "/qgroups",
+    tags=["quanta_tool"],
+    description="Lấy danh sách hội nhóm Q-Group và cuộc trò chuyện 1-1 của giảng viên.",
+)
 @router.get("/documents/qgroups")
-def get_qgroups(email: Optional[str] = Query(None), request: Request = None):
+def get_qgroups(
+    email: Optional[str] = Query(None),
+    query: Optional[str] = Query(None, description="Lọc theo tên nhóm hoặc đối tác"),
+    limit: Optional[int] = Query(None, ge=1, le=200, description="Giới hạn số nhóm trả về"),
+    include_messages: bool = Query(True, description="Có trả kèm lịch sử tin nhắn hay chỉ metadata nhóm"),
+    request: Request = None,
+):
     groups = load_server_qgroups()
     user_email = email
     caller_role = ""
@@ -372,34 +460,69 @@ def get_qgroups(email: Optional[str] = Query(None), request: Request = None):
                 (bool(g.get("isStudyChannel")) or str(g.get("id") or "").strip().lower().startswith("sgrp-"))
                 and caller_role in ("lecturer", "head_of_department", "admin", "super_admin")
                 and clean != (g.get("ownerEmail") or "").strip().lower()
+                and clean not in [str(m).strip().lower() for m in g.get("members", [])]
             )
         ]
+    elif caller_role not in ("admin", "super_admin"):
+        # Không trả toàn bộ nhóm Q-Group lạ nếu caller không xác định được email thành viên
+        filtered = []
+
+    kw = query.strip().lower() if isinstance(query, str) else ""
+    limit_val = limit if (isinstance(limit, int) and not isinstance(limit, bool)) else None
+    inc_msgs = bool(include_messages) if isinstance(include_messages, bool) else True
+    if kw:
+        filtered = [
+            g for g in filtered
+            if kw in str(g.get("name") or "").lower()
+            or kw in str(g.get("directPartnerName") or "").lower()
+            or kw in str(g.get("directPartnerEmail") or "").lower()
+            or kw in str(g.get("ownerName") or "").lower()
+            or kw in str(g.get("code") or "").lower()
+        ]
+    if limit_val is not None:
+        filtered = filtered[:limit_val]
 
     # Luôn đồng bộ avatar mới nhất từ hệ thống (kể cả khi người dùng đổi hoặc gỡ ảnh đại diện)
     avatar_map = get_system_avatar_map()
+    out_groups: List[Dict[str, Any]] = []
     for g in filtered:
-        if not g.get("isDirect"):
-            norm_mems = _normalize_members(g.get("members"), g.get("ownerEmail"))
-            g["members"] = norm_mems
-            g["memberCount"] = len(norm_mems)
+        g_out = dict(g)
+        if not g_out.get("isDirect"):
+            norm_mems = _normalize_members(g_out.get("members"), g_out.get("ownerEmail"))
+            g_out["members"] = norm_mems
+            g_out["memberCount"] = len(norm_mems)
+        msgs = g_out.get("messages") if isinstance(g_out.get("messages"), list) else []
+        g_out["messageCount"] = len(msgs)
         if avatar_map:
-            if g.get("isDirect"):
-                p_email = (g.get("directPartnerEmail") or "").strip().lower()
-                o_email = (g.get("ownerEmail") or "").strip().lower()
+            if g_out.get("isDirect"):
+                p_email = (g_out.get("directPartnerEmail") or "").strip().lower()
+                o_email = (g_out.get("ownerEmail") or "").strip().lower()
                 if p_email in avatar_map:
-                    g["directPartnerAvatarUrl"] = avatar_map[p_email]
+                    g_out["directPartnerAvatarUrl"] = avatar_map[p_email]
                 if o_email in avatar_map:
-                    g["ownerAvatarUrl"] = avatar_map[o_email]
-            for m in g.get("messages", []):
-                s_email = (m.get("senderEmail") or "").strip().lower()
-                if s_email in avatar_map:
-                    m["senderAvatarUrl"] = avatar_map[s_email]
-    return filtered
+                    g_out["ownerAvatarUrl"] = avatar_map[o_email]
+            if inc_msgs:
+                for m in msgs:
+                    s_email = (m.get("senderEmail") or "").strip().lower()
+                    if s_email in avatar_map:
+                        m["senderAvatarUrl"] = avatar_map[s_email]
+        if not inc_msgs:
+            g_out["messages"] = []
+        out_groups.append(g_out)
+    return out_groups
 
-@router.post("/qgroups")
+@router.post(
+    "/qgroups",
+    tags=["quanta_tool"],
+    description="Tạo mới hoặc đồng bộ cập nhật thông tin hội nhóm Q-Group.",
+)
 @router.post("/documents/qgroups")
-async def save_qgroups_endpoint(request: Request):
-    payload = await request.json()
+async def save_qgroups_endpoint(
+    payload_in: Union[QGroupUpsertRequest, List[QGroupUpsertRequest]],
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+):
+    payload: Any = await coerce_router_payload(payload_in)
+    actor_email = (x_user_email if isinstance(x_user_email, str) else "").strip().lower()
     with QGROUP_LOCK:
         current = load_server_qgroups()
         current_by_id = {str(g.get("id") or "").strip(): i for i, g in enumerate(current) if g.get("id")}
@@ -430,11 +553,24 @@ async def save_qgroups_endpoint(request: Request):
                 current[match_idx] = merged
                 return merged
             else:
-                owner = str(item.get("ownerEmail") or "").strip().lower()
+                owner = str(item.get("ownerEmail") or actor_email or "").strip().lower()
                 item_copy = dict(item)
+                if not item_copy.get("name") and item_copy.get("groupName"):
+                    item_copy["name"] = str(item_copy.get("groupName") or "").strip()
+                if owner and not item_copy.get("ownerEmail"):
+                    item_copy["ownerEmail"] = owner
+                raw_mems = item_copy.get("members")
+                if isinstance(raw_mems, str):
+                    item_copy["members"] = [m.strip().lower() for m in raw_mems.split(",") if m.strip()]
                 if not item_is_direct:
                     item_copy["members"] = _normalize_members(item_copy.get("members"), owner)
                     item_copy["memberCount"] = len(item_copy["members"])
+                    if "isDirect" not in item_copy:
+                        item_copy["isDirect"] = False
+                    if "isStudyChannel" not in item_copy:
+                        item_copy["isStudyChannel"] = str(item_copy.get("id") or "").strip().lower().startswith("sgrp-")
+                    if not str(item_copy.get("code") or "").strip():
+                        item_copy["code"] = f"QG-{int(time.time() * 1000) % 1000000}"
                 # Phòng mới tạo chỉ giữ lại tin nhắn hệ thống khởi tạo (không cho phép bơm tin nhắn chat qua POST /documents/qgroups)
                 raw_msgs = item_copy.get("messages") if isinstance(item_copy.get("messages"), list) else []
                 item_gid = gid or f"qg-{int(time.time() * 1000)}"
@@ -492,13 +628,21 @@ async def save_qgroups_endpoint(request: Request):
                     target_emails=targets or None,
                     actor_email=saved_g.get("ownerEmail"),
                 )
-                return {"status": "success", "group": saved_g, "data": current}
+                return {"status": "success", "id": saved_g.get("id"), "group": saved_g, "data": current}
     return {"status": "error", "message": "Invalid payload format"}
 
-@router.post("/qgroups/{group_id}/messages")
+@router.post(
+    "/qgroups/{group_id}/messages",
+    tags=["quanta_tool"],
+    description="Gửi tin nhắn mới vào nhóm Q-Group hoặc phòng trò chuyện 1-1.",
+)
 @router.post("/documents/qgroups/{group_id}/messages")
-async def add_qgroup_message(group_id: str, request: Request):
-    msg = await request.json()
+async def add_qgroup_message(
+    group_id: str,
+    payload_in: QGroupMessageCreateRequest,
+    x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+):
+    msg = await coerce_router_payload(payload_in)
     msg_id = str(msg.get("id") or "").strip()
     
     # Bổ sung senderAvatarUrl tự động từ hệ thống nếu chưa có
@@ -513,7 +657,8 @@ async def add_qgroup_message(group_id: str, request: Request):
         now_ms = int(time.time() * 1000)
         g = _find_group(groups, group_id, allow_code_fallback=False)
         if g:
-            is_admin = str(msg.get("senderRole") or request.headers.get("x-user-role") or "").strip().upper() == "ADMIN"
+            header_role = x_user_role if isinstance(x_user_role, str) else (getattr(payload_in, "headers", None) or {}).get("x-user-role")
+            is_admin = str(msg.get("senderRole") or header_role or "").strip().upper() == "ADMIN"
             if g.get("isLocked") and not is_admin:
                 raise HTTPException(status_code=403, detail="Nhóm này đang bị Quản trị viên tạm khóa nhắn tin.")
             s_em = str(msg.get("senderEmail") or "").strip().lower()
@@ -689,6 +834,52 @@ async def recall_message_endpoint(group_id: str, message_id: str):
             return {"status": "success", "message": "Đã thu hồi tin nhắn"}
     return {"status": "error", "message": "Không tìm thấy tin nhắn"}
 
+@router.delete(
+    "/qgroups/{group_id}/messages",
+    tags=["quanta_tool"],
+    description="Xóa toàn bộ lịch sử tin nhắn trong một nhóm Q-Group hoặc cuộc trò chuyện 1-1.",
+)
+@router.delete("/documents/qgroups/{group_id}/messages")
+def clear_qgroup_messages_endpoint(
+    group_id: str,
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+):
+    """Xóa toàn bộ tin nhắn trong cuộc trò chuyện Q-Group mà vẫn giữ lại kênh/bạn bè."""
+    actor = (x_user_email or "").strip().lower()
+    is_admin = (x_user_role or "").strip().upper() == "ADMIN"
+    with QGROUP_LOCK:
+        groups = load_server_qgroups()
+        target = _find_group(groups, group_id)
+        if not target:
+            raise HTTPException(status_code=404, detail="Không tìm thấy nhóm hoặc cuộc trò chuyện")
+        allowed = set(
+            _normalize_members(
+                target.get("members"),
+                target.get("ownerEmail"),
+                target.get("directPartnerEmail") if _is_direct_group(target) else None,
+            )
+        )
+        if not is_admin and actor and allowed and actor not in allowed:
+            raise HTTPException(status_code=403, detail="Bạn không có quyền xóa tin nhắn cuộc trò chuyện này.")
+        cleared_count = len(target.get("messages") or [])
+        target["messages"] = []
+        target["updatedAt"] = int(time.time() * 1000)
+        save_server_qgroups(
+            groups,
+            event_type="qgroup.updated",
+            event_payload={"groupId": target.get("id") or group_id},
+            target_emails=collect_group_target_emails(target),
+            actor_email=actor or None,
+        )
+        return {
+            "status": "success",
+            "groupId": target.get("id") or group_id,
+            "clearedCount": cleared_count,
+            "message": f"Đã xóa {cleared_count} tin nhắn trong cuộc trò chuyện.",
+        }
+
+
 @router.delete("/qgroups/{group_id}/messages/{message_id}")
 @router.delete("/documents/qgroups/{group_id}/messages/{message_id}")
 def delete_message_endpoint(group_id: str, message_id: str):
@@ -744,10 +935,23 @@ async def edit_message_endpoint(group_id: str, message_id: str, request: Request
             return {"status": "success", "message": "Đã cập nhật tin nhắn"}
     return {"status": "error", "message": "Không tìm thấy tin nhắn"}
 
-@router.post("/qgroups/{group_id}/messages/{message_id}/pin")
+@router.post(
+    "/qgroups/{group_id}/messages/{message_id}/pin",
+    tags=["quanta_tool"],
+    description="Ghim hoặc bỏ ghim một tin nhắn quan trọng trong nhóm Q-Group.",
+)
 @router.post("/documents/qgroups/{group_id}/messages/{message_id}/pin")
-def pin_message_endpoint(group_id: str, message_id: str):
-    """Ghim hoặc bỏ ghim tin nhắn trên máy chủ"""
+async def pin_message_endpoint(group_id: str, message_id: str, request: Request):
+    """Ghim hoặc bỏ ghim tin nhắn trên máy chủ (hỗ trợ pinned: bool tường minh hoặc fallback toggle)."""
+    explicit_pinned: Optional[bool] = None
+    try:
+        raw_body = await request.body()
+        if raw_body:
+            payload = json.loads(raw_body.decode("utf-8"))
+            if isinstance(payload, dict) and payload.get("pinned") is not None:
+                explicit_pinned = bool(payload.get("pinned"))
+    except Exception:
+        pass
     with QGROUP_LOCK:
         groups = load_server_qgroups()
         changed = False
@@ -756,7 +960,7 @@ def pin_message_endpoint(group_id: str, message_id: str):
         if target:
             for m in target.get("messages", []):
                 if str(m.get("id")) == str(message_id):
-                    m["isPinned"] = not m.get("isPinned", False)
+                    m["isPinned"] = explicit_pinned if explicit_pinned is not None else (not m.get("isPinned", False))
                     is_pinned = m["isPinned"]
                     changed = True
                     break
@@ -771,13 +975,19 @@ def pin_message_endpoint(group_id: str, message_id: str):
     return {"status": "error", "message": "Không tìm thấy tin nhắn"}
 
 
-@router.get("/qgroups/preview/{code_or_id}")
+@router.get(
+    "/qgroups/preview/{code_or_id}",
+    tags=["quanta_tool"],
+    description="Xem trước thông tin Kênh chuyên môn / nhóm Q-Group từ mã mời hoặc ID.",
+)
 @router.get("/documents/qgroups/preview/{code_or_id}")
 def preview_qgroup_invite(code_or_id: str):
     groups = load_server_qgroups()
     key = code_or_id.strip().upper()
+    if not key:
+        raise HTTPException(status_code=404, detail="Không tìm thấy nhóm tương ứng với mã phòng.")
     target = next(
-        (g for g in groups if str(g.get("id", "")).upper() == key or str(g.get("code", "")).upper() == key),
+        (g for g in groups if str(g.get("code", "")).strip().upper() == key),
         None,
     )
     if not target:
@@ -971,10 +1181,14 @@ async def respond_join_request(group_id: str, request: Request):
         )
         return {"status": "success", "action": action, "group": target}
 
-@router.post("/qgroups/{group_id}/members")
+@router.post(
+    "/qgroups/{group_id}/members",
+    tags=["quanta_tool"],
+    description="Thêm thành viên đồng nghiệp mới vào nhóm Q-Group.",
+)
 @router.post("/documents/qgroups/{group_id}/members")
-async def add_qgroup_member(group_id: str, request: Request):
-    payload = await request.json()
+async def add_qgroup_member(group_id: str, payload_in: QGroupMemberAddRequest):
+    payload = await coerce_router_payload(payload_in)
     new_email = (payload.get("email") or payload.get("userEmail") or payload.get("targetEmail") or "").strip().lower()
     member_name = payload.get("name") or payload.get("userName") or payload.get("fullName") or new_email
     inviter_name = payload.get("inviterName") or "Đồng nghiệp"
@@ -1018,10 +1232,15 @@ async def add_qgroup_member(group_id: str, request: Request):
 
         return {"status": "success", "group": target}
 
-@router.patch("/qgroups/{group_id}")
+@router.patch(
+    "/qgroups/{group_id}",
+    tags=["quanta_tool"],
+    description="Cập nhật thông tin hoặc danh sách thành viên/ghim của nhóm Q-Group.",
+)
 @router.patch("/documents/qgroups/{group_id}")
-async def patch_qgroup(group_id: str, request: Request):
-    payload = await request.json()
+async def patch_qgroup(group_id: str, payload_in: QGroupPatchRequest, request: Request):
+    payload = await coerce_router_payload(payload_in)
+    actor_email = (request.headers.get("X-User-Email") or request.headers.get("x-user-email") or "").strip().lower()
     with QGROUP_LOCK:
         groups = load_server_qgroups()
         target = _find_group(groups, group_id)
@@ -1034,10 +1253,21 @@ async def patch_qgroup(group_id: str, request: Request):
             raise HTTPException(status_code=404, detail="Không tìm thấy nhóm")
 
         for key, value in payload.items():
-            if key in ("members", "memberCount", "name", "description", "department", "joinPolicy", "muted", "pinned"):
+            if key in ("members", "memberCount", "name", "description", "department", "joinPolicy"):
                 target[key] = value
-            elif key == "pinnedBy" and isinstance(value, list):
-                target["pinnedBy"] = _normalize_members(value)
+            elif key in ("muted", "pinned"):
+                if actor_email:
+                    field_list = "mutedBy" if key == "muted" else "pinnedBy"
+                    cur_list = _normalize_members(target.get(field_list) or [])
+                    if bool(value) and actor_email not in cur_list:
+                        cur_list.append(actor_email)
+                    elif not bool(value):
+                        cur_list = [e for e in cur_list if e != actor_email]
+                    target[field_list] = cur_list
+                else:
+                    target[key] = value
+            elif key in ("pinnedBy", "mutedBy") and isinstance(value, list):
+                target[key] = _normalize_members(value)
 
         now_ms = int(time.time() * 1000)
         target["updatedAt"] = now_ms
@@ -1156,11 +1386,18 @@ async def transfer_qgroup_owner(group_id: str, request: Request):
         )
         return {"status": "success", "group": target}
 
-@router.post("/qgroups/{group_id}/disband")
+@router.post(
+    "/qgroups/{group_id}/disband",
+    tags=["quanta_tool"],
+    description="Giải tán hoàn toàn nhóm Q-Group (chỉ Trưởng nhóm thực hiện).",
+)
 @router.post("/documents/qgroups/{group_id}/disband")
-async def disband_qgroup(group_id: str, request: Request):
+async def disband_qgroup(
+    group_id: str,
+    payload_in: Optional[QGroupDisbandRequest] = Body(default=None),
+):
     """Giải tán nhóm hoàn toàn (chỉ Trưởng nhóm mới có quyền)"""
-    payload = await request.json()
+    payload = await coerce_router_payload(payload_in)
     owner_email = (payload.get("ownerEmail") or "").strip().lower()
 
     with QGROUP_LOCK:
@@ -1183,10 +1420,17 @@ async def disband_qgroup(group_id: str, request: Request):
         )
         return {"status": "success", "message": f"Đã giải tán nhóm {target.get('name')}"}
 
-@router.post("/qgroups/{group_id}/leave")
+@router.post(
+    "/qgroups/{group_id}/leave",
+    tags=["quanta_tool"],
+    description="Rời khỏi nhóm Q-Group hiện tại.",
+)
 @router.post("/documents/qgroups/{group_id}/leave")
-async def leave_qgroup(group_id: str, request: Request):
-    payload = await request.json()
+async def leave_qgroup(
+    group_id: str,
+    payload_in: Optional[QGroupLeaveRequest] = Body(default=None),
+):
+    payload = await coerce_router_payload(payload_in)
     user_email = (payload.get("userEmail") or "").strip().lower()
     user_name = payload.get("userName") or user_email
 
@@ -1285,13 +1529,21 @@ async def update_qgroup_settings(group_id: str, request: Request):
         return {"status": "success", "group": target}
 
 @router.get("/dashboard/summary")
-@router.get("/documents/dashboard/summary")
+@router.get(
+    "/documents/dashboard/summary",
+    tags=["quanta_tool"],
+    description="Lấy số liệu tổng quan bảng điều khiển giáo trình của giảng viên và tài liệu dùng chung.",
+)
 def get_dashboard_summary(
     user_id: Optional[str] = Query(None),
     current_user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
     db: Session = Depends(get_db)
 ):
-    target_uid = user_id or (current_user_info.get("sub") if current_user_info else None)
+    target_uid = user_id or (
+        (current_user_info.get("id") or current_user_info.get("user_id") or current_user_info.get("sub"))
+        if current_user_info
+        else None
+    )
     my_docs_count = 0
     if target_uid:
         target_uids = [target_uid]

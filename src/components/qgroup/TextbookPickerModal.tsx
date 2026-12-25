@@ -469,6 +469,24 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
                     onClose();
                     onShowToast('info', 'Đã đính kèm giáo trình', tb.name);
                   }}
+                  role="button"
+                  tabIndex={0}
+                  data-testid="qgroup-textbook-card-item"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelectTextbook({
+                        id: tb.id,
+                        name: tb.name,
+                        size: tb.size,
+                        totalPages: tb.totalPages,
+                        authorName: tb.authorName,
+                        fileUrl: tb.fileUrl,
+                      });
+                      onClose();
+                      onShowToast('info', 'Đã đính kèm giáo trình', tb.name);
+                    }
+                  }}
                   className="p-3 sm:p-3.5 rounded-2xl border border-slate-200/90 hover:border-[#008689] bg-white hover:bg-teal-50/20 cursor-pointer transition-all flex items-center justify-between gap-3 group shadow-2xs hover:shadow-xs"
                 >
                   <div className="flex items-center gap-3 min-w-0 flex-1">

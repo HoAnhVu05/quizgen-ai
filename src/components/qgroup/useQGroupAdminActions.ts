@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import type { QGroup } from '../../types';
-import apiClient, { API_BASE } from '../../services/apiClient';
-import { toggleGroupMute } from '../../utils/notificationPrefs';
+import { runCommand } from '../../services/quantaCommandRegistry';
+import { isGroupMuted } from '../../utils/notificationPrefs';
 
 interface UseQGroupAdminActionsParams {
   myEmail: string;
@@ -55,19 +55,25 @@ export function useQGroupAdminActions({
           applyGroups(qgroups.map((g) => (g.id === group.id ? optimisticGroup : g)));
 
           try {
-            const res = await apiClient
-              .fetch(`${API_BASE}/documents/qgroups/${group.id}/kick-member`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  targetEmail,
-                  targetName,
-                  adminName: myName,
-                }),
-              })
-              .then((r) => r.json());
+            const cmdRes = await runCommand('qgroup.membership', {
+              action: 'kick_member',
+              groupId: group.id,
+              targetEmail,
+              targetName,
+              adminName: myName,
+              skipVisual: true,
+              skipNavigate: true,
+              silentSync: true,
+            });
+            const res = cmdRes.data?.response || cmdRes.data;
+            if (!cmdRes.ok && !res) {
+              applyGroups(qgroups);
+              setDetailsGroup(group);
+              onShowToast('error', 'Lỗi kết nối', 'Không thể gửi yêu cầu loại thành viên.');
+              return;
+            }
 
-            if (res.status === 'success' && res.group) {
+            if (cmdRes.ok && res?.status === 'success' && res?.group) {
               const updated = qgroups.map((g) => (g.id === group.id ? res.group : g));
               applyGroups(updated);
               setDetailsGroup(res.group);
@@ -75,7 +81,7 @@ export function useQGroupAdminActions({
             } else {
               applyGroups(qgroups);
               setDetailsGroup(group);
-              onShowToast('warning', 'Không thể loại thành viên', res.message || 'Lỗi thao tác');
+              onShowToast('warning', 'Không thể loại thành viên', res?.message || cmdRes.error || 'Lỗi thao tác');
             }
           } catch {
             applyGroups(qgroups);
@@ -138,20 +144,19 @@ export function useQGroupAdminActions({
       }
 
       try {
-        const res = await apiClient
-          .fetch(`${API_BASE}/documents/qgroups/${group.id}/respond-join-request`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              requestId,
-              targetEmail: cleanEmail,
-              action,
-              adminName: myName,
-            }),
-          })
-          .then((r) => r.json());
-
-        if (res.status === 'success' && res.group) {
+        const cmdRes = await runCommand('qgroup.membership', {
+          action: 'respond_join_request',
+          groupId: group.id,
+          requestId,
+          targetEmail: cleanEmail,
+          decision: action,
+          adminName: myName,
+          skipVisual: true,
+          skipNavigate: true,
+          silentSync: true,
+        });
+        const res = cmdRes.data?.response || cmdRes.data;
+        if (cmdRes.ok && res?.status === 'success' && res?.group) {
           const synced = qgroups.map((g) => (g.id === group.id ? res.group : g));
           applyGroups(synced);
           setDetailsGroup(res.group);
@@ -170,37 +175,39 @@ export function useQGroupAdminActions({
       joinPolicy: 'open' | 'approval_required' | 'invite_only'
     ) => {
       try {
-        const res = await apiClient
-          .fetch(`${API_BASE}/documents/qgroups/${group.id}/settings`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              name,
-              department: dept,
-              description: desc,
-              joinPolicy,
-              adminName: myName,
-            }),
-          })
-          .then((r) => r.json());
-
-        if (res.status === 'success' && res.group) {
+        const cmdRes = await runCommand('qgroup.membership', {
+          action: 'update_settings',
+          groupId: group.id,
+          name,
+          department: dept,
+          description: desc,
+          joinPolicy,
+          adminName: myName,
+          skipVisual: true,
+          skipNavigate: true,
+          silentSync: true,
+        });
+        const res = cmdRes.data?.response || cmdRes.data;
+        if (cmdRes.ok && res?.status === 'success' && res?.group) {
           const updated = qgroups.map((g) => (g.id === group.id ? res.group : g));
           applyGroups(updated);
           onShowToast('success', 'Đã lưu cài đặt nhóm', name);
           setIsChannelDetailsOpen(false);
+          return;
         }
+        throw new Error(cmdRes.error || 'Settings endpoint failed');
       } catch {
         const editedGroup = { ...group, name, department: dept, description: desc, joinPolicy };
         const updated = qgroups.map((g) => (g.id === group.id ? editedGroup : g));
         applyGroups(updated);
-        void apiClient
-          .fetch(`${API_BASE}/documents/qgroups/${encodeURIComponent(group.id)}`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name, department: dept, description: desc, joinPolicy }),
-          })
-          .catch(() => {});
+        void runCommand('qgroup.membership', {
+          action: 'update_group',
+          groupId: group.id,
+          patch: { name, department: dept, description: desc, joinPolicy },
+          skipVisual: true,
+          skipNavigate: true,
+          silentSync: true,
+        }).catch(() => {});
         onShowToast('success', 'Đã lưu cài đặt nhóm', name);
         setIsChannelDetailsOpen(false);
       }
@@ -210,11 +217,19 @@ export function useQGroupAdminActions({
 
   const handleToggleMute = useCallback(
     (group: QGroup) => {
-      const isNowMuted = toggleGroupMute(group.id, myEmail);
+      const isNowMuted = !isGroupMuted(group.id, myEmail);
       const updated = qgroups.map((g) =>
         g.id === group.id ? { ...g, muted: isNowMuted } : g
       );
       applyGroups(updated);
+      void runCommand('qgroup.setMute', {
+        groupId: group.id,
+        muted: isNowMuted,
+        userEmail: myEmail,
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
+      }).catch(() => {});
       onShowToast(
         'info',
         'Âm thanh thông báo',
