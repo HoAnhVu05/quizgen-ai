@@ -165,6 +165,26 @@ class QuantaEvolutionReleaseDB(Base):
     created_at = Column(DateTime, default=_utc_now, index=True)
 
 
+class QuantaEpisodicMemoryDB(Base):
+    __tablename__ = "quanta_episodic_memories"
+    __table_args__ = {"schema": SCHEMA_NAME} if SCHEMA_NAME else ()
+
+    id = Column(String(120), primary_key=True, index=True)
+    trace_id = Column(String(120), nullable=True, index=True)
+    user_query = Column(Text, nullable=False)
+    domains = Column(JSON, nullable=False, default=list)
+    route_mode = Column(String(50), nullable=False, default="")
+    called_tools = Column(JSON, nullable=False, default=list)
+    plan_summary = Column(Text, nullable=False, default="")
+    correction_note = Column(Text, nullable=False, default="")
+    status = Column(String(20), nullable=False, default="ACTIVE", index=True)  # ACTIVE | REVOKED
+    source = Column(String(40), nullable=False, default="auto_verified")  # auto_verified | admin_fixed | manual
+    quality_score = Column(Integer, nullable=False, default=90)
+    usage_count = Column(Integer, nullable=False, default=0)
+    created_at = Column(DateTime, default=_utc_now, index=True)
+    updated_at = Column(DateTime, default=_utc_now, onupdate=_utc_now)
+
+
 # ====================================================================
 # PYDANTIC SCHEMAS
 # ====================================================================

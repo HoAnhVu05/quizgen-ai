@@ -15808,6 +15808,77 @@
       "type": "dynamic_item",
       "selector": "button[data-testid^=\"admin-worker-job-cancel-btn-\"]",
       "file": "src/components/admin/AdminWorkerJobsTable.tsx"
+    },
+    "admin-obs-subtab-episodic-btn": {
+      "zone": "admin.quanta_observatory",
+      "label": "Nút chuyển sang tab Bộ nhớ Học mẫu Episodic của Quanta trong Admin Portal",
+      "type": "button",
+      "selector": "[data-testid=\"admin-obs-subtab-episodic-btn\"]",
+      "file": "src/components/admin/quanta/AdminQuantaObservatoryTab.tsx"
+    },
+    "admin-obs-trace-feedback-select": {
+      "zone": "admin.quanta_observatory",
+      "label": "Ô lọc lượt chat Quanta theo phản hồi người dùng hài lòng hoặc báo lỗi",
+      "type": "select",
+      "selector": "[data-testid=\"admin-obs-trace-feedback-select\"]",
+      "file": "src/components/admin/quanta/QuantaTraceList.tsx"
+    },
+    "admin-obs-trace-incident-toggle": {
+      "zone": "admin.quanta_observatory",
+      "label": "Ô đánh dấu chỉ hiển thị các lượt chat Quanta phát sinh sự cố Incident Recovery",
+      "type": "checkbox",
+      "selector": "[data-testid=\"admin-obs-trace-incident-toggle\"]",
+      "file": "src/components/admin/quanta/QuantaTraceList.tsx"
+    },
+    "admin-obs-trace-export-btn": {
+      "zone": "admin.quanta_observatory",
+      "label": "Nút xuất gói log chẩn đoán lượt chat Quanta định dạng JSONL theo bộ lọc hiện tại",
+      "type": "button",
+      "selector": "[data-testid=\"admin-obs-trace-export-btn\"]",
+      "file": "src/components/admin/quanta/QuantaTraceList.tsx"
+    },
+    "admin-obs-episodic-search-input": {
+      "zone": "admin.quanta_observatory",
+      "label": "Ô tìm kiếm ca học mẫu Episodic theo câu hỏi, chuỗi công cụ hoặc ghi chú sửa lỗi",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"admin-obs-episodic-search-input\"]",
+      "file": "src/components/admin/quanta/QuantaEpisodicView.tsx"
+    },
+    "admin-obs-episodic-status-select": {
+      "zone": "admin.quanta_observatory",
+      "label": "Ô lọc ca học mẫu Episodic theo trạng thái hoạt động ACTIVE hoặc đã thu hồi REVOKED",
+      "type": "select",
+      "selector": "[data-testid=\"admin-obs-episodic-status-select\"]",
+      "file": "src/components/admin/quanta/QuantaEpisodicView.tsx"
+    },
+    "admin-obs-episodic-domain-select": {
+      "zone": "admin.quanta_observatory",
+      "label": "Ô lọc ca học mẫu Episodic theo 7 miền nghiệp vụ Quanta v3.4",
+      "type": "select",
+      "selector": "[data-testid=\"admin-obs-episodic-domain-select\"]",
+      "file": "src/components/admin/quanta/QuantaEpisodicView.tsx"
+    },
+    "admin-obs-episodic-export-btn": {
+      "zone": "admin.quanta_observatory",
+      "label": "Nút xuất tập dữ liệu học mẫu Episodic sạch định dạng JSONL để huấn luyện ONNX Router",
+      "type": "button",
+      "selector": "[data-testid=\"admin-obs-episodic-export-btn\"]",
+      "file": "src/components/admin/quanta/QuantaEpisodicView.tsx"
+    },
+    "admin-obs-episodic-toggle-btn": {
+      "zone": "admin.quanta_observatory",
+      "label": "Nút thu hồi hoặc khôi phục một ca học mẫu Episodic của Quanta trong bảng quản trị",
+      "type": "dynamic_item",
+      "selector": "button[data-testid^=\"admin-obs-episodic-toggle-btn-\"]",
+      "file": "src/components/admin/quanta/QuantaEpisodicView.tsx"
+    },
+    "admin-obs-episodic-panel": {
+      "zone": "admin.quanta_observatory",
+      "label": "Khung quản trị Bộ nhớ Học mẫu Episodic của Quanta trong Admin Portal",
+      "type": "container",
+      "selector": "[data-testid=\"admin-obs-episodic-panel\"]",
+      "file": "src/components/admin/quanta/QuantaEpisodicView.tsx"
     }
   }
 }

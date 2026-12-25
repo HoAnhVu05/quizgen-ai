@@ -59,15 +59,15 @@ def _rag_base_url() -> str:
 def _import_db_models():
     try:
         from ..database import SessionLocal
-        from ..models import QuantaTurnTraceDB
+        from ..models import QuantaEpisodicMemoryDB, QuantaTurnTraceDB
     except (ImportError, ValueError):
         try:
             from src.database import SessionLocal
-            from src.models import QuantaTurnTraceDB
+            from src.models import QuantaEpisodicMemoryDB, QuantaTurnTraceDB
         except ImportError:
             from database import SessionLocal
-            from models import QuantaTurnTraceDB
-    return SessionLocal, QuantaTurnTraceDB
+            from models import QuantaEpisodicMemoryDB, QuantaTurnTraceDB
+    return SessionLocal, QuantaTurnTraceDB, QuantaEpisodicMemoryDB
 
 
 def _rag_embed_url() -> str:
@@ -144,12 +144,45 @@ def _load_frozen_cases_sync() -> List[Dict[str, Any]]:
 
 def _load_db_episodes_sync(limit: int = 80) -> List[Dict[str, Any]]:
     try:
-        SessionLocal, QuantaTurnTraceDB = _import_db_models()
+        SessionLocal, QuantaTurnTraceDB, QuantaEpisodicMemoryDB = _import_db_models()
     except Exception:
         return []
 
     db = SessionLocal()
+    episodes: List[Dict[str, Any]] = []
+    revoked_queries: set[str] = set()
     try:
+        # 1. Primary source of truth: ai.quanta_episodic_memories (ACTIVE only; REVOKED actively suppressed)
+        try:
+            rev_rows = db.query(QuantaEpisodicMemoryDB.user_query).filter(QuantaEpisodicMemoryDB.status == "REVOKED").all()
+            revoked_queries = {_strip_accents(str(x[0] or "")) for x in rev_rows if x and x[0]}
+            ep_rows = (
+                db.query(QuantaEpisodicMemoryDB)
+                .filter(QuantaEpisodicMemoryDB.status == "ACTIVE")
+                .order_by(desc(QuantaEpisodicMemoryDB.updated_at), desc(QuantaEpisodicMemoryDB.created_at))
+                .limit(limit)
+                .all()
+            )
+            for r in ep_rows:
+                q = str(getattr(r, "user_query", "") or "").strip()
+                if not q:
+                    continue
+                episodes.append({
+                    "id": str(getattr(r, "id", "")),
+                    "traceId": str(getattr(r, "trace_id", "") or ""),
+                    "source": str(getattr(r, "source", "auto_verified") or "auto_verified"),
+                    "userQuery": q,
+                    "screen": "",
+                    "domains": list(getattr(r, "domains", None) or []),
+                    "calledTools": list(getattr(r, "called_tools", None) or []),
+                    "actionTypes": [],
+                    "correctionNote": str(getattr(r, "correction_note", "") or ""),
+                    "assistantReply": "",
+                })
+        except Exception:
+            pass
+
+        # 2. Supplementary recent verified traces not revoked
         rows = (
             db.query(QuantaTurnTraceDB)
             .filter(
@@ -167,28 +200,26 @@ def _load_db_episodes_sync(limit: int = 80) -> List[Dict[str, Any]]:
             .limit(limit)
             .all()
         )
+        for r in rows:
+            q = str(getattr(r, "user_query", "") or "").strip()
+            if not q or _strip_accents(q) in revoked_queries:
+                continue
+            called = getattr(r, "called_tools", None) or []
+            actions = getattr(r, "action_types", None) or []
+            episodes.append({
+                "id": str(getattr(r, "id", "")),
+                "source": "observatory_trace",
+                "userQuery": q,
+                "screen": str(getattr(r, "screen", "") or ""),
+                "domains": list(getattr(r, "domains", None) or []),
+                "calledTools": list(called) if isinstance(called, list) else [],
+                "actionTypes": list(actions) if isinstance(actions, list) else [],
+                "assistantReply": str(getattr(r, "assistant_reply", "") or "")[:360],
+            })
     except Exception:
-        return []
+        return episodes
     finally:
         db.close()
-
-    episodes: List[Dict[str, Any]] = []
-    for r in rows:
-        q = str(getattr(r, "user_query", "") or "").strip()
-        if not q:
-            continue
-        called = getattr(r, "called_tools", None) or []
-        actions = getattr(r, "action_types", None) or []
-        episodes.append({
-            "id": str(getattr(r, "id", "")),
-            "source": "observatory_trace",
-            "userQuery": q,
-            "screen": str(getattr(r, "screen", "") or ""),
-            "domains": list(getattr(r, "domains", None) or []),
-            "calledTools": list(called) if isinstance(called, list) else [],
-            "actionTypes": list(actions) if isinstance(actions, list) else [],
-            "assistantReply": str(getattr(r, "assistant_reply", "") or "")[:360],
-        })
     return episodes
 
 
@@ -450,18 +481,71 @@ def record_verified_episode(
         except OSError:
             return None
 
+    # 2-way sync: best-effort persist into Postgres ai.quanta_episodic_memories when DB is reachable
+    try:
+        SessionLocal, _, QuantaEpisodicMemoryDB = _import_db_models()
+        db = SessionLocal()
+        try:
+            if db.query(QuantaEpisodicMemoryDB).filter(QuantaEpisodicMemoryDB.id == ep_id).first() is None:
+                plan_sum = json.dumps(expected_plan, ensure_ascii=False)[:2000] if expected_plan else _episode_tool_signature(called_list)
+                src = "admin_fixed" if (note or episode["resolutionStatus"].upper() == "FIXED") else "auto_verified"
+                db.add(QuantaEpisodicMemoryDB(
+                    id=ep_id[:120],
+                    trace_id=(trace_id or None),
+                    user_query=q,
+                    domains=episode["domains"],
+                    route_mode=str(trace_data.get("routeMode") or trace_data.get("route_mode") or "")[:50],
+                    called_tools=called_list,
+                    plan_summary=plan_sum,
+                    correction_note=note[:2000],
+                    status="ACTIVE",
+                    source=src,
+                    quality_score=int(trace_data.get("autoScore") if trace_data.get("autoScore") is not None else 90),
+                    usage_count=0,
+                    created_at=datetime.now(timezone.utc).replace(tzinfo=None),
+                    updated_at=datetime.now(timezone.utc).replace(tzinfo=None),
+                ))
+                db.commit()
+        except Exception:
+            db.rollback()
+        finally:
+            db.close()
+    except Exception:
+        pass
+
     return episode
 
 
 def revoke_verified_episode(trace_id: str) -> bool:
-    """Xóa 1 ca mẫu khỏi runtime JSONL khi user phản hồi 👎 hoặc phát hiện FAIL ở lượt kế tiếp."""
+    """Xóa 1 ca mẫu khỏi runtime JSONL và đánh dấu REVOKED trong Postgres khi user 👎 hoặc phát hiện FAIL."""
     tid = (trace_id or "").strip()
     if not tid:
         return False
+    db_removed = False
+    try:
+        SessionLocal, _, QuantaEpisodicMemoryDB = _import_db_models()
+        db = SessionLocal()
+        try:
+            rows = db.query(QuantaEpisodicMemoryDB).filter(
+                or_(QuantaEpisodicMemoryDB.trace_id == tid, QuantaEpisodicMemoryDB.id == f"ep-{tid}", QuantaEpisodicMemoryDB.id == tid)
+            ).all()
+            for r in rows:
+                if r.status != "REVOKED":
+                    r.status = "REVOKED"
+                    r.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+                    db_removed = True
+            if db_removed:
+                db.commit()
+        except Exception:
+            db.rollback()
+        finally:
+            db.close()
+    except Exception:
+        pass
     ep_path = resolve_runtime_episodes_path()
     with _RUNTIME_EPISODES_LOCK:
         if not ep_path.is_file():
-            return False
+            return db_removed
         try:
             kept: List[Dict[str, Any]] = []
             removed = False
@@ -484,15 +568,15 @@ def revoke_verified_episode(trace_id: str) -> bool:
                 _atomic_write_jsonl(ep_path, kept)
                 _RUNTIME_EPISODES_CACHE["path"] = ""
                 _RUNTIME_EPISODES_CACHE["mtime"] = -1.0
-            return removed
+            return removed or db_removed
         except OSError:
-            return False
+            return db_removed
 
 
 def backfill_verified_episodes_from_traces(db: Any, limit: int = 250) -> int:
     """Đồng bộ ngược các trace PASS sạch có sẵn trong `QuantaTurnTraceDB` vào runtime JSONL."""
     try:
-        _, QuantaTurnTraceDB = _import_db_models()
+        _, QuantaTurnTraceDB, _ = _import_db_models()
     except Exception:
         return 0
     try:
@@ -568,12 +652,19 @@ async def retrieve_episodic_examples(
         asyncio.to_thread(_load_db_episodes_sync, 60),
     )
 
-    # Deduplicate by normalized userQuery
+    # Deduplicate by normalized userQuery and suppress any REVOKED episodes from Postgres
+    revoked_set = {
+        _strip_accents(str(ep.get("userQuery") or ""))
+        for ep in db_eps
+        if ep.get("status") == "REVOKED"
+    }
     candidates: List[Dict[str, Any]] = []
     seen_q: set[str] = set()
-    for ep in frozen_eps + runtime_eps + db_eps:
+    for ep in frozen_eps + db_eps + runtime_eps:
+        if ep.get("status") == "REVOKED":
+            continue
         nq = _strip_accents(str(ep.get("userQuery") or ""))
-        if not nq or nq in seen_q:
+        if not nq or nq in seen_q or nq in revoked_set:
             continue
         seen_q.add(nq)
         candidates.append(ep)

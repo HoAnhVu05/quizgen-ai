@@ -401,6 +401,7 @@ services:
       - ./database/migrations/13_payment_service.sql:/docker-entrypoint-initdb.d/14_payment_service.sql
       - ./database/migrations/14_admin_service.sql:/docker-entrypoint-initdb.d/15_admin_service.sql
       - ./database/migrations/15_social_and_parity_columns.sql:/docker-entrypoint-initdb.d/16_social_parity.sql
+      - ./database/migrations/16_quanta_episodic_memories.sql:/docker-entrypoint-initdb.d/18_quanta_episodic_memories.sql
       - ./database/seeds/01_seed_academic_data.sql:/docker-entrypoint-initdb.d/17_seed_academic_data.sql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-quizgen} -d ${POSTGRES_DB:-quizgen_db}"]

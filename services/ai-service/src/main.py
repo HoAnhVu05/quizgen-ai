@@ -75,6 +75,13 @@ from .quanta_observatory import (
     resolve_trace,
     upsert_evolution_release,
 )
+from .quanta_observatory_episodes import (
+    build_traces_export_payload,
+    export_observatory_episodes_jsonl,
+    list_observatory_episodes,
+    set_episode_status,
+    sync_jsonl_episodes_to_db,
+)
 from .token_quota import (
     enforce_token_quota,
     estimate_tokens_from_text,
@@ -141,6 +148,9 @@ def startup_db():
             synced_hist = backfill_traces_from_history(db)
             if synced_hist:
                 logger.info(f"[OBSERVATORY] Auto-backfilled {synced_hist} historical Quanta turns on startup.")
+            pg_synced_eps = sync_jsonl_episodes_to_db(db)
+            if pg_synced_eps:
+                logger.info(f"[EPISODIC-PG] Migrated {pg_synced_eps} JSONL episodes into ai.quanta_episodic_memories.")
             synced_eps = backfill_verified_episodes_from_traces(db)
             if synced_eps:
                 logger.info(f"[EPISODIC] Auto-backfilled {synced_eps} verified Quanta episodes on startup.")
@@ -1396,6 +1406,13 @@ def observatory_traces_endpoint(
     domain: Optional[str] = Query(default=None),
     status_filter: Optional[str] = Query(default=None, alias="status"),
     search: Optional[str] = Query(default=None),
+    user_email: Optional[str] = Query(default=None),
+    days: Optional[int] = Query(default=None, ge=1, le=365),
+    date_from: Optional[str] = Query(default=None),
+    date_to: Optional[str] = Query(default=None),
+    feedback: Optional[str] = Query(default=None),
+    fail_category: Optional[str] = Query(default=None),
+    incident_only: Optional[bool] = Query(default=None),
     limit: int = Query(default=40, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     _admin_id: str = Depends(require_admin_actor),
@@ -1409,10 +1426,138 @@ def observatory_traces_endpoint(
             domain=domain,
             status=status_filter,
             search=search,
+            user_email=user_email,
+            days=days,
+            date_from=date_from,
+            date_to=date_to,
+            feedback=feedback,
+            fail_category=fail_category,
+            incident_only=incident_only,
             limit=limit,
             offset=offset,
         ),
     }
+
+
+@app.get("/observatory/traces/export")
+@app.get("/ai/observatory/traces/export")
+def observatory_traces_export_endpoint(
+    format: str = Query(default="jsonl"),
+    verdict: Optional[str] = Query(default=None),
+    domain: Optional[str] = Query(default=None),
+    status_filter: Optional[str] = Query(default=None, alias="status"),
+    search: Optional[str] = Query(default=None),
+    user_email: Optional[str] = Query(default=None),
+    days: Optional[int] = Query(default=None, ge=1, le=365),
+    date_from: Optional[str] = Query(default=None),
+    date_to: Optional[str] = Query(default=None),
+    feedback: Optional[str] = Query(default=None),
+    fail_category: Optional[str] = Query(default=None),
+    incident_only: Optional[bool] = Query(default=None),
+    limit: int = Query(default=1000, ge=1, le=1000),
+    _admin_id: str = Depends(require_admin_actor),
+    db: Session = Depends(get_db),
+):
+    trace_res = list_observatory_traces(
+        db,
+        verdict=verdict,
+        domain=domain,
+        status=status_filter,
+        search=search,
+        user_email=user_email,
+        days=days,
+        date_from=date_from,
+        date_to=date_to,
+        feedback=feedback,
+        fail_category=fail_category,
+        incident_only=incident_only,
+        limit=limit,
+        offset=0,
+        max_limit=1000,
+    )
+    body, media_type, ext = build_traces_export_payload(
+        trace_res,
+        fmt=format,
+        filters={
+            "verdict": verdict,
+            "domain": domain,
+            "status": status_filter,
+            "search": search,
+            "user_email": user_email,
+            "days": days,
+            "date_from": date_from,
+            "date_to": date_to,
+            "feedback": feedback,
+            "fail_category": fail_category,
+            "incident_only": incident_only,
+        },
+    )
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    return Response(
+        content=body,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="quanta_traces_{stamp}.{ext}"'},
+    )
+
+
+@app.get("/observatory/episodes")
+@app.get("/ai/observatory/episodes")
+def observatory_episodes_endpoint(
+    status_filter: Optional[str] = Query(default=None, alias="status"),
+    domain: Optional[str] = Query(default=None),
+    search: Optional[str] = Query(default=None),
+    limit: int = Query(default=40, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    _admin_id: str = Depends(require_admin_actor),
+    db: Session = Depends(get_db),
+):
+    return {
+        "status": "success",
+        **list_observatory_episodes(db, status=status_filter, domain=domain, search=search, limit=limit, offset=offset),
+    }
+
+
+@app.get("/observatory/episodes/export")
+@app.get("/ai/observatory/episodes/export")
+def observatory_episodes_export_endpoint(
+    status_filter: Optional[str] = Query(default="ACTIVE", alias="status"),
+    domain: Optional[str] = Query(default=None),
+    _admin_id: str = Depends(require_admin_actor),
+    db: Session = Depends(get_db),
+):
+    body = export_observatory_episodes_jsonl(db, status=status_filter, domain=domain)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    return Response(
+        content=body,
+        media_type="application/x-ndjson; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="quanta_episodes_{stamp}.jsonl"'},
+    )
+
+
+@app.post("/observatory/episodes/{episode_id}/revoke")
+@app.post("/ai/observatory/episodes/{episode_id}/revoke")
+def observatory_episode_revoke_endpoint(
+    episode_id: str,
+    _admin_id: str = Depends(require_admin_actor),
+    db: Session = Depends(get_db),
+):
+    try:
+        return {"status": "success", "episode": set_episode_status(db, episode_id, "REVOKED")}
+    except KeyError as ke:
+        raise HTTPException(status_code=404, detail=str(ke))
+
+
+@app.post("/observatory/episodes/{episode_id}/restore")
+@app.post("/ai/observatory/episodes/{episode_id}/restore")
+def observatory_episode_restore_endpoint(
+    episode_id: str,
+    _admin_id: str = Depends(require_admin_actor),
+    db: Session = Depends(get_db),
+):
+    try:
+        return {"status": "success", "episode": set_episode_status(db, episode_id, "ACTIVE")}
+    except KeyError as ke:
+        raise HTTPException(status_code=404, detail=str(ke))
 
 
 @app.post("/observatory/traces/{trace_id}/freeze")
