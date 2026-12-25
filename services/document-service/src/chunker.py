@@ -680,8 +680,11 @@ class TextChunker:
                 target_chunk = None
                 if cap and len(cap) >= 6:
                     cap_key = cap[:24].lower()
+                    cap_re = re.compile(
+                        rf"(?<!\d){re.escape(cap_key)}(?!\d)" if cap_key[-1].isdigit() else re.escape(cap_key)
+                    )
                     for ch in page_chunks:
-                        if cap_key in str(ch.get("text") or "").lower():
+                        if cap_re.search(str(ch.get("text") or "").lower()):
                             target_chunk = ch
                             break
                 if target_chunk is None:

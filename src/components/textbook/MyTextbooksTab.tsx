@@ -30,6 +30,7 @@ import { TextbookFile } from '../../types';
 import { normalizeValidUniversity } from './universityUtils';
 import { TextbookAppealModal } from './TextbookAppealModal';
 import { UploadGuardStatus } from './useTextbookDocuments';
+import { WorkerStatusBadge } from './WorkerStatusBadge';
 
 export interface UploadProgressState {
   fileName: string;
@@ -570,10 +571,18 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                     )}
                     {book.status === 'ready' && (
                       <div className="space-y-1">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                          Sẵn sàng sinh đề
-                        </span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                            Sẵn sàng sinh đề
+                          </span>
+                          <WorkerStatusBadge
+                            workerStatus={book.workerStatus}
+                            workerProgress={book.workerProgress}
+                            workerCompletedAt={book.workerCompletedAt}
+                            compact
+                          />
+                        </div>
                         {book.ocrMeta?.ocrWarning && (
                           <p
                             className="text-[10px] text-amber-700 leading-tight max-w-[220px]"

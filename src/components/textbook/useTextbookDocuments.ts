@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { TextbookFile, ScreenId, UserSubscriptionInfo, UserProfile } from '../../types';
 import apiClient, { isMockAuthAllowedClient } from '../../services/apiClient';
 import { uploadFileSmart } from './chunkedUploadClient';
+import { parseDocumentChunksPayload } from './WorkerStatusBadge';
 import { normalizeVietnameseLegacyFont } from '../../utils/vietnameseFontUtils';
 import {
   DEFAULT_UPLOAD_POLICY,
@@ -69,6 +70,12 @@ const normalizeTextbook = (item: any): TextbookFile => ({
       ? Boolean(item.isActiveVersion ?? item.is_active_version)
       : undefined,
   versionNote: item.versionNote || item.version_note || undefined,
+  workerStatus: item.workerStatus || item.worker_status || 'none',
+  workerProgress: typeof (item.workerProgress ?? item.worker_progress) === 'number'
+    ? Number(item.workerProgress ?? item.worker_progress)
+    : undefined,
+  workerStage: item.workerStage || item.worker_stage || undefined,
+  workerCompletedAt: item.workerCompletedAt || item.worker_completed_at || undefined,
 });
 
 const parseErrorMessage = async (res: Response): Promise<string> => {
@@ -159,6 +166,8 @@ export function useTextbookDocuments({
   onShowToastRef.current = onShowToast;
   const textbooksRef = useRef<TextbookFile[]>(textbooks);
   textbooksRef.current = textbooks;
+  const libraryTextbooksRef = useRef<TextbookFile[]>(libraryTextbooks);
+  libraryTextbooksRef.current = libraryTextbooks;
   const pendingPollCountRef = useRef<number>(0);
   const planCodeUpper = String(subscriptionInfo?.plan_code || 'FREE').trim().toUpperCase();
   const isFreePlan = subscriptionInfo ? Boolean(subscriptionInfo.is_free) || planCodeUpper === 'FREE' : true;
@@ -313,9 +322,21 @@ export function useTextbookDocuments({
     void fetchUploadGuardStatus();
   }, [fetchDocuments, fetchUploadGuardStatus]);
 
-  const hasPendingDocs = textbooks.some(
-    (b) => b.status === 'screening' || b.status === 'uploading' || b.status === 'extracting' || b.status === 'embedding'
-  );
+  const patchBookAcrossLists = useCallback((docId: string, patch: Partial<TextbookFile>) => {
+    setTextbooks((prev) => prev.map((b) => (b.id === docId ? { ...b, ...patch } : b)));
+    setLibraryTextbooks((prev) => prev.map((b) => (b.id === docId ? { ...b, ...patch } : b)));
+    setInspectingBook((prev) => (prev && prev.id === docId ? { ...prev, ...patch } : prev));
+  }, []);
+
+  const isDocActiveOrQueued = (b: TextbookFile) =>
+    b.status === 'screening' ||
+    b.status === 'uploading' ||
+    b.status === 'extracting' ||
+    b.status === 'embedding' ||
+    b.workerStatus === 'queued' ||
+    b.workerStatus === 'processing';
+
+  const hasPendingDocs = textbooks.some(isDocActiveOrQueued) || libraryTextbooks.some(isDocActiveOrQueued);
 
   useEffect(() => {
     const waitingBook = textbooks.find(
@@ -344,9 +365,14 @@ export function useTextbookDocuments({
     const runPoll = async () => {
       if (cancelled) return;
       pendingPollCountRef.current += 1;
-      const activePending = textbooksRef.current.filter(
-        (b) => b.status === 'screening' || b.status === 'uploading' || b.status === 'extracting' || b.status === 'embedding'
-      );
+      const mergedMap = new Map<string, TextbookFile>();
+      for (const b of textbooksRef.current) {
+        if (isDocActiveOrQueued(b)) mergedMap.set(b.id, b);
+      }
+      for (const b of libraryTextbooksRef.current) {
+        if (isDocActiveOrQueued(b) && !mergedMap.has(b.id)) mergedMap.set(b.id, b);
+      }
+      const activePending = Array.from(mergedMap.values());
       let anyFinished = false;
       for (const book of activePending) {
         if (cancelled) return;
@@ -355,6 +381,14 @@ export function useTextbookDocuments({
           if (progRes.ok) {
             const progData = await progRes.json();
             const nextStatus = (progData?.status || book.status) as TextbookFile['status'];
+            const nextWorkerStatus = progData?.workerStatus || progData?.worker_status || book.workerStatus;
+            const nextWorkerProgress =
+              typeof (progData?.workerProgress ?? progData?.worker_progress) === 'number'
+                ? Number(progData?.workerProgress ?? progData?.worker_progress)
+                : book.workerProgress;
+            const nextWorkerStage = progData?.workerStage || progData?.worker_stage || book.workerStage;
+            const nextWorkerCompletedAt =
+              progData?.workerCompletedAt || progData?.worker_completed_at || book.workerCompletedAt;
             const nextOcrMeta = progData?.ocrMeta || progData?.ocr_meta || book.ocrMeta;
             const nextModReason =
               progData?.moderationReason ||
@@ -364,13 +398,20 @@ export function useTextbookDocuments({
                 : book.moderationReason);
             const nextModCategory =
               progData?.moderationCategory || progData?.moderation_category || book.moderationCategory;
+            const workerJustFinished =
+              (book.workerStatus === 'queued' || book.workerStatus === 'processing') &&
+              (nextWorkerStatus === 'completed' ||
+                nextWorkerStatus === 'failed' ||
+                nextWorkerStatus === 'revoked' ||
+                nextWorkerStatus === 'cancelled');
             if (
-              nextStatus === 'ready' ||
-              nextStatus === 'error' ||
-              nextStatus === 'cancelled' ||
-              nextStatus === 'awaiting_ocr_confirm' ||
-              nextStatus === 'quarantined' ||
-              nextStatus === 'rejected_final'
+              workerJustFinished ||
+              ((book.status !== 'ready' && nextStatus === 'ready') ||
+                nextStatus === 'error' ||
+                nextStatus === 'cancelled' ||
+                nextStatus === 'awaiting_ocr_confirm' ||
+                nextStatus === 'quarantined' ||
+                nextStatus === 'rejected_final')
             ) {
               anyFinished = true;
             }
@@ -378,6 +419,8 @@ export function useTextbookDocuments({
               progData &&
               (progData.progress !== book.progress ||
                 nextStatus !== book.status ||
+                nextWorkerStatus !== book.workerStatus ||
+                nextWorkerProgress !== book.workerProgress ||
                 Boolean(progData.ocrMeta) ||
                 nextModReason !== book.moderationReason ||
                 nextModCategory !== book.moderationCategory)
@@ -392,8 +435,12 @@ export function useTextbookDocuments({
                 totalPages: progData.totalPages || book.totalPages,
                 chaptersCount: progData.chaptersCount || book.chaptersCount,
                 ocrMeta: nextOcrMeta,
+                workerStatus: nextWorkerStatus,
+                workerProgress: nextWorkerProgress,
+                workerStage: nextWorkerStage,
+                workerCompletedAt: nextWorkerCompletedAt,
               };
-              setTextbooks((prev) => prev.map((b) => (b.id === book.id ? patchedBook : b)));
+              patchBookAcrossLists(book.id, patchedBook);
               if (nextStatus === 'awaiting_ocr_confirm' && !seenOcrConfirmIdsRef.current.has(book.id)) {
                 seenOcrConfirmIdsRef.current.add(book.id);
                 setOcrConfirmBook(patchedBook);
@@ -432,7 +479,7 @@ export function useTextbookDocuments({
       cancelled = true;
       if (timerId) clearTimeout(timerId);
     };
-  }, [hasPendingDocs, fetchDocuments, fetchUploadGuardStatus]);
+  }, [hasPendingDocs, fetchDocuments, fetchUploadGuardStatus, patchBookAcrossLists]);
 
   const handleUploadFiles = async (
     files: File[],
@@ -688,27 +735,13 @@ export function useTextbookDocuments({
         return;
       }
       const payload = await res.json();
-      const chunks = Array.isArray(payload) ? payload : (payload?.chunks ?? []);
-      const richItems = chunks.map((c: any, idx: number) => {
-        const ch = normalizeVietnameseLegacyFont(String(c?.metadata?.chapter ?? c?.chapter ?? 'Không rõ chương'));
-        const txt = normalizeVietnameseLegacyFont(String(c?.text ?? c?.textSnippet ?? ''));
-        const pg = Number(c?.metadata?.page_number ?? c?.pageNumber ?? idx + 1) || 1;
-        const imgs = Array.isArray(c?.images)
-          ? c.images
-          : Array.isArray(c?.associated_images)
-            ? c.associated_images
-            : [];
-        return {
-          chunkId: String(c?.chunkId ?? c?.id ?? `chunk-${idx}`),
-          pageNumber: pg,
-          chapter: ch,
-          text: txt,
-          images: imgs,
-        };
-      });
-      const previews = richItems.map((it: { pageNumber: number; chapter: string; text: string }) => `[Trang ${it.pageNumber}] ${it.chapter}: ${it.text}`);
-      setInspectingChunkItems(richItems);
+      const parsed = parseDocumentChunksPayload(payload);
+      const previews = parsed.items.map((it) => `[Trang ${it.pageNumber}] ${it.chapter}: ${it.text}`);
+      setInspectingChunkItems(parsed.items);
       setInspectingChunks(previews);
+      if (Object.keys(parsed.patchedMeta).length > 0) {
+        patchBookAcrossLists(book.id, parsed.patchedMeta);
+      }
     } catch {
       setInspectingChunkItems([]);
       setInspectingChunks([]);

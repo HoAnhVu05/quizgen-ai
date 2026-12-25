@@ -306,6 +306,10 @@ export interface TextbookFile {
   versionNumber?: number;
   isActiveVersion?: boolean;
   versionNote?: string;
+  workerStatus?: 'none' | 'queued' | 'processing' | 'completed' | 'failed' | 'revoked' | 'cancelled' | string;
+  workerProgress?: number;
+  workerStage?: string;
+  workerCompletedAt?: string;
 }
 
 export interface ToastMessage {

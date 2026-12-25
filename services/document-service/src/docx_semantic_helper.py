@@ -322,6 +322,75 @@ def extract_docx_style_font_map(doc: Any) -> Tuple[Dict[str, str], str]:
     return style_fonts, default_font
 
 
+_TXBX_BULLET_ONLY_RE = re.compile(r"^[•✓✔\-–\*▪◦○►➢➣❖]+$")
+_TXBX_PUNCT_START_RE = re.compile(r"^[\)\]\},.;:!?]")
+_TXBX_OP_BINARY_RE = re.compile(r"^(?:=|→|↔|±|≠|≤|≥|\+|>|<)$")
+_TXBX_FORMULA_PREFIX_RE = re.compile(r"(?:[A-Za-z0-9\)\]Δ*])$")
+_TXBX_CAPITALIZED_OR_NUM_RE = re.compile(r"^[0-9A-ZÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚÝĂĐĨŨƠƯẠẢẤẦẨẪẬẮẰẲẴẶẸẺẼẾỀỂỄỆỈỊỌỎỐỒỔỖỘỚỜỞỠỢỤỦỨỪỬỮỰỲỴỶỸΔΣ(]")
+
+
+def _format_docx_textbox_blocks(textbox_lines: List[str]) -> str:
+    """
+    Gom các `<w:txbxContent>` trong cùng một `<w:p>` theo ngữ nghĩa:
+    - Bullet đứng riêng (`•`, `✓`, `•` + text) xuống dòng gọn thay vì `• | Động hóa học`.
+    - Các mảnh công thức/chỉ số hóa học bị PDF-to-DOCX chặt vụn (`C`, `4`, `H`, `9`, `Cl(`, `aq`, `)`) ghép liền mạch.
+    - Chữ từng từ bị tách hộp (`Bài`, `tập`, `7`) ghép bằng dấu cách, chỉ giữ ` | ` giữa các nhãn sơ đồ độc lập nhiều từ.
+    """
+    cleaned = [t.strip() for t in textbox_lines if t and t.strip()]
+    if not cleaned:
+        return ""
+    if len(cleaned) == 1:
+        return cleaned[0]
+
+    out_parts: List[str] = []
+    for idx, tok in enumerate(cleaned):
+        if idx == 0:
+            out_parts.append(tok)
+            continue
+        prev = cleaned[idx - 1]
+        if _TXBX_BULLET_ONLY_RE.match(prev):
+            out_parts.append(" " + tok)
+            continue
+        if _TXBX_BULLET_ONLY_RE.match(tok):
+            out_parts.append("\n" + tok)
+            continue
+        if prev.endswith(("(", "[", "{")):
+            out_parts.append(tok)
+            continue
+        if _TXBX_PUNCT_START_RE.match(tok):
+            out_parts.append(tok)
+            continue
+        if tok == "*" and len(prev) <= 3:
+            out_parts.append(tok)
+            continue
+        if prev.endswith("*") and len(tok) <= 2 and tok.isalnum():
+            out_parts.append(tok)
+            continue
+        if prev.endswith("-") and len(prev) >= 2 and re.match(r"^\d+[A-Za-z\)\]]*$", tok):
+            out_parts.append(tok)
+            continue
+        if _TXBX_FORMULA_PREFIX_RE.search(prev) and len(prev) <= 4 and re.match(r"^\d+(?:[A-Za-z\(\)].*)?$", tok):
+            out_parts.append(tok)
+            continue
+        if len(prev) <= 3 and prev[-1].isdigit() and re.match(r"^[A-Z][A-Za-z]?\(?$", tok):
+            out_parts.append(tok)
+            continue
+        if _TXBX_OP_BINARY_RE.match(prev) or _TXBX_OP_BINARY_RE.match(tok):
+            out_parts.append(" " + tok)
+            continue
+        if (
+            len(prev.split()) >= 2
+            and len(tok.split()) >= 2
+            and _TXBX_CAPITALIZED_OR_NUM_RE.match(tok)
+            and not prev.endswith((",", "-", "–", "(", "["))
+        ):
+            out_parts.append(" | " + tok)
+            continue
+        out_parts.append(" " + tok)
+
+    return "".join(out_parts).strip()
+
+
 def _extract_xml_p_element_with_omml(
     p_el: Any,
     decode_run_fn: Callable[[str, str], str],
@@ -424,7 +493,7 @@ def _extract_xml_p_element_with_omml(
             main_txt = f"• {main_txt}"
 
     if textbox_lines:
-        box_block = " | ".join(textbox_lines)
+        box_block = _format_docx_textbox_blocks(textbox_lines)
         main_txt = f"{main_txt}\n{box_block}".strip() if main_txt else box_block
 
     return main_txt
