@@ -381,6 +381,7 @@ def main() -> int:
 
     steps = [
         ("ui_address_map", "Quanta UI Address Map (--strict-all)", ["cmd", "/c", "npm run check:ui-map"], "0 lỗi"),
+        ("capability_coverage", "Quanta Capability Coverage A1 (--scope=lecturer --strict)", ["cmd", "/c", "node scripts/check_capability_coverage.cjs --scope=lecturer --strict"], "0 chưa xác nhận"),
         ("typescript_check", "TypeScript Static Type-Check", ["cmd", "/c", "npx tsc --noEmit"], "0 lỗi"),
         ("frontend_vitest", "Frontend Unit Tests (Vitest)", ["cmd", "/c", "npm test"], "100% pass"),
         ("contract_tests", "Layer 1 FE↔BE Contract Tests (tests/contracts)", [sys.executable, "-m", "unittest", "discover", "-s", "tests/contracts"], "100% pass"),
