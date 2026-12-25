@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { InlineMath, BlockMath } from 'react-katex';
-import { normalizeVietnameseLegacyFont, repairLatexControlChars } from '../utils/vietnameseFontUtils';
+import { cleanMathForPlainText, normalizeVietnameseLegacyFont, repairLatexControlChars } from '../utils/vietnameseFontUtils';
 
 export interface MathRendererProps {
   content?: string | null;
@@ -111,6 +111,26 @@ export const parseMathSegments = (rawText: string): MathSegment[] => {
  * - Chống tràn layout với thanh cuộn mượt cho công thức dài
  * - Xử lý fallback an toàn nếu cú pháp LaTeX bị lỗi
  */
+/**
+ * Làm sạch các lệnh LaTeX không chuẩn do OCR công thức sinh ra (vd: \boldmath, \\frac, \partialC)
+ * trước khi đưa vào KaTeX để tránh báo lỗi chữ đỏ hàng loạt.
+ */
+export const sanitizeLatexForKatex = (expr: string): string => {
+  if (!expr) return '';
+  let out = repairLatexControlChars(expr).trim();
+  out = out.replace(/(?<!\\)\\\\(?=(?:frac|dfrac|tfrac|sqrt|sum|int|lim|prod|left|right|mathrm|mathbf)\b)/g, '\\');
+  out = out.replace(
+    /\\(partial|nabla|Delta|Sigma|Omega|Gamma|Theta|Lambda|Phi|Psi|alpha|beta|gamma|delta|epsilon|lambda|mu|pi|rho|sigma|tau|phi|omega|times|cdot|div|pm|leq|geq|neq|approx|to|rightarrow|leftrightarrow)([A-Za-z])/g,
+    '\\$1 $2'
+  );
+  out = out.replace(/\\boldmath\s*\{/g, '\\mathbf{');
+  out = out.replace(/\\boldmath\b/g, '');
+  out = out.replace(/\\bm\s*\{/g, '\\boldsymbol{');
+  out = out.replace(/\\bm\b/g, '\\boldsymbol');
+  out = out.replace(/\{\s*\\bf\b([^}]*)\}/g, '\\mathbf{$1}');
+  return out.replace(/[ \t]{2,}/g, ' ').trim();
+};
+
 const BARE_LATEX_CMD_REGEX =
   /\\(?:frac|dfrac|tfrac|sqrt|sum|prod|int|oint|lim|infty|alpha|beta|gamma|delta|Delta|theta|lambda|mu|pi|sigma|phi|omega|Omega|le|leq|ge|geq|neq|approx|equiv|pm|mp|times|div|cdot|in|notin|subset|subseteq|cup|cap|vec|overrightarrow|hat|bar|overline|underline|sin|cos|tan|cot|log|ln|text|mathrm|mathbb)\b/;
 
@@ -161,19 +181,20 @@ export const MathRenderer: React.FC<MathRendererProps> = ({
     }
 
     if (seg.type === 'block') {
+      const katexExpr = sanitizeLatexForKatex(seg.value);
       return (
         <span
           key={idx}
           className="block my-2 overflow-x-auto overflow-y-hidden max-w-full text-center py-1 math-block-scroll"
         >
           <BlockMath
-            math={seg.value}
+            math={katexExpr}
             renderError={(error: any) => (
               <span
-                className="text-rose-500 font-mono text-xs px-1.5 py-0.5 bg-rose-50 rounded border border-rose-200"
-                title={error.message}
+                className="text-slate-700 font-mono text-xs px-2 py-1 bg-slate-50 rounded-lg border border-slate-200 inline-block max-w-full overflow-x-auto"
+                title={error?.message || seg.value}
               >
-                {seg.value}
+                {cleanMathForPlainText(`$$${katexExpr}$$`) || katexExpr}
               </span>
             )}
           />
@@ -182,16 +203,17 @@ export const MathRenderer: React.FC<MathRendererProps> = ({
     }
 
     // Inline math: căn chỉnh line-height và lề sắc nét với văn bản tiếng Việt
+    const katexInlineExpr = sanitizeLatexForKatex(seg.value);
     return (
       <span key={idx} className="inline-math-wrapper mx-0.5 inline-block align-baseline">
         <InlineMath
-          math={seg.value}
+          math={katexInlineExpr}
           renderError={(error: any) => (
             <span
-              className="text-rose-500 font-mono text-xs px-1 py-0.5 bg-rose-50 rounded border border-rose-200"
-              title={error.message}
+              className="text-slate-700 font-mono text-xs px-1 py-0.5 bg-slate-50 rounded border border-slate-200"
+              title={error?.message || seg.value}
             >
-              {seg.value}
+              {cleanMathForPlainText(`$${katexInlineExpr}$`) || katexInlineExpr}
             </span>
           )}
         />

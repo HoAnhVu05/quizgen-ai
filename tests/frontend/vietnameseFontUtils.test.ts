@@ -7,6 +7,7 @@ import {
   repairLatexControlChars,
 } from '../../src/utils/vietnameseFontUtils';
 import { renderFormattedBlock } from '../../src/components/textbook/InspectChunksModal';
+import { sanitizeLatexForKatex } from '../../src/components/MathRenderer';
 
 describe('vietnameseFontUtils', () => {
   it('repairs swallowed LaTeX control sequences without breaking normal prose', () => {
@@ -66,6 +67,67 @@ describe('vietnameseFontUtils', () => {
     ]);
     expect(report14.isCorrupted).toBe(true);
     expect(report14.brokenCount).toBeGreaterThanOrEqual(3);
+  });
+
+  it('does not false-flag valid qu- words (quả, quản, quảng) or math/SI symbols (×, µm) while catching real TCVN3 mojibake', () => {
+    const cleanStem = assessVietnameseFontCorruption([
+      'Kết quả thí nghiệm chứng minh hiệu quả xúc tác khi hạt có kích thước 5 µm, nồng độ 2 × 10^-3 và 3 × 4 = 12.',
+      'Quả thực quá trình quản lý và quảng bá phương trình hóa học cho kết quả chính xác với 10 µmol và 4 × 5.',
+    ]);
+    expect(cleanStem.isCorrupted).toBe(false);
+    expect(cleanStem.brokenCount).toBe(0);
+    expect(cleanStem.sampleWords).toEqual([]);
+
+    const realTcvn3 = assessVietnameseFontCorruption([
+      'H×nh vÏ minh häa lµ qu¸ tr×nh hµm sè.',
+    ]);
+    expect(realTcvn3.isCorrupted).toBe(true);
+    expect(realTcvn3.brokenCount).toBeGreaterThanOrEqual(2);
+
+    const deltaFormulaClean = assessVietnameseFontCorruption([
+      'Điều kiện để pư diễn ra: △P = nRT/V, △H < 0, biến thiên △ và điểm ● hay ○, nghiên cứu thành tựu cũ cựu học sinh, khuỷu tay.',
+    ]);
+    expect(deltaFormulaClean.isCorrupted).toBe(false);
+    expect(deltaFormulaClean.brokenCount).toBe(0);
+    expect(deltaFormulaClean.sampleWords).toEqual([]);
+
+    const realTofuBroken = assessVietnameseFontCorruption([
+      'Phương trình □t□o và ▭t không đọc được do mất glyph ▭.',
+    ]);
+    expect(realTofuBroken.isCorrupted).toBe(true);
+    expect(realTofuBroken.brokenCount).toBeGreaterThanOrEqual(2);
+  });
+
+  it('preserves newlines before Markdown headings, Roman headings, checkmarks, and figure tags', () => {
+    const cleaned = cleanExtractedChunkPreview(
+      'Chương 7\n## ĐỘNG HÓA HỌC\nĐiều kiện <0\nI. MỘT SỐ KHÁI NIỆM\nNhiệt động hóa học\n✓Khảo sát hệ\n[HÌNH VẼ: Sơ đồ]'
+    );
+    expect(cleaned).toContain('Chương 7\n## ĐỘNG HÓA HỌC');
+    expect(cleaned).toContain('Điều kiện <0\nI. MỘT SỐ KHÁI NIỆM');
+    expect(cleaned).toContain('Nhiệt động hóa học\n✓Khảo sát hệ');
+    expect(cleaned).toContain('✓Khảo sát hệ\n[HÌNH VẼ: Sơ đồ]');
+  });
+
+  it('renders matched images inline at [HÌNH VẼ:] position and sanitizes KaTeX commands', () => {
+    const zoomed: Array<{ url: string; caption?: string }> = [];
+    const nodes = renderFormattedBlock(
+      'Đoạn trước hình\n[HÌNH VẼ: Hình minh họa #5 | Từ khóa trên hình: Ea, NO]\nĐoạn sau hình',
+      'inline-test',
+      [
+        { id: 'img-50', url: '/api/v1/documents/images/fig50.png', caption: 'Hình minh họa #50' },
+        { id: 'img-5', url: '/api/v1/documents/images/fig5.png', caption: 'Hình minh họa #5' },
+      ],
+      (im) => zoomed.push(im),
+      0
+    ) as any[];
+    const flatJson = JSON.stringify(nodes, (_k, v) => (typeof v === 'symbol' ? undefined : v));
+    expect(flatJson).toContain('fig5.png');
+    expect(flatJson).not.toContain('fig50.png');
+
+    const cleaned = sanitizeLatexForKatex('\\mathrm{V=-\\\\frac{dC_A}{dt}+\\boldmath{x}+\\partialC}');
+    expect(cleaned).not.toContain('\\boldmath');
+    expect(cleaned).toContain('\\frac');
+    expect(cleaned).toContain('\\partial C');
   });
 
   it('never hangs renderFormattedBlock on standalone pipe lines or malformed tables', () => {

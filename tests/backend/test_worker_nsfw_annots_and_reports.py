@@ -447,6 +447,8 @@ class TestWorkerNsfwAnnotsAndReports(unittest.TestCase):
                 self.assertIn("paddle", bat_text)
                 self.assertIn(".venv", bat_text)
                 self.assertIn("PIP_NO_CACHE_DIR=1", bat_text)
+                self.assertIn("PIP_PREFER_BINARY=1", bat_text)
+                self.assertIn("PY_BIN", bat_text)
                 self.assertIn("PADDLE_PDX_CACHE_HOME", bat_text)
                 self.assertNotIn("|| (", bat_text)
                 self.assertNotIn("(khong chiem o C)", bat_text)
@@ -458,6 +460,7 @@ class TestWorkerNsfwAnnotsAndReports(unittest.TestCase):
                 self.assertIn("worker_config.json", readme_text)
                 req_text = kzip.read("requirements_worker.txt").decode("utf-8")
                 self.assertIn("rapid-latex-ocr>=0.0.9", req_text)
+                self.assertIn("numpy>=2.0.0,<2.4.0; python_version >= \"3.13\"", req_text)
         finally:
             db.close()
 
@@ -787,6 +790,385 @@ class TestWorkerNsfwAnnotsAndReports(unittest.TestCase):
             self.assertEqual(rev_doc.is_shared, 0)
         finally:
             db.close()
+
+    def test_09_worker_admin_observability_cancel_retry_and_doc_status(self) -> None:
+        if not (_HAS_FASTAPI and self.worker_queue is not None):
+            self.skipTest("FastAPI required for worker observability test")
+
+        import importlib.util
+        import tempfile
+        from datetime import datetime, timedelta, timezone
+
+        with tempfile.TemporaryDirectory() as td_raw:
+            td = Path(td_raw)
+            # 1) Verify stable worker_id across restarts in the same directory (requires PIL + httpx from worker kit)
+            if _has_real_pkg("PIL", "Image") and _HAS_HTTPX:
+                w_path = ROOT_DIR / "services" / "document-service" / "src" / "worker_kit" / "quizgen_worker.py"
+                spec = importlib.util.spec_from_file_location("quizgen_worker_mod_t09", str(w_path))
+                qw = importlib.util.module_from_spec(spec)
+                assert spec and spec.loader
+                spec.loader.exec_module(qw)
+
+                tmp_kit_dir = td / "kit_stable_test"
+                tmp_kit_dir.mkdir(parents=True, exist_ok=True)
+                with patch.object(qw, "__file__", str(tmp_kit_dir / "quizgen_worker.py")):
+                    p1 = qw.detect_hardware_profile(prefer_gpu=False, worker_token="qgw_test_tok")
+                    p2 = qw.detect_hardware_profile(prefer_gpu=False, worker_token="qgw_test_tok")
+                    self.assertEqual(p1["worker_id"], p2["worker_id"])
+                    self.assertTrue((tmp_kit_dir / ".worker_instance_id").exists())
+
+            db = self.doc_db.SessionLocal()
+            try:
+                bpath = td / "bundle_t09.zip"
+                bpath.write_bytes(b"PK\x05\x06" + b"\x00" * 18)
+
+                doc = self.doc_models.DocumentDB(
+                    id="tb-obs-09",
+                    user_id="lec-001",
+                    name="Giao trinh Kiem thu Worker.pdf",
+                    file_path=str(td / "obs09.pdf"),
+                    file_size="1.2 MB",
+                    total_pages=18,
+                    chapters_count=4,
+                    status="ready",
+                    progress=100,
+                    worker_status="queued",
+                )
+                db.add(doc)
+                db.flush()
+
+                tok = self.doc_models.WorkerTokenDB(
+                    id="wtok-obs-09",
+                    name="Node Obs",
+                    token_hash=self.worker_queue._hash_token("qgw_obs_secret"),
+                    token_prefix="qgw_obs_secr...",
+                    is_active=1,
+                )
+                db.add(tok)
+                now = datetime.now(timezone.utc)
+                node_online = self.doc_models.WorkerNodeDB(
+                    id="node-online-09",
+                    token_id="wtok-obs-09",
+                    hostname="WORKSTATION-A",
+                    device_type="cuda",
+                    status="online",
+                    last_heartbeat_at=now,
+                )
+                node_offline = self.doc_models.WorkerNodeDB(
+                    id="node-offline-09",
+                    token_id="wtok-obs-09",
+                    hostname="WORKSTATION-OLD",
+                    device_type="cpu",
+                    status="offline",
+                    last_heartbeat_at=now - timedelta(hours=2),
+                )
+                db.add_all([node_online, node_offline])
+                db.commit()
+
+                job = self.worker_queue.enqueue_worker_upgrade_job(
+                    db=db,
+                    document_id="tb-obs-09",
+                    run_id="run-obs-09",
+                    bundle_path=str(bpath),
+                    scan_language="vi",
+                    total_slots=12,
+                )
+                self.doc_main.db = db
+
+                # Check admin status enrichment
+                status_res = self.worker_queue.get_worker_cluster_status(
+                    user_id="admin",
+                    user_info={"id": "admin", "role": "admin"},
+                    db=db,
+                )
+                self.assertGreaterEqual(status_res["onlineWorkers"], 1)
+                self.assertGreaterEqual(status_res["offlineWorkers"], 1)
+                tok_entry = next(t for t in status_res["tokens"] if t["id"] == "wtok-obs-09")
+                self.assertEqual(tok_entry["activeNodesCount"], 1)
+                job_entry = next(j for j in status_res["recentJobs"] if j["id"] == job.id)
+                self.assertEqual(job_entry["documentName"], "Giao trinh Kiem thu Worker.pdf")
+                self.assertEqual(job_entry["documentTotalPages"], 18)
+                self.assertIn("Đang chờ", job_entry["stageLabel"])
+
+                # Check clear offline nodes removes only offline node
+                clr_res = self.worker_queue.clear_offline_worker_nodes(
+                    user_id="admin",
+                    user_info={"id": "admin", "role": "admin"},
+                    db=db,
+                )
+                self.assertGreaterEqual(clr_res["removedCount"], 1)
+                self.assertIsNotNone(db.query(self.doc_models.WorkerNodeDB).filter_by(id="node-online-09").first())
+                self.assertIsNone(db.query(self.doc_models.WorkerNodeDB).filter_by(id="node-offline-09").first())
+
+                # Check /documents, /progress, and /chunks return workerStatus fields
+                docs_list = self.doc_main.list_documents(
+                    user_id="lec-001",
+                    scope="my",
+                    email=None,
+                    current_user_info={"id": "lec-001", "role": "lecturer"},
+                    db=db,
+                )
+                obs_item = next(d for d in docs_list if d["id"] == "tb-obs-09")
+                self.assertEqual(obs_item["workerStatus"], "queued")
+                self.assertEqual(obs_item["workerStage"], "queued")
+
+                prog_item = self.doc_main.get_document_progress(document_id="tb-obs-09", db=db)
+                self.assertEqual(prog_item["workerStatus"], "queued")
+
+                chunks_item = self.doc_main.get_document_chunks(
+                    document_id="tb-obs-09",
+                    page_start=None,
+                    page_end=None,
+                    chapter=None,
+                    keyword=None,
+                    limit=50,
+                    offset=0,
+                    user_info={"id": "admin", "role": "admin"},
+                    db=db,
+                )
+                self.assertEqual(chunks_item["documentName"], "Giao trinh Kiem thu Worker.pdf")
+                self.assertEqual(chunks_item["totalPages"], 18)
+                self.assertEqual(chunks_item["workerStatus"], "queued")
+
+                # Check cancel & retry job APIs
+                cancel_res = self.worker_queue.admin_cancel_worker_job(
+                    job_id=job.id,
+                    user_id="admin",
+                    user_info={"id": "admin", "role": "admin"},
+                    db=db,
+                )
+                self.assertEqual(cancel_res["status"], "success")
+                db.expire_all()
+                self.assertEqual(db.query(self.doc_models.DocumentDB).filter_by(id="tb-obs-09").first().worker_status, "cancelled")
+
+                retry_res = self.worker_queue.admin_retry_worker_job(
+                    job_id=job.id,
+                    user_id="admin",
+                    user_info={"id": "admin", "role": "admin"},
+                    db=db,
+                )
+                self.assertEqual(retry_res["status"], "success")
+                db.expire_all()
+                self.assertEqual(db.query(self.doc_models.DocumentDB).filter_by(id="tb-obs-09").first().worker_status, "queued")
+                self.assertEqual(db.query(self.doc_models.WorkerUpgradeJobDB).filter_by(id=job.id).first().status, "pending")
+            finally:
+                db.close()
+
+    def test_10_worker_gpu_kernel_and_ocr_sanity_gate(self) -> None:
+        if not (_has_real_pkg("PIL", "Image") and _HAS_HTTPX):
+            self.skipTest("PIL + httpx required to load quizgen_worker module")
+        import importlib.util
+        import types
+
+        w_path = ROOT_DIR / "services" / "document-service" / "src" / "worker_kit" / "quizgen_worker.py"
+        spec = importlib.util.spec_from_file_location("quizgen_worker_mod_t10", str(w_path))
+        qw = importlib.util.module_from_spec(spec)
+        assert spec and spec.loader
+        spec.loader.exec_module(qw)
+
+        # 1. Zero-tensor Paddle CUDA runtime (e.g. Pascal SM 6.1) must fall back safely to CPU
+        class _FakeTensor:
+            def __init__(self, v: float) -> None:
+                self._v = v
+
+            def __add__(self, other: "_FakeTensor") -> "_FakeTensor":
+                return _FakeTensor(self._v + other._v)
+
+            def sum(self) -> "_FakeTensor":
+                return self
+
+            def item(self) -> float:
+                return self._v
+
+        fake_paddle = types.SimpleNamespace(
+            device=types.SimpleNamespace(
+                is_compiled_with_cuda=lambda: True,
+                cuda=types.SimpleNamespace(get_device_capability=lambda: (6, 1)),
+            ),
+            set_device=lambda d: None,
+            ones=lambda shape: _FakeTensor(0.0),
+        )
+        with (
+            patch.dict(sys.modules, {"paddle": fake_paddle}),
+            patch.object(qw, "_PADDLE_CUDA_RUNTIME_CHECKED", None),
+            patch.object(qw, "_detect_nvidia_gpu", return_value=("NVIDIA GeForce GTX 1050 Ti", "581.57", 4096)),
+        ):
+            ok, reason = qw._get_paddle_cuda_runtime_status()
+            self.assertFalse(ok)
+            self.assertIn("6.1", reason)
+            hw = qw.detect_hardware_profile(prefer_gpu=True, worker_token="qgw_tok")
+            self.assertEqual(hw["device_type"], "cpu")
+            self.assertIn("CPU fallback", str(hw["gpu_name"]))
+
+        # 2. OCR sanity gate must reject gibberish and trigger CPU fallback in OcrEngineManager
+        class _FakeEngine:
+            def __init__(self, device: str = "cpu", **kwargs: object) -> None:
+                self.device = device
+
+            def predict(self, arr: object) -> list:
+                if self.device.startswith("gpu"):
+                    return [{"rec_texts": ["縣迹桑äん"], "rec_scores": [0.9]}]
+                return [{"rec_texts": ["QuizGen 2026"], "rec_scores": [0.98]}]
+
+        fake_paddleocr_mod = types.SimpleNamespace(PaddleOCR=_FakeEngine, LayoutDetection=object)
+        with (
+            patch.dict(sys.modules, {"paddleocr": fake_paddleocr_mod}),
+            patch.object(qw, "_get_paddle_cuda_runtime_status", return_value=(True, "")),
+            patch.object(qw, "_prepare_bgr_for_inference", return_value=(b"fake-arr", 1.0, 1.0)),
+        ):
+            mgr = qw.OcrEngineManager(use_gpu=True, enable_latex=False)
+            eng = mgr.get_paddle_ocr("vi")
+            self.assertIsNotNone(eng)
+            self.assertEqual(eng.device, "cpu")
+            self.assertTrue(mgr._force_paddle_cpu)
+            self.assertFalse(mgr._can_use_paddle_gpu())
+
+    def test_11_latex_contract_and_figure_label_cleanup(self) -> None:
+        if not (_has_real_pkg("PIL", "Image") and _HAS_HTTPX):
+            self.skipTest("PIL + httpx required to load quizgen_worker module")
+        import importlib.util
+
+        w_path = ROOT_DIR / "services" / "document-service" / "src" / "worker_kit" / "quizgen_worker.py"
+        spec = importlib.util.spec_from_file_location("quizgen_worker_mod_t11", str(w_path))
+        qw = importlib.util.module_from_spec(spec)
+        assert spec and spec.loader
+        spec.loader.exec_module(qw)
+
+        # Runaway repetition, unbalanced braces, and mojibake must be rejected
+        self.assertIsNone(qw._validate_latex_formula("\\mathbb{E}=\\operatorname{PT}(n=1 n=1 n=1 n=1 n=1)"))
+        self.assertIsNone(qw._validate_latex_formula("\\frac{a}{b"))
+        self.assertIsNone(qw._validate_latex_formula("x \\"))
+        self.assertIsNone(qw._validate_latex_formula("十 a+b"))
+        self.assertEqual(qw._validate_latex_formula("$$\\Delta G = \\Delta H - T\\Delta S$$"), "$\\Delta G = \\Delta H - T\\Delta S$")
+        self.assertEqual(qw._validate_latex_formula("E = mc^2"), "$E = mc^2$")
+        # Repeated RapidLaTeXOCR \boldmath hallucination must be rejected; mild syntax slips repaired cleanly
+        self.assertIsNone(
+            qw._validate_latex_formula(
+                r"\mathrm{V=-\nabla\\frac{dC_{A}}{d t}=+\frac{1}{\mathrm{\boldmath{\bf{\nabla}}}}=+\frac{1}{\mathrm{\boldmath{\boldmath{C_{D}}}}}}"
+            )
+        )
+        self.assertEqual(qw._validate_latex_formula(r"\\frac{\partialC_{A}}{dt}"), r"$\frac{\partial C_{A}}{dt}$")
+
+        # Chunker must not collide Hình minh họa #5 with #50
+        TextChunker = importlib.import_module("services.document-service.src.chunker").TextChunker
+        chs = [
+            {"page_number": 1, "text": "[HÌNH VẼ: Hình minh họa #50]", "images": []},
+            {"page_number": 1, "text": "[HÌNH VẼ: Hình minh họa #5]", "images": []},
+        ]
+        TextChunker.assign_images_to_chunks(chs, {1: [{"caption": "Hình minh họa #5"}]})
+        self.assertEqual(len(chs[0]["images"]), 0)
+        self.assertEqual(len(chs[1]["images"]), 1)
+
+        # DOCX _extract_docx_ordered_media_slots must ignore <mc:Fallback> duplicate images
+        import io, zipfile
+        from PIL import Image
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as dz:
+            im = Image.new("RGB", (180, 120), color=(240, 248, 255))
+            ib = io.BytesIO()
+            im.save(ib, format="PNG")
+            dz.writestr("word/media/image1.png", ib.getvalue())
+            dz.writestr(
+                "word/_rels/document.xml.rels",
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/>'
+                '</Relationships>',
+            )
+            dz.writestr(
+                "word/document.xml",
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
+                'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" '
+                'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+                'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+                'xmlns:v="urn:schemas-microsoft-com:vml">'
+                '<w:body><w:p><w:r><mc:AlternateContent>'
+                '<mc:Choice Requires="wps"><w:drawing><a:blip r:embed="rId1"/></w:drawing></mc:Choice>'
+                '<mc:Fallback><w:pict><v:shape><v:imagedata r:id="rId1"/></v:shape></w:pict></mc:Fallback>'
+                '</mc:AlternateContent></w:r></w:p></w:body></w:document>',
+            )
+        dedup_slots = self.bundle_builder._extract_docx_ordered_media_slots(buf.getvalue())
+        self.assertEqual(len(dedup_slots), 1)
+
+        # Figure label cleanup must drop lone CJK/symbol noise and deduplicate tokens
+        cleaned = qw._clean_figure_labels("十, ▶, NO, O3, NO, O3, ▭, Activation energy")
+        self.assertEqual(cleaned, "NO, O3, Activation energy")
+
+        # OCR quality guard rejects replacement/box corruption when clean digital hint exists
+        hint = "Chương 7: Động hóa học và các yếu tố ảnh hưởng đến tốc độ phản ứng hóa học cơ bản."
+        self.assertFalse(qw._passes_ocr_quality_contract("Ch-ng 7: ▭t=o ▭t ãkã " + hint, hint))
+        self.assertTrue(qw._passes_ocr_quality_contract("Chương 7: Động hóa học và cân bằng hóa học tốc độ phản ứng.", hint))
+
+    def test_12_clean_digital_pdf_preserved_and_full_page_nsfw_audited(self) -> None:
+        if not (_HAS_FASTAPI and _HAS_PIL and _HAS_FITZ):
+            self.skipTest("FastAPI + PIL + PyMuPDF required for digital PDF & full-page audit test")
+        from PIL import Image, ImageDraw
+        import importlib.util
+        import fitz
+
+        # 1) Clean digital PDF with math symbols (ΔG = ΔH - TΔS) must stay figure_and_formula_augment, NOT full_page_replace
+        pdf_doc = fitz.open()
+        pg = pdf_doc.new_page()
+        pg.insert_text(
+            (50, 80),
+            "Chuong 7: Dong hoa hoc. Dieu kien de phan ung dien ra tu nhien: dG = dH - T*dS < 0.\n"
+            "Toc do phan ung phu thuoc nong do, nhiet do, ap suat va chat xuc tac trong binh.",
+        )
+        pdf_bytes = pdf_doc.tobytes()
+        pdf_doc.close()
+
+        pages_in = [{"page_number": 1, "text": "Chuong 7: Dong hoa hoc. Dieu kien de phan ung dien ra tu nhien: dG = dH - T*dS < 0. Toc do phan ung phu thuoc nong do, nhiet do, ap suat.", "images": []}]
+        with patch("services.document-service.src.pdf_semantic_helper.assess_page_selective_vision_need", return_value=True):
+            raw_slots, slots = self.bundle_builder._extract_pdf_hard_page_slots(pdf_bytes, pages_in)
+        if slots:
+            self.assertEqual(slots[0]["mode"], "figure_and_formula_augment")
+            self.assertNotEqual(raw_slots[0]["text"].strip(), "[[MEDIA_SLOT:pdf_p_0001]]")
+
+        # 2) apply_worker_patch_to_slots strips legacy duplicate diagram keyword dumps & arrow noise
+        cleaned_lbl = self.bundle_builder._clean_figure_labels("十, Stability, NO, O3, NO, O3, ←ree")
+        self.assertEqual(cleaned_lbl, "Stability, NO, O3, ree")
+
+        # 3) Worker process_bundle_zip emits audit/{sid}_page.jpg even if LayoutDetection finds 0 figures
+        if _HAS_HTTPX:
+            w_path = ROOT_DIR / "services" / "document-service" / "src" / "worker_kit" / "quizgen_worker.py"
+            spec = importlib.util.spec_from_file_location("quizgen_worker_mod_t12", str(w_path))
+            qw = importlib.util.module_from_spec(spec)
+            assert spec and spec.loader
+            spec.loader.exec_module(qw)
+
+            im = Image.new("RGB", (600, 800), (245, 210, 195))
+            buf = io.BytesIO()
+            im.save(buf, format="PNG")
+            zbuf = io.BytesIO()
+            with zipfile.ZipFile(zbuf, "w") as zf:
+                zf.writestr("slots/pdf_p_0001.png", buf.getvalue())
+                zf.writestr("manifest.json", json.dumps({
+                    "documentId": "doc-audit-12",
+                    "runId": "run-12",
+                    "scanLanguage": "vi",
+                    "totalSlots": 1,
+                    "slots": [{
+                        "slotId": "pdf_p_0001",
+                        "kind": "pdf_page",
+                        "mode": "full_page_replace",
+                        "ext": "png",
+                        "file": "slots/pdf_p_0001.png",
+                        "pageNumber": 1,
+                    }],
+                }))
+
+            class _StubMgr:
+                def get_paddle_ocr(self, lang="vi"): return None
+                def get_vietocr(self): return None
+                def get_latex_ocr(self): return None
+                def get_layout_detector(self): return None
+
+            import threading
+            out_zip = qw.process_bundle_zip(zbuf.getvalue(), _StubMgr(), threading.Event(), lambda p, s: None)
+            with zipfile.ZipFile(io.BytesIO(out_zip)) as rz:
+                self.assertIn("audit/pdf_p_0001_page.jpg", rz.namelist())
+                self.assertGreater(len(rz.read("audit/pdf_p_0001_page.jpg")), 200)
 
 
 if __name__ == "__main__":

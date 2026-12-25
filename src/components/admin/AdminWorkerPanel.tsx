@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Cpu,
   Download,
+  Eye,
   KeyRound,
   Loader2,
   RefreshCw,
@@ -12,8 +13,12 @@ import {
   ShieldOff,
   Sliders,
   Sparkles,
+  Trash2,
 } from 'lucide-react';
-import apiClient, { API_BASE, buildApiUrl } from '../../services/apiClient';
+import apiClient, { API_BASE, buildApiUrl, resolveApiUrl } from '../../services/apiClient';
+import { TextbookFile } from '../../types';
+import { downloadFileSafely } from '../../utils/fileDownloadHelper';
+import { normalizeVietnameseLegacyFont } from '../../utils/vietnameseFontUtils';
 import {
   broadcastSystemConfig,
   DEFAULT_UPLOAD_POLICY,
@@ -23,6 +28,10 @@ import {
   SystemOperationalConfig,
   UploadPolicyConfig,
 } from '../../utils/systemConfig';
+import { DocumentPreviewModal } from '../DocumentPreviewModal';
+import { ChunkReaderItem, InspectChunksModal } from '../textbook/InspectChunksModal';
+import { formatWorkerDateTime, parseDocumentChunksPayload } from '../textbook/WorkerStatusBadge';
+import { AdminWorkerJobsTable, WorkerRecentJobItem } from './AdminWorkerJobsTable';
 
 type WorkerModerationFields = UploadPolicyConfig['moderation'] & {
   worker_dispatch_enabled?: boolean;
@@ -52,7 +61,9 @@ interface WorkerNodeItem {
   vramMb: number;
   cpuCores: number;
   status: 'online' | 'offline';
+  tokenId?: string | null;
   currentJobId?: string | null;
+  currentDocId?: string | null;
   currentDocName?: string | null;
   currentProgress: number;
   processedCount: number;
@@ -67,17 +78,21 @@ interface WorkerTokenItem {
   createdBy?: string | null;
   createdAt?: string | null;
   lastUsedAt?: string | null;
+  activeNodesCount?: number;
 }
 
 interface WorkerClusterResponse {
   onlineWorkers: number;
+  offlineWorkers?: number;
   queueSummary: {
     pending: number;
     processing: number;
     completed: number;
+    failed?: number;
   };
   nodes: WorkerNodeItem[];
   tokens: WorkerTokenItem[];
+  recentJobs?: WorkerRecentJobItem[];
 }
 
 export interface AdminWorkerPanelProps {
@@ -90,6 +105,20 @@ export const AdminWorkerPanel: React.FC<AdminWorkerPanelProps> = ({ onShowToast 
   const [downloadingKit, setDownloadingKit] = useState(false);
   const [tokenNameInput, setTokenNameInput] = useState('Máy trạm GPU Worker');
   const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [clearingOffline, setClearingOffline] = useState(false);
+  const [busyJobId, setBusyJobId] = useState<string | null>(null);
+
+  // Reader modal state (xem trực tiếp nội dung mới cập nhật ngay từ Admin Worker)
+  const [inspectingBook, setInspectingBook] = useState<TextbookFile | null>(null);
+  const [isFetchingChunks, setIsFetchingChunks] = useState(false);
+  const [inspectingChunks, setInspectingChunks] = useState<string[]>([]);
+  const [inspectingChunkItems, setInspectingChunkItems] = useState<ChunkReaderItem[]>([]);
+  const [originalPreviewFile, setOriginalPreviewFile] = useState<{
+    url: string;
+    name: string;
+    size?: string;
+    type: string;
+  } | null>(null);
 
   // Distributed Worker Config state
   const [workerDispatchEnabled, setWorkerDispatchEnabled] = useState<boolean>(() => {
@@ -269,9 +298,95 @@ export const AdminWorkerPanel: React.FC<AdminWorkerPanelProps> = ({ onShowToast 
     }
   };
 
+  const handleClearOfflineNodes = async () => {
+    setClearingOffline(true);
+    try {
+      const res = await apiClient.delete<{ removedCount?: number; message?: string }>('/documents/worker/admin/nodes/offline');
+      onShowToast?.('success', 'Đã dọn máy Offline', res?.message || `Đã xóa ${res?.removedCount ?? 0} máy trạm offline cũ.`);
+      await loadStatus(true);
+    } catch (err: any) {
+      onShowToast?.('error', 'Dọn máy thất bại', err?.message || 'Không thể xóa danh sách máy offline.');
+    } finally {
+      setClearingOffline(false);
+    }
+  };
+
+  const openDocumentPreview = async (
+    docId: string,
+    fallbackName: string,
+    fallbackPages = 0,
+    fallbackChapters = 0,
+    fallbackWorkerStatus = 'none',
+    fallbackCompletedAt?: string | null,
+    fallbackProgress?: number
+  ) => {
+    const initialBook: TextbookFile = {
+      id: docId,
+      name: normalizeVietnameseLegacyFont(fallbackName || docId),
+      size: '—',
+      totalPages: fallbackPages,
+      chaptersCount: fallbackChapters,
+      status: 'ready',
+      progress: 100,
+      uploadedAt: '',
+      workerStatus: fallbackWorkerStatus,
+      workerProgress: fallbackProgress,
+      workerCompletedAt: fallbackCompletedAt || undefined,
+    };
+    setInspectingBook(initialBook);
+    setIsFetchingChunks(true);
+    setInspectingChunks([]);
+    setInspectingChunkItems([]);
+    try {
+      const res = await apiClient.get<any>(`/documents/${docId}/chunks?limit=200`);
+      const parsed = parseDocumentChunksPayload(res);
+      setInspectingChunkItems(parsed.items);
+      setInspectingChunks(parsed.items.map((it) => it.text));
+      if (Object.keys(parsed.patchedMeta).length > 0) {
+        setInspectingBook((prev) => (prev && prev.id === docId ? { ...prev, ...parsed.patchedMeta } : prev));
+      }
+    } catch (err: any) {
+      onShowToast?.(
+        'warning',
+        'Chưa mở được nội dung sách',
+        err?.message || 'Giáo trình này chưa có đoạn trích hoặc vừa bị thu hồi.'
+      );
+    } finally {
+      setIsFetchingChunks(false);
+    }
+  };
+
+  const handleCancelJob = async (job: WorkerRecentJobItem) => {
+    setBusyJobId(job.id);
+    try {
+      const res = await apiClient.post<{ message?: string }>(`/documents/worker/admin/jobs/${job.id}/cancel`, {});
+      onShowToast?.('info', 'Đã hủy tác vụ Worker', res?.message || `Đã hủy job ${job.documentName}.`);
+      await loadStatus(true);
+    } catch (err: any) {
+      onShowToast?.('error', 'Không hủy được tác vụ', err?.message || 'Lỗi khi hủy tác vụ Worker.');
+    } finally {
+      setBusyJobId(null);
+    }
+  };
+
+  const handleRetryJob = async (job: WorkerRecentJobItem) => {
+    setBusyJobId(job.id);
+    try {
+      const res = await apiClient.post<{ message?: string }>(`/documents/worker/admin/jobs/${job.id}/retry`, {});
+      onShowToast?.('success', 'Đã đưa vào hàng đợi', res?.message || `Đã xếp lại ${job.documentName} cho Worker.`);
+      await loadStatus(true);
+    } catch (err: any) {
+      onShowToast?.('error', 'Không chạy lại được', err?.message || 'Lỗi khi đưa job trở lại hàng đợi.');
+    } finally {
+      setBusyJobId(null);
+    }
+  };
+
   const nodes = cluster?.nodes || [];
+  const offlineNodesCount = nodes.filter((n) => n.status === 'offline').length;
   const tokens = (cluster?.tokens || []).filter((t) => t.isActive);
-  const qSum = cluster?.queueSummary || { pending: 0, processing: 0, completed: 0 };
+  const recentJobs = cluster?.recentJobs || [];
+  const qSum = cluster?.queueSummary || { pending: 0, processing: 0, completed: 0, failed: 0 };
 
   return (
     <div
@@ -363,10 +478,25 @@ export const AdminWorkerPanel: React.FC<AdminWorkerPanelProps> = ({ onShowToast 
 
       {/* Danh sách máy trạm */}
       <div className="space-y-2">
-        <h4 className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-          <Server className="w-3.5 h-3.5 text-[#008689]" />
-          <span>Máy trạm kết nối ({nodes.length})</span>
-        </h4>
+        <div className="flex items-center justify-between gap-2">
+          <h4 className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+            <Server className="w-3.5 h-3.5 text-[#008689]" />
+            <span>Máy trạm kết nối ({nodes.length})</span>
+          </h4>
+          {offlineNodesCount > 0 && (
+            <button
+              type="button"
+              data-testid="admin-worker-clear-offline-btn"
+              disabled={clearingOffline}
+              onClick={() => void handleClearOfflineNodes()}
+              className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 text-[11px] font-semibold text-slate-600 hover:text-rose-700 inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+              title="Xóa các thẻ máy trạm cũ đã ngắt kết nối"
+            >
+              <Trash2 className="w-3 h-3" />
+              <span>Dọn máy Offline ({offlineNodesCount})</span>
+            </button>
+          )}
+        </div>
         {nodes.length === 0 ? (
           <div className="p-4 rounded-xl border border-dashed border-slate-200 text-center text-xs text-slate-400">
             Chưa có máy trạm Worker nào kết nối. Bấm &ldquo;Tải gói Worker (.zip)&rdquo; phía trên để chạy trên máy cá nhân hoặc GPU workstation.
@@ -378,10 +508,10 @@ export const AdminWorkerPanel: React.FC<AdminWorkerPanelProps> = ({ onShowToast 
                 key={node.id}
                 className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/60 flex items-center justify-between gap-3"
               >
-                <div className="space-y-1 min-w-0">
+                <div className="space-y-1.5 min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <span
-                      className={`w-2 h-2 rounded-full ${
+                      className={`w-2 h-2 rounded-full shrink-0 ${
                         node.status === 'online' ? 'bg-emerald-500' : 'bg-slate-300'
                       }`}
                     />
@@ -389,20 +519,55 @@ export const AdminWorkerPanel: React.FC<AdminWorkerPanelProps> = ({ onShowToast 
                     <span className="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-mono font-bold text-[#008689]">
                       {node.deviceType.toUpperCase()}
                     </span>
+                    <span className="text-[10px] text-slate-400 font-mono truncate">{node.id}</span>
                   </div>
                   <p className="text-[11px] text-slate-600 truncate">
                     {node.gpuName
                       ? `${node.gpuName} (${node.vramMb} MB VRAM)`
                       : `${node.cpuCores} nhân CPU`}{' '}
                     • Đã xử lý {node.processedCount} cuốn
+                    {node.status === 'offline' && node.lastHeartbeatAt
+                      ? ` • Tắt lúc ${formatWorkerDateTime(node.lastHeartbeatAt)}`
+                      : ''}
                   </p>
                   {node.currentDocName && (
-                    <p className="text-[11px] font-semibold text-blue-700 flex items-center gap-1 truncate">
-                      <Sparkles className="w-3 h-3 shrink-0" />
-                      <span>
-                        Đang chạy: {node.currentDocName} ({node.currentProgress}%)
-                      </span>
-                    </p>
+                    <div className="space-y-1 pt-0.5">
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-blue-700">
+                        <span className="inline-flex items-center gap-1 min-w-0 truncate">
+                          <Sparkles className="w-3 h-3 shrink-0" />
+                          <span className="truncate">
+                            Đang chạy: {node.currentDocName} ({node.currentProgress}%)
+                          </span>
+                        </span>
+                        {node.currentDocId && (
+                          <button
+                            type="button"
+                            data-testid={`admin-worker-node-preview-btn-${node.id}`}
+                            onClick={() =>
+                              void openDocumentPreview(
+                                node.currentDocId!,
+                                node.currentDocName!,
+                                0,
+                                0,
+                                'processing',
+                                null,
+                                node.currentProgress
+                              )
+                            }
+                            className="shrink-0 text-[10.5px] font-bold text-[#008689] hover:underline inline-flex items-center gap-0.5 cursor-pointer"
+                          >
+                            <Eye className="w-3 h-3" />
+                            <span>Xem</span>
+                          </button>
+                        )}
+                      </div>
+                      <div className="w-full bg-slate-200/70 h-1.5 rounded-full overflow-hidden">
+                        <div
+                          className="bg-blue-600 h-1.5 rounded-full transition-all duration-300"
+                          style={{ width: `${Math.max(5, Math.min(100, node.currentProgress || 5))}%` }}
+                        />
+                      </div>
+                    </div>
                   )}
                 </div>
               </div>
@@ -418,30 +583,68 @@ export const AdminWorkerPanel: React.FC<AdminWorkerPanelProps> = ({ onShowToast 
             <KeyRound className="w-3.5 h-3.5 text-amber-600" />
             <span>Token xác thực đang bật ({tokens.length})</span>
           </h4>
-          <div className="flex flex-wrap gap-2">
-            {tokens.map((t) => (
-              <div
-                key={t.id}
-                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px]"
-              >
-                <span className="font-bold text-slate-800">{t.name}</span>
-                <span className="font-mono text-slate-400">{t.tokenPrefix}</span>
-                <button
-                  type="button"
-                  data-testid={`admin-worker-revoke-token-btn-${t.id}`}
-                  disabled={revokingId === t.id}
-                  onClick={() => void handleRevokeToken(t.id)}
-                  className="text-rose-600 hover:text-rose-700 font-bold inline-flex items-center gap-0.5 cursor-pointer disabled:opacity-50"
-                  title="Thu hồi Token này để ngắt kết nối máy trạm"
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {tokens.map((t) => {
+              const isBusyTok = (t.activeNodesCount || 0) > 0;
+              return (
+                <div
+                  key={t.id}
+                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-[11px]"
                 >
-                  <ShieldOff className="w-3 h-3" />
-                  <span>Thu hồi</span>
-                </button>
-              </div>
-            ))}
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`w-2 h-2 rounded-full shrink-0 ${
+                          isBusyTok ? 'bg-emerald-500' : 'bg-slate-300'
+                        }`}
+                      />
+                      <span className="font-bold text-slate-800 truncate">{t.name}</span>
+                      <span className="font-mono text-slate-400 text-[10px]">{t.tokenPrefix}</span>
+                    </div>
+                    <p className="text-[10px] text-slate-500 truncate">
+                      {isBusyTok
+                        ? `Đang kết nối (${t.activeNodesCount} máy)`
+                        : t.lastUsedAt
+                          ? `Rảnh • Dùng cuối: ${formatWorkerDateTime(t.lastUsedAt)}`
+                          : 'Chưa từng kết nối • Có thể thu hồi'}
+                    </p>
+                    <p className="text-[9.5px] text-slate-400">Tạo lúc: {formatWorkerDateTime(t.createdAt)}</p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid={`admin-worker-revoke-token-btn-${t.id}`}
+                    disabled={revokingId === t.id}
+                    onClick={() => void handleRevokeToken(t.id)}
+                    className="shrink-0 px-2 py-1 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 text-rose-600 hover:text-rose-700 font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    title="Thu hồi Token này để ngắt kết nối máy trạm"
+                  >
+                    <ShieldOff className="w-3 h-3" />
+                    <span>Thu hồi</span>
+                  </button>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
+
+      <AdminWorkerJobsTable
+        jobs={recentJobs}
+        busyJobId={busyJobId}
+        onPreviewDocument={(job) =>
+          void openDocumentPreview(
+            job.documentId,
+            job.documentName,
+            job.documentTotalPages || 0,
+            job.documentChaptersCount || 0,
+            job.workerStatus || (job.status === 'completed' ? 'completed' : 'none'),
+            job.completedAt,
+            job.progress
+          )
+        }
+        onCancelJob={(job) => void handleCancelJob(job)}
+        onRetryJob={(job) => void handleRetryJob(job)}
+      />
 
       {/* Cấu hình Luồng Worker & Xử lý Phân tán */}
       <div className="pt-3 border-t border-slate-100 space-y-3">
@@ -564,6 +767,50 @@ export const AdminWorkerPanel: React.FC<AdminWorkerPanelProps> = ({ onShowToast 
           </label>
         </div>
       </div>
+
+      {inspectingBook && (
+        <InspectChunksModal
+          inspectingBook={inspectingBook}
+          onClose={() => setInspectingBook(null)}
+          isFetchingChunks={isFetchingChunks}
+          inspectingChunks={inspectingChunks}
+          inspectingChunkItems={inspectingChunkItems}
+          onRefresh={() =>
+            void openDocumentPreview(
+              inspectingBook.id,
+              inspectingBook.name,
+              inspectingBook.totalPages,
+              inspectingBook.chaptersCount,
+              inspectingBook.workerStatus || 'none',
+              inspectingBook.workerCompletedAt,
+              inspectingBook.workerProgress
+            )
+          }
+          onViewOriginal={(doc) => {
+            const lower = (doc.name || '').toLowerCase();
+            setOriginalPreviewFile({
+              url: resolveApiUrl(`/api/v1/documents/${doc.id}/download?inline=true`),
+              name: doc.name,
+              size: doc.totalPages ? `${doc.totalPages} trang` : undefined,
+              type: lower.endsWith('.pdf') ? 'pdf' : lower.endsWith('.docx') || lower.endsWith('.doc') ? 'docx' : 'file',
+            });
+          }}
+        />
+      )}
+
+      {originalPreviewFile && (
+        <DocumentPreviewModal
+          isOpen={Boolean(originalPreviewFile)}
+          fileUrl={originalPreviewFile.url}
+          fileName={originalPreviewFile.name}
+          fileSize={originalPreviewFile.size}
+          fileType={originalPreviewFile.type}
+          onClose={() => setOriginalPreviewFile(null)}
+          onDownload={() => {
+            void downloadFileSafely(originalPreviewFile.name, originalPreviewFile.url, onShowToast);
+          }}
+        />
+      )}
     </div>
   );
 };

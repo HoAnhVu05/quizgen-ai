@@ -2290,6 +2290,43 @@ async def upload_document(
     return _build_upload_accepted_payload(fin, filename, user_id)
 
 
+def _latest_worker_job_map(db: Session, doc_ids: List[str]) -> Dict[str, WorkerUpgradeJobDB]:
+    """Lấy bản ghi WorkerUpgradeJobDB mới nhất cho mỗi document_id để đồng bộ trạng thái nâng cấp lên UI."""
+    if not doc_ids:
+        return {}
+    rows = (
+        db.query(WorkerUpgradeJobDB)
+        .filter(WorkerUpgradeJobDB.document_id.in_(doc_ids))
+        .order_by(WorkerUpgradeJobDB.created_at.desc())
+        .all()
+    )
+    out: Dict[str, WorkerUpgradeJobDB] = {}
+    for row in rows:
+        if row.document_id and row.document_id not in out:
+            out[row.document_id] = row
+    return out
+
+
+def _serialize_worker_fields(doc: DocumentDB, latest_job: Optional[WorkerUpgradeJobDB] = None) -> Dict[str, Any]:
+    w_status = getattr(doc, "worker_status", None) or "none"
+    w_prog: Optional[int] = None
+    w_stage: Optional[str] = None
+    w_completed_at: Optional[str] = None
+    if latest_job is not None:
+        w_prog = int(latest_job.progress or 0)
+        w_stage = latest_job.stage
+        if latest_job.completed_at:
+            w_completed_at = latest_job.completed_at.isoformat()
+    elif w_status == "completed":
+        w_prog = 100
+    return {
+        "workerStatus": w_status,
+        "workerProgress": w_prog,
+        "workerStage": w_stage,
+        "workerCompletedAt": w_completed_at,
+    }
+
+
 @app.get("/{document_id}/progress")
 @app.get("/progress/{document_id}")
 @app.get("/documents/{document_id}/progress", tags=["quanta_tool"])
@@ -2297,6 +2334,8 @@ def get_document_progress(document_id: str, db: Session = Depends(get_db)):
     doc = db.execute(select(DocumentDB).filter_by(id=document_id)).scalar_one_or_none()
     if not doc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy giáo trình.")
+    latest_job = _latest_worker_job_map(db, [doc.id]).get(doc.id)
+    w_fields = _serialize_worker_fields(doc, latest_job)
     if doc.status == "ready":
         return {
             "documentId": doc.id,
@@ -2310,6 +2349,7 @@ def get_document_progress(document_id: str, db: Session = Depends(get_db)):
             "chapters_count": doc.chapters_count,
             "errorMessage": None,
             "ocrMeta": _parse_ocr_meta(getattr(doc, "ocr_meta_json", None)),
+            **w_fields,
         }
     if doc.status in ("error", "cancelled"):
         return {
@@ -3028,8 +3068,10 @@ def list_documents(
         else:
             query = query.filter(~DocumentDB.status.in_(["quarantined", "appealing", "rejected_final"]))
 
+    eff_limit = limit if isinstance(limit, int) and not isinstance(limit, bool) else None
     q_ordered = query.order_by(DocumentDB.created_at.desc())
-    docs = q_ordered.limit(limit).all() if limit is not None else q_ordered.all()
+    docs = q_ordered.limit(eff_limit).all() if eff_limit is not None else q_ordered.all()
+    worker_job_map = _latest_worker_job_map(db, [d.id for d in docs])
     return [
         {
             "id": d.id,
@@ -3065,6 +3107,7 @@ def list_documents(
             "isActiveVersion": bool(getattr(d, "is_active_version", 1)),
             "versionNote": getattr(d, "version_note", None) or "",
             "ocrMeta": _parse_ocr_meta(getattr(d, "ocr_meta_json", None)),
+            **_serialize_worker_fields(d, worker_job_map.get(d.id)),
             "uploadedAt": d.created_at.strftime("%d/%m/%Y, %H:%M") if d.created_at else "Hôm nay"
         }
         for d in docs
@@ -3949,9 +3992,16 @@ def get_document_chunks(
 
     total_matched = query.count()
     chunks = query.order_by(DocumentChunkDB.page_number.asc(), DocumentChunkDB.id.asc()).offset(offset).limit(limit).all()
+    latest_job = _latest_worker_job_map(db, [document_id]).get(document_id)
+    w_fields = _serialize_worker_fields(doc, latest_job)
 
     return {
         "documentId": document_id,
+        "documentName": doc.name,
+        "totalPages": int(doc.total_pages or 0),
+        "chaptersCount": int(doc.chapters_count or 0),
+        "updatedAt": doc.updated_at.isoformat() if getattr(doc, "updated_at", None) else None,
+        **w_fields,
         "totalChunks": total_matched,
         "returnedChunks": len(chunks),
         "limit": limit,

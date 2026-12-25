@@ -360,6 +360,42 @@ class CreateWorkerTokenRequest(BaseModel):
     name: str = Field(default="Máy trạm GPU Worker", min_length=2, max_length=120)
 
 
+_STAGE_LABELS_VI = {
+    "queued": "Đang chờ máy trạm nhận",
+    "claimed_by_worker": "Máy trạm đã nhận việc",
+    "downloading_bundle": "Đang tải gói ảnh/trang từ máy chủ",
+    "loading_ocr_model": "Đang nạp model PaddleOCR",
+    "loading_latex_model": "Đang nạp model RapidLaTeXOCR",
+    "loading_layout_model": "Đang nạp model PP-DocLayout",
+    "uploading_results": "Đang gửi kết quả & đồng bộ RAG",
+    "upgraded_ready": "Đã nâng cấp OCR/LaTeX & RAG xong",
+    "requeued_after_lease_expiry": "Đã trả về hàng đợi do rớt kết nối",
+    "cancelled_by_user": "Đã hủy theo yêu cầu",
+    "cancelled_by_admin": "Admin đã hủy tác vụ",
+    "revoked_on_worker_moderation": "Thu hồi do vi phạm kiểm duyệt hậu kiểm",
+}
+
+
+def _format_worker_stage_vi(stage: Optional[str], status: str) -> str:
+    """Chuyển mã stage kỹ thuật sang mô tả tiếng Việt dễ đọc trên Admin."""
+    clean = str(stage or "").strip()
+    if clean in _STAGE_LABELS_VI:
+        return _STAGE_LABELS_VI[clean]
+    if clean.startswith("slot_"):
+        parts = clean.split("_")
+        if len(parts) == 3 and parts[1].isdigit() and parts[2].isdigit():
+            return f"Đang xử lý ảnh/trang {parts[1]}/{parts[2]}"
+    if status == "completed":
+        return "Đã nâng cấp OCR/LaTeX & RAG xong"
+    if status == "pending":
+        return "Đang chờ máy trạm nhận"
+    if status == "failed":
+        return "Xử lý thất bại"
+    if status == "cancelled":
+        return "Đã hủy"
+    return clean or status
+
+
 @router.get("/worker/admin/status")
 @router.get("/documents/worker/admin/status")
 def get_worker_cluster_status(
@@ -376,10 +412,16 @@ def get_worker_cluster_status(
     nodes = db.query(WorkerNodeDB).order_by(WorkerNodeDB.last_heartbeat_at.desc()).all()
     serialized_nodes = []
     online_count = 0
+    offline_count = 0
+    active_token_node_counts: Dict[str, int] = {}
     for n in nodes:
         is_online = bool(n.last_heartbeat_at and n.last_heartbeat_at >= cutoff and n.status != "offline")
         if is_online:
             online_count += 1
+            if n.token_id:
+                active_token_node_counts[n.token_id] = active_token_node_counts.get(n.token_id, 0) + 1
+        else:
+            offline_count += 1
         serialized_nodes.append({
             "id": n.id,
             "hostname": n.hostname,
@@ -388,6 +430,7 @@ def get_worker_cluster_status(
             "vramMb": int(n.vram_mb or 0),
             "cpuCores": int(n.cpu_cores or 1),
             "status": "online" if is_online else "offline",
+            "tokenId": n.token_id,
             "currentJobId": n.current_job_id if is_online else None,
             "currentDocId": n.current_doc_id if is_online else None,
             "currentDocName": n.current_doc_name if is_online else None,
@@ -406,28 +449,43 @@ def get_worker_cluster_status(
             "createdBy": t.created_by,
             "createdAt": t.created_at.isoformat() if t.created_at else None,
             "lastUsedAt": t.last_used_at.isoformat() if t.last_used_at else None,
+            "activeNodesCount": int(active_token_node_counts.get(t.id, 0)),
         }
         for t in tokens
     ]
 
-    jobs = db.query(WorkerUpgradeJobDB).order_by(WorkerUpgradeJobDB.updated_at.desc()).limit(30).all()
+    jobs = db.query(WorkerUpgradeJobDB).order_by(WorkerUpgradeJobDB.updated_at.desc()).limit(50).all()
     doc_ids = list({j.document_id for j in jobs if j.document_id})
-    doc_names: Dict[str, str] = {}
+    doc_meta_map: Dict[str, Dict[str, Any]] = {}
     if doc_ids:
-        for d in db.query(DocumentDB.id, DocumentDB.name).filter(DocumentDB.id.in_(doc_ids)).all():
-            doc_names[d[0]] = d[1]
+        for d in db.query(
+            DocumentDB.id,
+            DocumentDB.name,
+            DocumentDB.total_pages,
+            DocumentDB.chapters_count,
+            DocumentDB.worker_status,
+        ).filter(DocumentDB.id.in_(doc_ids)).all():
+            doc_meta_map[d[0]] = {
+                "name": d[1],
+                "totalPages": int(d[2] or 0),
+                "chaptersCount": int(d[3] or 0),
+                "workerStatus": d[4] or "none",
+            }
 
     pending_cnt = db.query(WorkerUpgradeJobDB).filter(WorkerUpgradeJobDB.status == "pending").count()
     claimed_cnt = db.query(WorkerUpgradeJobDB).filter(WorkerUpgradeJobDB.status == "claimed").count()
     completed_cnt = db.query(WorkerUpgradeJobDB).filter(WorkerUpgradeJobDB.status == "completed").count()
+    failed_cnt = db.query(WorkerUpgradeJobDB).filter(WorkerUpgradeJobDB.status == "failed").count()
 
     return {
         "status": "success",
         "onlineWorkers": online_count,
+        "offlineWorkers": offline_count,
         "queueSummary": {
             "pending": pending_cnt,
             "processing": claimed_cnt,
             "completed": completed_cnt,
+            "failed": failed_cnt,
         },
         "nodes": serialized_nodes,
         "tokens": serialized_tokens,
@@ -435,19 +493,124 @@ def get_worker_cluster_status(
             {
                 "id": j.id,
                 "documentId": j.document_id,
-                "documentName": doc_names.get(j.document_id, j.document_id),
+                "documentName": (doc_meta_map.get(j.document_id) or {}).get("name", j.document_id),
+                "documentTotalPages": (doc_meta_map.get(j.document_id) or {}).get("totalPages", 0),
+                "documentChaptersCount": (doc_meta_map.get(j.document_id) or {}).get("chaptersCount", 0),
+                "workerStatus": (doc_meta_map.get(j.document_id) or {}).get("workerStatus", "none"),
                 "status": j.status,
                 "workerId": j.worker_id,
                 "totalSlots": int(j.total_slots or 0),
                 "progress": int(j.progress or 0),
                 "stage": j.stage,
+                "stageLabel": _format_worker_stage_vi(j.stage, j.status),
                 "attempts": int(j.attempts or 0),
+                "maxAttempts": int(j.max_attempts or 3),
                 "errorMessage": j.error_message,
+                "canRetry": bool(j.status in ("failed", "cancelled") and j.bundle_path and os.path.exists(j.bundle_path)),
+                "createdAt": j.created_at.isoformat() if j.created_at else None,
                 "updatedAt": j.updated_at.isoformat() if j.updated_at else None,
+                "completedAt": j.completed_at.isoformat() if j.completed_at else None,
+                "leaseExpiresAt": j.lease_expires_at.isoformat() if j.lease_expires_at else None,
             }
             for j in jobs
         ],
     }
+
+
+@router.delete("/worker/admin/nodes/offline")
+@router.delete("/documents/worker/admin/nodes/offline")
+def clear_offline_worker_nodes(
+    user_id: str = Depends(get_current_user_id),
+    user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
+    db: Session = Depends(get_db),
+):
+    """Dọn sạch các card máy trạm đã offline khỏi bảng theo dõi Admin."""
+    _require_admin(user_info, fallback_uid=user_id)
+    cutoff = _utc_now() - timedelta(seconds=NODE_OFFLINE_SECONDS)
+    nodes = db.query(WorkerNodeDB).all()
+    removed = 0
+    for n in nodes:
+        is_online = bool(n.last_heartbeat_at and n.last_heartbeat_at >= cutoff and n.status != "offline")
+        if not is_online:
+            db.delete(n)
+            removed += 1
+    db.commit()
+    return {"status": "success", "removedCount": removed, "message": f"Đã dọn {removed} máy trạm offline."}
+
+
+@router.post("/worker/admin/jobs/{job_id}/cancel")
+@router.post("/documents/worker/admin/jobs/{job_id}/cancel")
+def admin_cancel_worker_job(
+    job_id: str,
+    user_id: str = Depends(get_current_user_id),
+    user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
+    db: Session = Depends(get_db),
+):
+    """Admin hủy một tác vụ Worker đang chờ hoặc bị kẹt."""
+    _require_admin(user_info, fallback_uid=user_id)
+    job = db.execute(select(WorkerUpgradeJobDB).filter_by(id=job_id)).scalar_one_or_none()
+    if not job:
+        raise HTTPException(status_code=404, detail="Không tìm thấy tác vụ Worker.")
+    if job.status not in ("pending", "claimed"):
+        return {"status": "noop", "message": f"Tác vụ đã ở trạng thái '{job.status}'."}
+    now = _utc_now()
+    prev_worker_id = job.worker_id
+    job.status = "cancelled"
+    job.stage = "cancelled_by_admin"
+    job.error_message = "Admin đã hủy tác vụ từ bảng điều khiển."
+    job.updated_at = now
+    doc = db.execute(select(DocumentDB).filter_by(id=job.document_id)).scalar_one_or_none()
+    if doc and doc.worker_status in ("queued", "processing"):
+        doc.worker_status = "cancelled"
+        doc.updated_at = now
+    if prev_worker_id:
+        node = db.execute(select(WorkerNodeDB).filter_by(id=prev_worker_id)).scalar_one_or_none()
+        if node and node.current_job_id == job.id:
+            node.current_job_id = None
+            node.current_doc_id = None
+            node.current_doc_name = None
+            node.current_progress = 0
+    db.commit()
+    return {"status": "success", "message": "Đã hủy tác vụ Worker."}
+
+
+@router.post("/worker/admin/jobs/{job_id}/retry")
+@router.post("/documents/worker/admin/jobs/{job_id}/retry")
+def admin_retry_worker_job(
+    job_id: str,
+    user_id: str = Depends(get_current_user_id),
+    user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
+    db: Session = Depends(get_db),
+):
+    """Admin đưa tác vụ Worker bị lỗi/đã hủy quay lại hàng đợi để máy trạm xử lý lại."""
+    _require_admin(user_info, fallback_uid=user_id)
+    job = db.execute(select(WorkerUpgradeJobDB).filter_by(id=job_id)).scalar_one_or_none()
+    if not job:
+        raise HTTPException(status_code=404, detail="Không tìm thấy tác vụ Worker.")
+    if job.status in ("pending", "claimed"):
+        return {"status": "noop", "message": "Tác vụ hiện đã nằm trong hàng đợi."}
+    if not job.bundle_path or not os.path.exists(job.bundle_path):
+        raise HTTPException(
+            status_code=409,
+            detail="Gói ảnh/trang tạm của tác vụ này đã được dọn dẹp. Vui lòng bấm 'Xử lý lại & RAG' trong Thư viện.",
+        )
+    now = _utc_now()
+    job.status = "pending"
+    job.worker_id = None
+    job.lease_token = None
+    job.lease_expires_at = None
+    job.progress = 0
+    job.stage = "queued"
+    job.error_message = None
+    if int(job.attempts or 0) >= int(job.max_attempts or 3):
+        job.max_attempts = int(job.attempts or 0) + 1
+    job.updated_at = now
+    doc = db.execute(select(DocumentDB).filter_by(id=job.document_id)).scalar_one_or_none()
+    if doc and (not doc.active_run_id or doc.active_run_id == job.run_id):
+        doc.worker_status = "queued"
+        doc.updated_at = now
+    db.commit()
+    return {"status": "success", "message": "Đã đưa tác vụ trở lại hàng đợi Worker."}
 
 
 @router.post("/worker/admin/tokens")
@@ -558,10 +721,11 @@ def download_worker_kit_zip(
     req_txt = (
         "httpx>=0.27.0\n"
         "Pillow>=10.0.0\n"
-        "numpy>=1.24.0,<2.0.0\n"
+        "numpy>=1.24.0,<2.0.0; python_version < \"3.13\"\n"
+        "numpy>=2.0.0,<2.4.0; python_version >= \"3.13\"\n"
         "paddleocr>=2.7.0\n"
         "paddlepaddle>=2.6.0\n"
-        "rapid-latex-ocr>=0.0.9\n"
+        "rapid-latex-ocr>=0.0.9; python_version < \"3.13\"\n"
         "onnxruntime>=1.17.0\n"
     )
     bat_txt = (
@@ -573,6 +737,7 @@ def download_worker_kit_zip(
         "set \"PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True\"\r\n"
         "set \"DISABLE_MODEL_SOURCE_CHECK=True\"\r\n"
         "set \"PIP_NO_CACHE_DIR=1\"\r\n"
+        "set \"PIP_PREFER_BINARY=1\"\r\n"
         "set \"PYTHONUTF8=1\"\r\n"
         "set \"PYTHONIOENCODING=utf-8\"\r\n"
         "if not exist \"%~dp0.tmp\" mkdir \"%~dp0.tmp\"\r\n"
@@ -584,19 +749,36 @@ def download_worker_kit_zip(
         "set \"PADDLE_PDX_CACHE_HOME=%~dp0.cache\\paddlex\"\r\n"
         "set \"HF_HOME=%~dp0.cache\\huggingface\"\r\n"
         "set \"TORCH_HOME=%~dp0.cache\\torch\"\r\n"
-        "python --version >nul 2>&1\r\n"
-        "if errorlevel 1 goto :err_python\r\n"
-        "if exist \"%~dp0.venv\\Scripts\\python.exe\" goto :check_deps\r\n"
+        "set \"PY_BIN=\"\r\n"
+        "for %%V in (3.12 3.11 3.10 3.9 3.13) do (\r\n"
+        "  if not defined PY_BIN (\r\n"
+        "    py -%%V --version >nul 2>&1\r\n"
+        "    if not errorlevel 1 set \"PY_BIN=py -%%V\"\r\n"
+        "  )\r\n"
+        ")\r\n"
+        "if not defined PY_BIN (\r\n"
+        "  python --version >nul 2>&1\r\n"
+        "  if not errorlevel 1 set \"PY_BIN=python\"\r\n"
+        ")\r\n"
+        "if not defined PY_BIN goto :err_python\r\n"
+        "%PY_BIN% -c \"import sys; sys.exit(0 if (3,9)<=sys.version_info[:2]<=(3,13) else 1)\" >nul 2>&1\r\n"
+        "if errorlevel 1 goto :err_py_ver\r\n"
+        "if not exist \"%~dp0.venv\\Scripts\\python.exe\" goto :create_venv\r\n"
+        "\"%~dp0.venv\\Scripts\\python.exe\" -c \"import sys; sys.exit(0 if (3,9)<=sys.version_info[:2]<=(3,13) else 1)\" >nul 2>&1\r\n"
+        "if not errorlevel 1 goto :check_deps\r\n"
+        "echo [Canh bao] .venv cu dung phien ban Python chua tuong thich -> dang tao lai .venv bang %PY_BIN%...\r\n"
+        "rmdir /s /q \"%~dp0.venv\" >nul 2>&1\r\n"
+        ":create_venv\r\n"
         "echo [CAI DAT] Dang tao moi truong Python rieng tai \"%~dp0.venv\" ...\r\n"
-        "python -m venv \"%~dp0.venv\"\r\n"
+        "%PY_BIN% -m venv \"%~dp0.venv\"\r\n"
         "if errorlevel 1 goto :err_venv\r\n"
         ":check_deps\r\n"
-        "\"%~dp0.venv\\Scripts\\python.exe\" -c \"import httpx, PIL, paddleocr, paddle, rapid_latex_ocr\" >nul 2>&1\r\n"
+        "\"%~dp0.venv\\Scripts\\python.exe\" -c \"import sys, httpx, PIL, paddleocr, paddle, onnxruntime; (None if sys.version_info >= (3, 13) else __import__('rapid_latex_ocr'))\" >nul 2>&1\r\n"
         "if not errorlevel 1 goto :run_worker\r\n"
         "echo [CAI DAT] Dang cai thu vien OCR va LaTeX vao .venv - khong chiem o C...\r\n"
         "\"%~dp0.venv\\Scripts\\python.exe\" -m pip install --no-cache-dir --upgrade pip\r\n"
         "if errorlevel 1 goto :err_pip\r\n"
-        "\"%~dp0.venv\\Scripts\\python.exe\" -m pip install --no-cache-dir -r requirements_worker.txt\r\n"
+        "\"%~dp0.venv\\Scripts\\python.exe\" -m pip install --no-cache-dir --prefer-binary -r requirements_worker.txt\r\n"
         "if errorlevel 1 goto :err_pip\r\n"
         ":run_worker\r\n"
         "\"%~dp0.venv\\Scripts\\python.exe\" quizgen_worker.py --config worker_config.json %*\r\n"
@@ -606,7 +788,13 @@ def download_worker_kit_zip(
         "pause\r\n"
         "exit /b %EXIT_CODE%\r\n"
         ":err_python\r\n"
-        "echo [LOI] May chua cai Python 3.9+ hoac chua them Python vao PATH!\r\n"
+        "echo [LOI] May chua cai Python 3.9 - 3.12 hoac chua them Python vao PATH!\r\n"
+        "pause\r\n"
+        "exit /b 1\r\n"
+        ":err_py_ver\r\n"
+        "echo [LOI] Phien ban Python hien tai chua duoc PaddlePaddle ho tro (chi ho tro Python 3.9 - 3.13, khuyen dung 3.11/3.12):\r\n"
+        "%PY_BIN% --version\r\n"
+        "echo Hay cai Python 3.12 tu python.org (tich Add to PATH) hoac chay: winget install -e --id Python.Python.3.12\r\n"
         "pause\r\n"
         "exit /b 1\r\n"
         ":err_venv\r\n"
@@ -614,7 +802,7 @@ def download_worker_kit_zip(
         "pause\r\n"
         "exit /b 1\r\n"
         ":err_pip\r\n"
-        "echo [LOI] Cai dat thu vien that bai! Kiem tra ket noi mang hoac dung luong o dia.\r\n"
+        "echo [LOI] Cai dat thu vien that bai! Kiem tra mang, o dia hoac phien ban Python (khuyen dung Python 3.9 - 3.12).\r\n"
         "rmdir /s /q \"%~dp0.tmp\" >nul 2>&1\r\n"
         "pause\r\n"
         "exit /b 1\r\n"
@@ -627,17 +815,27 @@ def download_worker_kit_zip(
         "export PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True\n"
         "export DISABLE_MODEL_SOURCE_CHECK=True\n"
         "export PIP_NO_CACHE_DIR=1\n"
+        "export PIP_PREFER_BINARY=1\n"
         "mkdir -p \"$WORKER_DIR/.tmp\" \"$WORKER_DIR/.cache/paddlex\" \"$WORKER_DIR/.cache/huggingface\" \"$WORKER_DIR/.cache/torch\"\n"
         "export TMPDIR=\"$WORKER_DIR/.tmp\"\n"
         "export PADDLE_PDX_CACHE_HOME=\"$WORKER_DIR/.cache/paddlex\"\n"
         "export HF_HOME=\"$WORKER_DIR/.cache/huggingface\"\n"
         "export TORCH_HOME=\"$WORKER_DIR/.cache/torch\"\n"
+        "PY_BIN=\"python3\"\n"
+        "for cand in python3.12 python3.11 python3.10 python3.9 python3.13 python3; do\n"
+        "  if command -v \"$cand\" >/dev/null 2>&1; then\n"
+        "    if \"$cand\" -c 'import sys; sys.exit(0 if (3,9)<=sys.version_info[:2]<=(3,13) else 1)' 2>/dev/null; then\n"
+        "      PY_BIN=\"$cand\"\n"
+        "      break\n"
+        "    fi\n"
+        "  fi\n"
+        "done\n"
         "if [ ! -x \"$WORKER_DIR/.venv/bin/python\" ]; then\n"
-        "  python3 -m venv \"$WORKER_DIR/.venv\"\n"
+        "  \"$PY_BIN\" -m venv \"$WORKER_DIR/.venv\"\n"
         "fi\n"
-        "\"$WORKER_DIR/.venv/bin/python\" -c 'import httpx, PIL, paddleocr, paddle, rapid_latex_ocr' 2>/dev/null || {\n"
+        "\"$WORKER_DIR/.venv/bin/python\" -c \"import sys, httpx, PIL, paddleocr, paddle, onnxruntime; (None if sys.version_info >= (3, 13) else __import__('rapid_latex_ocr'))\" 2>/dev/null || {\n"
         "  \"$WORKER_DIR/.venv/bin/python\" -m pip install --no-cache-dir --upgrade pip\n"
-        "  \"$WORKER_DIR/.venv/bin/python\" -m pip install --no-cache-dir -r requirements_worker.txt\n"
+        "  \"$WORKER_DIR/.venv/bin/python\" -m pip install --no-cache-dir --prefer-binary -r requirements_worker.txt\n"
         "}\n"
         "\"$WORKER_DIR/.venv/bin/python\" quizgen_worker.py --config worker_config.json \"$@\"\n"
     )
@@ -963,6 +1161,7 @@ def _atomic_zero_downtime_swap_and_moderate(
     doc: DocumentDB,
     slot_results: Dict[str, Dict[str, Any]],
     cropped_figures_map: Dict[str, bytes],
+    audit_images_map: Optional[Dict[str, bytes]] = None,
 ) -> Dict[str, Any]:
     """
     Ghép kết quả Worker vào đúng `[[MEDIA_SLOT:...]]`, hậu kiểm duyệt (thu hồi ngay nếu vi phạm),
@@ -1011,9 +1210,10 @@ def _atomic_zero_downtime_swap_and_moderate(
         skip_ai=not ai_mod_enabled,
         parsed_pages_override=page_texts,
     )
-    if screen_res.get("passed", True) and nsfw_mod_enabled and cropped_figures_map:
+    nsfw_scan_map = audit_images_map if audit_images_map else cropped_figures_map
+    if screen_res.get("passed", True) and nsfw_mod_enabled and nsfw_scan_map:
         img_screen_res = screen_raw_image_blobs(
-            cropped_figures_map,
+            nsfw_scan_map,
             filename=doc.name or "document",
             skip_ai=not ai_mod_enabled,
         )
@@ -1288,6 +1488,8 @@ def _atomic_zero_downtime_swap_and_moderate(
         "chunksCount": len(prepared_chunks),
         "chaptersCount": len(chapters_metadata),
         "ragUpdated": rag_ok,
+        "workerStatus": doc.worker_status,
+        "completedAt": now_commit.isoformat(),
     }
 
 
@@ -1336,6 +1538,7 @@ def worker_submit_result_bundle(
     raw_bytes = result_zip.file.read()
     slot_results: Dict[str, Dict[str, Any]] = {}
     cropped_figures_map: Dict[str, bytes] = {}
+    audit_images_map: Dict[str, bytes] = {}
     try:
         with zipfile.ZipFile(io.BytesIO(raw_bytes)) as zf:
             if "results.json" not in zf.namelist():
@@ -1344,10 +1547,14 @@ def worker_submit_result_bundle(
             slot_results = res_payload.get("slots") or {}
             for name in zf.namelist():
                 norm_n = name.replace("\\", "/")
-                if ".." in norm_n or norm_n.startswith("/"):
+                if ".." in norm_n or norm_n.startswith("/") or norm_n.endswith("/"):
                     continue
-                if norm_n.startswith("figures/") and not norm_n.endswith("/"):
-                    cropped_figures_map[norm_n] = zf.read(name)
+                if norm_n.startswith("figures/"):
+                    blob_data = zf.read(name)
+                    cropped_figures_map[norm_n] = blob_data
+                    audit_images_map[norm_n] = blob_data
+                elif norm_n.startswith("audit/"):
+                    audit_images_map[norm_n] = zf.read(name)
     except Exception as parse_err:
         job.status = "failed"
         job.error_message = f"Gói kết quả Worker không hợp lệ: {parse_err}"
@@ -1362,6 +1569,7 @@ def worker_submit_result_bundle(
             doc=doc,
             slot_results=slot_results,
             cropped_figures_map=cropped_figures_map,
+            audit_images_map=audit_images_map,
         )
         node = db.execute(select(WorkerNodeDB).filter_by(id=worker_id)).scalar_one_or_none()
         if node:
