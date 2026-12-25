@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react';
 import type { QGroup, QGroupMessage } from '../../types';
-import apiClient, { API_BASE } from '../../services/apiClient';
-import { toggleConversationPin } from '../../utils/notificationPrefs';
+import { runCommand } from '../../services/quantaCommandRegistry';
+import { isConversationPinned } from '../../utils/notificationPrefs';
 import { isSameQGroup } from './qgroupHelpers';
 
 interface UseQGroupMessagesParams {
@@ -67,13 +67,19 @@ export function useQGroupMessages({
       applyGroups(updated);
 
       try {
-        await apiClient.fetch(
-          `${API_BASE}/documents/qgroups/${encodeURIComponent(activeGroup.id)}/messages/${encodeURIComponent(msgId)}/reaction`,
-          {
-            method: 'POST',
-            body: JSON.stringify({ emoji, userEmail: myEmail }),
-          }
-        );
+        const cmdRes = await runCommand('qgroup.sendMessage', {
+          action: 'react_message',
+          groupId: activeGroup.id,
+          messageId: msgId,
+          emoji,
+          userEmail: myEmail,
+          skipVisual: true,
+          skipNavigate: true,
+          silentSync: true,
+        });
+        if (!cmdRes.ok) {
+          console.error('Failed to sync message reaction to backend:', cmdRes.error);
+        }
       } catch (err) {
         console.error('Failed to sync message reaction to backend:', err);
       }
@@ -126,13 +132,18 @@ export function useQGroupMessages({
       onShowToast('success', 'Đã cập nhật', 'Nội dung tin nhắn đã được chỉnh sửa.');
 
       try {
-        await apiClient.fetch(
-          `${API_BASE}/documents/qgroups/${encodeURIComponent(activeGroup.id)}/messages/${encodeURIComponent(msgId)}`,
-          {
-            method: 'PATCH',
-            body: JSON.stringify({ text: textToSave }),
-          }
-        );
+        const cmdRes = await runCommand('qgroup.sendMessage', {
+          action: 'edit_message',
+          groupId: activeGroup.id,
+          messageId: msgId,
+          text: textToSave,
+          skipVisual: true,
+          skipNavigate: true,
+          silentSync: true,
+        });
+        if (!cmdRes.ok) {
+          console.error('Failed to sync edited message to backend:', cmdRes.error);
+        }
       } catch (err) {
         console.error('Failed to sync edited message to backend:', err);
       }
@@ -172,10 +183,18 @@ export function useQGroupMessages({
           onShowToast('info', 'Đã thu hồi tin nhắn', 'Tin nhắn đã được thu hồi đối với mọi người trong phòng chat.');
 
           try {
-            await apiClient.fetch(
-              `${API_BASE}/documents/qgroups/${encodeURIComponent(activeGroup.id)}/messages/${encodeURIComponent(baseMsgId || msgId)}/recall`,
-              { method: 'POST' }
-            );
+            const cmdRes = await runCommand('qgroup.sendMessage', {
+              action: 'delete_message',
+              recall: true,
+              groupId: activeGroup.id,
+              messageId: baseMsgId || msgId,
+              skipVisual: true,
+              skipNavigate: true,
+              silentSync: true,
+            });
+            if (!cmdRes.ok) {
+              console.error('Failed to sync recalled message to backend:', cmdRes.error);
+            }
           } catch (err) {
             console.error('Failed to sync recalled message to backend:', err);
           }
@@ -203,10 +222,18 @@ export function useQGroupMessages({
           applyGroups(updated);
           onShowToast('info', 'Đã xóa tin nhắn', 'Tin nhắn đã được xóa khỏi cuộc trò chuyện.');
           try {
-            await apiClient.fetch(
-              `${API_BASE}/documents/qgroups/${encodeURIComponent(activeGroup.id)}/messages/${encodeURIComponent(msgId)}`,
-              { method: 'DELETE' }
-            );
+            const cmdRes = await runCommand('qgroup.sendMessage', {
+              action: 'delete_message',
+              recall: false,
+              groupId: activeGroup.id,
+              messageId: msgId,
+              skipVisual: true,
+              skipNavigate: true,
+              silentSync: true,
+            });
+            if (!cmdRes.ok) {
+              console.error('Failed to sync deleted message to backend:', cmdRes.error);
+            }
           } catch (err) {
             console.error('Failed to sync deleted message to backend:', err);
           }
@@ -281,19 +308,31 @@ export function useQGroupMessages({
 
           try {
             if (shouldRecall) {
-              await apiClient.fetch(
-                `${API_BASE}/documents/qgroups/${encodeURIComponent(activeGroup.id)}/messages/${encodeURIComponent(msgId)}/recall`,
-                { method: 'POST' }
-              );
+              const cmdRes = await runCommand('qgroup.sendMessage', {
+                action: 'delete_message',
+                recall: true,
+                groupId: activeGroup.id,
+                messageId: msgId,
+                skipVisual: true,
+                skipNavigate: true,
+                silentSync: true,
+              });
+              if (!cmdRes.ok) {
+                console.error('Failed to sync deleted attachment to server:', cmdRes.error);
+              }
             } else {
-              await apiClient.fetch(
-                `${API_BASE}/documents/qgroups/${encodeURIComponent(activeGroup.id)}/messages/${encodeURIComponent(msgId)}`,
-                {
-                  method: 'PATCH',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ attachments: remaining }),
-                }
-              );
+              const cmdRes = await runCommand('qgroup.sendMessage', {
+                action: 'edit_message',
+                groupId: activeGroup.id,
+                messageId: msgId,
+                attachments: remaining,
+                skipVisual: true,
+                skipNavigate: true,
+                silentSync: true,
+              });
+              if (!cmdRes.ok) {
+                console.error('Failed to sync deleted attachment to server:', cmdRes.error);
+              }
             }
           } catch (err) {
             console.error('Failed to sync deleted attachment to server:', err);
@@ -327,10 +366,17 @@ export function useQGroupMessages({
       );
 
       try {
-        await apiClient.fetch(
-          `${API_BASE}/documents/qgroups/${encodeURIComponent(activeGroup.id)}/messages/${encodeURIComponent(msgId)}/pin`,
-          { method: 'POST' }
-        );
+        const cmdRes = await runCommand('qgroup.sendMessage', {
+          action: 'pin_message',
+          groupId: activeGroup.id,
+          messageId: msgId,
+          skipVisual: true,
+          skipNavigate: true,
+          silentSync: true,
+        });
+        if (!cmdRes.ok) {
+          console.error('Failed to sync pin status to backend:', cmdRes.error);
+        }
       } catch (err) {
         console.error('Failed to sync pin status to backend:', err);
       }
@@ -341,7 +387,7 @@ export function useQGroupMessages({
   const handleTogglePinConversation = useCallback(
     (group: QGroup) => {
       const cleanMyEmail = myEmail.toLowerCase().trim();
-      const nowPinned = toggleConversationPin(group.id, cleanMyEmail, group.pinnedBy);
+      const nowPinned = !isConversationPinned(group.id, cleanMyEmail, group.pinnedBy);
       const updated = qgroups.map((g) => {
         if (!isSameQGroup(g, group)) return g;
         const currentList = (g.pinnedBy || []).map((e) => e.toLowerCase());
@@ -359,13 +405,17 @@ export function useQGroupMessages({
       });
       applyGroups(updated);
       const pinnedGroup = updated.find((g) => isSameQGroup(g, group.id));
-      void apiClient
-        .fetch(`${API_BASE}/documents/qgroups/${encodeURIComponent(group.id)}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ pinnedBy: pinnedGroup?.pinnedBy || [] }),
-        })
-        .catch(() => {});
+      void runCommand('qgroup.setPin', {
+        groupId: group.id,
+        pinned: nowPinned,
+        userEmail: cleanMyEmail,
+        currentRemotePinnedBy: group.pinnedBy,
+        pinnedBy: pinnedGroup?.pinnedBy || [],
+        syncToServer: true,
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
+      }).catch(() => {});
       onShowToast(
         'info',
         nowPinned ? 'Đã ghim hội thoại' : 'Đã bỏ ghim hội thoại',

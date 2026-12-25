@@ -196,7 +196,7 @@ def _lookup_locked_user_by_email(email: str) -> Optional[Dict[str, Any]]:
         return None
     try:
         row = conn.execute(
-            "SELECT id, email, name, role, plan_tier, status, is_active, lock_reason, locked_until FROM users WHERE LOWER(email) = LOWER(?)",
+            "SELECT id, email, full_name, role, plan_tier, status, is_active, lock_reason, locked_until FROM users WHERE LOWER(email) = LOWER(?)",
             (email.strip(),),
         ).fetchone()
         if not row:
@@ -204,7 +204,7 @@ def _lookup_locked_user_by_email(email: str) -> Optional[Dict[str, Any]]:
         return {
             "id": str(row["id"]),
             "email": str(row["email"] or email.strip()),
-            "name": str(row["name"] or email.split("@")[0]),
+            "name": str(row["full_name"] or email.split("@")[0]),
             "role": str(row["role"] or "LECTURER").upper(),
             "tier": str(row["plan_tier"] or "FREE").upper(),
             "status": str(row["status"] or "active").lower(),
@@ -317,7 +317,13 @@ def create_account_unlock_ticket(
     return ticket
 
 
-@app.post("/tickets", response_model=TicketResponse, status_code=status.HTTP_201_CREATED)
+@app.post(
+    "/tickets",
+    response_model=TicketResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["quanta_tool"],
+    description="Tạo phiếu hỗ trợ kỹ thuật mới cho giảng viên kèm tính toán SLA tự động.",
+)
 def create_ticket(
     payload: TicketCreateRequest,
     db: Session = Depends(get_db),
@@ -364,13 +370,19 @@ def create_ticket(
 
     return ticket
 
-@app.get("/tickets", response_model=List[TicketResponse])
+@app.get(
+    "/tickets",
+    response_model=List[TicketResponse],
+    tags=["quanta_tool"],
+    description="Lấy danh sách phiếu hỗ trợ của giảng viên theo trạng thái, chuyên mục, độ ưu tiên hoặc từ khóa.",
+)
 def list_tickets(
     status_filter: Optional[str] = Query(None, alias="status"),
     category: Optional[str] = None,
     priority: Optional[str] = None,
     search: Optional[str] = None,
     my_tickets_only: Optional[bool] = Query(None, description="Chỉ lấy ticket của chính tôi"),
+    limit: Optional[int] = Query(None, ge=1, le=200, description="Giới hạn số phiếu trả về"),
     db: Session = Depends(get_db),
     user: Dict[str, str] = Depends(get_current_user_context)
 ):
@@ -408,7 +420,9 @@ def list_tickets(
 
     # Kiểm tra SLA breach trong lúc truy vấn
     now = utc_now()
-    tickets = query.order_by(desc(SupportTicket.created_at)).all()
+    ordered_q = query.order_by(desc(SupportTicket.created_at))
+    limit_val = limit if (isinstance(limit, int) and not isinstance(limit, bool)) else None
+    tickets = (ordered_q.limit(limit_val) if limit_val is not None else ordered_q).all()
     for t in tickets:
         t.title = t.subject
         t.user_plan_tier = t.user_tier
@@ -427,7 +441,12 @@ def list_tickets(
 
     return tickets
 
-@app.get("/tickets/{ticket_id}", response_model=TicketDetailResponse)
+@app.get(
+    "/tickets/{ticket_id}",
+    response_model=TicketDetailResponse,
+    tags=["quanta_tool"],
+    description="Xem chi tiết phiếu hỗ trợ cùng toàn bộ hội thoại và đánh giá.",
+)
 def get_ticket_detail(
     ticket_id: str,
     db: Session = Depends(get_db),
@@ -470,7 +489,12 @@ def get_ticket_detail(
     res.user_plan_tier = ticket.user_tier
     return res
 
-@app.post("/tickets/{ticket_id}/messages", response_model=MessageResponse)
+@app.post(
+    "/tickets/{ticket_id}/messages",
+    response_model=MessageResponse,
+    tags=["quanta_tool"],
+    description="Gửi tin nhắn phản hồi mới vào phiếu hỗ trợ hiện tại.",
+)
 def add_ticket_message(
     ticket_id: str,
     payload: TicketMessageCreateRequest,
@@ -493,11 +517,11 @@ def add_ticket_message(
 
     now = utc_now()
     sender_role = "SUPPORT_STAFF" if is_admin else "USER"
-    is_internal = payload.is_internal_note and is_admin
+    is_internal = bool(payload.is_internal_note) and is_admin
 
     body_text = (payload.message_body or payload.content or getattr(payload, "message", None) or "").strip()
     if not body_text:
-        raise HTTPException(status_code=400, detail="Nội dung phản hồi không được để trống.")
+        raise HTTPException(status_code=422, detail="Nội dung phản hồi không được để trống.")
 
     msg = SupportTicketMessage(
         ticket_id=ticket.id,
@@ -629,7 +653,11 @@ def get_attachment_file(file_name: str):
         headers={"X-Content-Type-Options": "nosniff"}
     )
 
-@app.get("/unread-count")
+@app.get(
+    "/unread-count",
+    tags=["quanta_tool"],
+    description="Đếm số lượng phiếu hỗ trợ có phản hồi mới hoặc đang chờ xử lý.",
+)
 def get_unread_count(
     db: Session = Depends(get_db),
     user: Dict[str, str] = Depends(get_current_user_context)
@@ -647,7 +675,12 @@ def get_unread_count(
         ).count()
     return {"unread_count": count}
 
-@app.patch("/tickets/{ticket_id}/status", response_model=TicketResponse)
+@app.patch(
+    "/tickets/{ticket_id}/status",
+    response_model=TicketResponse,
+    tags=["quanta_tool"],
+    description="Cập nhật trạng thái phiếu hỗ trợ (ví dụ đóng hoặc mở lại ticket).",
+)
 def update_ticket_status(
     ticket_id: str,
     payload: TicketStatusUpdateRequest,
@@ -700,7 +733,12 @@ def update_ticket_status(
     db.refresh(ticket)
     return ticket
 
-@app.post("/tickets/{ticket_id}/feedback", response_model=FeedbackResponse)
+@app.post(
+    "/tickets/{ticket_id}/feedback",
+    response_model=FeedbackResponse,
+    tags=["quanta_tool"],
+    description="Gửi đánh giá CSAT (1-5 sao) sau khi xử lý phiếu hỗ trợ.",
+)
 def submit_ticket_feedback(
     ticket_id: str,
     payload: FeedbackCreateRequest,
@@ -741,7 +779,12 @@ def submit_ticket_feedback(
 
 # --- FAQ KNOWLEDGE BASE ENDPOINTS ---
 
-@app.get("/faq/categories", response_model=List[FAQCategoryResponse])
+@app.get(
+    "/faq/categories",
+    response_model=List[FAQCategoryResponse],
+    tags=["quanta_tool"],
+    description="Lấy danh mục chủ đề cẩm nang hướng dẫn sử dụng QuizGen AI.",
+)
 def get_faq_categories(db: Session = Depends(get_db)):
     """Lấy danh mục các chủ đề cẩm nang học thuật"""
     cats = db.query(SupportFAQCategory).filter(SupportFAQCategory.is_active == True).order_by(SupportFAQCategory.display_order).all()
@@ -753,7 +796,12 @@ def get_faq_categories(db: Session = Depends(get_db)):
         results.append(res)
     return results
 
-@app.get("/faq/articles", response_model=List[FAQArticleResponse])
+@app.get(
+    "/faq/articles",
+    response_model=List[FAQArticleResponse],
+    tags=["quanta_tool"],
+    description="Tìm kiếm bài viết cẩm nang hướng dẫn theo chuyên mục hoặc từ khóa.",
+)
 def list_faq_articles(
     category_id: Optional[str] = None,
     category_slug: Optional[str] = None,
@@ -782,7 +830,12 @@ def list_faq_articles(
 
     return query.order_by(desc(SupportFAQArticle.helpful_count)).all()
 
-@app.get("/faq/articles/{article_slug}", response_model=FAQArticleResponse)
+@app.get(
+    "/faq/articles/{article_slug}",
+    response_model=FAQArticleResponse,
+    tags=["quanta_tool"],
+    description="Đọc nội dung chi tiết một bài viết cẩm nang hướng dẫn.",
+)
 def get_faq_article_detail(article_slug: str, db: Session = Depends(get_db)):
     """Đọc toàn văn một bài viết cẩm nang (tự động tăng view_count)"""
     article = db.query(SupportFAQArticle).filter(
@@ -796,7 +849,11 @@ def get_faq_article_detail(article_slug: str, db: Session = Depends(get_db)):
     db.refresh(article)
     return article
 
-@app.post("/faq/articles/{article_id}/vote")
+@app.post(
+    "/faq/articles/{article_id}/vote",
+    tags=["quanta_tool"],
+    description="Đánh giá bài viết cẩm nang hữu ích hay chưa hữu ích.",
+)
 def vote_faq_article(article_id: str, payload: FAQVoteRequest, db: Session = Depends(get_db)):
     """Đánh giá bài viết cẩm nang hữu ích hoặc chưa hữu ích"""
     article = db.query(SupportFAQArticle).filter(SupportFAQArticle.id == article_id).first()
@@ -818,7 +875,12 @@ def vote_faq_article(article_id: str, payload: FAQVoteRequest, db: Session = Dep
 
 # --- AI AUTO-SUGGEST COPILOT ENDPOINT ---
 
-@app.post("/ai/auto-suggest", response_model=AutoSuggestResponse)
+@app.post(
+    "/ai/auto-suggest",
+    response_model=AutoSuggestResponse,
+    tags=["quanta_tool"],
+    description="Phân tích mô tả sự cố và gợi ý nhanh mẹo xử lý cùng bài viết FAQ phù hợp.",
+)
 def auto_suggest_solution(payload: AutoSuggestRequest, db: Session = Depends(get_db)):
     """Trợ lý AI phân tích lỗi người dùng nhập và đề xuất ngay bài viết FAQ giải pháp phù hợp"""
     text_to_search = f"{payload.subject} {payload.description}".lower()

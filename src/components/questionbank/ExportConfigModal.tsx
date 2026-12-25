@@ -24,6 +24,8 @@ interface ExportConfigModalProps {
   writtenCount?: number;
   defaultPartScope?: ExportPartScope;
   defaultIncludeOmr: boolean;
+  defaultIncludeAnswerKey?: boolean;
+  defaultIncludeExplanation?: boolean;
   isExporting: boolean;
   onClose: () => void;
   onConfirm: (config: ExportConfirmConfig) => void;
@@ -73,6 +75,8 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
   writtenCount = 0,
   defaultPartScope = 'all',
   defaultIncludeOmr,
+  defaultIncludeAnswerKey,
+  defaultIncludeExplanation,
   isExporting,
   onClose,
   onConfirm,
@@ -94,17 +98,17 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
       setIncludeExplanation(false);
     } else if (action === 'qti') {
       setSelectedCodes([activeExamCode || codes[0]]);
-      setIncludeAnswerKey(true);
-      setIncludeExplanation(true);
+      setIncludeAnswerKey(defaultIncludeAnswerKey !== undefined ? defaultIncludeAnswerKey : true);
+      setIncludeExplanation(defaultIncludeExplanation !== undefined ? defaultIncludeExplanation : true);
     } else {
       setSelectedCodes(codes);
-      setIncludeAnswerKey(true);
-      setIncludeExplanation(true);
+      setIncludeAnswerKey(defaultIncludeAnswerKey !== undefined ? defaultIncludeAnswerKey : true);
+      setIncludeExplanation(defaultIncludeExplanation !== undefined ? defaultIncludeExplanation : true);
     }
     setMergeMode('single');
     setPartScope(defaultPartScope);
     setIncludeOmrSheet(defaultIncludeOmr && hasOmrQuestions && defaultPartScope !== 'written');
-  }, [isOpen, action, availableCodes, activeExamCode, defaultIncludeOmr, hasOmrQuestions, defaultPartScope]);
+  }, [isOpen, action, availableCodes, activeExamCode, defaultIncludeOmr, defaultIncludeAnswerKey, defaultIncludeExplanation, hasOmrQuestions, defaultPartScope]);
 
   if (!isOpen || !initialAction) return null;
 

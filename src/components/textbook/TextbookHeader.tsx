@@ -10,8 +10,8 @@ interface TextbookHeaderProps {
   planName?: string;
   isLoadingDocuments: boolean;
   onRefresh: () => void;
-  activeTab: 'my' | 'library' | 'qgroup';
-  onTabChange: (tab: 'my' | 'library' | 'qgroup') => void;
+  activeTab: 'my' | 'library';
+  onTabChange: (tab: 'my' | 'library') => void;
   onNavigate: (screen: ScreenId) => void;
   myBooksCount: number;
   libraryBooksCount: number;

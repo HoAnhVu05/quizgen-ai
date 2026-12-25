@@ -27,6 +27,7 @@ interface ForumPostCardProps {
   currentUser?: UserProfile | null;
   isHighlighted: boolean;
   highlightedPostId: string | null;
+  highlightBadgeText?: string;
   activeMenuId: string | null;
   setActiveMenuId: (id: string | null) => void;
   isCommentsExpanded: boolean;
@@ -52,6 +53,7 @@ export const ForumPostCard: React.FC<ForumPostCardProps> = ({
   currentUser,
   isHighlighted,
   highlightedPostId,
+  highlightBadgeText,
   activeMenuId,
   setActiveMenuId,
   isCommentsExpanded,
@@ -88,11 +90,11 @@ export const ForumPostCard: React.FC<ForumPostCardProps> = ({
           : 'border-slate-200/90 hover:border-slate-300'
       }`}
     >
-      {/* Highlight banner khi được chuyển từ Q-Group hoặc Deep-link */}
+      {/* Highlight banner khi vừa tạo/cập nhật hoặc chuyển từ Q-Group/Deep-link */}
       {highlighted && (
-        <div className="px-3 py-1.5 rounded-lg bg-teal-100/90 border border-teal-300 text-teal-800 text-xs font-bold inline-flex items-center gap-1.5 shadow-2xs animate-pulse">
+        <div className="px-3 py-1.5 rounded-lg bg-teal-100/90 border border-teal-300 text-teal-800 text-xs font-bold inline-flex items-center gap-1.5 shadow-2xs">
           <Sparkles className="w-3.5 h-3.5 text-teal-700" />
-          <span>Đang xem bài viết được chia sẻ</span>
+          <span>{highlightBadgeText || 'Đang xem bài viết được chia sẻ'}</span>
         </div>
       )}
 

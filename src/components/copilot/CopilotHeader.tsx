@@ -230,12 +230,16 @@ export const CopilotHeader: React.FC<CopilotHeaderProps> = ({
                 ? academicMemory.subject_areas.join(', ')
                 : 'Chưa ghi nhận (sẽ tự học khi trò chuyện)'}
             </div>
-            {academicMemory?.preferred_bloom_ratio && (
-              <div>
-                <span className="font-semibold">Tỉ lệ Bloom ưa thích:</span>{' '}
-                {JSON.stringify(academicMemory.preferred_bloom_ratio)}
-              </div>
-            )}
+            {academicMemory?.preferred_bloom_ratio &&
+              typeof academicMemory.preferred_bloom_ratio === 'object' &&
+              Object.keys(academicMemory.preferred_bloom_ratio).length > 0 && (
+                <div>
+                  <span className="font-semibold">Tỉ lệ Bloom ưa thích:</span>{' '}
+                  {Object.entries(academicMemory.preferred_bloom_ratio)
+                    .map(([k, v]) => `${k}: ${v}`)
+                    .join(' · ')}
+                </div>
+              )}
             {academicMemory?.custom_notes?.length > 0 && (
               <div>
                 <span className="font-semibold">Ghi chú đã học:</span>{' '}

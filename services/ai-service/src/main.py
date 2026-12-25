@@ -88,7 +88,8 @@ from .copilot_media import (
     build_questions_docx_bytes,
     persist_chat_attachments,
 )
-from .copilot_agent import verify_and_sanitize_reply
+from .quanta_v3.llm_runtime import verify_and_sanitize_reply
+from .quanta_v3.episodic_memory import backfill_verified_episodes_from_traces
 from .copilot_memory import (
     ensure_ai_memory_schema,
     get_user_memory_dict,
@@ -140,6 +141,9 @@ def startup_db():
             synced_hist = backfill_traces_from_history(db)
             if synced_hist:
                 logger.info(f"[OBSERVATORY] Auto-backfilled {synced_hist} historical Quanta turns on startup.")
+            synced_eps = backfill_verified_episodes_from_traces(db)
+            if synced_eps:
+                logger.info(f"[EPISODIC] Auto-backfilled {synced_eps} verified Quanta episodes on startup.")
         finally:
             db.close()
     except Exception as e:
@@ -147,36 +151,27 @@ def startup_db():
 
 def _read_system_operational_config() -> Dict[str, Any]:
     try:
-        import sys as _sys
-        _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-        if _repo_root not in _sys.path:
-            _sys.path.insert(0, _repo_root)
-        from shared.db_compat import open_db_connection
-
-        admin_db = os.path.abspath(
-            os.path.join(os.path.dirname(__file__), "..", "..", "admin-service", "data", "admin.db")
-        )
-        conn = open_db_connection(admin_db, search_path="admin,public", readonly=True, timeout=2.0)
-        if not conn:
-            return {}
-        try:
-            row = conn.execute(
-                "SELECT value FROM admin_configs WHERE key = ?",
-                ("system_master_config",),
-            ).fetchone()
-            if row and row[0]:
-                data = json.loads(row[0])
-                return data if isinstance(data, dict) else {}
-        finally:
-            conn.close()
+        from .quanta_v3.executors.common import fetch_system_master_config_sync
+        return fetch_system_master_config_sync(timeout=1.0)
     except Exception:
-        pass
-    return {}
+        return {}
+
+
+def _is_sim_llm_request(request: Optional[Request]) -> bool:
+    """Chỉ kích hoạt LLM giả lập khi env QUANTA_ALLOW_SIM_LLM=true và request gửi X-Quanta-Sim-LLM: 1."""
+    allow = os.getenv("QUANTA_ALLOW_SIM_LLM", "").strip().lower() in ("1", "true", "yes")
+    if not allow or request is None:
+        return False
+    hdr = (request.headers.get("x-quanta-sim-llm") or "").strip().lower()
+    return hdr in ("1", "true", "yes")
 
 
 @app.get("/health")
-def health():
-    sys_cfg = _read_system_operational_config()
+async def health():
+    try:
+        sys_cfg = await asyncio.wait_for(asyncio.to_thread(_read_system_operational_config), timeout=1.0)
+    except Exception:
+        sys_cfg = {}
     has_key = bool(
         (os.getenv("GEMINI_API_KEYS") or "").strip()
         or (os.getenv("GEMINI_API_KEY") or "").strip()
@@ -256,22 +251,24 @@ async def _execute_generation_job(
         db.add(job)
         db.commit()
 
-    # 2. Lấy tên giáo trình thực tế từ CSDL
-    from sqlalchemy import text
+    # 2. Lấy tên giáo trình thực tế (HTTP-first qua DOCUMENT_SERVICE_URL -> fallback DB nếu bật)
     textbook_name = getattr(req, "document_name", None) or getattr(req, "documentName", None) or ""
-    if not textbook_name:
+    if not textbook_name and document_id:
         try:
-            doc_row = db.execute(text("SELECT name FROM documents.documents WHERE id = :did"), {"did": document_id}).fetchone()
-            if doc_row and doc_row[0]:
-                textbook_name = doc_row[0]
-        except Exception:
-            pass
-    if not textbook_name:
-        try:
+            from .quanta_v3.executors.common import build_internal_headers
+            hdrs = build_internal_headers(effective_user_id, "", "", None)
             async with httpx.AsyncClient(timeout=3.0) as client:
-                d_res = await client.get(f"{DOCUMENT_SERVICE_URL}/documents/{document_id}")
+                d_res = await client.get(f"{DOCUMENT_SERVICE_URL}/documents/{document_id}", headers=hdrs)
                 if d_res.status_code == 200:
                     textbook_name = d_res.json().get("name", "")
+        except Exception:
+            pass
+    if not textbook_name and document_id:
+        try:
+            from .quanta_v3.dev_db_fallback import fallback_get_documents_by_ids
+            doc_rows = await asyncio.to_thread(fallback_get_documents_by_ids, [str(document_id)], "id, name")
+            if doc_rows and doc_rows[0].get("name"):
+                textbook_name = str(doc_rows[0]["name"])
         except Exception:
             pass
     if not textbook_name:
@@ -733,41 +730,64 @@ def _resolve_chat_user_id(
 
 
 def _populate_verified_identity(effective_user_id: str, context: Dict[str, Any]) -> None:
-    """Đối chiếu user_id với auth DB (read-only) để xác thực email/role thật, tránh tin cậy mù quáng vào payload client."""
+    """Đối chiếu user_id qua auth-service HTTP-first (fallback AUTH_DB khi được phép) để xác thực email/role thật."""
     try:
         if not effective_user_id or effective_user_id == "guest-copilot":
             return
-        import sys as _sys
-        _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-        if _repo_root not in _sys.path:
-            _sys.path.insert(0, _repo_root)
-        from shared.db_compat import open_db_connection
+        from .quanta_v3.executors.common import resolve_verified_user_profile
 
-        auth_db_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../auth-service/data/auth.db"))
-        a_conn = open_db_connection(auth_db_path, search_path="auth,public", readonly=True, timeout=3.0)
-        if not a_conn:
-            return
-        try:
-            row = a_conn.execute(
-                "SELECT id, email, role, full_name, academic_title, university, department, faculty FROM users WHERE id = ? OR LOWER(email) = LOWER(?) LIMIT 1",
-                (effective_user_id, effective_user_id),
-            ).fetchone()
-            if row:
-                context["verifiedUserId"] = row[0]
-                if row[1]:
-                    context["verifiedUserEmail"] = str(row[1]).strip().lower()
-                    context["userEmail"] = context["verifiedUserEmail"]
-                if row[2]:
-                    context["verifiedUserRole"] = str(row[2]).strip().lower()
-                    context["userRole"] = context["verifiedUserRole"]
-                if row[5] and not context.get("universityName"):
-                    context["universityName"] = str(row[5]).strip()
-                if (row[7] or row[6]) and not context.get("facultyName"):
-                    context["facultyName"] = str(row[7] or row[6]).strip()
-        finally:
-            a_conn.close()
+        prof = resolve_verified_user_profile(
+            effective_user_id,
+            str(context.get("userEmail") or ""),
+            context,
+        )
+        if prof.get("user_id") and prof.get("email"):
+            context["verifiedUserId"] = prof["user_id"]
+        if prof.get("email"):
+            context["verifiedUserEmail"] = str(prof["email"]).strip().lower()
+            context["userEmail"] = context["verifiedUserEmail"]
+        if prof.get("role"):
+            context["verifiedUserRole"] = str(prof["role"]).strip().lower()
+            context["userRole"] = context["verifiedUserRole"]
+        if prof.get("university") and not context.get("universityName"):
+            context["universityName"] = str(prof["university"]).strip()
+        if prof.get("faculty") and not context.get("facultyName"):
+            context["facultyName"] = str(prof["faculty"]).strip()
     except Exception as e:
         logger.debug(f"[AI-SERVICE] Identity lookup warning: {e}")
+
+
+_UNTRUSTED_CLIENT_CTX_KEYS = frozenset({
+    "_sim_llm",
+    "_simPlan",
+    "verifiedUserId",
+    "verifiedUserEmail",
+    "verifiedUserRole",
+    "_authHeader",
+    "authorization",
+    "quotaSummary",
+})
+
+
+def _sanitize_untrusted_context(raw_ctx: Any) -> Dict[str, Any]:
+    """Loại bỏ mọi khóa nhận diện/ủy quyền/quota do client gửi lên trước khi server tự xác thực."""
+    ctx = dict(raw_ctx) if isinstance(raw_ctx, dict) else {}
+    for k in list(ctx.keys()):
+        if k in _UNTRUSTED_CLIENT_CTX_KEYS or k.lower() in ("authorization", "_authheader"):
+            ctx.pop(k, None)
+    return ctx
+
+
+def _attach_quota_summary(context: Dict[str, Any], q_status: Any) -> None:
+    """Chuẩn hóa trạng thái quota từ `enforce_token_quota` thành dict 4 khóa gọn nhẹ vào context."""
+    if not isinstance(q_status, dict):
+        return
+    context["quotaSummary"] = {
+        "planCode": str(q_status.get("planCode") or "free"),
+        "remainingTokens": int(q_status.get("remainingTokens") or 0),
+        "limitTokens": int(q_status.get("effectiveLimit") or q_status.get("limitTokens") or 0),
+        "exhausted": bool(q_status.get("isOverQuota")),
+    }
 
 
 def _get_user_memory_dict(db: Session, effective_user_id: str) -> Dict[str, Any]:
@@ -804,19 +824,19 @@ def _save_chat_turn(
     try:
         now = datetime.now(timezone.utc).replace(tzinfo=None)
         stored_msg = message or "(Đã gửi tệp đính kèm)"
-        if stored_msg.startswith("[QUANTA_INCIDENT_RECOVERY]"):
-            err_m = re.search(r"•\s*Lý do lỗi:\s*(.+)", stored_msg)
-            stored_msg = f"🛠️ [Tự động thức giấc xử lý sự cố] {err_m.group(1).strip() if err_m else 'Phát hiện sự cố hệ thống'}"
-        u_msg = CopilotChatMessageDB(
-            id=f"usr-{uuid4().hex[:12]}",
-            user_id=effective_user_id,
-            role="user",
-            content=stored_msg,
-            attachments=_compact_attachments(attachments),
-            screen=context.get("currentScreen"),
-            document_id=context.get("documentId") or context.get("document_id"),
-            created_at=now,
-        )
+        is_recovery_msg = stored_msg.startswith("[QUANTA_INCIDENT_RECOVERY]")
+        if not is_recovery_msg:
+            u_msg = CopilotChatMessageDB(
+                id=f"usr-{uuid4().hex[:12]}",
+                user_id=effective_user_id,
+                role="user",
+                content=stored_msg,
+                attachments=_compact_attachments(attachments),
+                screen=context.get("currentScreen"),
+                document_id=context.get("documentId") or context.get("document_id"),
+                created_at=now,
+            )
+            db.add(u_msg)
         b_msg = CopilotChatMessageDB(
             id=f"bot-{uuid4().hex[:12]}",
             user_id=effective_user_id,
@@ -830,7 +850,6 @@ def _save_chat_turn(
             trace_id=trace_id,
             created_at=now + timedelta(milliseconds=1),
         )
-        db.add(u_msg)
         db.add(b_msg)
         db.commit()
     except Exception as save_err:
@@ -842,13 +861,14 @@ def _save_chat_turn(
 @app.post("/ai/chat")
 async def chat_copilot_endpoint(
     req: Dict[str, Any],
+    request: Request,
     user_id: Optional[str] = Depends(get_optional_user_id),
     x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
     x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
     db: Session = Depends(get_db),
 ):
-    """API QuizGen Copilot: Trợ lý hội thoại học thuật AI (Multi-turn, Multimodal, Dynamic Memory, Structured Actions)"""
-    sys_cfg = _read_system_operational_config()
+    """API QuizGen Copilot: Trợ lý hội thoại học thuật Quanta v3.0 (Multi-turn, Multimodal, Dynamic Memory, Structured Actions)"""
+    sys_cfg = await asyncio.to_thread(_read_system_operational_config)
     flags = sys_cfg.get("feature_flags") or {}
     if flags.get("ai_copilot_enabled") is False:
         raise HTTPException(
@@ -861,11 +881,24 @@ async def chat_copilot_endpoint(
         raise HTTPException(status_code=400, detail="Nội dung tin nhắn hoặc tệp đính kèm không được để trống.")
 
     history = req.get("history") or []
-    context = req.get("context") or {}
+    raw_ctx = req.get("context")
+    context = _sanitize_untrusted_context(raw_ctx)
+    is_sim_llm = _is_sim_llm_request(request)
+    if is_sim_llm:
+        context["_sim_llm"] = True
+        if isinstance(raw_ctx, dict) and isinstance(raw_ctx.get("_simPlan"), dict):
+            context["_simPlan"] = raw_ctx["_simPlan"]
+    else:
+        context.pop("_simPlan", None)
+
     effective_user_id = _resolve_chat_user_id(user_id, x_user_email, context, x_user_id)
-    enforce_token_quota(effective_user_id, x_user_email or context.get("userEmail"))
+    if not is_sim_llm:
+        _attach_quota_summary(context, enforce_token_quota(effective_user_id, x_user_email or context.get("userEmail")))
     context["userId"] = effective_user_id
     _populate_verified_identity(effective_user_id, context)
+    auth_hdr = (request.headers.get("authorization") or "").strip()
+    if auth_hdr:
+        context["authorization"] = auth_hdr
     history = load_authoritative_recent_history(db, effective_user_id, history, limit=12)
 
     academic_memory = _get_user_memory_dict(db, effective_user_id)
@@ -878,13 +911,17 @@ async def chat_copilot_endpoint(
             if isinstance(h_item, dict) and isinstance(h_item.get("attachments"), list) and h_item.get("attachments"):
                 context["_chatAttachments"] = h_item["attachments"]
                 break
-    result = await generator.chat_with_copilot(
-        message=message,
-        history=history,
-        context=context,
-        attachments=attachments,
-        academic_memory=academic_memory,
-    )
+    try:
+        result = await generator.chat_with_copilot(
+            message=message,
+            history=history,
+            context=context,
+            attachments=attachments,
+            academic_memory=academic_memory,
+        )
+    finally:
+        context.pop("authorization", None)
+        context.pop("_authHeader", None)
 
     reply_text = result.get("reply", "")
     actions = result.get("actions", [])
@@ -895,7 +932,7 @@ async def chat_copilot_endpoint(
     assigned_trace_id = f"tr-{uuid4().hex[:14]}"
     _save_chat_turn(db, effective_user_id, message, attachments, reply_text, actions, suggestions, rag_sources, context, trace_id=assigned_trace_id)
     _learn_from_interaction(db, effective_user_id, message, context, actions)
-    _spawn_background_task(update_rolling_conversation_summary(effective_user_id, generator))
+    _spawn_background_task(update_rolling_conversation_summary(effective_user_id, generator, skip_llm=is_sim_llm))
     trace_id = record_observatory_turn(
         db,
         user_id=effective_user_id,
@@ -905,14 +942,15 @@ async def chat_copilot_endpoint(
         final_event=result,
         trace_id=assigned_trace_id,
     )
-    record_ai_token_usage(
-        db=db,
-        user_id=effective_user_id,
-        operation="copilot_chat",
-        model_name=str(usage.get("model") or getattr(generator, "model_name", "gemini-2.5-flash")),
-        prompt_tokens=int(usage.get("promptTokens") or estimate_tokens_from_text(message, 60)),
-        completion_tokens=int(usage.get("completionTokens") or estimate_tokens_from_text(reply_text, 25)),
-    )
+    if not is_sim_llm:
+        record_ai_token_usage(
+            db=db,
+            user_id=effective_user_id,
+            operation="copilot_chat",
+            model_name=str(usage.get("model") or getattr(generator, "model_name", "gemini-2.5-flash")),
+            prompt_tokens=int(usage.get("promptTokens") or estimate_tokens_from_text(message, 60)),
+            completion_tokens=int(usage.get("completionTokens") or estimate_tokens_from_text(reply_text, 25)),
+        )
 
     return {
         "success": True,
@@ -933,8 +971,8 @@ async def chat_copilot_stream_endpoint(
     x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
     x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
 ):
-    """API Streaming SSE cho QuizGen Copilot: Trả lời theo từng token thời gian thực."""
-    sys_cfg = _read_system_operational_config()
+    """API Streaming SSE cho QuizGen Copilot (Quanta v3.0): Trả lời theo từng token thời gian thực."""
+    sys_cfg = await asyncio.to_thread(_read_system_operational_config)
     flags = sys_cfg.get("feature_flags") or {}
     if flags.get("ai_copilot_enabled") is False:
         raise HTTPException(
@@ -947,18 +985,34 @@ async def chat_copilot_stream_endpoint(
         raise HTTPException(status_code=400, detail="Nội dung tin nhắn hoặc tệp đính kèm không được để trống.")
 
     history = req.get("history") or []
-    context = req.get("context") or {}
-    effective_user_id = _resolve_chat_user_id(user_id, x_user_email, context, x_user_id)
-    enforce_token_quota(effective_user_id, x_user_email or context.get("userEmail"))
-    context["userId"] = effective_user_id
-    _populate_verified_identity(effective_user_id, context)
+    raw_ctx = req.get("context")
+    context = _sanitize_untrusted_context(raw_ctx)
+    is_sim_llm = _is_sim_llm_request(request)
+    if is_sim_llm:
+        context["_sim_llm"] = True
+        if isinstance(raw_ctx, dict) and isinstance(raw_ctx.get("_simPlan"), dict):
+            context["_simPlan"] = raw_ctx["_simPlan"]
+    else:
+        context.pop("_simPlan", None)
 
-    read_db = SessionLocal()
-    try:
-        history = load_authoritative_recent_history(read_db, effective_user_id, history, limit=12)
-        academic_memory = _get_user_memory_dict(read_db, effective_user_id)
-    finally:
-        read_db.close()
+    def _prepare_stream_state_sync():
+        eff_uid = _resolve_chat_user_id(user_id, x_user_email, context, x_user_id)
+        if not is_sim_llm:
+            _attach_quota_summary(context, enforce_token_quota(eff_uid, x_user_email or context.get("userEmail")))
+        context["userId"] = eff_uid
+        _populate_verified_identity(eff_uid, context)
+        auth_hdr = (request.headers.get("authorization") or "").strip()
+        if auth_hdr:
+            context["authorization"] = auth_hdr
+        read_db = SessionLocal()
+        try:
+            loaded_hist = load_authoritative_recent_history(read_db, eff_uid, history, limit=12)
+            acad_mem = _get_user_memory_dict(read_db, eff_uid)
+        finally:
+            read_db.close()
+        return eff_uid, loaded_hist, acad_mem
+
+    effective_user_id, history, academic_memory = await asyncio.to_thread(_prepare_stream_state_sync)
 
     if attachments:
         persisted_att = await asyncio.to_thread(persist_chat_attachments, attachments)
@@ -1005,6 +1059,8 @@ async def chat_copilot_stream_endpoint(
                 )
                 yield f"data: {json.dumps({'type': 'error', 'message': err_msg}, ensure_ascii=False)}\n\n"
         finally:
+            context.pop("authorization", None)
+            context.pop("_authHeader", None)
             if final_event is not None and not client_disconnected:
                 reply_text = str(final_event.get("reply") or "").strip()
                 if reply_text:
@@ -1012,49 +1068,58 @@ async def chat_copilot_stream_endpoint(
                     sugg_list = final_event.get("suggestedActions", [])
                     rag_list = final_event.get("ragSources", [])
                     usage = final_event.get("usage") or {}
-                    save_db = SessionLocal()
-                    try:
-                        _save_chat_turn(
-                            save_db,
-                            effective_user_id,
-                            message,
-                            attachments,
-                            reply_text,
-                            actions_list,
-                            sugg_list,
-                            rag_list,
-                            context,
-                            trace_id=assigned_trace_id,
-                        )
-                        _learn_from_interaction(
-                            save_db,
-                            effective_user_id,
-                            message,
-                            context,
-                            actions_list,
-                        )
-                        record_observatory_turn(
-                            save_db,
-                            user_id=effective_user_id,
-                            user_email=str(x_user_email or context.get("userEmail") or ""),
-                            message=message,
-                            context=context,
-                            final_event=final_event,
-                            trace_id=assigned_trace_id,
-                        )
-                        record_ai_token_usage(
-                            db=save_db,
-                            user_id=effective_user_id,
-                            operation="copilot_stream",
-                            model_name=str(usage.get("model") or getattr(generator, "model_name", "gemini-2.5-flash")),
-                            prompt_tokens=int(usage.get("promptTokens") or estimate_tokens_from_text(message, 60)),
-                            completion_tokens=int(usage.get("completionTokens") or estimate_tokens_from_text(reply_text, 25)),
-                        )
-                        _spawn_background_task(update_rolling_conversation_summary(effective_user_id, generator))
-                    except Exception as save_err:
-                        logger.error(f"[CopilotStream] Lỗi lưu lịch sử chat: {save_err}")
-                    finally:
-                        save_db.close()
+
+                    def _persist_stream_turn_sync():
+                        save_db = SessionLocal()
+                        try:
+                            _save_chat_turn(
+                                save_db,
+                                effective_user_id,
+                                message,
+                                attachments,
+                                reply_text,
+                                actions_list,
+                                sugg_list,
+                                rag_list,
+                                context,
+                                trace_id=assigned_trace_id,
+                            )
+                            _learn_from_interaction(
+                                save_db,
+                                effective_user_id,
+                                message,
+                                context,
+                                actions_list,
+                            )
+                            record_observatory_turn(
+                                save_db,
+                                user_id=effective_user_id,
+                                user_email=str(x_user_email or context.get("userEmail") or ""),
+                                message=message,
+                                context=context,
+                                final_event=final_event,
+                                trace_id=assigned_trace_id,
+                            )
+                            if not is_sim_llm:
+                                record_ai_token_usage(
+                                    db=save_db,
+                                    user_id=effective_user_id,
+                                    operation="copilot_stream",
+                                    model_name=str(usage.get("model") or getattr(generator, "model_name", "gemini-2.5-flash")),
+                                    prompt_tokens=int(usage.get("promptTokens") or estimate_tokens_from_text(message, 60)),
+                                    completion_tokens=int(usage.get("completionTokens") or estimate_tokens_from_text(reply_text, 25)),
+                                )
+                        except Exception as save_err:
+                            logger.error(f"[CopilotStream] Lỗi lưu lịch sử chat: {save_err}")
+                        finally:
+                            save_db.close()
+
+                    context.pop("authorization", None)
+                    context.pop("_authHeader", None)
+                    await asyncio.to_thread(_persist_stream_turn_sync)
+                    _spawn_background_task(
+                        update_rolling_conversation_summary(effective_user_id, generator, skip_llm=is_sim_llm)
+                    )
 
     return StreamingResponse(
         event_generator(),
@@ -1416,3 +1481,17 @@ def observatory_evolution_upsert_endpoint(
         return {"status": "success", "release": rel}
     except ValueError as ve:
         raise HTTPException(status_code=400, detail=str(ve))
+
+
+@app.get("/quanta/engine-info")
+@app.get("/ai/quanta/engine-info")
+def quanta_engine_info_endpoint():
+    """Trả về thông tin Quanta v3.0 Engine và danh sách công cụ khả dụng."""
+    from .quanta_v3 import QUANTA_VERSION, V3_TOOLS
+
+    return {
+        "engine": "v3",
+        "version": QUANTA_VERSION,
+        "composableToolsCount": len(V3_TOOLS),
+        "flowTemplates": [],
+    }

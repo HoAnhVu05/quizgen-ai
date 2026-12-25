@@ -10,7 +10,6 @@ export default defineConfig({
     allowedHosts: true,
     watch: {
       ignored: [
-        '**/services/**',
         '**/data/**',
         '**/uploads/**',
         '**/database/**',
@@ -29,7 +28,7 @@ export default defineConfig({
           if (!file) return false;
           const p = file.replace(/\\/g, '/');
           return (
-            p.includes('/services/') ||
+            (p.includes('/services/') && !p.includes('/src/services/')) ||
             p.includes('/data/') ||
             p.includes('/uploads/') ||
             p.includes('/database/') ||

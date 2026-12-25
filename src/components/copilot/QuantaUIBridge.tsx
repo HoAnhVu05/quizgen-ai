@@ -2,7 +2,16 @@ import React, { useEffect, useState } from 'react';
 import { ScreenId, Question } from '../../types';
 import { quantaUIDispatcher, QuantaIntervention } from '../../services/quantaUIDispatcher';
 import { quantaRecoveryBus } from '../../services/quantaRecoveryBus';
+import { QuantaVisualPlayer } from '../../services/quantaVisualPlayer';
+import { registerDefaultQuantaCommands } from '../../services/quantaCommandRegistry';
 import { Sparkles, Loader2, Square, Play, Hand, HelpCircle } from 'lucide-react';
+import { QuantaVisualOverlay } from './QuantaVisualOverlay';
+import { QuantaConfirmModal } from './QuantaConfirmModal';
+import {
+  QuantaConfirmRequest,
+  resolveQuantaConfirmation,
+  subscribeQuantaConfirm,
+} from '../../utils/quantaConfirmBus';
 
 interface QuantaUIBridgeProps {
   currentScreen: ScreenId;
@@ -33,6 +42,11 @@ export const QuantaUIBridge: React.FC<QuantaUIBridgeProps> = ({
   const [isExecuting, setIsExecuting] = useState(false);
   const [currentLabel, setCurrentLabel] = useState('');
   const [intervention, setIntervention] = useState<QuantaIntervention | null>(null);
+  const [confirmRequest, setConfirmRequest] = useState<QuantaConfirmRequest | null>(null);
+
+  useEffect(() => {
+    return subscribeQuantaConfirm(setConfirmRequest);
+  }, []);
 
   // Lắng nghe trạng thái thực thi & can thiệp của Quanta Dispatcher
   useEffect(() => {
@@ -92,6 +106,7 @@ export const QuantaUIBridge: React.FC<QuantaUIBridgeProps> = ({
 
   // Đăng ký các hành động toàn cục của hệ thống
   useEffect(() => {
+    registerDefaultQuantaCommands();
     if (!quantaUIDispatcher || typeof quantaUIDispatcher.register !== 'function') {
       return;
     }
@@ -158,57 +173,50 @@ export const QuantaUIBridge: React.FC<QuantaUIBridgeProps> = ({
   }, [currentScreen, questions.length, activeBook, featureFlags]);
 
   // 1. Giao diện Hộp thoại Can thiệp Người dùng (Liquid Glass Co-Pilot Dialog)
-  if (intervention) {
-    return (
-      <div className="quanta-hud-banner fixed top-4 left-1/2 -translate-x-1/2 z-[99990] transition-all duration-300 animate-in fade-in zoom-in-95">
-        <div className="flex flex-col gap-2.5 px-4 py-3.5 rounded-3xl bg-white/55 text-slate-800 shadow-[0_18px_48px_rgba(15,23,42,0.16),inset_0_1px_1px_rgba(255,255,255,0.9)] border border-white/75 ring-1 ring-amber-400/35 backdrop-blur-2xl backdrop-saturate-150 max-w-md">
-          <div className="flex items-center gap-2 text-amber-700 text-xs font-bold">
-            <HelpCircle className="w-4 h-4 text-amber-500 animate-bounce" />
-            <span>Phát hiện Thầy/Cô vừa can thiệp</span>
-          </div>
+  const hudContent = intervention ? (
+    <div className="quanta-hud-banner fixed top-4 left-1/2 -translate-x-1/2 z-[99990] transition-all duration-300 animate-in fade-in zoom-in-95">
+      <div className="flex flex-col gap-2.5 px-4 py-3.5 rounded-3xl bg-white/55 text-slate-800 shadow-[0_18px_48px_rgba(15,23,42,0.16),inset_0_1px_1px_rgba(255,255,255,0.9)] border border-white/75 ring-1 ring-amber-400/35 backdrop-blur-2xl backdrop-saturate-150 max-w-md">
+        <div className="flex items-center gap-2 text-amber-700 text-xs font-bold">
+          <HelpCircle className="w-4 h-4 text-amber-500 animate-bounce" />
+          <span>Phát hiện Thầy/Cô vừa can thiệp</span>
+        </div>
 
-          <p className="text-xs text-slate-700 leading-relaxed">
-            Em thấy Thầy/Cô vừa bấm vào <strong className="text-amber-800 font-bold bg-amber-100/70 px-1.5 py-0.5 rounded-md border border-amber-300/60">[{intervention.targetName || 'Giao diện'}]</strong>.
-            Thầy/Cô có muốn em tiếp tục phần còn lại không, hay để Thầy/Cô tự thao tác tiếp ạ?
-          </p>
+        <p className="text-xs text-slate-700 leading-relaxed">
+          Em thấy Thầy/Cô vừa bấm vào <strong className="text-amber-800 font-bold bg-amber-100/70 px-1.5 py-0.5 rounded-md border border-amber-300/60">[{intervention.targetName || 'Giao diện'}]</strong>.
+          Thầy/Cô có muốn em tiếp tục phần còn lại không, hay để Thầy/Cô tự thao tác tiếp ạ?
+        </p>
 
-          <div className="flex items-center justify-end gap-2 pt-1.5 border-t border-slate-200/60">
-            <button
-              type="button"
-              data-testid="copilot-bridge-manual-btn"
-              onClick={() => {
-                intervention.cancel();
-                setIntervention(null);
-                onShowToast?.('info', 'Quanta nhường quyền', 'Quanta đã lui về sau để Thầy/Cô tự làm chủ giao diện.');
-              }}
-              className="px-3 py-1.5 rounded-full bg-white/70 hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-200/80 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <Hand className="w-3.5 h-3.5" />
-              Để Thầy tự làm
-            </button>
-            <button
-              type="button"
-              data-testid="copilot-bridge-resume-btn"
-              onClick={() => {
-                intervention.resume();
-                setIntervention(null);
-                onShowToast?.('info', 'Quanta tiếp tục', 'Quanta đang tiếp tục hoàn tất các thao tác còn lại...');
-              }}
-              className="px-3 py-1.5 rounded-full bg-teal-600/90 hover:bg-teal-600 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-md shadow-teal-600/20 cursor-pointer"
-            >
-              <Play className="w-3.5 h-3.5" />
-              Tiếp tục giúp Thầy
-            </button>
-          </div>
+        <div className="flex items-center justify-end gap-2 pt-1.5 border-t border-slate-200/60">
+          <button
+            type="button"
+            data-testid="copilot-bridge-manual-btn"
+            onClick={() => {
+              intervention.cancel();
+              setIntervention(null);
+              onShowToast?.('info', 'Quanta nhường quyền', 'Quanta đã lui về sau để Thầy/Cô tự làm chủ giao diện.');
+            }}
+            className="px-3 py-1.5 rounded-full bg-white/70 hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-200/80 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <Hand className="w-3.5 h-3.5" />
+            Để Thầy tự làm
+          </button>
+          <button
+            type="button"
+            data-testid="copilot-bridge-resume-btn"
+            onClick={() => {
+              intervention.resume();
+              setIntervention(null);
+              onShowToast?.('info', 'Quanta tiếp tục', 'Quanta đang tiếp tục hoàn tất các thao tác còn lại...');
+            }}
+            className="px-3 py-1.5 rounded-full bg-teal-600/90 hover:bg-teal-600 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-md shadow-teal-600/20 cursor-pointer"
+          >
+            <Play className="w-3.5 h-3.5" />
+            Tiếp tục giúp Thầy
+          </button>
         </div>
       </div>
-    );
-  }
-
-  // 2. Giao diện Thanh HUD Bàn tay ảo Liquid Glass (Kính trong suốt iOS) khi đang thực thi
-  if (!isExecuting) return null;
-
-  return (
+    </div>
+  ) : isExecuting ? (
     <div className="quanta-hud-banner fixed top-3.5 left-1/2 -translate-x-1/2 z-[99990] transition-all duration-300 animate-in fade-in slide-in-from-top-2">
       <div className="flex items-center gap-2.5 px-4 py-2 rounded-full bg-slate-900/90 text-white text-xs font-medium shadow-[0_14px_40px_rgba(15,23,42,0.28),0_0_0_1.5px_rgba(45,212,191,0.7)] border border-teal-400/60 backdrop-blur-2xl backdrop-saturate-150">
         <span className="flex items-center justify-center w-6 h-6 rounded-full bg-teal-500/25 text-teal-300 ring-1 ring-teal-400/60 animate-pulse">
@@ -224,6 +232,7 @@ export const QuantaUIBridge: React.FC<QuantaUIBridgeProps> = ({
           onClick={() => {
             quantaRecoveryBus.requestAbort();
             quantaUIDispatcher.abort();
+            QuantaVisualPlayer.abort();
             setIsExecuting(false);
             onShowToast?.('info', 'Đã dừng', 'Đã dừng chuỗi thao tác Bàn tay ảo theo yêu cầu.');
           }}
@@ -235,5 +244,17 @@ export const QuantaUIBridge: React.FC<QuantaUIBridgeProps> = ({
         </button>
       </div>
     </div>
+  ) : null;
+
+  return (
+    <>
+      {hudContent}
+      <QuantaVisualOverlay />
+      <QuantaConfirmModal
+        request={confirmRequest}
+        onProceed={() => resolveQuantaConfirmation(true)}
+        onCancel={() => resolveQuantaConfirmation(false)}
+      />
+    </>
   );
 };

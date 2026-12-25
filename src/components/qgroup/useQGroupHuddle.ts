@@ -18,6 +18,7 @@ interface UseQGroupHuddleParams {
   setFilterTab: (tab: any) => void;
   activeGlobalHuddleRoomId?: string | null;
   onStartGlobalHuddle?: (session: TargetHuddleSession, group?: QGroup | null) => void;
+  onShowToast?: (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => void;
 }
 
 function collectPeerAvatarsFromGroup(grp: QGroup): Record<string, string> {
@@ -48,6 +49,7 @@ export function useQGroupHuddle({
   setFilterTab,
   activeGlobalHuddleRoomId,
   onStartGlobalHuddle,
+  onShowToast,
 }: UseQGroupHuddleParams) {
   const [isHuddleOpen, setIsHuddleOpen] = useState(false);
   const [targetSession, setTargetSession] = useState<TargetHuddleSession | null>(null);
@@ -121,6 +123,14 @@ export function useQGroupHuddle({
       const grp =
         (explicitGroupOrSession as QGroup | undefined) ||
         qgroupsRef.current.find((g) => g.id === selectedGroupIdRef.current);
+      if (grp && (grp.isDirect || grp.type === 'direct') && (grp as any).isUnfriended) {
+        onShowToast?.(
+          'warning',
+          'Cần kết bạn để gọi Huddle',
+          'Chỉ có thể gọi Huddle khi hai bên đang là bạn bè. Vui lòng gửi lời mời kết bạn lại và chờ đối phương đồng ý.'
+        );
+        return;
+      }
       if (grp) {
         const roomId = getCanonicalHuddleRoomId(grp);
         const existingRoom = activeHuddleRoomsRef.current[roomId];

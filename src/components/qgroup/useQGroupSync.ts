@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, useMemo, useEffect } from 'react';
 import type { QGroup } from '../../types';
 import apiClient, { API_BASE } from '../../services/apiClient';
+import { runCommand } from '../../services/quantaCommandRegistry';
 import { deduplicateDMsAndChannels, isGroupHidden } from './chatUtils';
 import {
   getBlacklist,
@@ -127,12 +128,14 @@ export function useQGroupSync({
         const { _localCreatedAt: _lc, messages: _msgs, ...metaOnly } = sanitizeGroupForStorage(g) as any;
         return metaOnly;
       });
-      const res = await apiClient.fetch(`${API_BASE}/documents/qgroups`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ groups: cleaned }),
+      const cmdRes = await runCommand('qgroup.membership', {
+        action: 'create_group',
+        groupPayload: { groups: cleaned },
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
       });
-      return res.ok;
+      return cmdRes.ok;
     } catch {
       return false;
     }
@@ -145,27 +148,18 @@ export function useQGroupSync({
         ...rest,
         messages: Array.isArray(rest.messages) ? rest.messages.filter((m: any) => Boolean(m?.isSystem)) : [],
       };
-      for (let attempt = 0; attempt < 2; attempt++) {
-        try {
-          const res = await apiClient.fetch(`${API_BASE}/documents/qgroups`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(cleanPayload),
-          });
-          const data = await res.json().catch(() => null);
-          if (res.ok && data?.status !== 'error') {
-            return { ok: true, group: (data?.group as QGroup) || group };
-          }
-          if (attempt === 1) {
-            return { ok: false, error: data?.detail || data?.message || `HTTP ${res.status}` };
-          }
-        } catch (err: any) {
-          if (attempt === 1) {
-            return { ok: false, error: err?.message || 'Lỗi kết nối máy chủ.' };
-          }
-        }
+      const cmdRes = await runCommand('qgroup.membership', {
+        action: 'create_group',
+        groupPayload: cleanPayload,
+        retryCount: 2,
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
+      });
+      if (cmdRes.ok) {
+        return { ok: true, group: (cmdRes.data?.group as QGroup) || group };
       }
-      return { ok: false, error: 'Không thể đồng bộ nhóm lên máy chủ.' };
+      return { ok: false, error: cmdRes.error || 'Không thể đồng bộ nhóm lên máy chủ.' };
     },
     []
   );

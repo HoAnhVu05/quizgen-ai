@@ -109,7 +109,7 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
   useEffect(() => {
     const unsub = realtimeClient.subscribe((ev) => {
       if (ev?.type === 'qgroup.updated') {
-        window.dispatchEvent(new CustomEvent('quizgen:study-groups-refresh'));
+        window.dispatchEvent(new CustomEvent('quanta:study-groups-sync'));
         void loadStudentHome();
         if (selectedGroupId) void loadGroupDetails(selectedGroupId);
         return;
@@ -120,7 +120,7 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
       if (!asgId || seenPopupAssignmentIdsRef.current.has(asgId)) return;
       seenPopupAssignmentIdsRef.current.add(asgId);
       setIncomingAssignmentPopup(p);
-      window.dispatchEvent(new CustomEvent('quizgen:study-groups-refresh'));
+      window.dispatchEvent(new CustomEvent('quanta:study-groups-sync'));
     });
     return () => unsub();
   }, [selectedGroupId]);

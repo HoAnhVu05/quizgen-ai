@@ -12,7 +12,7 @@ import {
   ExternalLink,
   RefreshCw,
 } from 'lucide-react';
-import { resolveApiUrl } from '../services/apiClient';
+import { runCommand } from '../services/quantaCommandRegistry';
 
 export interface DiagramStudioModalProps {
   isOpen: boolean;
@@ -140,31 +140,20 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
   const handleFinishImage = async (dataUrl: string, finalCaption: string) => {
     setIsProcessing(true);
     try {
-      const byteString = atob(dataUrl.split(',')[1] || '');
-      const mimeString = dataUrl.split(',')[0].split(':')[1].split(';')[0];
-      const ab = new ArrayBuffer(byteString.length);
-      const ia = new Uint8Array(ab);
-      for (let i = 0; i < byteString.length; i++) {
-        ia[i] = byteString.charCodeAt(i);
-      }
-      const blob = new Blob([ab], { type: mimeString });
-
-      const formData = new FormData();
-      formData.append('file', blob, `diagram-${Date.now()}.png`);
-
-      const res = await fetch(resolveApiUrl('/api/v1/documents/questions/upload-image'), {
-        method: 'POST',
-        body: formData,
+      const res = await runCommand('exam.review', {
+        action: 'save_diagram',
+        dataUrl,
+        filename: `diagram-${Date.now()}.png`,
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
       });
 
-      if (res.ok) {
-        const data = await res.json();
-        if (data.imageUrl) {
-          onApplyImage(data.imageUrl, finalCaption);
-          setIsProcessing(false);
-          onClose();
-          return;
-        }
+      if (res.ok && res.data?.imageUrl) {
+        onApplyImage(res.data.imageUrl, finalCaption);
+        setIsProcessing(false);
+        onClose();
+        return;
       }
     } catch (err) {
       console.warn('Lỗi lưu ảnh cục bộ fallback:', err);
@@ -470,7 +459,10 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
             <span>Dán ảnh từ Clipboard (Ctrl + V)</span>
           </button>
 
-          <label className="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5">
+          <label
+            data-testid="diagram-upload-file-label"
+            className="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium cursor-pointer transition-colors flex items-center gap-1.5"
+          >
             <Upload className="w-3.5 h-3.5 text-slate-400" />
             <span>Tải file ảnh</span>
             <input data-testid="diagram-upload-file-input" type="file" accept="image/*" className="hidden" onChange={handleUploadLocalFile} />

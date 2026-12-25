@@ -127,8 +127,16 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
   );
   const activeBarCounts = isCustomBlueprint ? aggregateBlueprintBloom.counts : bloomDistribution;
 
+  const skipNextSliderSyncRef = React.useRef(false);
+  const prevBlueprintTotalRef = React.useRef(blueprintTotal);
   // Đồng bộ giá trị ban đầu của thanh kéo số câu theo tổng hợp Blueprint hiện tại
   React.useEffect(() => {
+    const totalChanged = prevBlueprintTotalRef.current !== blueprintTotal;
+    prevBlueprintTotalRef.current = blueprintTotal;
+    if (skipNextSliderSyncRef.current && !totalChanged) {
+      skipNextSliderSyncRef.current = false;
+      return;
+    }
     setSliderCounts({
       nhanBiet: aggregateBlueprintBloom.counts.nhanBiet,
       thongHieu: aggregateBlueprintBloom.counts.thongHieu,
@@ -198,6 +206,7 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
     vanDung: number;
     phanTich: number;
   }) => {
+    skipNextSliderSyncRef.current = true;
     setSliderCounts(nextCounts);
     if (!onDefaultBloomRatioChange) return;
     const sum = nextCounts.nhanBiet + nextCounts.thongHieu + nextCounts.vanDung + nextCounts.phanTich;

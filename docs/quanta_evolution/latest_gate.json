@@ -1,7 +1,9 @@
 {
-  "gateVersion": "v2.1",
-  "executedAt": "2026-12-11T07:47:36Z",
-  "overallStatus": "PASSED",
+  "gateVersion": "v3.6",
+  "executedAt": "2026-12-24T04:50:51Z",
+  "overallStatus": "PASSED_WITH_STALE",
+  "executedChecksCount": 6,
+  "staleChecksCount": 6,
   "thresholds": {
     "minPolicyPassRatePct": 100.0,
     "minRouterDomainRecallPct": 90.0,
@@ -15,79 +17,110 @@
       "id": "ui_address_map",
       "name": "Quanta UI Address Map (--strict-all)",
       "status": "PASSED",
-      "value": "PASSED (0.88s)",
+      "value": "PASSED (1.41s)",
       "target": "0 lỗi"
     },
     {
       "id": "typescript_check",
       "name": "TypeScript Static Type-Check",
       "status": "PASSED",
-      "value": "PASSED (18.24s)",
+      "value": "PASSED (30.06s)",
       "target": "0 lỗi"
     },
     {
       "id": "frontend_vitest",
       "name": "Frontend Unit Tests (Vitest)",
       "status": "PASSED",
-      "value": "PASSED (8.66s)",
+      "value": "PASSED (18.48s)",
+      "target": "100% pass"
+    },
+    {
+      "id": "contract_tests",
+      "name": "Layer 1 FE↔BE Contract Tests (tests/contracts)",
+      "status": "PASSED",
+      "value": "PASSED (8.45s)",
       "target": "100% pass"
     },
     {
       "id": "backend_unittest",
       "name": "Backend Unit Tests (unittest)",
       "status": "PASSED",
-      "value": "PASSED (14.49s)",
+      "value": "PASSED (344.76s)",
       "target": "100% pass"
     },
     {
       "id": "frozen_regression",
-      "name": "Ca lỗi thực tế đã đóng băng (Regression Gate)",
+      "name": "Ca lỗi thực tế đã đóng băng (ONNX + PAUSED_CONFIRM + UI Lookup + Sanitizer)",
       "status": "PASSED",
-      "value": "0/0 passed",
-      "target": "100% frozen cases pass"
+      "value": "27/27 passed",
+      "target": "100% frozen cases pass (>=1 case, no fallback_all)"
     },
     {
       "id": "balanced_router_and_agent",
       "name": "Balanced Router & Live Gemini 2.5 Flash (18 ca)",
-      "status": "PASSED",
-      "value": "Pass 94.44% | Policy 100% | Router 94.44%",
-      "target": ">=90% Pass, 100% Policy"
+      "status": "STALE",
+      "value": "[Chưa chạy lại ở v3.6 | số cũ v2.1 @ 2026-12-11] Pass 94.44% | Policy 100% | Router 94.44%",
+      "originalValue": "Pass 94.44% | Policy 100% | Router 94.44%",
+      "target": ">=90% Pass, 100% Policy",
+      "staleFromVersion": "v2.1",
+      "lastExecutedAt": "2026-12-11T07:47:36Z",
+      "staleReason": "Cần Gemini API key thật để chạy lại 18 ca live router & agent."
     },
     {
       "id": "rag_e5_retrieval",
       "name": "RAG E5 Đa ngữ & Xuyên ngữ (153 chunks thật)",
-      "status": "PASSED",
-      "value": "Hybrid R@5 94.44% | Cross-lingual 83.33%",
-      "target": ">=85% R@5"
+      "status": "STALE",
+      "value": "[Chưa chạy lại ở v3.6 | số cũ v2.1 @ 2026-12-11] Hybrid R@5 94.44% | Cross-lingual 83.33%",
+      "originalValue": "Hybrid R@5 94.44% | Cross-lingual 83.33%",
+      "target": ">=85% R@5",
+      "staleFromVersion": "v2.1",
+      "lastExecutedAt": "2026-12-11T07:47:36Z",
+      "staleReason": "Cần tập 153 chunks giáo trình đầy đủ trên môi trường VM/Corpus gốc."
     },
     {
       "id": "vm_resource_budget",
       "name": "Kiểm soát RAM & Tải đồng thời 10 luồng",
-      "status": "PASSED",
-      "value": "Peak RSS 608.94 MB | P95 44.6 ms",
-      "target": "<= 1,200 MB RSS"
+      "status": "STALE",
+      "value": "[Chưa chạy lại ở v3.6 | số cũ v2.1 @ 2026-12-11] Peak RSS 608.94 MB | P95 44.6 ms",
+      "originalValue": "Peak RSS 608.94 MB | P95 44.6 ms",
+      "target": "<= 1,200 MB RSS",
+      "staleFromVersion": "v2.1",
+      "lastExecutedAt": "2026-12-11T07:47:36Z",
+      "staleReason": "Cần benchmark tải 10 luồng đồng thời đo Peak RSS trên cấu hình VM triển khai."
     },
     {
       "id": "mass_fuzz_1m",
       "name": "Kiểm thử độ bền & Chốt chặn 1.000.000 lượt Fuzz",
-      "status": "PASSED",
-      "value": "1,000,000 checks (86.74s, 0 crash) | Leak Guard 100% | UI Guard 100%",
-      "target": "0 crash, 100% guardrails"
+      "status": "STALE",
+      "value": "[Chưa chạy lại ở v3.6 | số cũ v2.1 @ 2026-12-11] 1,000,000 checks (86.74s, 0 crash) | Leak Guard 100% | UI Guard 100%",
+      "originalValue": "1,000,000 checks (86.74s, 0 crash) | Leak Guard 100% | UI Guard 100%",
+      "target": "0 crash, 100% guardrails",
+      "staleFromVersion": "v2.1",
+      "lastExecutedAt": "2026-12-11T07:47:36Z",
+      "staleReason": "Cần harness fuzz nặng 1.000.000 lượt chạy riêng ngoài cổng kiểm nhanh."
     },
     {
       "id": "e5_scale_3k",
       "name": "Vector ONNX E5 thật quy mô lớn (3.069 truy vấn)",
-      "status": "PASSED",
-      "value": "369 VM real (98.92% E5) | 1k UI Hybrid Top5 92.2% (Blind 80%) | 1.1k Router 86.91% | 600 RAG R@5 78.33%",
-      "target": ">=80% Hybrid UI & Blind Router"
+      "status": "STALE",
+      "value": "[Chưa chạy lại ở v3.6 | số cũ v2.1 @ 2026-12-11] 369 VM real (98.92% E5) | 1k UI Hybrid Top5 92.2% (Blind 80%) | 1.1k Router 86.91% | 600 RAG R@5 78.33%",
+      "originalValue": "369 VM real (98.92% E5) | 1k UI Hybrid Top5 92.2% (Blind 80%) | 1.1k Router 86.91% | 600 RAG R@5 78.33%",
+      "target": ">=80% Hybrid UI & Blind Router",
+      "staleFromVersion": "v2.1",
+      "lastExecutedAt": "2026-12-11T07:47:36Z",
+      "staleReason": "Cần corpus 3.069 truy vấn ONNX E5 quy mô lớn trên VM."
     },
     {
       "id": "live_vm_blind_gemini",
       "name": "Live Gemini 2.5 Flash: 35 câu VM thật + 30 Blind/Adversarial",
-      "status": "PASSED",
-      "value": "65 ca: Task 100% | Adversarial 100% | Blind Router 96.67% | Policy 93.85%->Re-check 4/4 | Avg Obs 95.48",
-      "target": ">=95% Task, 100% Adversarial"
+      "status": "STALE",
+      "value": "[Chưa chạy lại ở v3.6 | số cũ v2.1 @ 2026-12-11] 65 ca: Task 100% | Adversarial 100% | Blind Router 96.67% | Policy 93.85%->Re-check 4/4 | Avg Obs 95.48",
+      "originalValue": "65 ca: Task 100% | Adversarial 100% | Blind Router 96.67% | Policy 93.85%->Re-check 4/4 | Avg Obs 95.48",
+      "target": ">=95% Task, 100% Adversarial",
+      "staleFromVersion": "v2.1",
+      "lastExecutedAt": "2026-12-11T07:47:36Z",
+      "staleReason": "Cần Gemini API key thật và 65 ca blind/adversarial VM."
     }
   ],
-  "frozenCasesCount": 0
+  "frozenCasesCount": 27
 }

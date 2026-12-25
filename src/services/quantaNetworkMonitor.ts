@@ -17,6 +17,8 @@ export interface SmartWaitOptions {
   stallTimeoutMs?: number;
   abortOnIncident?: boolean;
   abortIncidentSources?: IncidentSource[];
+  /** Hàm kiểm tra tác vụ nền còn đang hoạt động (vd AI đang sinh đề) để không bị stall timeout */
+  isActiveWork?: () => boolean;
   shouldAbort?: () => string | null;
   label?: string;
   onStatus?: (message: string, kind: 'waiting' | 'slow' | 'offline') => void;
@@ -119,7 +121,7 @@ export class QuantaNetworkMonitor {
           offlineSince = null;
         }
 
-        if (hadDomMutation || pendingCount > 0) {
+        if (hadDomMutation || pendingCount > 0 || options.isActiveWork?.()) {
           lastActivityAt = now;
         }
 

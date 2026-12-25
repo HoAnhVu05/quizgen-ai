@@ -9,8 +9,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Dict, Optional, Any
 
-from fastapi import APIRouter, File, HTTPException, UploadFile, Depends, Query, status, Body, Request
+from fastapi import APIRouter, File, HTTPException, UploadFile, Depends, Query, status, Body, Request, Header
 from fastapi.responses import FileResponse, StreamingResponse
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
 from ..database import get_db, SessionLocal
@@ -31,12 +32,74 @@ from ..storage_helpers import (
     save_friend_requests,
     load_server_forum_posts,
     save_server_forum_posts,
+    coerce_router_payload,
 )
 
 logger = logging.getLogger("document-service")
 router = APIRouter()
 
 _FORUM_SSE_SUBSCRIBERS: set = set()
+
+
+class ForumPostCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    id: Optional[str] = None
+    title: Optional[str] = None
+    content: Optional[str] = None
+    createdAt: Optional[str] = None
+    authorEmail: Optional[str] = None
+    authorName: Optional[str] = None
+    authorTitle: Optional[str] = None
+    authorRole: Optional[str] = None
+    authorAvatarUrl: Optional[str] = None
+    department: Optional[str] = None
+    timestamp: Optional[str] = None
+    tag: Optional[str] = None
+    privacy: Optional[str] = None
+    imageUrl: Optional[str] = None
+    attachmentFileName: Optional[str] = None
+    attachmentFileSize: Optional[str] = None
+    attachmentDownloadUrl: Optional[str] = None
+    videoUrl: Optional[str] = None
+    likes: Optional[int] = None
+    likedByEmails: Optional[List[str]] = None
+    bookmarkedByEmails: Optional[List[str]] = None
+    comments: Optional[List[Dict[str, Any]]] = None
+
+
+class ForumPostUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    title: Optional[str] = None
+    content: Optional[str] = None
+    tag: Optional[str] = None
+    privacy: Optional[str] = None
+    imageUrl: Optional[str] = None
+    videoUrl: Optional[str] = None
+
+
+class ForumUserActionRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    userEmail: Optional[str] = None
+
+
+class ForumCommentCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    content: Optional[str] = None
+    authorEmail: Optional[str] = None
+    authorName: Optional[str] = None
+    authorAvatarUrl: Optional[str] = None
+    authorTitle: Optional[str] = None
+    timestamp: Optional[str] = None
+
+
+class ForumCommentUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    content: Optional[str] = None
 
 
 def _utc_iso_now() -> str:
@@ -129,14 +192,21 @@ async def stream_forum_events(request: Request):
     )
 
 
-@router.get("/forum/posts")
+@router.get(
+    "/forum/posts",
+    tags=["quanta_tool"],
+    description="Lấy danh sách bài viết trên Diễn đàn giảng viên (lọc theo tag, khoa, tác giả hoặc từ khóa).",
+)
 @router.get("/documents/forum/posts")
 def get_forum_posts(
     tag: Optional[str] = Query(None, description="Lọc theo tag môn học"),
     search: Optional[str] = Query(None, description="Tìm kiếm từ khóa"),
+    q: Optional[str] = Query(None, description="Alias tìm kiếm từ khóa"),
     author_email: Optional[str] = Query(None, description="Lọc theo email tác giả"),
     department: Optional[str] = Query(None, description="Lọc theo khoa"),
     include_hidden: bool = Query(False, description="Bao gồm bài viết đã bị Admin ẩn"),
+    offset: int = Query(0, ge=0, description="Vị trí bắt đầu phân trang"),
+    limit: Optional[int] = Query(None, ge=1, le=200, description="Giới hạn số bài viết trả về"),
 ):
     posts = _sort_posts_newest_first(load_server_forum_posts())
     result = posts if include_hidden else [p for p in posts if not p.get("isHidden")]
@@ -146,15 +216,25 @@ def get_forum_posts(
         result = [p for p in result if str(p.get("authorEmail", "")).lower() == author_email.lower()]
     if department:
         result = [p for p in result if department.lower() in str(p.get("department", "")).lower()]
-    if search:
-        kw = search.strip().lower()
+    search_val = search if isinstance(search, str) else ""
+    q_val = q if isinstance(q, str) else ""
+    effective_search = (search_val or q_val).strip()
+    if effective_search:
+        kw = effective_search.lower()
         result = [
             p for p in result
-            if kw in str(p.get("content", "")).lower()
+            if kw in str(p.get("title", "")).lower()
+            or kw in str(p.get("content", "")).lower()
             or kw in str(p.get("authorName", "")).lower()
             or kw in str(p.get("tag", "")).lower()
             or kw in str(p.get("attachmentFileName", "")).lower()
         ]
+    offset_val = offset if (isinstance(offset, int) and not isinstance(offset, bool)) else 0
+    limit_val = limit if (isinstance(limit, int) and not isinstance(limit, bool)) else None
+    if offset_val:
+        result = result[offset_val:]
+    if limit_val is not None:
+        result = result[:limit_val]
 
     # Luôn đồng bộ avatar mới nhất cho tác giả bài viết và bình luận
     avatar_map = get_system_avatar_map()
@@ -170,10 +250,14 @@ def get_forum_posts(
 
     return result
 
-@router.post("/forum/posts")
+@router.post(
+    "/forum/posts",
+    tags=["quanta_tool"],
+    description="Đăng bài viết mới lên Diễn đàn giảng viên.",
+)
 @router.post("/documents/forum/posts")
-async def create_forum_post(request: Request):
-    payload = await request.json()
+async def create_forum_post(payload_in: ForumPostCreateRequest):
+    payload = await coerce_router_payload(payload_in)
     content = str(payload.get("content", "")).strip()
     if not content:
         raise HTTPException(status_code=400, detail="Nội dung bài viết không được để trống")
@@ -189,6 +273,7 @@ async def create_forum_post(request: Request):
 
     raw_created = str(payload.get("createdAt") or "").strip()
     created_at = _utc_iso_now()
+    created_at_ms = now_ms
     if raw_created:
         try:
             norm = raw_created[:-1] + "+00:00" if raw_created.endswith("Z") else raw_created
@@ -196,11 +281,21 @@ async def create_forum_post(request: Request):
             if dt.tzinfo is None:
                 dt = dt.replace(tzinfo=timezone.utc)
             created_at = dt.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+            created_at_ms = int(dt.timestamp() * 1000)
         except Exception:
             pass
 
+    raw_tags = payload.get("tags")
+    default_tag = "Thảo luận"
+    if isinstance(raw_tags, list):
+        first_tag = next((str(t).strip() for t in raw_tags if str(t).strip() and str(t).strip() != "Chung"), "")
+        if first_tag:
+            default_tag = first_tag
+    resolved_tag = str(payload.get("tag") or "").strip() or default_tag
+
     new_post = {
         "id": post_id,
+        "title": str(payload.get("title") or "").strip(),
         "authorEmail": payload.get("authorEmail", "").strip().lower(),
         "authorName": payload.get("authorName", "Giảng viên UTH"),
         "authorTitle": payload.get("authorTitle", "TS."),
@@ -209,7 +304,8 @@ async def create_forum_post(request: Request):
         "department": payload.get("department", "Khoa Công nghệ Thông tin"),
         "timestamp": payload.get("timestamp", "Vừa xong"),
         "createdAt": created_at,
-        "tag": payload.get("tag", "Hệ Điều Hành"),
+        "createdAtMs": created_at_ms,
+        "tag": resolved_tag,
         "privacy": payload.get("privacy", "public"),
         "content": content,
         "imageUrl": payload.get("imageUrl"),
@@ -249,20 +345,26 @@ def _require_forum_owner_or_admin(user_info: Optional[Dict[str, Any]], author_em
     )
 
 
-@router.put("/forum/posts/{post_id}")
+@router.put(
+    "/forum/posts/{post_id}",
+    tags=["quanta_tool"],
+    description="Chỉnh sửa nội dung, chủ đề hoặc quyền riêng tư của bài viết diễn đàn.",
+)
 @router.put("/documents/forum/posts/{post_id}")
 async def update_forum_post(
     post_id: str,
-    request: Request,
+    payload_in: ForumPostUpdateRequest,
     user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
 ):
-    payload = await request.json()
+    payload = await coerce_router_payload(payload_in)
     posts = load_server_forum_posts()
     post = next((p for p in posts if p.get("id") == post_id), None)
     if not post:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài viết")
     _require_forum_owner_or_admin(user_info, post.get("authorEmail"))
     
+    if "title" in payload and payload["title"] is not None:
+        post["title"] = str(payload["title"]).strip()
     if "content" in payload:
         post["content"] = str(payload["content"]).strip()
     if "tag" in payload:
@@ -279,7 +381,11 @@ async def update_forum_post(
     _broadcast_forum_event("post_updated", {"postId": post_id, "post": post})
     return {"status": "success", "post": post}
 
-@router.delete("/forum/posts/{post_id}")
+@router.delete(
+    "/forum/posts/{post_id}",
+    tags=["quanta_tool"],
+    description="Xóa bài viết khỏi Diễn đàn giảng viên.",
+)
 @router.delete("/documents/forum/posts/{post_id}")
 def delete_forum_post(
     post_id: str,
@@ -296,11 +402,19 @@ def delete_forum_post(
     _broadcast_forum_event("post_deleted", {"postId": post_id})
     return {"status": "success", "deletedPostId": post_id}
 
-@router.post("/forum/posts/{post_id}/like")
+@router.post(
+    "/forum/posts/{post_id}/like",
+    tags=["quanta_tool"],
+    description="Thả tim hoặc bỏ thích bài viết trên Diễn đàn.",
+)
 @router.post("/documents/forum/posts/{post_id}/like")
-async def toggle_forum_post_like(post_id: str, request: Request):
-    payload = await request.json()
-    user_email = (payload.get("userEmail") or "").strip().lower()
+async def toggle_forum_post_like(
+    post_id: str,
+    payload_in: Optional[ForumUserActionRequest] = Body(default=None),
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+):
+    payload = await coerce_router_payload(payload_in)
+    user_email = (payload.get("userEmail") or x_user_email or "").strip().lower()
     if not user_email:
         user_email = "guest@uth.edu.vn"
     
@@ -323,11 +437,19 @@ async def toggle_forum_post_like(post_id: str, request: Request):
     _broadcast_forum_event("post_updated", {"postId": post_id, "post": post})
     return {"status": "success", "likes": post["likes"], "hasLiked": has_liked, "likedByEmails": liked_by}
 
-@router.post("/forum/posts/{post_id}/bookmark")
+@router.post(
+    "/forum/posts/{post_id}/bookmark",
+    tags=["quanta_tool"],
+    description="Lưu hoặc bỏ lưu bài viết Diễn đàn vào mục đánh dấu cá nhân.",
+)
 @router.post("/documents/forum/posts/{post_id}/bookmark")
-async def toggle_forum_post_bookmark(post_id: str, request: Request):
-    payload = await request.json()
-    user_email = (payload.get("userEmail") or "").strip().lower()
+async def toggle_forum_post_bookmark(
+    post_id: str,
+    payload_in: Optional[ForumUserActionRequest] = Body(default=None),
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+):
+    payload = await coerce_router_payload(payload_in)
+    user_email = (payload.get("userEmail") or x_user_email or "").strip().lower()
     if not user_email:
         user_email = "guest@uth.edu.vn"
     
@@ -346,12 +468,21 @@ async def toggle_forum_post_bookmark(post_id: str, request: Request):
         
     post["bookmarkedByEmails"] = bookmarks
     save_server_forum_posts(posts)
+    _broadcast_forum_event("post_updated", {"postId": post_id, "post": post})
     return {"status": "success", "isBookmarked": is_bookmarked}
 
-@router.post("/forum/posts/{post_id}/comments")
+@router.post(
+    "/forum/posts/{post_id}/comments",
+    tags=["quanta_tool"],
+    description="Thêm bình luận mới vào bài viết trên Diễn đàn.",
+)
 @router.post("/documents/forum/posts/{post_id}/comments")
-async def add_forum_comment(post_id: str, request: Request):
-    payload = await request.json()
+async def add_forum_comment(
+    post_id: str,
+    payload_in: ForumCommentCreateRequest,
+    x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+):
+    payload = await coerce_router_payload(payload_in)
     content = str(payload.get("content", "")).strip()
     if not content:
         raise HTTPException(status_code=400, detail="Nội dung bình luận không được rỗng")
@@ -360,7 +491,8 @@ async def add_forum_comment(post_id: str, request: Request):
     post = next((p for p in posts if p.get("id") == post_id), None)
     if not post:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài viết")
-    is_admin = str(request.headers.get("x-user-role") or "").strip().lower() == "admin"
+    header_role = x_user_role if isinstance(x_user_role, str) else (getattr(payload_in, "headers", None) or {}).get("x-user-role")
+    is_admin = str(header_role or "").strip().lower() == "admin"
     if post.get("commentsLocked") and not is_admin:
         raise HTTPException(status_code=403, detail="Quản trị viên đã khóa bình luận bài viết này.")
         
@@ -387,10 +519,10 @@ async def add_forum_comment(post_id: str, request: Request):
 async def update_forum_comment(
     post_id: str,
     comment_id: str,
-    request: Request,
+    payload_in: ForumCommentUpdateRequest,
     user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
 ):
-    payload = await request.json()
+    payload = await coerce_router_payload(payload_in)
     content = str(payload.get("content", "")).strip()
     if not content:
         raise HTTPException(status_code=400, detail="Nội dung bình luận không được rỗng")
@@ -413,7 +545,11 @@ async def update_forum_comment(
     _broadcast_forum_event("post_updated", {"postId": post_id, "post": post})
     return {"status": "success", "comment": comment}
 
-@router.delete("/forum/posts/{post_id}/comments/{comment_id}")
+@router.delete(
+    "/forum/posts/{post_id}/comments/{comment_id}",
+    tags=["quanta_tool"],
+    description="Xóa bình luận khỏi bài viết trên Diễn đàn.",
+)
 @router.delete("/documents/forum/posts/{post_id}/comments/{comment_id}")
 def delete_forum_comment(
     post_id: str,

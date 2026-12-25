@@ -366,7 +366,11 @@ def _extract_join_code(raw: str) -> str:
     return val.strip().lstrip("#").strip().upper()
 
 
-@router.get("/preview/{join_code}")
+@router.get(
+    "/preview/{join_code}",
+    tags=["quanta_tool"],
+    description="Xem trước thông tin lớp học tập / kênh học tập sinh viên từ mã tham gia.",
+)
 def preview_study_group(
     join_code: str,
     _actor: Dict[str, str] = Depends(require_actor),

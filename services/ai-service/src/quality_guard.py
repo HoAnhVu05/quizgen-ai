@@ -246,8 +246,8 @@ def repair_latex_control_chars(text: str) -> str:
     # Làm sạch TAB thừa còn sót trong câu chữ thông thường (vd "\tany" -> " any")
     if "\t" in res:
         res = re.sub(r"[ \t]*\t+[ \t]*", " ", res)
-    # Khắc phục trường hợp literal "\tany" / "\t" dính chữ tiếng Anh phổ biến do JSON escape cũ
-    res = re.sub(r"(^|[\s,(])\\t(any|and|he|his|hat|here|o|hat's)\b", r"\1\2", res)
+    # Khắc phục trường hợp literal "\tany" / "\t" dính chữ tiếng Anh phổ biến do JSON escape cũ (giữ nguyên "\to" trong LaTeX)
+    res = re.sub(r"(^|[\s,(])\\t(any|and|he|his|hat|here|hat's)\b", r"\1\2", res)
     return res
 
 
@@ -403,30 +403,33 @@ async def run_ai_critic_pass(
                 "id": q.get("id"),
                 "type": qt,
                 "bloom": q.get("bloomLevel"),
-                "question": str(q.get("question") or "")[:450],
-                "explanation": str(q.get("explanation") or "")[:280],
+                "question": str(q.get("question") or "")[:650],
+                "explanation": str(q.get("explanation") or "")[:1500],
             }
             if qt in ("SINGLE_CHOICE", "MULTIPLE_RESPONSE", "GROUP_PASSAGE"):
                 entry["options"] = [
-                    {"id": o.get("id"), "label": o.get("label"), "text": str(o.get("text") or "")[:160]}
+                    {"id": o.get("id"), "label": o.get("label"), "text": str(o.get("text") or "")[:240]}
                     for o in (q.get("options") or [])
                 ]
                 entry["correctId"] = q.get("correctAnswerId")
             elif qt == "TRUE_FALSE_GROUP":
                 entry["statements"] = [
-                    {"label": s.get("label"), "text": str(s.get("text") or "")[:180], "isCorrect": s.get("isCorrect")}
+                    {"label": s.get("label"), "text": str(s.get("text") or "")[:220], "isCorrect": s.get("isCorrect")}
                     for s in (q.get("statements") or [])
                 ]
             elif qt == "SHORT_ANSWER":
                 entry["shortAnswer"] = q.get("shortAnswer")
+            elif qt == "ESSAY":
+                entry["sampleAnswer"] = str(q.get("sampleAnswer") or q.get("sample_answer") or "")[:1500]
+                entry["essayRubric"] = q.get("essayRubric") or q.get("essay_rubric") or []
             compact_items.append(entry)
 
         prompt = (
             "Bạn là Bậc thầy Khảo thí & Phản biện Lời giải Độc lập (Master Exam Solver & Critic).\n"
             "Nhiệm vụ kép cho từng câu hỏi dưới đây:\n"
-            "1) Tự giải lại độc lập để kiểm tra đáp án (correctId / shortAnswer / statements.isCorrect). Nếu SAI kiến thức, SAI tính toán, hoặc có >= 2 phương án đúng/trùng nhau, hoặc thiếu dữ kiện -> đặt verdict = 'warning' và giải thích ngắn lỗi sai.\n"
-            "2) Kiểm tra chất lượng 'explanation' (lời giải chi tiết): nếu lời giải hiện tại quá chung chung kiểu 'Theo sách giáo trình...', chép lại định nghĩa suông không giải thích vào bài toán cụ thể, hoặc quá sơ sài -> hãy viết lại trường 'improvedExplanation' trình bày lời giải từng bước sắc bén, thay đúng số liệu của câu hỏi và lý giải vì sao chọn đáp án đúng.\n"
-            "Nếu câu hỏi & lời giải đã chuẩn xác, đặt verdict = 'pass', note = '', improvedExplanation = ''.\n"
+            "1) Tự giải lại độc lập để kiểm tra đáp án (với trắc nghiệm: `correctId`; với trả lời ngắn: `shortAnswer`; với Đúng/Sai: `statements.isCorrect`; với Tự luận `ESSAY`: đối chiếu `sampleAnswer` + `essayRubric`). CHỈ đặt verdict = 'warning' nếu SAI kiến thức, SAI tính toán, thiếu dữ kiện, có >= 2 phương án đúng/trùng nhau, hoặc với ESSAY thiếu hẳn `sampleAnswer`/`essayRubric` hợp lệ.\n"
+            "2) Kiểm tra chất lượng lời giải (`explanation`, hoặc `sampleAnswer` đối với ESSAY): nếu lời giải còn sơ sài hoặc chung chung kiểu 'Căn cứ theo tài liệu...' (nhưng kiến thức câu hỏi vẫn đúng), hãy viết lại trường 'improvedExplanation' đầy đủ hơn; nếu là ESSAY đã có `sampleAnswer` & `essayRubric` đầy đủ, KHÔNG gắn 'warning' chỉ vì thiếu `explanation` riêng.\n"
+            "Nếu câu hỏi & đáp án chuẩn xác, đặt verdict = 'pass', note = '', improvedExplanation = ''.\n"
             'Trả về JSON: {"reviews": [{"id": "...", "verdict": "pass"|"warning", "note": "...", "improvedExplanation": "..."}]}\n\n'
             f"DANH SÁCH CÂU HỎI CẦN PHẢN BIỆN:\n{json.dumps(compact_items, ensure_ascii=False)}"
         )

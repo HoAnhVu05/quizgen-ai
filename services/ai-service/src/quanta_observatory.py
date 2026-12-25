@@ -25,10 +25,12 @@ try:
     from .database import Base, engine as default_engine
     from .models import CopilotChatMessageDB, QuantaEvolutionReleaseDB, QuantaTurnTraceDB
     from .copilot_router import DOMAINS, SCREEN_TO_DOMAIN, _DOMAIN_LEXICAL_PATTERNS
+    from .quanta_trace_auditor import audit_turn_advanced_signals, is_implicit_frustration_or_correction
 except ImportError:
     from src.database import Base, engine as default_engine
     from src.models import CopilotChatMessageDB, QuantaEvolutionReleaseDB, QuantaTurnTraceDB
     from src.copilot_router import DOMAINS, SCREEN_TO_DOMAIN, _DOMAIN_LEXICAL_PATTERNS
+    from src.quanta_trace_auditor import audit_turn_advanced_signals, is_implicit_frustration_or_correction
 
 _FILE_PARENTS = Path(__file__).resolve().parents
 REPO_ROOT = _FILE_PARENTS[3] if len(_FILE_PARENTS) > 3 else _FILE_PARENTS[-1]
@@ -68,7 +70,9 @@ _HIST_RAW_LEAK_RE = re.compile(
 
 _IMPLICIT_NEGATIVE_RE = re.compile(
     r"(?:vẫn\s*(?:bị\s*)?lỗi|còn\s*lỗi|nhầm\s*rồi|sai\s*rồi|không\s*phải\s*(?:cái\s*này|ý\s*này|nút\s*này)|"
-    r"đâu\s*(?:có\s*)?thấy|chẳng\s*thấy|làm\s*lại\s*đi|chưa\s*được|chưa\s*xong|kỳ\s*vậy|lỗi\s*nữa\s*rồi|^thua\b)",
+    r"đâu\s*(?:có\s*)?thấy|chẳng\s*thấy|làm\s*lại\s*đi|chưa\s*được|chưa\s*xong|kỳ\s*vậy|lỗi\s*nữa\s*rồi|"
+    r"bực\s*(?:nha|mình|quá|thật|ghê)|tào\s*lao|nói\s*(?:nhảm|gì\s*kỳ|linh\s*tinh)|"
+    r"không\s*đúng\s*ý|trả\s*lời\s*(?:sai|bậy|nhầm)|bó\s*tay|chán\s*(?:thật|quá|ghê)|^thua\b)",
     re.IGNORECASE,
 )
 _IMPLICIT_POSITIVE_RE = re.compile(
@@ -78,6 +82,18 @@ _IMPLICIT_POSITIVE_RE = re.compile(
 _FACTUAL_OR_ACTION_RE = re.compile(
     r"(?:bao\s*nhiêu|mấy\s*(?:cuốn|quyển|câu|bài|lời\s*mời)|liệt\s*kê|kiểm\s*tra|tìm|mở\s+|chuyển\s*(?:sang|tới)|"
     r"tạo\s*(?:đề|nhóm|phiếu)|sinh\s*(?:\d+\s*)?câu|xuất\s*(?:đề|word|pdf|qti)|gửi\s*(?:tin|đề|file)|xóa|sửa\s*bài)",
+    re.IGNORECASE,
+)
+_HARD_TOOL_ERROR_RE = re.compile(
+    r"(?:^HTTP_[45]\d\d\b|SERVICE_UNAVAILABLE|OPENAPI_TOOL_NOT_FOUND|MISSING_PATH_PARAM|VARIABLE_BINDING_ERROR|TOOL_EXECUTION_FAILED)",
+    re.IGNORECASE,
+)
+_PURE_CALENDAR_TIME_RE = re.compile(
+    r"(?:hôm\s*nay|ngày\s*mai|ngày\s*kia|bây\s*giờ|mấy\s*giờ|ngày\s*bao\s*nhiêu|thứ\s*mấy|âm\s*lịch|tết)",
+    re.IGNORECASE,
+)
+_SYSTEM_ENTITY_RE = re.compile(
+    r"(?:đề\s*thi|câu\s*hỏi|giáo\s*trình|sách|tài\s*liệu|nhóm|bạn\s*bè|diễn\s*đàn|gói|quota|token|phiếu|ticket|lịch\s*thi|giao\s*đề)",
     re.IGNORECASE,
 )
 
@@ -95,9 +111,13 @@ FAIL_CATEGORY_LABELS: Dict[str, str] = {
 DOMAIN_LABELS: Dict[str, str] = {
     "docs_generate": "Giáo trình & Sinh đề (B1–B2)",
     "review_bank_export": "Review & Ngân hàng Đề (B3–B4)",
-    "qgroup_forum": "Hội nhóm Q-Group & Diễn đàn",
+    "qgroup": "Hội nhóm Q-Group",
+    "forum": "Diễn đàn Học thuật",
+    "study_groups": "Lớp học tập & Giao bài SV",
+    "qgroup_forum": "Hội nhóm Q-Group & Diễn đàn (v3.1)",
     "billing_support": "Gói cước, Hồ sơ & Hỗ trợ",
-    "general_admin": "Chung, Điều hướng & Admin",
+    "general": "Chung, Điều hướng & Tra cứu",
+    "general_admin": "Chung, Điều hướng & Admin (v3.1)",
 }
 
 
@@ -182,6 +202,8 @@ def evaluate_quanta_turn(
     reply_text: str,
     routing: Optional[Dict[str, Any]] = None,
     telemetry: Optional[Dict[str, Any]] = None,
+    usage: Optional[Dict[str, Any]] = None,
+    prev_trace: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Chấm điểm tự động lượt trả lời theo Tín hiệu 1 (Execution Truth)."""
     r = routing or {}
@@ -218,6 +240,11 @@ def evaluate_quanta_turn(
         if not fail_cat:
             fail_cat = "tool_error"
         notes.append("Ngoại lệ trong vòng lặp Agentic ReAct")
+    elif any(_HARD_TOOL_ERROR_RE.search(e.split(":", 1)[-1] if ":" in e and not e.startswith("HTTP_") else e) or e.startswith(("HTTP_4", "HTTP_5")) for e in tool_errors):
+        score -= 45
+        if not fail_cat:
+            fail_cat = "tool_error"
+        notes.append(f"Lỗi thực thi công cụ / API nghiêm trọng: {', '.join(tool_errors[:2])}")
     elif tool_errors:
         score -= 20
         if not fail_cat:
@@ -225,10 +252,15 @@ def evaluate_quanta_turn(
         notes.append(f"Tool trả về mã kiểm soát: {', '.join(tool_errors[:2])}")
 
     if verifier_flags:
-        score -= 25
-        if not fail_cat:
-            fail_cat = "verifier_sanitized"
-        notes.append("Verifier phải cắt vá câu trả lời (rò mã nội bộ hoặc link chưa xác thực)")
+        real_sanitized = any(str(f) not in ("ui_whitelist_sanitized", "fallback_model") for f in verifier_flags)
+        if real_sanitized:
+            score -= 25
+            if not fail_cat:
+                fail_cat = "verifier_sanitized"
+            notes.append("Verifier phải cắt vá câu trả lời (rò mã nội bộ hoặc link chưa xác thực)")
+        elif "ui_whitelist_sanitized" in verifier_flags:
+            score -= 5
+            notes.append("Đã tự động che mã ID nội bộ trước khi hiển thị")
 
     sig_counts = Counter(
         (str(c.get("name") or ""), str(c.get("argsSig") or ""))
@@ -265,9 +297,23 @@ def evaluate_quanta_turn(
         and not incident_triggered
         and len((reply_text or "").strip()) >= 25
     )
+    is_pure_time_answer = bool(
+        _PURE_CALENDAR_TIME_RE.search(user_query or "")
+        and not _SYSTEM_ENTITY_RE.search(user_query or "")
+        and len((reply_text or "").strip()) >= 15
+    )
+    is_valid_cancel_turn = (
+        str(r.get("v3Path") or route_mode or "") in ("resume_flow", "cancel_noop")
+        and bool(re.match(r"^\s*hủy\s+thao\s+tác\b", user_query or "", re.IGNORECASE))
+    ) or (
+        bool(re.match(r"^\s*hủy\s+thao\s+tác\s*:", user_query or "", re.IGNORECASE))
+        and "đã hủy" in (reply_text or "").lower()
+    )
     if (
         not called
         and not is_historical_clean_answer
+        and not is_pure_time_answer
+        and not is_valid_cancel_turn
         and route_mode != "casual_bypass"
         and _FACTUAL_OR_ACTION_RE.search(user_query or "")
         and "giới hạn theo gói" not in (reply_text or "").lower()
@@ -276,6 +322,15 @@ def evaluate_quanta_turn(
         if not fail_cat:
             fail_cat = "empty_tool_miss"
         notes.append("Câu hỏi đòi hỏi dữ liệu/thao tác nhưng không gọi tool nào")
+
+    adv_delta, adv_cat, adv_notes = audit_turn_advanced_signals(
+        user_query, reply_text, routing=r, telemetry=t, usage=usage, prev_trace=prev_trace
+    )
+    if adv_delta:
+        score += adv_delta
+        if adv_cat and (not fail_cat or fail_cat == "empty_tool_miss"):
+            fail_cat = adv_cat
+        notes.extend(adv_notes)
 
     score = max(0, min(100, score))
     if score < 60:
@@ -297,7 +352,7 @@ def evaluate_quanta_turn(
 def _apply_implicit_user_signal(db: Session, user_id: str, new_query: str) -> None:
     """Tín hiệu 2: Nếu user phản đối hoặc gửi lại y hệt câu trước trong 120s, đánh FAIL lượt ngay trước."""
     q_clean = re.sub(r"\s+", " ", (new_query or "")).strip()
-    if not q_clean:
+    if not q_clean or re.match(r"^\s*hủy\s+thao\s+tác\s*:", q_clean, re.IGNORECASE):
         return
     prev = (
         db.query(QuantaTurnTraceDB)
@@ -319,17 +374,19 @@ def _apply_implicit_user_signal(db: Session, user_id: str, new_query: str) -> No
         prev.verdict = "FAIL"
         prev.fail_category = prev.fail_category or "frontend_incident"
         prev.diagnosis_note = f"{prev.diagnosis_note or ''} | Lượt kế tiếp Frontend báo Incident Recovery.".strip(" |")
+        _revoke_episode_by_trace_id(str(prev.id))
         return
 
     prev_q_clean = re.sub(r"\s+", " ", str(prev.user_query or "")).strip().lower()
     is_repeat = len(q_clean) >= 12 and q_clean.lower() == prev_q_clean and age_sec <= 120
-    if _IMPLICIT_NEGATIVE_RE.search(q_clean) or is_repeat:
+    if _IMPLICIT_NEGATIVE_RE.search(q_clean) or is_implicit_frustration_or_correction(q_clean) or is_repeat:
         if prev.user_feedback != "up":
             prev.auto_score = min(int(prev.auto_score or 100), 25)
             prev.verdict = "FAIL"
             prev.fail_category = "user_rejected"
             reason = "User lặp lại y nguyên câu hỏi sau <120s" if is_repeat else f"User phản hồi không đạt ở lượt sau: '{q_clean[:80]}'"
             prev.diagnosis_note = f"{prev.diagnosis_note or ''} | {reason}".strip(" |")
+            _revoke_episode_by_trace_id(str(prev.id))
     elif _IMPLICIT_POSITIVE_RE.match(q_clean) and prev.verdict == "PASS":
         prev.auto_score = min(100, max(int(prev.auto_score or 95), 98))
 
@@ -347,12 +404,21 @@ def record_observatory_turn(
     tid = trace_id or f"tr-{uuid4().hex[:14]}"
     try:
         _apply_implicit_user_signal(db, user_id, message)
+        prev_row = (
+            db.query(QuantaTurnTraceDB)
+            .filter(QuantaTurnTraceDB.user_id == user_id)
+            .order_by(desc(QuantaTurnTraceDB.created_at))
+            .first()
+        )
+        prev_trace_ctx: Optional[Dict[str, Any]] = None
+        if prev_row and (_utc_now() - (prev_row.created_at or _utc_now())).total_seconds() <= 180:
+            prev_trace_ctx = {"actionTypes": list(prev_row.action_types or [])}
         routing = final_event.get("routing") or {}
         telemetry = final_event.get("telemetry") or {}
         usage = final_event.get("usage") or {}
         reply_text = str(final_event.get("reply") or "").strip()
 
-        ev = evaluate_quanta_turn(message, reply_text, routing=routing, telemetry=telemetry)
+        ev = evaluate_quanta_turn(message, reply_text, routing=routing, telemetry=telemetry, usage=usage, prev_trace=prev_trace_ctx)
         row = QuantaTurnTraceDB(
             id=tid,
             user_id=str(user_id),
@@ -381,6 +447,11 @@ def record_observatory_turn(
         )
         db.add(row)
         db.commit()
+        if str(ev.get("verdict") or "") == "PASS" and int(ev.get("autoScore") or 0) >= 85:
+            ep_payload = _serialize_trace(row)
+            if isinstance(telemetry.get("executedPlan"), list) and telemetry.get("executedPlan"):
+                ep_payload["executedPlan"] = telemetry.get("executedPlan")
+            _record_episode_from_trace(ep_payload, auto_promote=True)
         return tid
     except Exception as exc:
         db.rollback()
@@ -409,12 +480,15 @@ def record_user_feedback(db: Session, user_id: str, trace_id: str, vote: str, re
             row.diagnosis_note = f"{row.diagnosis_note or ''} | User bấm 👎 ({row.feedback_reason})".strip(" |")
         else:
             row.diagnosis_note = f"{row.diagnosis_note or ''} | User bấm 👎 đánh giá chưa đạt".strip(" |")
+        _revoke_episode_by_trace_id(str(row.id))
     else:
         if row.fail_category == "user_rejected" or row.verdict == "SUSPECT":
             row.verdict = "PASS"
             row.fail_category = ""
             row.auto_score = max(int(row.auto_score or 85), 95)
     db.commit()
+    if clean_vote == "up" and row.verdict == "PASS":
+        _record_episode_from_trace(_serialize_trace(row), auto_promote=True)
     return {"traceId": row.id, "userFeedback": row.user_feedback, "verdict": row.verdict}
 
 
@@ -435,7 +509,7 @@ def _classify_domains_fast(user_query: str, current_screen: str) -> List[str]:
     ranked = sorted(DOMAINS, key=lambda d: scores[d], reverse=True)
     chosen = [d for d in ranked if scores[d] > 0][:2]
     if not chosen:
-        chosen = [scr_dom] if scr_dom else ["general_admin"]
+        chosen = [scr_dom] if scr_dom else ["general"]
     return chosen
 
 
@@ -693,10 +767,12 @@ def get_observatory_overview(db: Session, days: int = 14) -> Dict[str, Any]:
 
     dom_stats: Dict[str, Dict[str, int]] = {d: {"total": 0, "pass": 0, "fail": 0} for d in DOMAIN_LABELS}
     for r in rows:
-        doms = r.domains if isinstance(r.domains, list) and r.domains else ["general_admin"]
+        doms = r.domains if isinstance(r.domains, list) and r.domains else ["general"]
         primary = str(doms[0])
+        if primary == "general_admin":
+            primary = "general"
         if primary not in dom_stats:
-            primary = "general_admin"
+            primary = "general"
         dom_stats[primary]["total"] += 1
         if r.verdict == "PASS":
             dom_stats[primary]["pass"] += 1
@@ -811,6 +887,39 @@ def list_observatory_traces(
     }
 
 
+def _revoke_episode_by_trace_id(trace_id: str) -> None:
+    try:
+        try:
+            from .quanta_v3.episodic_memory import revoke_verified_episode
+        except ImportError:
+            try:
+                from src.quanta_v3.episodic_memory import revoke_verified_episode
+            except ImportError:
+                from quanta_v3.episodic_memory import revoke_verified_episode
+        revoke_verified_episode(trace_id)
+    except Exception as exc:
+        print(f"[OBSERVATORY] Could not revoke episode {trace_id}: {exc}")
+
+
+def _record_episode_from_trace(
+    trace_dict: Dict[str, Any],
+    correction_note: str = "",
+    auto_promote: bool = False,
+) -> None:
+    """Đẩy trace đã kiểm chứng sang Quanta v3 Episodic Memory (an toàn với lỗi import/IO)."""
+    try:
+        try:
+            from .quanta_v3.episodic_memory import record_verified_episode
+        except ImportError:
+            try:
+                from src.quanta_v3.episodic_memory import record_verified_episode
+            except ImportError:
+                from quanta_v3.episodic_memory import record_verified_episode
+        record_verified_episode(trace_dict, correction_note=correction_note, auto_promote=auto_promote)
+    except Exception as exc:
+        print(f"[OBSERVATORY] Could not record verified episode: {exc}")
+
+
 def freeze_trace_to_gate(db: Session, trace_id: str) -> Dict[str, Any]:
     ensure_observatory_schema()
     row = db.query(QuantaTurnTraceDB).filter(QuantaTurnTraceDB.id == trace_id).first()
@@ -824,7 +933,7 @@ def freeze_trace_to_gate(db: Session, trace_id: str) -> Dict[str, Any]:
     case_entry = {
         "id": f"frozen-{row.id}",
         "traceId": row.id,
-        "domain": (row.domains or ["general_admin"])[0],
+        "domain": (row.domains or ["general"])[0],
         "screen": row.screen or "dashboard",
         "query": row.user_query,
         "failCategory": row.fail_category or "",
@@ -844,7 +953,9 @@ def freeze_trace_to_gate(db: Session, trace_id: str) -> Dict[str, Any]:
         except Exception as exc:
             print(f"[OBSERVATORY] Could not write frozen_cases.json: {exc}")
 
-    return {"trace": _serialize_trace(row), "frozenCase": case_entry}
+    serialized = _serialize_trace(row)
+    _record_episode_from_trace(serialized, correction_note=str(row.diagnosis_note or ""))
+    return {"trace": serialized, "frozenCase": case_entry}
 
 
 def resolve_trace(db: Session, trace_id: str, resolution_status: str = "FIXED", fixed_version: str = "") -> Dict[str, Any]:
@@ -859,7 +970,11 @@ def resolve_trace(db: Session, trace_id: str, resolution_status: str = "FIXED", 
     if fixed_version.strip():
         row.fixed_version = fixed_version.strip()[:40]
     db.commit()
-    return _serialize_trace(row)
+    serialized = _serialize_trace(row)
+    if clean_st == "FIXED":
+        note = f"Fixed in {row.fixed_version}: {row.diagnosis_note or ''}".strip(": ")
+        _record_episode_from_trace(serialized, correction_note=note)
+    return serialized
 
 
 def get_release_gate_report(db: Session) -> Dict[str, Any]:

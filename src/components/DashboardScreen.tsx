@@ -63,6 +63,15 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
   const [serverSharedBooks, setServerSharedBooks] = useState<any[]>([]);
   const [serverSavedExams, setServerSavedExams] = useState<any[] | null>(null);
+  const [dashboardRefreshTick, setDashboardRefreshTick] = useState(0);
+
+  useEffect(() => {
+    const onDashboardSync = () => {
+      setDashboardRefreshTick((t) => t + 1);
+    };
+    window.addEventListener('quanta:dashboard-sync', onDashboardSync);
+    return () => window.removeEventListener('quanta:dashboard-sync', onDashboardSync);
+  }, []);
 
   // Hover state for interactive donut chart & cards
   const [hoveredLevel, setHoveredLevel] = useState<string | null>(null);
@@ -432,7 +441,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [currentUser?.id, approvedCount, pendingReviewCount, computedBloomData.total]);
+  }, [currentUser?.id, approvedCount, pendingReviewCount, computedBloomData.total, dashboardRefreshTick]);
 
   const libraryShortcutBooks = useMemo(() => {
     if (serverSharedBooks.length > 0) {

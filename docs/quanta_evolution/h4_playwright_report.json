@@ -1,0 +1,50 @@
+{
+  "suite": "quanta_h4_playwright_connector_sync",
+  "executedAt": "2026-12-25T02:13:24Z",
+  "baseUrl": "http://localhost:3000",
+  "account": "lecturer@vnu.edu.vn",
+  "durationMs": 24197,
+  "total": 7,
+  "passed": 7,
+  "failed": 0,
+  "cleanupOk": true,
+  "pageErrors": [],
+  "http500s": [],
+  "results": [
+    {
+      "name": "login_real_ui",
+      "ok": true,
+      "detail": "Signed in as lecturer@vnu.edu.vn"
+    },
+    {
+      "name": "flow1_qgroup_send_be_first_sync",
+      "ok": true,
+      "detail": "gid=qg-h4pw-1798164788244, create=200, msg=200, autoMsgBeforeClick=True, persistedAfterReload=True, cmdOk=True"
+    },
+    {
+      "name": "flow2_qgroup_pin_sync",
+      "ok": true,
+      "detail": "patch=200, cmdOk=True, localPinned=True, domPinHint={'foundEl': True, 'hasPinHint': True}, serverPinnedAfterReload=True"
+    },
+    {
+      "name": "flow3_forum_be_first_no_modal_sync",
+      "ok": true,
+      "detail": "postId=post-h4pw-1798164796093, postStatus=200, composerModalOpen=False, persistedAfterReload=True, cmdOk=True"
+    },
+    {
+      "name": "flow4a_exam_export_real_closed_loop",
+      "ok": true,
+      "detail": "savedExamCount=9, exam=exam-1798095552147, cmdRes={ok:True,status:exported,err:None}, download=True, exportHttp=[{'status': 200, 'url': 'http://localhost:3000/api/v1/exams/export'}]"
+    },
+    {
+      "name": "flow4b_exam_export_empty_honest_false",
+      "ok": true,
+      "detail": "emptyCmdRes={ok:False,status:not_found,err:Không tìm thấy đề thi tương ứng trong Ngân hàng Đề để xuất.}"
+    },
+    {
+      "name": "flow5_confirm_modal_danger_and_payment",
+      "ok": true,
+      "detail": "proceedVis=True, cancelVis=True, cancelResult=False, paymentProceedResult=True"
+    }
+  ]
+}

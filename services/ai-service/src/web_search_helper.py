@@ -6,12 +6,18 @@ Chiến lược 2 lớp an toàn, 0 CAPTCHA:
 2. Fallback/Enrich trực tiếp bằng Google News RSS (Việt Nam) + Wikipedia API (vi/en).
 """
 
+from email.utils import parsedate_to_datetime
 import html
 import re
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 import urllib.parse
 from defusedxml import ElementTree as ET
 import httpx
+
+try:
+    from .vn_lunar_calendar import get_vietnam_now
+except ImportError:
+    from vn_lunar_calendar import get_vietnam_now
 
 
 def _clean_html(raw: str) -> str:
@@ -19,7 +25,7 @@ def _clean_html(raw: str) -> str:
     return re.sub(r"\s+", " ", txt).strip()
 
 
-async def _try_gemini_grounding(query: str, generator: Any = None) -> Dict[str, Any]:
+async def _try_gemini_grounding(query: str, generator: Any = None, today_str: str = "") -> Dict[str, Any]:
     keys: List[str] = []
     if generator is not None:
         active = getattr(generator, "_get_active_key", lambda: None)()
@@ -32,12 +38,13 @@ async def _try_gemini_grounding(query: str, generator: Any = None) -> Dict[str, 
     if not keys:
         return {}
 
+    date_prefix = f"Hôm nay là {today_str} (GMT+7). " if today_str else ""
     async with httpx.AsyncClient(timeout=12.0) as client:
         for key in keys[:3]:
             try:
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={key}"
                 payload = {
-                    "contents": [{"parts": [{"text": f"Tìm kiếm thông tin thực tế mới nhất và tóm tắt ngắn gọn, chính xác (tiếng Việt): {query}"}]}],
+                    "contents": [{"parts": [{"text": f"{date_prefix}Tìm kiếm thông tin thực tế mới nhất tính đến hiện tại và tóm tắt ngắn gọn, chính xác (tiếng Việt): {query}"}]}],
                     "tools": [{"google_search": {}}],
                 }
                 resp = await client.post(url, json=payload)
@@ -62,7 +69,7 @@ async def _try_gemini_grounding(query: str, generator: Any = None) -> Dict[str, 
     return {}
 
 
-async def _search_google_news_rss(query: str, max_items: int = 5) -> List[Dict[str, str]]:
+async def _search_google_news_rss(query: str, max_items: int = 5, errors_out: Optional[List[str]] = None) -> List[Dict[str, str]]:
     encoded = urllib.parse.quote_plus(query)
     url = f"https://news.google.com/rss/search?q={encoded}&hl=vi&gl=VN&ceid=VN:vi"
     results: List[Dict[str, str]] = []
@@ -70,6 +77,8 @@ async def _search_google_news_rss(query: str, max_items: int = 5) -> List[Dict[s
         async with httpx.AsyncClient(timeout=8.0, follow_redirects=True) as client:
             resp = await client.get(url, headers={"User-Agent": "QuizGenAI/2.0"})
             if resp.status_code != 200:
+                if errors_out is not None:
+                    errors_out.append(f"google_news_http_{resp.status_code}")
                 return results
             root = ET.fromstring(resp.text)
             for item in root.findall("./channel/item")[:max_items]:
@@ -80,20 +89,32 @@ async def _search_google_news_rss(query: str, max_items: int = 5) -> List[Dict[s
                 src_el = item.find("source")
                 source_name = (src_el.text or "").strip() if src_el is not None else ""
                 if title:
+                    pub_ts = 0.0
+                    if pub_date:
+                        try:
+                            pub_ts = parsedate_to_datetime(pub_date).timestamp()
+                        except Exception:
+                            pub_ts = 0.0
                     results.append({
                         "title": title,
                         "source": source_name or "Google News",
                         "publishedAt": pub_date,
+                        "publishedTimestamp": pub_ts,
                         "snippet": desc,
                         "url": link,
                     })
-    except Exception:
-        pass
+            results.sort(key=lambda r: float(r.get("publishedTimestamp") or 0.0), reverse=True)
+            for item in results:
+                item.pop("publishedTimestamp", None)
+    except Exception as exc:
+        if errors_out is not None:
+            errors_out.append(f"google_news_{type(exc).__name__}")
     return results
 
 
-async def _search_wikipedia(query: str, max_items: int = 4) -> List[Dict[str, str]]:
+async def _search_wikipedia(query: str, max_items: int = 4, errors_out: Optional[List[str]] = None) -> List[Dict[str, str]]:
     results: List[Dict[str, str]] = []
+    lang_errors: List[str] = []
     headers = {"User-Agent": "QuizGenAI/2.0 (academic copilot)"}
     try:
         async with httpx.AsyncClient(timeout=8.0) as client:
@@ -110,6 +131,7 @@ async def _search_wikipedia(query: str, max_items: int = 4) -> List[Dict[str, st
                     headers=headers,
                 )
                 if resp.status_code != 200:
+                    lang_errors.append(f"wikipedia_{lang}_http_{resp.status_code}")
                     continue
                 hits = (resp.json().get("query") or {}).get("search") or []
                 for h in hits[:max_items]:
@@ -124,8 +146,10 @@ async def _search_wikipedia(query: str, max_items: int = 4) -> List[Dict[str, st
                         })
                 if results:
                     break
-    except Exception:
-        pass
+    except Exception as exc:
+        lang_errors.append(f"wikipedia_{type(exc).__name__}")
+    if not results and lang_errors and errors_out is not None:
+        errors_out.append(lang_errors[0])
     return results
 
 
@@ -135,23 +159,41 @@ async def run_external_web_search(query: str, generator: Any = None, max_results
     if not clean_q:
         return {"error": "Thiếu từ khóa truy vấn `query`."}
 
+    now_vn = get_vietnam_now()
+    today_str = now_vn.strftime("%d/%m/%Y")
     cap = min(8, max(2, int(max_results or 5)))
-    grounding = await _try_gemini_grounding(clean_q, generator=generator)
+    grounding = await _try_gemini_grounding(clean_q, generator=generator, today_str=today_str)
     if grounding.get("summary"):
         return {
             "query": clean_q,
+            "currentVietnamDate": today_str,
+            "currentYear": now_vn.year,
             "provider": grounding["provider"],
             "groundedSummary": grounding["summary"],
             "sources": grounding.get("sources") or [],
         }
 
-    news_items = await _search_google_news_rss(clean_q, max_items=cap)
-    wiki_items = await _search_wikipedia(clean_q, max_items=min(4, cap))
+    provider_errors: List[str] = []
+    news_items = await _search_google_news_rss(clean_q, max_items=cap, errors_out=provider_errors)
+    wiki_items = await _search_wikipedia(clean_q, max_items=min(4, cap), errors_out=provider_errors)
+    if not news_items and not wiki_items and len(provider_errors) >= 2:
+        return {
+            "error": "SERVICE_UNAVAILABLE",
+            "query": clean_q,
+            "currentVietnamDate": today_str,
+            "currentYear": now_vn.year,
+            "provider": "google_news_rss+wikipedia",
+            "newsResults": [],
+            "wikiResults": [],
+            "totalResults": 0,
+        }
     return {
         "query": clean_q,
+        "currentVietnamDate": today_str,
+        "currentYear": now_vn.year,
         "provider": "google_news_rss+wikipedia",
         "newsResults": news_items,
         "wikiResults": wiki_items,
         "totalResults": len(news_items) + len(wiki_items),
-        "note": "Hãy tóm tắt ngắn gọn thông tin chính và BẮT BUỘC đính kèm 2-4 liên kết nguồn dạng Markdown [Tiêu đề nguồn](url) từ danh sách url trả về.",
+        "note": f"Hôm nay là {today_str} (GMT+7). Hãy tóm tắt ngắn gọn thông tin mới nhất và BẮT BUỘC đính kèm 2-4 liên kết nguồn dạng Markdown [Tiêu đề nguồn](url) từ danh sách url trả về.",
     }

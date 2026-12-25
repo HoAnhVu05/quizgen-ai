@@ -36,6 +36,9 @@ export const StudyHistoryQuickAssignPanel: React.FC<StudyHistoryQuickAssignPanel
   const [closeAt, setCloseAt] = useState('');
   const [resultPolicy, setResultPolicy] = useState<'after_submit' | 'after_close' | 'score_only' | 'hidden'>('after_submit');
   const [essayGradingMode, setEssayGradingMode] = useState<'ai' | 'manual'>('ai');
+  const [maxAttempts, setMaxAttempts] = useState<number>(0);
+  const [shuffleQuestions, setShuffleQuestions] = useState<boolean>(true);
+  const [shuffleOptions, setShuffleOptions] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -161,7 +164,7 @@ export const StudyHistoryQuickAssignPanel: React.FC<StudyHistoryQuickAssignPanel
       }
 
       const openIso = openAt ? new Date(openAt).toISOString() : null;
-      const closeIso = mode === 'mock_exam' ? null : closeAt ? new Date(closeAt).toISOString() : null;
+      const closeIso = closeAt ? new Date(closeAt).toISOString() : null;
 
       const assignRes = await apiClient.fetch(`${API_BASE}/student/assignments`, {
         method: 'POST',
@@ -175,9 +178,12 @@ export const StudyHistoryQuickAssignPanel: React.FC<StudyHistoryQuickAssignPanel
           open_at: openIso,
           close_at: closeIso,
           duration_minutes: durationMinutes,
-          max_attempts: mode === 'mock_exam' ? 1 : 0,
+          max_attempts: maxAttempts,
+          shuffle_questions: shuffleQuestions,
+          shuffle_options: shuffleOptions,
           result_policy: resultPolicy,
           essay_grading_mode: essayGradingMode,
+          allow_ai_hint: true,
         }),
       });
       const assignData = await assignRes.json().catch(() => ({}));
@@ -196,7 +202,7 @@ export const StudyHistoryQuickAssignPanel: React.FC<StudyHistoryQuickAssignPanel
         'Đã tạo & giao đề vào lớp',
         `"${title.trim()}" (${questions.length} câu) đã được gửi vào kênh #${groupName}.`
       );
-      window.dispatchEvent(new CustomEvent('quizgen:study-groups-refresh'));
+      window.dispatchEvent(new CustomEvent('quanta:study-groups-sync'));
       onSuccess();
     } catch (err: any) {
       onShowToast?.('error', 'Không thể tạo/giao đề', err?.message || 'Đã xảy ra lỗi khi sinh hoặc giao đề.');
@@ -333,7 +339,13 @@ export const StudyHistoryQuickAssignPanel: React.FC<StudyHistoryQuickAssignPanel
             <select
               data-testid="study-history-quick-mode-select"
               value={mode}
-              onChange={(e) => setMode(e.target.value as 'mock_exam' | 'practice')}
+              onChange={(e) => {
+                const nextMode = e.target.value as 'mock_exam' | 'practice';
+                setMode(nextMode);
+                if (nextMode === 'mock_exam' && maxAttempts === 0) {
+                  setMaxAttempts(1);
+                }
+              }}
               className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800 outline-none focus:border-[#008689]"
             >
               <option value="mock_exam">Thi thử</option>
@@ -369,18 +381,28 @@ export const StudyHistoryQuickAssignPanel: React.FC<StudyHistoryQuickAssignPanel
             className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 outline-none focus:border-[#008689]"
           />
         </div>
-        {mode === 'practice' && (
-          <div>
-            <label className="block text-[11px] font-bold text-slate-700 mb-1">Giờ đóng (tùy chọn)</label>
-            <input
-              type="datetime-local"
-              data-testid="study-history-quick-close-input"
-              value={closeAt}
-              onChange={(e) => setCloseAt(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 outline-none focus:border-[#008689]"
-            />
-          </div>
-        )}
+        <div>
+          <label className="block text-[11px] font-bold text-slate-700 mb-1">Giờ đóng (tùy chọn)</label>
+          <input
+            type="datetime-local"
+            data-testid="study-history-quick-close-input"
+            value={closeAt}
+            onChange={(e) => setCloseAt(e.target.value)}
+            className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 outline-none focus:border-[#008689]"
+          />
+        </div>
+        <div>
+          <label className="block text-[11px] font-bold text-slate-700 mb-1">Số lần làm (0 = không giới hạn)</label>
+          <input
+            type="number"
+            min={0}
+            max={50}
+            data-testid="study-history-quick-max-attempts-input"
+            value={maxAttempts}
+            onChange={(e) => setMaxAttempts(Math.max(0, Number(e.target.value) || 0))}
+            className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 outline-none focus:border-[#008689]"
+          />
+        </div>
         <div>
           <label className="block text-[11px] font-bold text-slate-700 mb-1">Chính sách xem điểm</label>
           <select
@@ -407,6 +429,27 @@ export const StudyHistoryQuickAssignPanel: React.FC<StudyHistoryQuickAssignPanel
             <option value="manual">Giảng viên tự chấm (ẩn điểm)</option>
           </select>
         </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-4 text-xs text-slate-700">
+        <label className="flex items-center gap-1.5 cursor-pointer">
+          <input
+            type="checkbox"
+            data-testid="study-history-quick-shuffle-q-checkbox"
+            checked={shuffleQuestions}
+            onChange={(e) => setShuffleQuestions(e.target.checked)}
+          />
+          <span>Trộn thứ tự câu hỏi</span>
+        </label>
+        <label className="flex items-center gap-1.5 cursor-pointer">
+          <input
+            type="checkbox"
+            data-testid="study-history-quick-shuffle-opt-checkbox"
+            checked={shuffleOptions}
+            onChange={(e) => setShuffleOptions(e.target.checked)}
+          />
+          <span>Trộn đáp án A/B/C/D</span>
+        </label>
       </div>
 
       <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-2">

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, CheckCircle2, Loader2, XCircle } from 'lucide-react';
 import { apiClient, API_BASE } from '../../services/apiClient';
+import MathRenderer from '../MathRenderer';
 
 interface AttemptReviewGradingPanelProps {
   reviewData: any;
@@ -281,7 +282,7 @@ export const AttemptReviewGradingPanel: React.FC<AttemptReviewGradingPanelProps>
                           {it.aiFeedback}
                         </div>
                       )}
-                      {it.explanation && <div className="text-slate-600">Giải thích: {it.explanation}</div>}
+                      {it.explanation && <div className="text-slate-600">Giải thích: <MathRenderer content={it.explanation} inline /></div>}
 
                       {canManualGrade && mg && (
                         <div className="mt-2 p-3 rounded-xl bg-white border border-teal-200 space-y-2">
@@ -291,7 +292,7 @@ export const AttemptReviewGradingPanel: React.FC<AttemptReviewGradingPanelProps>
                               <ul className="list-disc pl-4 space-y-0.5">
                                 {it.essayRubric.map((r: any, rIdx: number) => (
                                   <li key={rIdx}>
-                                    {r.step} ({r.score} đ)
+                                    <MathRenderer content={r.step} inline /> ({r.score} đ)
                                   </li>
                                 ))}
                               </ul>

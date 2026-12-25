@@ -535,7 +535,8 @@ def detect_hardware_profile(prefer_gpu: bool = True, worker_token: Optional[str]
 
         if paddle_cuda:
             device_type = "cuda"
-            gpu_name = gpu_name or "NVIDIA CUDA GPU"
+            base_gpu = gpu_name or "NVIDIA CUDA GPU"
+            gpu_name = base_gpu if paddle_cuda else f"{base_gpu} (LaTeX GPU / OCR CPU)"
         elif gpu_name:
             device_type = "cpu"
             suffix = f": {paddle_cuda_reason}" if paddle_cuda_reason else ""

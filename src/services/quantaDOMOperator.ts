@@ -8,6 +8,7 @@
  */
 
 import { QuantaNetworkMonitor } from './quantaNetworkMonitor';
+import { isHydratingPreferences, pushUserPreferencesToServer } from '../utils/userPreferencesSync';
 
 // Hàm chuẩn hóa chuỗi tiếng Việt loại bỏ dấu để so khớp linh hoạt
 function normalizeStr(s: string): string {
@@ -62,12 +63,16 @@ export class QuantaDOMOperator {
     return this._isVisualMode;
   }
 
-  public static setVisualMode(enabled: boolean): void {
+  public static setVisualMode(enabled: boolean, options?: { fromHydration?: boolean }): void {
+    const changed = this._isVisualMode !== enabled;
     this._isVisualMode = enabled;
     if (typeof window !== 'undefined') {
       localStorage.setItem('quanta_visual_mode', enabled ? 'true' : 'false');
       window.dispatchEvent(new CustomEvent('quanta:visual-mode-changed', { detail: { visualMode: enabled } }));
       window.dispatchEvent(new CustomEvent('quanta:turbo-mode-changed', { detail: { turboMode: !enabled } }));
+    }
+    if (changed && !options?.fromHydration && !isHydratingPreferences()) {
+      pushUserPreferencesToServer({ visualMode: enabled });
     }
   }
 
@@ -105,7 +110,8 @@ export class QuantaDOMOperator {
     if (!el || !el.isConnected) return false;
     if (typeof window !== 'undefined' && window.getComputedStyle) {
       const style = window.getComputedStyle(el);
-      if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
+      const isRangeOverlay = el.tagName === 'INPUT' && (el as HTMLInputElement).type === 'range';
+      if (style.display === 'none' || style.visibility === 'hidden' || (style.opacity === '0' && !isRangeOverlay)) {
         return false;
       }
     }
@@ -556,15 +562,22 @@ export class QuantaDOMOperator {
         clientY,
       };
 
-      const pointerDown = new PointerEvent('pointerdown', eventInit);
-      const mouseDown = new MouseEvent('mousedown', eventInit);
-      const pointerUp = new PointerEvent('pointerup', eventInit);
-      const mouseUp = new MouseEvent('mouseup', eventInit);
+      const dispatchSafe = (ctor: typeof MouseEvent | typeof PointerEvent | undefined, type: string) => {
+        if (typeof ctor !== 'function') return;
+        try {
+          el.dispatchEvent(new ctor(type, eventInit));
+        } catch {
+          const { view: _ignored, ...safeInit } = eventInit;
+          try {
+            el.dispatchEvent(new ctor(type, safeInit));
+          } catch {}
+        }
+      };
 
-      el.dispatchEvent(pointerDown);
-      el.dispatchEvent(mouseDown);
-      el.dispatchEvent(pointerUp);
-      el.dispatchEvent(mouseUp);
+      dispatchSafe(typeof PointerEvent !== 'undefined' ? PointerEvent : undefined, 'pointerdown');
+      dispatchSafe(typeof MouseEvent !== 'undefined' ? MouseEvent : undefined, 'mousedown');
+      dispatchSafe(typeof PointerEvent !== 'undefined' ? PointerEvent : undefined, 'pointerup');
+      dispatchSafe(typeof MouseEvent !== 'undefined' ? MouseEvent : undefined, 'mouseup');
 
       if (el instanceof HTMLButtonElement && el.type === 'submit' && el.form && typeof el.form.requestSubmit === 'function') {
         try {
@@ -637,7 +650,7 @@ export class QuantaDOMOperator {
           await new Promise((r) => setTimeout(r, delay));
         }
       }
-      if (toType.length === 0 && prefix) {
+      if (toType.length === 0 && (prefix || options.mode !== 'append')) {
         setElValue(prefix);
       }
       el.dispatchEvent(new Event('change', { bubbles: true }));
@@ -677,4 +690,13 @@ export class QuantaDOMOperator {
       return false;
     }
   }
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('quanta:hydrate-visual-mode', (e: Event) => {
+    const vm = (e as CustomEvent)?.detail?.visualMode;
+    if (typeof vm === 'boolean') {
+      QuantaDOMOperator.setVisualMode(vm, { fromHydration: true });
+    }
+  });
 }

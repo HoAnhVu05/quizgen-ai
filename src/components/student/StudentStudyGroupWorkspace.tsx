@@ -99,6 +99,19 @@ export const StudentStudyGroupWorkspace: React.FC<StudentStudyGroupWorkspaceProp
     }
   }, [selectedGroup?.id, loadGroupDetails]);
 
+  useEffect(() => {
+    const handleStudySync = () => {
+      void onGroupsUpdated();
+      if (selectedGroup?.id) {
+        void loadGroupDetails(selectedGroup.id);
+      }
+    };
+    window.addEventListener('quanta:study-groups-sync', handleStudySync);
+    return () => {
+      window.removeEventListener('quanta:study-groups-sync', handleStudySync);
+    };
+  }, [onGroupsUpdated, selectedGroup?.id, loadGroupDetails]);
+
   const handleJoinByCode = async (codeOverride?: string) => {
     let raw = (codeOverride ?? joinCode).trim();
     if (/^https?:\/\//i.test(raw)) {

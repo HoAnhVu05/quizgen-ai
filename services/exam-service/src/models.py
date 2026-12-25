@@ -77,6 +77,7 @@ class QuestionDB(Base):
     image_url = Column(Text, nullable=True) # [SCRUM-90] Đường dẫn ảnh sơ đồ / đồ thị hoặc base64 data URI
     has_formula = Column(Boolean, default=False, nullable=False) # [SCRUM-90] Cờ câu hỏi có công thức LaTeX
     image_caption = Column(Text, nullable=True) # [SCRUM-90] Chú thích hình vẽ
+    extra_metadata = Column(JSON, nullable=True) # [DOT6] Dữ liệu đa định dạng (questionType, answerMode, rubric, statements...)
     created_by = Column(String(50), default="lecturer")
     created_at = Column(DateTime, default=_utc_now, index=True)
     updated_at = Column(DateTime, default=_utc_now, onupdate=_utc_now)
@@ -235,6 +236,19 @@ class QuestionCreateSchema(BaseModel):
     hasFormula: Optional[bool] = None
     image_caption: Optional[str] = None
     imageCaption: Optional[str] = None
+    questionType: Optional[str] = None
+    answerMode: Optional[str] = None
+    points: Optional[float] = None
+    sectionTitle: Optional[str] = None
+    correctAnswerIds: Optional[List[str]] = None
+    shortAnswer: Optional[Any] = None
+    sampleAnswer: Optional[str] = None
+    essayRubric: Optional[List[Dict[str, Any]]] = None
+    statements: Optional[List[Dict[str, Any]]] = None
+    matchingPairs: Optional[List[Dict[str, Any]]] = None
+    answerLines: Optional[int] = None
+    imageWidthPct: Optional[int] = None
+    imagePositionPct: Optional[int] = None
 
     def get_image_url(self) -> Optional[str]:
         return self.imageUrl or self.image_url
@@ -289,6 +303,19 @@ class QuestionUpdateSchema(BaseModel):
     hasFormula: Optional[bool] = None
     image_caption: Optional[str] = None
     imageCaption: Optional[str] = None
+    questionType: Optional[str] = None
+    answerMode: Optional[str] = None
+    points: Optional[float] = None
+    sectionTitle: Optional[str] = None
+    correctAnswerIds: Optional[List[str]] = None
+    shortAnswer: Optional[Any] = None
+    sampleAnswer: Optional[str] = None
+    essayRubric: Optional[List[Dict[str, Any]]] = None
+    statements: Optional[List[Dict[str, Any]]] = None
+    matchingPairs: Optional[List[Dict[str, Any]]] = None
+    answerLines: Optional[int] = None
+    imageWidthPct: Optional[int] = None
+    imagePositionPct: Optional[int] = None
     textbook_name: Optional[str] = None
     textbookName: Optional[str] = None
     chapter: Optional[str] = None
@@ -303,7 +330,9 @@ class QuestionUpdateSchema(BaseModel):
         return self.get_question_text()
 
     def get_correct_answer_id(self) -> Optional[str]:
-        return self.correctAnswerId or self.correct_answer_id
+        if self.correctAnswerId is not None:
+            return self.correctAnswerId
+        return self.correct_answer_id
 
     def get_answer_id(self) -> Optional[str]:
         return self.get_correct_answer_id()
@@ -523,6 +552,8 @@ class ExportPdfRequest(BaseModel):
 
 
 class UnifiedExportRequest(BaseModel):
+    examId: Optional[str] = None
+    exam_id: Optional[str] = None
     config: Optional[Dict[str, Any]] = None
     selectedQuestionIds: Optional[List[str]] = None
     selected_question_ids: Optional[List[str]] = None
@@ -563,6 +594,10 @@ class UnifiedExportRequest(BaseModel):
     merge_mode: Optional[str] = None
     variants: Optional[List[Dict[str, Any]]] = None
     questions: Optional[List[Dict[str, Any]]] = None
+
+    def get_exam_id(self) -> Optional[str]:
+        val = (self.examId or self.exam_id or "").strip()
+        return val or None
 
     def get_university(self) -> str:
         cfg = self.config if isinstance(self.config, dict) else {}

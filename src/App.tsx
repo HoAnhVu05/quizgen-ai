@@ -21,12 +21,12 @@ import { AIChatCopilot } from './components/AIChatCopilot';
 import { QuantaUIBridge } from './components/copilot/QuantaUIBridge';
 import { SupportCenterScreen } from './components/SupportCenterScreen';
 import { StudentPortalScreen } from './components/student/StudentPortalScreen';
-import { LecturerStudyGroupsScreen } from './components/lecturer/LecturerStudyGroupsScreen';
 import { ScreenId, AuthScreenId, UserProfile, UserRole, Question, QuestionStatus, ToastMessage, UserSubscriptionInfo, OrderData, QGroup } from './types';
 import apiClient, { API_BASE, decodeJwtClaimsClient, decodeJwtEmailClient, isMockAuthAllowedClient } from './services/apiClient';
 import { realtimeClient, RealtimeEvent } from './services/realtimeClient';
 import { normalizeAllowlistedAscii, sanitizeStorageProfile, serializeSafeStorageObject } from './utils/safeStorageValue';
 import { quantaRecoveryBus } from './services/quantaRecoveryBus';
+import { runCommand } from './services/quantaCommandRegistry';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { ThemeParticleOverlay } from './components/ThemeParticleOverlay';
 import { ThemeLuckyMoneyModal } from './components/ThemeFestiveComponents';
@@ -354,9 +354,11 @@ const AppContent: React.FC = () => {
         'upload',
         'forum',
         'qgroup',
-        'study_groups',
         'admin_portal',
       ];
+      if (saved === 'study_groups') {
+        return 'qgroup';
+      }
       if (saved && validScreens.includes(saved as ScreenId)) {
         return saved as ScreenId;
       }
@@ -409,6 +411,10 @@ const AppContent: React.FC = () => {
   }, [isAuthenticated, currentUser]);
 
   useEffect(() => {
+    if (currentScreen === 'study_groups') {
+      setCurrentScreen('qgroup');
+      return;
+    }
     try {
       sessionStorage.setItem('quizgen_active_screen', currentScreen);
       localStorage.setItem('quizgen_active_screen', currentScreen);
@@ -433,9 +439,60 @@ const AppContent: React.FC = () => {
       setIsProfileModalOpen(false);
       setInspectedProfileUser(null);
     };
+    const handleQuantaOpenProfile = () => {
+      setIsPricingModalOpen(false);
+      setIsProfileModalOpen(true);
+    };
+    const handleQuantaOpenPricing = () => {
+      setIsProfileModalOpen(false);
+      setIsPricingModalOpen(true);
+    };
+    const handleQuantaProfileSync = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (!detail?.updatedProfile || typeof detail.updatedProfile !== 'object') return;
+      setCurrentUser((prev) => {
+        if (!prev) return prev;
+        const merged: UserProfile = { ...prev, ...detail.updatedProfile };
+        try {
+          const serialized = serializeSafeStorageObject(
+            merged as unknown as Record<string, unknown>
+          );
+          sessionStorage.setItem('quizgen_user', serialized);
+          if (localStorage.getItem('quizgen_user') || localStorage.getItem('quizgen_remember_me') === 'true') {
+            localStorage.setItem('quizgen_user', serialized);
+          }
+        } catch {}
+        return merged;
+      });
+    };
+    const handleQuantaOpenPaymentQr = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (detail?.order) {
+        setIsPricingModalOpen(false);
+        setActivePaymentOrder(detail.order);
+      }
+    };
+    const handleQuantaPaymentSync = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (detail?.refreshSubscription && currentUser?.id) {
+        void fetchSubscription(currentUser.id);
+      }
+    };
     window.addEventListener('quanta:close-global-modals', handleCloseGlobalModals);
-    return () => window.removeEventListener('quanta:close-global-modals', handleCloseGlobalModals);
-  }, []);
+    window.addEventListener('quanta:open-profile', handleQuantaOpenProfile);
+    window.addEventListener('quanta:open-pricing', handleQuantaOpenPricing);
+    window.addEventListener('quanta:profile-sync', handleQuantaProfileSync);
+    window.addEventListener('quanta:open-payment-qr', handleQuantaOpenPaymentQr);
+    window.addEventListener('quanta:payment-sync', handleQuantaPaymentSync);
+    return () => {
+      window.removeEventListener('quanta:close-global-modals', handleCloseGlobalModals);
+      window.removeEventListener('quanta:open-profile', handleQuantaOpenProfile);
+      window.removeEventListener('quanta:open-pricing', handleQuantaOpenPricing);
+      window.removeEventListener('quanta:profile-sync', handleQuantaProfileSync);
+      window.removeEventListener('quanta:open-payment-qr', handleQuantaOpenPaymentQr);
+      window.removeEventListener('quanta:payment-sync', handleQuantaPaymentSync);
+    };
+  }, [currentUser?.id, fetchSubscription]);
 
   // ─── Global Public User Profile Modal (Xem trang cá nhân ở bất kỳ đâu) ─────
   const [inspectedProfileUser, setInspectedProfileUser] = useState<{
@@ -1899,15 +1956,24 @@ const AppContent: React.FC = () => {
       return next;
     });
     try {
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (currentUser?.id) headers['X-User-Id'] = currentUser.id;
-      await apiClient.fetch(`${API_BASE}/questions/${updated.id}`, {
-        method: 'PUT',
-        headers,
-        body: JSON.stringify({
-          questionText: updated.question,
+      await runCommand('exam.review', {
+        action: 'patch_question',
+        questionId: updated.id,
+        userId: currentUser?.id,
+        patch: {
+          question: updated.question,
+          questionType: updated.questionType,
+          answerMode: updated.answerMode,
+          points: updated.points,
+          sectionTitle: updated.sectionTitle,
           options: updated.options,
           correctAnswerId: updated.correctAnswerId,
+          shortAnswer: updated.shortAnswer,
+          sampleAnswer: updated.sampleAnswer,
+          essayRubric: updated.essayRubric,
+          statements: updated.statements,
+          matchingPairs: updated.matchingPairs,
+          answerLines: updated.answerLines,
           explanation: updated.explanation,
           bloomLevel: updated.bloomLevel,
           confidenceScore: updated.confidenceScore,
@@ -1917,8 +1983,13 @@ const AppContent: React.FC = () => {
           sourceChunkId: updated.sourceChunkId,
           imageUrl: updated.imageUrl,
           imageCaption: updated.imageCaption,
+          imageWidthPct: updated.imageWidthPct,
           hasFormula: updated.hasFormula,
-        }),
+        },
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
+        skipStorageSync: true,
       });
     } catch (err) {
       // Local state đã cập nhật
@@ -1940,10 +2011,14 @@ const AppContent: React.FC = () => {
       return next;
     });
     try {
-      await apiClient.fetch(`${API_BASE}/questions/batch-approve`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question_ids: pendingIds }),
+      await runCommand('exam.review', {
+        action: 'approve_all',
+        questionIds: pendingIds,
+        includeLecturerId: false,
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
+        skipStorageSync: true,
       });
     } catch (err) {
       // Local state đã cập nhật
@@ -1984,14 +2059,15 @@ const AppContent: React.FC = () => {
       'upload',
       'forum',
       'qgroup',
-      'study_groups',
       'admin_portal',
     ];
+    const normalizedSavedScreen =
+      savedScreen === 'study_groups' ? 'qgroup' : savedScreen;
 
     if (user.role === 'admin') {
       setCurrentScreen(
-        savedScreen && validScreens.includes(savedScreen as ScreenId)
-          ? (savedScreen as ScreenId)
+        normalizedSavedScreen && validScreens.includes(normalizedSavedScreen as ScreenId)
+          ? (normalizedSavedScreen as ScreenId)
           : 'admin_portal'
       );
       handleShowToast(
@@ -2013,10 +2089,10 @@ const AppContent: React.FC = () => {
       );
     } else {
       setCurrentScreen(
-        savedScreen &&
-          validScreens.includes(savedScreen as ScreenId) &&
-          savedScreen !== 'admin_portal'
-          ? (savedScreen as ScreenId)
+        normalizedSavedScreen &&
+          validScreens.includes(normalizedSavedScreen as ScreenId) &&
+          normalizedSavedScreen !== 'admin_portal'
+          ? (normalizedSavedScreen as ScreenId)
           : 'dashboard'
       );
       const title = user.academicTitle ? `${user.academicTitle} ` : '';
@@ -2207,36 +2283,33 @@ const AppContent: React.FC = () => {
       } catch {}
 
       try {
-        const res = await apiClient.fetch(`${API_BASE}/auth/profile`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            email: updatedUser.email,
-            full_name: updatedUser.fullName,
-            academic_title: updatedUser.academicTitle || '',
-            staff_id: updatedUser.staffId || '',
-            academic_position: updatedUser.academicPosition || '',
-            university: nextUniv,
-            faculty: nextFaculty,
-            department: nextDept,
-            phone_number: updatedUser.phoneNumber || '',
-            office_room: updatedUser.officeRoom || '',
-            primary_subjects: updatedUser.primarySubjects || '',
-            research_interests: updatedUser.researchInterests || '',
-            bio: updatedUser.bio || '',
-            avatar_url: nextAvatar,
-          }),
+        const cmdRes = await runCommand('account.manage', {
+          action: 'update_profile',
+          email: updatedUser.email,
+          full_name: updatedUser.fullName,
+          academic_title: updatedUser.academicTitle || '',
+          staff_id: updatedUser.staffId || '',
+          academic_position: updatedUser.academicPosition || '',
+          university: nextUniv,
+          faculty: nextFaculty,
+          department: nextDept,
+          phone_number: updatedUser.phoneNumber || '',
+          office_room: updatedUser.officeRoom || '',
+          primary_subjects: updatedUser.primarySubjects || '',
+          research_interests: updatedUser.researchInterests || '',
+          bio: updatedUser.bio || '',
+          avatar_url: nextAvatar,
+          skipVisual: true,
+          skipNavigate: true,
+          silentSync: true,
         });
-        if (res && !res.ok) {
-          const errJson = await res.json().catch(() => ({}));
-          if (res.status === 403 || res.status === 401) {
-            handleShowToast(
-              'warning',
-              'Phiên tab khác tài khoản',
-              errJson?.detail || 'Trình duyệt vừa đăng nhập tài khoản khác ở tab khác. Hãy tải lại tab này để đồng bộ đúng phiên trước khi lưu hồ sơ.'
-            );
-            return;
-          }
+        if (!cmdRes.ok && (cmdRes.data?.httpStatus === 403 || cmdRes.data?.httpStatus === 401)) {
+          handleShowToast(
+            'warning',
+            'Phiên tab khác tài khoản',
+            cmdRes.error || 'Trình duyệt vừa đăng nhập tài khoản khác ở tab khác. Hãy tải lại tab này để đồng bộ đúng phiên trước khi lưu hồ sơ.'
+          );
+          return;
         }
       } catch {}
     }
@@ -2678,14 +2751,6 @@ const AppContent: React.FC = () => {
               />
             )}
 
-            {currentScreen === 'study_groups' && currentUser && (
-              <LecturerStudyGroupsScreen
-                currentUser={currentUser}
-                questions={questions}
-                onShowToast={handleShowToast}
-              />
-            )}
-
             {currentScreen === 'qgroup' && (
               systemConfig.feature_flags.qgroup_enabled === false && currentUser?.role !== 'admin' ? (
                 <div className="flex-1 flex items-center justify-center p-6 sm:p-8 bg-[#f7f9fb]">
@@ -2881,7 +2946,7 @@ const AppContent: React.FC = () => {
                 if (res.ok) {
                   if (data.status === 'accepted') setInspectedIsFriend(true);
                   else setInspectedHasSentRequest(true);
-                  window.dispatchEvent(new CustomEvent('quizgen:study-groups-refresh'));
+                  window.dispatchEvent(new CustomEvent('quanta:study-groups-sync', { detail: { action: 'add_friend' } }));
                   handleShowToast('success', 'Đã gửi lời mời kết bạn', `Đã gửi lời mời tới ${targetName || targetEmail}`);
                 } else {
                   handleShowToast('warning', 'Không gửi được lời mời', data?.detail || 'Vui lòng thử lại.');
@@ -2900,20 +2965,16 @@ const AppContent: React.FC = () => {
                 requestedAt: new Date().toISOString(),
                 status: 'pending',
               };
-              const res = await apiClient.fetch(`${API_BASE}/documents/friend-requests`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(newReq),
+              const cmdRes = await runCommand('qgroup.membership', {
+                action: 'add_friend',
+                targetEmail: email,
+                targetName,
+                skipVisual: true,
+                skipNavigate: true,
+                silentSync: true,
               });
-              const resJson = await res.json().catch(() => null);
-              if (resJson?.status === 'already_friend') {
-                setInspectedIsFriend(true);
-                setInspectedHasSentRequest(false);
-                handleShowToast(
-                  'info',
-                  'Đã là bạn bè',
-                  resJson.message || `Bạn và ${targetName || targetEmail} đã kết nối bạn bè trước đó.`
-                );
+              if (!cmdRes.ok) {
+                handleShowToast('error', 'Lỗi', cmdRes.error || 'Không thể gửi lời mời kết bạn lúc này.');
                 return;
               }
               const raw = localStorage.getItem('quizgen_friend_requests');
@@ -2939,14 +3000,22 @@ const AppContent: React.FC = () => {
                   method: 'DELETE',
                 });
                 setInspectedIsFriend(false);
-                window.dispatchEvent(new CustomEvent('quizgen:study-groups-refresh'));
+                window.dispatchEvent(new CustomEvent('quanta:study-groups-sync', { detail: { action: 'unfriend' } }));
                 handleShowToast('success', 'Đã hủy kết bạn', `Đã hủy kết nối với ${displayName}.`);
                 return;
               }
-              await apiClient.fetch(`${API_BASE}/documents/friends/unfriend`, {
-                method: 'POST',
-                body: JSON.stringify({ myEmail, targetEmail: cleanTarget }),
+              const cmdRes = await runCommand('qgroup.membership', {
+                action: 'unfriend',
+                targetEmail: cleanTarget,
+                targetName,
+                skipVisual: true,
+                skipNavigate: true,
+                silentSync: true,
               });
+              if (!cmdRes.ok) {
+                handleShowToast('error', 'Lỗi', cmdRes.error || 'Không thể hủy kết bạn lúc này.');
+                return;
+              }
               const raw = localStorage.getItem(`quizgen_qgroups_${myEmail}`) || localStorage.getItem('quizgen_qgroups');
               if (raw) {
                 const list = JSON.parse(raw);
@@ -2973,17 +3042,41 @@ const AppContent: React.FC = () => {
             try {
               const email = targetEmail.trim().toLowerCase();
               const myEmail = (currentUser?.email || '').toLowerCase().trim();
+              const idsToCancel = new Set<string>();
               const raw = localStorage.getItem('quizgen_friend_requests');
               if (raw) {
                 const list = JSON.parse(raw);
                 const toCancel = list.filter((r: any) => r.senderEmail?.toLowerCase() === myEmail && (r.targetEmail?.toLowerCase() === email || r.recipientEmail?.toLowerCase() === email));
                 for (const req of toCancel) {
-                  if (req.id) {
-                    void apiClient.fetch(`${API_BASE}/documents/friend-requests/${encodeURIComponent(req.id)}`, { method: 'DELETE' });
-                  }
+                  if (req.id) idsToCancel.add(String(req.id));
                 }
                 const filtered = list.filter((r: any) => !(r.senderEmail?.toLowerCase() === myEmail && (r.targetEmail?.toLowerCase() === email || r.recipientEmail?.toLowerCase() === email)));
                 localStorage.setItem('quizgen_friend_requests', JSON.stringify(filtered));
+              }
+              if (myEmail && currentUser?.role !== 'student') {
+                try {
+                  const res = await apiClient.fetch(`${API_BASE}/documents/friend-requests?email=${encodeURIComponent(myEmail)}&type=sent`);
+                  if (res.ok) {
+                    const serverReqs = await res.json();
+                    if (Array.isArray(serverReqs)) {
+                      for (const req of serverReqs) {
+                        const rTarget = String(req?.targetEmail || req?.recipientEmail || '').toLowerCase().trim();
+                        if (rTarget === email && req?.id) {
+                          idsToCancel.add(String(req.id));
+                        }
+                      }
+                    }
+                  }
+                } catch {}
+              }
+              for (const reqId of idsToCancel) {
+                await runCommand('qgroup.membership', {
+                  action: 'cancel_friend_request',
+                  requestId: reqId,
+                  skipVisual: true,
+                  skipNavigate: true,
+                  silentSync: true,
+                });
               }
               setInspectedHasSentRequest(false);
               handleShowToast('info', 'Đã thu hồi lời mời', `Đã hủy lời mời kết bạn tới ${targetEmail}`);

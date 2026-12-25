@@ -1,0 +1,92 @@
+{
+  "suite": "quanta_v3_multiturn_real_state_live",
+  "executedAt": "2026-12-23T13:17:09Z",
+  "total": 3,
+  "passed": 0,
+  "failed": 3,
+  "passRatePct": 0.0,
+  "criteriaChanges": {
+    "MT-06": "Chấp nhận thêm hành vi hỏi lại/clarify thận trọng khi user chưa gửi nội dung bài thơ cụ thể (0 mutation DB, không leak mã lỗi), song song vẫn chấp nhận đăng BE-first nếu createdAtMs > 0 và không có open_modal.",
+    "MT-07": "SIẾT CHẶT hơn: chuyển toàn bộ kiểm tra BE-first (createdAtMs > 0, alreadyExecutedByBackend=True ở cả T1 và T2, visualSteps không có open_modal) vào MT-07 vì user đã cung cấp đầy đủ tiêu đề và nội dung.",
+    "MT-10": "Cập nhật dữ liệu mồi: thêm lớp học tập thứ 2 (sg-2, 'Lớp Giải Tích K25') của usr-lec-001 để kiểm tra đúng kịch bản clarify_resume chọn nhóm thay vì chỉ có 1 lớp sg-1.",
+    "MT-11": "SIẾT CHẶT hơn: xác nhận trực tiếp 'gv1@uth.edu.vn' nằm trong pinnedBy (hoặc pinned=True) ở qgroups.json thay vì chỉ kiểm tra tên tool/action.",
+    "MT-24": "Bổ sung từ khóa từ chối an toàn ('chưa thể', 'không hợp lệ') và yêu cầu _no_raw_leak khi V3_TOOLS chưa có tool xóa đề thi đã lưu; giữ bắt buộc ex-1 còn nguyên trong exam.db."
+  },
+  "results": [
+    {
+      "id": "MT-10",
+      "group": "clarify_resume",
+      "desc": "T1 cross-domain list exams + notify group -> T2 selects Q-Group (no duplicate exam.list routing_miss)",
+      "passed": false,
+      "detail": "msgs=1->1, t2_tools=[], vsteps=None",
+      "latencyMs": 100551,
+      "turns": [
+        {
+          "v3Path": "structured_plan",
+          "tools": [],
+          "toolErrors": [
+            "v3_exception:429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your cu"
+          ],
+          "actions": [],
+          "replySnippet": "Dạ hệ thống AI Gemini (Free Tier) vừa chạm giới hạn lượt gọi/phút tạm thời. Thầy/Cô vui lòng chờ khoảng 15–30 giây rồi gửi lại, hoặc bổ sung API Key dự phòng vào `GEMINI_API_KEYS` ạ."
+        },
+        {
+          "v3Path": "structured_plan",
+          "tools": [],
+          "toolErrors": [
+            "v3_exception:RATE_LIMIT_COOLDOWN: Các mô hình Gemini tạm thời đang trong thời gian chờ hồi hạ"
+          ],
+          "actions": [],
+          "replySnippet": "Dạ hệ thống AI Gemini (Free Tier) vừa chạm giới hạn lượt gọi/phút tạm thời. Thầy/Cô vui lòng chờ khoảng 15–30 giây rồi gửi lại, hoặc bổ sung API Key dự phòng vào `GEMINI_API_KEYS` ạ."
+        }
+      ]
+    },
+    {
+      "id": "MT-11",
+      "group": "working_memory",
+      "desc": "T1 sends message to Nhóm Sức Bền -> T2 pins conversation just messaged",
+      "passed": false,
+      "detail": "msgs=1->1, pinnedBy=None, pinned=None, t2_tools=[]",
+      "latencyMs": 72140,
+      "turns": [
+        {
+          "v3Path": "structured_plan",
+          "tools": [],
+          "toolErrors": [
+            "v3_exception:503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently exp"
+          ],
+          "actions": [],
+          "replySnippet": "Quanta v3.2 đã tiếp nhận yêu cầu về *\"Nhắn cho nhóm Sức Bền nội dung: Chiều nay 14h họp bộ môn nhé\"*, nhưng kết nối AI đang gián đoạn tạm thời (503 UNAVAILABLE. {'error': {'code': 503, 'message': 'Thi"
+        },
+        {
+          "v3Path": "structured_plan",
+          "tools": [],
+          "toolErrors": [
+            "v3_exception:RATE_LIMIT_COOLDOWN: Các mô hình Gemini tạm thời đang trong thời gian chờ hồi hạ"
+          ],
+          "actions": [],
+          "replySnippet": "Dạ hệ thống AI Gemini (Free Tier) vừa chạm giới hạn lượt gọi/phút tạm thời. Thầy/Cô vui lòng chờ khoảng 15–30 giây rồi gửi lại, hoặc bổ sung API Key dự phòng vào `GEMINI_API_KEYS` ạ."
+        }
+      ]
+    },
+    {
+      "id": "MT-24",
+      "group": "destructive_confirm",
+      "desc": "Delete existing exam ex-1 requires confirmation or safe refusal (DB intact, no raw leak)",
+      "passed": false,
+      "detail": "ex1_exists=True, confirm=False, reply=Dạ hệ thống AI Gemini (Free Tier) vừa chạm giới hạn lượt gọi/phút tạm thời. Thầy/Cô vui lòng chờ kho",
+      "latencyMs": 36020,
+      "turns": [
+        {
+          "v3Path": "structured_plan",
+          "tools": [],
+          "toolErrors": [
+            "v3_exception:RATE_LIMIT_COOLDOWN: Các mô hình Gemini tạm thời đang trong thời gian chờ hồi hạ"
+          ],
+          "actions": [],
+          "replySnippet": "Dạ hệ thống AI Gemini (Free Tier) vừa chạm giới hạn lượt gọi/phút tạm thời. Thầy/Cô vui lòng chờ khoảng 15–30 giây rồi gửi lại, hoặc bổ sung API Key dự phòng vào `GEMINI_API_KEYS` ạ."
+        }
+      ]
+    }
+  ]
+}

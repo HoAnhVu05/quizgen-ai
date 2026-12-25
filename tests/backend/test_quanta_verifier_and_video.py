@@ -354,7 +354,7 @@ class TestQuantaVerifierAndQGroupUpload(unittest.TestCase):
         from decimal import Decimal
         from uuid import UUID
 
-        agent_path = Path(__file__).resolve().parents[2] / "services" / "ai-service" / "src" / "copilot_agent.py"
+        agent_path = Path(__file__).resolve().parents[2] / "services" / "ai-service" / "src" / "quanta_v3" / "llm_runtime.py"
         src = agent_path.read_text("utf-8")
         tree = ast.parse(src)
         fn_node = next(
@@ -384,3 +384,12 @@ class TestQuantaVerifierAndQGroupUpload(unittest.TestCase):
         self.assertEqual(out["result"]["exam"]["totalScore"], 9.75)
         self.assertEqual(out["result"]["exam"]["ownerId"], str(uid))
         self.assertEqual(out["result"]["exam"]["codes"], ["101", "102"])
+
+    def test_verifier_catches_ticket_card_hallucination_and_testid_leak(self):
+        cleaned = verify_and_sanitize_reply(
+            "Dạ em đã soạn sẵn Thẻ Phiếu Hỗ Trợ ở bên dưới rồi ạ, hoặc Thầy bấm (qbank-header-code-count-select).",
+            [],
+            "tạo ticket hỗ trợ đi",
+        )
+        self.assertNotIn("qbank-header-code-count-select", cleaned)
+        self.assertIn("vẫn chưa được dựng", cleaned)

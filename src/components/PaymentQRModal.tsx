@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { OrderData } from '../types';
 import { apiClient, API_BASE } from '../services/apiClient';
+import { runCommand } from '../services/quantaCommandRegistry';
 
 interface PaymentQRModalProps {
   order: OrderData | null;
@@ -103,28 +104,19 @@ export const PaymentQRModal: React.FC<PaymentQRModalProps> = ({
   const handleManualConfirm = async () => {
     setIsConfirmingManual(true);
     try {
-      const res = await apiClient.fetch(`${API_BASE}/payment/orders/${order.order_id}/auto-detect`, {
-        method: 'POST'
+      const cmdRes = await runCommand('payment.manage', {
+        action: 'confirm_order',
+        orderId: order.order_id,
+        tryAutoDetect: true,
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
       });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.status === 'COMPLETED') {
-          setIsSuccess(true);
-          onShowToast('success', 'Kích hoạt thành công', `Chúc mừng! Bạn đã nâng cấp thành công ${order.plan_name}.`);
-          return;
-        }
-      }
-
-      // Fallback gọi confirm chuẩn
-      const confirmRes = await apiClient.fetch(`${API_BASE}/payment/orders/${order.order_id}/confirm`, {
-        method: 'POST'
-      });
-      if (confirmRes.ok) {
+      if (cmdRes.ok) {
         setIsSuccess(true);
         onShowToast('success', 'Kích hoạt thành công', `Chúc mừng! Bạn đã nâng cấp thành công ${order.plan_name}.`);
       } else {
-        const err = await confirmRes.json().catch(() => ({}));
-        throw new Error(err.detail || 'Chưa nhận diện được số dư. Vui lòng thử lại sau 3-5 giây.');
+        throw new Error(cmdRes.data?.detail || cmdRes.error || 'Chưa nhận diện được số dư. Vui lòng thử lại sau 3-5 giây.');
       }
     } catch (err: any) {
       onShowToast(

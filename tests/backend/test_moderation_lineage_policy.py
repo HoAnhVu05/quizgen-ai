@@ -768,7 +768,7 @@ class TestLockedAccountSupportTicket(_IsolatedServiceTestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             auth_db = Path(tmpdir) / "auth.db"
             conn = sqlite3.connect(auth_db)
-            conn.execute("CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT, name TEXT, role TEXT, plan_tier TEXT, status TEXT, is_active INTEGER, lock_reason TEXT, locked_until TEXT)")
+            conn.execute("CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT, full_name TEXT, role TEXT, plan_tier TEXT, status TEXT, is_active INTEGER, lock_reason TEXT, locked_until TEXT)")
             conn.execute("INSERT INTO users VALUES ('u-locked', 'locked@uth.edu.vn', 'GV Locked', 'lecturer', 'PRO_MONTH', 'locked', 0, 'Vi phạm tải tài liệu', '2026-12-20 10:00:00')")
             conn.execute("INSERT INTO users VALUES ('u-active', 'active@uth.edu.vn', 'GV Active', 'lecturer', 'FREE', 'active', 1, NULL, NULL)")
             conn.commit()

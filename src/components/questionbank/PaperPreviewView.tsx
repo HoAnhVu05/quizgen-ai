@@ -1948,7 +1948,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                         <div className="pt-1 flex flex-wrap gap-1.5">
                                           {q.essayRubric.map((rb, rIdx) => (
                                             <span key={rIdx} className="px-2 py-0.5 rounded bg-white border border-rose-200 text-rose-800 font-semibold">
-                                              {rb.step} ({rb.score}đ)
+                                              <MathRenderer content={rb.step} inline /> ({rb.score}đ)
                                             </span>
                                           ))}
                                         </div>

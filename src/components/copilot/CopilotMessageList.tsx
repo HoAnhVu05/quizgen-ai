@@ -42,6 +42,7 @@ interface CopilotMessageListProps {
   onAutoGenerateExam: (data: ExamBlueprintActionData) => Promise<void> | void;
   onPatchQuestion: (data: PatchQuestionActionData) => Promise<boolean> | void;
   onImportExam: (data: ImportExamActionData, targetScreen?: ScreenId) => Promise<boolean> | void;
+  onSelectDisambiguation?: (sessionId: string, choiceId: string, label: string) => void;
 }
 
 export const formatMessageTimestamp = (m: ChatMessage): string => {
@@ -79,6 +80,7 @@ export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
   onAutoGenerateExam,
   onPatchQuestion,
   onImportExam,
+  onSelectDisambiguation,
 }) => {
   const { quantaLogoUrl } = useTheme();
   const [feedbackVotes, setFeedbackVotes] = React.useState<Record<string, 'up' | 'down'>>({});
@@ -188,6 +190,7 @@ export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
                     onAutoGenerateExam={onAutoGenerateExam}
                     onPatchQuestion={onPatchQuestion}
                     onImportExam={onImportExam}
+                    onSelectDisambiguation={onSelectDisambiguation}
                   />
                 )}
 

@@ -276,6 +276,10 @@ function main() {
       console.error(`[ERROR] Element "${elId}" trỏ tới file không tồn tại: "${elDef.file}"`);
       errors++;
     }
+    if (elDef.aiCallable !== undefined && typeof elDef.aiCallable !== 'boolean') {
+      console.error(`[ERROR] Element "${elId}" có aiCallable không hợp lệ (phải là boolean): ${String(elDef.aiCallable)}`);
+      errors++;
+    }
   }
 
   // Thu thập testid thuộc zone container/openCheck để không báo warning thừa
@@ -353,13 +357,34 @@ function main() {
   }
 
   // 5. Tự động kiểm tra đồng bộ Hợp đồng Quanta <-> Frontend (4-Step & Workflows)
+  function walkContractFiles(dir, predicate) {
+    if (!fs.existsSync(dir)) return [];
+    let results = [];
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        results = results.concat(walkContractFiles(full, predicate));
+      } else if (entry.isFile() && predicate(entry.name, full)) {
+        results.push(full);
+      }
+    }
+    return results;
+  }
+
   function checkQuantaContractSync() {
     let syncErrors = 0;
     const rootDir = path.resolve(__dirname, '..');
     const servicesDir = path.join(rootDir, 'src', 'services');
-    const workflowFiles = fs.existsSync(servicesDir)
-      ? fs.readdirSync(servicesDir).filter((f) => /^quanta.*\.ts$/i.test(f)).map((f) => path.join(servicesDir, f))
-      : [];
+    const quantaCommandsDir = path.join(servicesDir, 'quantaCommands');
+    const copilotDir = path.join(rootDir, 'src', 'components', 'copilot');
+    const isRuntimeTs = (name) => /\.ts$/i.test(name) && !/\.d\.ts$/i.test(name) && !/\.test\.ts$/i.test(name);
+    const workflowFiles = Array.from(
+      new Set([
+        ...walkContractFiles(servicesDir, (name) => isRuntimeTs(name) && /^quanta/i.test(name)),
+        ...walkContractFiles(quantaCommandsDir, isRuntimeTs),
+        ...walkContractFiles(copilotDir, isRuntimeTs),
+      ])
+    ).sort((a, b) => a.localeCompare(b));
 
     const zoneCallRe = /QuantaTreeRunner\.ensureZoneOpen\(\s*['"]([^'"]+)['"]/g;
     const addrCallRe = /QuantaTreeRunner\.(?:clickAddress|typeAddress|setAddressValue|selectDynamicItem)\(\s*['"]([^'"]+)['"]/g;

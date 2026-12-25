@@ -237,6 +237,9 @@ class ApiClient {
           localStorage.setItem('quizgen_refresh_token', refreshToken);
         }
       }
+      if (accessToken && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('quizgen:auth-tokens-updated'));
+      }
     } catch (e) {
       console.warn('[API Client] Không thể lưu token:', e);
     }
@@ -251,6 +254,9 @@ class ApiClient {
       localStorage.removeItem('quizgen_remember_me');
       localStorage.removeItem('quizgen_last_active');
       sessionStorage.clear();
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('quizgen:auth-cleared'));
+      }
     } catch (e) {
       console.warn('[API Client] Không thể xóa phiên đăng nhập:', e);
     }

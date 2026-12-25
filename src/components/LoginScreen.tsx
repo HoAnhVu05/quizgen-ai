@@ -20,9 +20,6 @@ import {
   Clock,
   KeyRound,
   ExternalLink,
-  Copy,
-  Check,
-  Settings,
 } from 'lucide-react';
 import { UserProfile, UserRole } from '../types';
 import {
@@ -372,21 +369,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
   // ─── Real Google OAuth 2.0 (GIS) Sign-In States ───────────────────────────
   const DEFAULT_GOOGLE_CLIENT_ID = '708161334303-c6jbro8vtddica1cl37ob718q67tlbd4.apps.googleusercontent.com';
   const envGoogleClientId = String((import.meta as any).env?.VITE_GOOGLE_CLIENT_ID || DEFAULT_GOOGLE_CLIENT_ID).trim();
-  const [customGoogleClientId, setCustomGoogleClientId] = useState<string>(() => {
-    try {
-      return (localStorage.getItem('quizgen_google_client_id') || '').trim();
-    } catch {
-      return '';
-    }
-  });
-  const activeGoogleClientId = (envGoogleClientId || customGoogleClientId).trim();
-  const [showGoogleSetupModal, setShowGoogleSetupModal] = useState(false);
-  const [googleClientIdDraft, setGoogleClientIdDraft] = useState('');
-  const [googleSetupError, setGoogleSetupError] = useState('');
+  const activeGoogleClientId = envGoogleClientId.trim();
   const [googleError, setGoogleError] = useState('');
   const [googleLoading, setGoogleLoading] = useState(false);
   const [googlePopupBlocked, setGooglePopupBlocked] = useState(false);
-  const [copiedOrigin, setCopiedOrigin] = useState(false);
   const [lockedAccountReason, setLockedAccountReason] = useState<string>('');
   const [lockedAccountEmail, setLockedAccountEmail] = useState<string>('');
   const [showUnlockSupportModal, setShowUnlockSupportModal] = useState<boolean>(false);
@@ -1173,8 +1159,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
       }
 
       if (authenticatedUser) {
-        setShowGoogleSetupModal(false);
-
         if (authenticatedUser.role !== 'admin') {
           let savedProfile: { fullName?: string; academicTitle?: string; department?: string } | null = null;
           try {
@@ -1271,9 +1255,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
   const redirectToGoogleOAuthPage = (clientIdOverride?: string) => {
     const cid = (clientIdOverride ?? activeGoogleClientId).trim();
     if (!isValidGoogleClientId(cid)) {
-      setGoogleSetupError('');
-      setGoogleClientIdDraft(cid);
-      setShowGoogleSetupModal(true);
+      setGoogleError('Chưa cấu hình Google OAuth Client ID hợp lệ.');
       return;
     }
 
@@ -1307,9 +1289,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
     setGooglePopupBlocked(false);
 
     if (!isValidGoogleClientId(cid)) {
-      setGoogleSetupError('');
-      setGoogleClientIdDraft(cid);
-      setShowGoogleSetupModal(true);
+      setGoogleError('Chưa cấu hình Google OAuth Client ID hợp lệ.');
       return;
     }
 
@@ -1371,29 +1351,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
       setGoogleLoading(false);
       setGoogleError(err?.message || 'Không thể kết nối tới Google Identity Services.');
     }
-  };
-
-  const handleSaveGoogleClientId = (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleaned = googleClientIdDraft.trim();
-    setGoogleSetupError('');
-
-    if (!isValidGoogleClientId(cleaned)) {
-      setGoogleSetupError(
-        'Google OAuth Client ID chưa đúng định dạng (ví dụ: 1234567890-abcdef.apps.googleusercontent.com).'
-      );
-      return;
-    }
-
-    const safeClientId = normalizeAllowlistedAscii(cleaned, 200);
-    try {
-      localStorage.setItem('quizgen_google_client_id', safeClientId);
-    } catch {
-      // Ignore storage error
-    }
-    setCustomGoogleClientId(safeClientId);
-    setShowGoogleSetupModal(false);
-    void startGoogleOAuthFlow(safeClientId);
   };
 
   // ─── Xác nhận Học vị & Họ tên sau khi đăng nhập bằng Google ─────────────
@@ -1791,6 +1748,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                   <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     id="login-email"
+                    data-testid="login-email-input"
                     type="email"
                     disabled={isLocked || isLoading}
                     value={email}
@@ -1842,6 +1800,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                   <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     id="login-password"
+                    data-testid="login-password-input"
                     type={showPassword ? 'text' : 'password'}
                     disabled={isLocked || isLoading}
                     value={password}
@@ -1939,22 +1898,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                     {googleLoading ? 'Đang kết nối Google...' : 'Đăng nhập với Google'}
                   </span>
                 </button>
-
-                {!envGoogleClientId && (
-                  <button
-                    type="button"
-                    data-testid="login-google-setup-btn"
-                    onClick={() => {
-                      setGoogleSetupError('');
-                      setGoogleClientIdDraft(customGoogleClientId);
-                      setShowGoogleSetupModal(true);
-                    }}
-                    title="Cấu hình Google OAuth Client ID"
-                    className="p-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-500 hover:text-[#008689] transition-colors shrink-0"
-                  >
-                    <Settings className="w-4 h-4" />
-                  </button>
-                )}
               </div>
 
               {googleError && (
@@ -2265,172 +2208,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                 </button>
               </div>
             )}
-          </div>
-        </div>
-      )}
-
-      {/* Google OAuth 2.0 Client ID Configuration Modal (Only when Client ID not yet configured) */}
-      {showGoogleSetupModal && (
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-slideUp"
-          onClick={() => setShowGoogleSetupModal(false)}
-        >
-          <div
-            className="w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="px-6 py-4 bg-[#f8fbfc] border-b border-slate-200 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center shadow-sm shrink-0">
-                  <GoogleLogo className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900 leading-tight">
-                    Liên kết Google OAuth 2.0 Client ID
-                  </h3>
-                  <p className="text-[11px] text-slate-500">
-                    Kết nối trực tiếp trang xác thực chính thức accounts.google.com
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                data-testid="login-google-modal-close-btn"
-                onClick={() => setShowGoogleSetupModal(false)}
-                aria-label="Đóng cửa sổ cấu hình Google"
-                className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveGoogleClientId} className="p-6 space-y-4 max-h-[82vh] overflow-y-auto">
-              <div className="p-3.5 rounded-xl bg-[#e0f7fa]/50 border border-[#008689]/25 text-xs text-slate-700 space-y-2 leading-relaxed">
-                <p className="font-bold text-slate-900">
-                  Vì lý do bảo mật OAuth 2.0, Google yêu cầu đăng ký Client ID gắn với tên miền ứng dụng:
-                </p>
-                <ol className="list-decimal list-inside space-y-1 text-[11px] text-slate-600">
-                  <li>
-                    Mở{' '}
-                    <a
-                      href="https://console.cloud.google.com/apis/credentials"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-[#008689] hover:text-[#1d999d] font-semibold underline inline-flex items-center gap-1"
-                    >
-                      Google Cloud Console → Credentials
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
-                  </li>
-                  <li>
-                    Chọn <strong className="text-slate-900">Create Credentials → OAuth client ID</strong> → Loại{' '}
-                    <strong className="text-slate-900">Web application</strong>.
-                  </li>
-                  <li>
-                    Trong cả <strong className="text-slate-900">Authorized JavaScript origins</strong> và{' '}
-                    <strong className="text-slate-900">Authorized redirect URIs</strong>, thêm origin hiện tại:
-                  </li>
-                </ol>
-
-                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-white border border-slate-200">
-                  <code className="text-xs font-mono text-[#008689] font-semibold truncate">
-                    {typeof window !== 'undefined' ? window.location.origin : ''}
-                  </code>
-                  <button
-                    type="button"
-                    data-testid="login-google-copy-origin-btn"
-                    onClick={() => {
-                      const originStr =
-                        typeof window !== 'undefined' ? window.location.origin : '';
-                      void navigator.clipboard?.writeText(originStr);
-                      setCopiedOrigin(true);
-                      window.setTimeout(() => setCopiedOrigin(false), 1800);
-                    }}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded bg-slate-100 hover:bg-[#e0f7fa] text-[11px] font-semibold text-slate-700 hover:text-[#008689] transition-colors shrink-0"
-                  >
-                    {copiedOrigin ? (
-                      <>
-                        <Check className="w-3 h-3 text-emerald-600" />
-                        <span>Đã chép</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3 h-3" />
-                        <span>Sao chép</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              {googleSetupError && (
-                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-[#da1c2d] flex items-start gap-2">
-                  <AlertCircle className="w-4 h-4 text-[#da1c2d] shrink-0 mt-0.5" />
-                  <span>{googleSetupError}</span>
-                </div>
-              )}
-
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700">
-                  Google OAuth 2.0 Client ID <span className="text-[#da1c2d]">*</span>
-                </label>
-                <input
-                  data-testid="login-google-client-id-input"
-                  type="text"
-                  autoFocus
-                  value={googleClientIdDraft}
-                  onChange={(e) => {
-                    setGoogleClientIdDraft(e.target.value);
-                    if (googleSetupError) setGoogleSetupError('');
-                  }}
-                  placeholder="1234567890-xxxxxxxx.apps.googleusercontent.com"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#008689] focus:ring-2 focus:ring-[#008689]/20 text-xs font-mono text-slate-900 placeholder-slate-400 outline-none transition-all"
-                />
-                <p className="text-[11px] text-slate-500">
-                  Mẹo: Bạn cũng có thể cấu hình cố định biến{' '}
-                  <code className="text-slate-700 font-semibold">VITE_GOOGLE_CLIENT_ID</code> trong file{' '}
-                  <code className="text-slate-700 font-semibold">.env</code> ở thư mục gốc.
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                {customGoogleClientId && (
-                  <button
-                    type="button"
-                    data-testid="login-google-clear-id-btn"
-                    onClick={() => {
-                      try {
-                        localStorage.removeItem('quizgen_google_client_id');
-                      } catch {
-                        // Ignore storage errors
-                      }
-                      setCustomGoogleClientId('');
-                      setGoogleClientIdDraft('');
-                      setShowGoogleSetupModal(false);
-                    }}
-                    className="px-3 py-2.5 rounded-xl text-xs font-semibold text-[#da1c2d] bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-colors"
-                  >
-                    Xóa Client ID
-                  </button>
-                )}
-                <button
-                  type="button"
-                  data-testid="login-google-cancel-btn"
-                  onClick={() => setShowGoogleSetupModal(false)}
-                  className="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition-colors"
-                >
-                  Đóng
-                </button>
-                <button
-                  type="submit"
-                  data-testid="login-google-save-btn"
-                  className="flex-1 py-2.5 px-4 rounded-xl font-bold text-xs text-white bg-[#008689] hover:bg-[#1d999d] shadow-md shadow-[#008689]/20 transition-all flex items-center justify-center gap-2"
-                >
-                  <GoogleLogo className="w-4 h-4 bg-white rounded-full p-0.5" />
-                  <span>Lưu & Kết nối Google ngay</span>
-                </button>
-              </div>
-            </form>
           </div>
         </div>
       )}

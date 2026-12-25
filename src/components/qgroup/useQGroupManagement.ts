@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react';
 import type { QGroup } from '../../types';
-import apiClient, { API_BASE } from '../../services/apiClient';
+import { runCommand } from '../../services/quantaCommandRegistry';
 import { addToBlacklist, isSameQGroup } from './qgroupHelpers';
 
 interface UseQGroupManagementParams {
@@ -70,11 +70,13 @@ export function useQGroupManagement({
             setSelectedGroupId(next[0]?.id || '');
             setShowMobileChat(false);
           }
-          apiClient
-            .fetch(`${API_BASE}/documents/qgroups/${encodeURIComponent(group.id)}`, {
-              method: 'DELETE',
-            })
-            .catch(() => {});
+          void runCommand('qgroup.membership', {
+            action: 'delete_group',
+            groupId: group.id,
+            skipVisual: true,
+            skipNavigate: true,
+            silentSync: true,
+          }).catch(() => {});
           onShowToast('info', 'Đã xóa đoạn chat', group.name);
         },
       });
@@ -93,10 +95,18 @@ export function useQGroupManagement({
         variant: 'danger',
         onConfirm: async () => {
           try {
-            await apiClient.fetch(`${API_BASE}/documents/friends/unfriend`, {
-              method: 'POST',
-              body: JSON.stringify({ myEmail, targetEmail }),
+            const cmdRes = await runCommand('qgroup.membership', {
+              action: 'unfriend',
+              myEmail,
+              targetEmail,
+              skipVisual: true,
+              skipNavigate: true,
+              silentSync: true,
             });
+            if (!cmdRes.ok) {
+              onShowToast('error', 'Lỗi', cmdRes.error || 'Không thể hủy kết bạn.');
+              return;
+            }
             const cleanTarget = targetEmail.trim().toLowerCase();
             const next = qgroups.map((g) => {
               if (g.isDirect || g.type === 'direct') {
@@ -133,10 +143,13 @@ export function useQGroupManagement({
         variant: 'danger',
         onConfirm: async () => {
           try {
-            await apiClient.fetch(`${API_BASE}/documents/qgroups/${group.id}/disband`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ ownerEmail: myEmail }),
+            await runCommand('qgroup.membership', {
+              action: 'disband_group',
+              groupId: group.id,
+              ownerEmail: myEmail,
+              skipVisual: true,
+              skipNavigate: true,
+              silentSync: true,
             });
           } catch {}
           addToBlacklist(myEmail, group.id, group.code);
@@ -193,13 +206,15 @@ export function useQGroupManagement({
         variant: 'danger',
         onConfirm: async () => {
           try {
-            await apiClient.fetch(`${API_BASE}/documents/qgroups/${group.id}/leave`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                userEmail: myEmail,
-                userName: myName,
-              }),
+            await runCommand('qgroup.membership', {
+              action: 'leave_group',
+              groupId: group.id,
+              userEmail: myEmail,
+              userName: myName,
+              forceLeave: true,
+              skipVisual: true,
+              skipNavigate: true,
+              silentSync: true,
             });
           } catch {}
           addToBlacklist(myEmail, group.id, group.code);
@@ -245,21 +260,19 @@ export function useQGroupManagement({
     if (!transferGroup || !selectedNewOwner) return;
     setIsTransferringOwner(true);
     try {
-      const res = await apiClient.fetch(
-        `${API_BASE}/documents/qgroups/${transferGroup.id}/transfer-owner`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            currentOwnerEmail: myEmail,
-            currentOwnerName: myName,
-            newOwnerEmail: selectedNewOwner,
-            newOwnerName: selectedNewOwner.split('@')[0],
-            alsoLeave: transferAlsoLeave,
-          }),
-        }
-      );
-      if (res.ok) {
+      const cmdRes = await runCommand('qgroup.membership', {
+        action: 'transfer_owner',
+        groupId: transferGroup.id,
+        currentOwnerEmail: myEmail,
+        currentOwnerName: myName,
+        newOwnerEmail: selectedNewOwner,
+        newOwnerName: selectedNewOwner.split('@')[0],
+        alsoLeave: transferAlsoLeave,
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
+      });
+      if (cmdRes.ok) {
         if (transferAlsoLeave) {
           addToBlacklist(myEmail, transferGroup.id, transferGroup.code);
           const next = qgroups.filter((g) => !isSameQGroup(g, transferGroup));
@@ -288,6 +301,8 @@ export function useQGroupManagement({
         }
         setIsTransferOwnerModalOpen(false);
         setTransferGroup(null);
+      } else if (cmdRes.status === 'error') {
+        onShowToast('error', 'Lỗi', 'Lỗi kết nối khi chuyển quyền.');
       } else {
         onShowToast('error', 'Lỗi', 'Không thể chuyển quyền trưởng nhóm.');
       }

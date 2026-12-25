@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "check:ui-map": "node scripts/check_ui_address_map.cjs --strict-all",
+    "check:capability": "node scripts/check_capability_coverage.cjs --scope=lecturer",
     "prepare": "node scripts/install-git-hooks.cjs",
     "build": "node scripts/check_ui_address_map.cjs --strict-all && tsc && vite build",
     "preview": "vite preview",

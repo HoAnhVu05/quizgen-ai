@@ -172,9 +172,15 @@ services:
       - RAG_SERVICE_URL=http://rag-service:8003
       - DOCUMENT_SERVICE_URL=http://document-service:8002
       - EXAM_SERVICE_URL=http://exam-service:8005
+      - AUTH_SERVICE_URL=http://auth-service:8001
+      - ADMIN_SERVICE_URL=http://admin-service:8006
+      - PAYMENT_SERVICE_URL=http://payment-service:8007
+      - SUPPORT_SERVICE_URL=http://support-service:8008
+      - STUDENT_SERVICE_URL=http://student-service:8009
+      - QUANTA_ALLOW_CROSS_DB_FALLBACK=${QUANTA_ALLOW_CROSS_DB_FALLBACK:-0}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - GEMINI_API_KEYS=${GEMINI_API_KEYS:-}
-      - AI_MODEL=${AI_MODEL:-gemini-2.5-flash}
+      - AI_MODEL=${AI_MODEL:-gemini-3-flash-preview}
     volumes:
       - ai_data:/app/data
     depends_on:
@@ -266,6 +272,7 @@ services:
     mem_limit: 384m
     environment:
       - ENVIRONMENT=${ENVIRONMENT:-production}
+      - INTERNAL_GATEWAY_SECRET=${INTERNAL_GATEWAY_SECRET:-}
       - CORS_ORIGINS=${CORS_ORIGINS:-https://quizgenai.hoanhvu.id.vn,http://localhost:3000,http://127.0.0.1:3000}
       - FRONTEND_URL=${FRONTEND_URL:-https://quizgenai.hoanhvu.id.vn}
       - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-quizgen}:${POSTGRES_PASSWORD:-quizgen_secure_pass_2026}@postgres:5432/${POSTGRES_DB:-quizgen_db}

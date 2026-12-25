@@ -668,7 +668,8 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
                                 ) : (
                                   <button
                                     key={f.email}
-                                    data-testid={`qgroup-details-quick-invite-${fIdx}-btn`}
+                                    data-testid="qgroup-details-quick-invite-btn"
+                            data-partner-email={f.email}
                                     type="button"
                                     disabled={isAddingMember}
                                     onClick={() => {

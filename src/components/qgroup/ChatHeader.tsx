@@ -27,9 +27,10 @@ import {
   FolderArchive,
   History,
   Link2,
+  Megaphone,
 } from 'lucide-react';
 import { QGroup } from '../../types';
-import { isConversationPinned } from '../../utils/notificationPrefs';
+import { isConversationPinned, isGroupMuted } from '../../utils/notificationPrefs';
 import { UserAvatar } from '../common/UserAvatar';
 
 export interface ActiveChatInfo {
@@ -67,6 +68,7 @@ interface ChatHeaderProps {
   onDisbandGroup: (group: QGroup) => void;
   onLeaveGroup: (group: QGroup) => void;
   onOpenStudyHistory?: () => void;
+  onOpenStudyAnnouncements?: () => void;
   isStudent?: boolean;
   onShowToast: (type: 'info' | 'success' | 'warning' | 'error', title: string, message: string) => void;
 }
@@ -98,6 +100,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
   onDisbandGroup,
   onLeaveGroup,
   onOpenStudyHistory,
+  onOpenStudyAnnouncements,
   isStudent = false,
   onShowToast,
 }) => {
@@ -117,6 +120,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
   const isDirectChat = Boolean(activeGroup.isDirect || activeGroup.type === 'direct');
   const isGroupOwner = (activeGroup.ownerEmail || '').toLowerCase() === myEmail.toLowerCase();
   const isActivePinned = isConversationPinned(activeGroup.id, myEmail, activeGroup.pinnedBy) || Boolean(activeGroup.isPinned);
+  const isActiveMuted = isGroupMuted(activeGroup.id, myEmail) || Boolean(activeGroup.muted);
 
   return (
     <div
@@ -274,18 +278,22 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
           data-testid="qgroup-header-huddle-btn"
           onClick={onOpenHuddle}
           className={`relative w-8 h-8 flex items-center justify-center rounded-lg shrink-0 transition-all cursor-pointer shadow-xs ${
-            isHuddleActive
-              ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-md ring-2 ring-emerald-400 animate-pulse'
-              : 'bg-teal-600 hover:bg-teal-700 text-white border border-teal-500'
+            isDirectChat && (activeGroup as any)?.isUnfriended
+              ? 'bg-slate-200 hover:bg-slate-300 text-slate-500 border border-slate-300'
+              : isHuddleActive
+                ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-md ring-2 ring-emerald-400 animate-pulse'
+                : 'bg-teal-600 hover:bg-teal-700 text-white border border-teal-500'
           }`}
           title={
-            isHuddleActive
-              ? `Đang có ${activeHuddleCount} người đàm thoại. Bấm để tham gia ngay!`
-              : 'Bắt đầu thảo luận nhanh (Huddle)'
+            isDirectChat && (activeGroup as any)?.isUnfriended
+              ? 'Chỉ có thể gọi Huddle khi hai bên đang là bạn bè. Vui lòng gửi lời mời kết bạn lại và chờ đối phương đồng ý.'
+              : isHuddleActive
+                ? `Đang có ${activeHuddleCount} người đàm thoại. Bấm để tham gia ngay!`
+                : 'Bắt đầu thảo luận nhanh (Huddle)'
           }
           aria-label="Huddle"
         >
-          <Headphones className="w-4 h-4 shrink-0 text-white" />
+          <Headphones className={`w-4 h-4 shrink-0 ${isDirectChat && (activeGroup as any)?.isUnfriended ? 'text-slate-500' : 'text-white'}`} />
           {isHuddleActive && (
             <span className="absolute -top-1 -right-1 min-w-[14px] h-3.5 px-0.5 rounded-full bg-emerald-400 text-[9px] font-bold text-slate-950 flex items-center justify-center">
               {activeHuddleCount > 0 ? activeHuddleCount : ''}
@@ -299,10 +307,10 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
           data-testid="qgroup-header-mute-btn"
           onClick={() => onToggleMute(activeGroup)}
           className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
-          title={activeGroup.muted ? 'Bật thông báo' : 'Tắt thông báo'}
-          aria-label={activeGroup.muted ? 'Bật thông báo' : 'Tắt thông báo'}
+          title={isActiveMuted ? 'Bật thông báo' : 'Tắt thông báo'}
+          aria-label={isActiveMuted ? 'Bật thông báo' : 'Tắt thông báo'}
         >
-          {activeGroup.muted ? <BellOff className="w-4 h-4 text-amber-500" /> : <Bell className="w-4 h-4" />}
+          {isActiveMuted ? <BellOff className="w-4 h-4 text-amber-500" /> : <Bell className="w-4 h-4" />}
         </button>
 
         {/* Three dots menu */}
@@ -372,6 +380,21 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
                   <span>{isActivePinned ? 'Bỏ ghim hội thoại' : 'Ghim hội thoại lên đầu'}</span>
                 </button>
 
+                {!isDirectChat && onOpenStudyAnnouncements && (
+                  <button
+                    data-testid="qgroup-menu-study-announcements-btn"
+                    type="button"
+                    onClick={() => {
+                      setIsHeaderMenuOpen(false);
+                      onOpenStudyAnnouncements();
+                    }}
+                    className="w-full px-3.5 py-2 text-left hover:bg-amber-50/70 flex items-center gap-2.5 text-amber-800 font-semibold cursor-pointer"
+                  >
+                    <Megaphone className="w-3.5 h-3.5 text-amber-600" />
+                    <span>Thông báo lớp học</span>
+                  </button>
+                )}
+
                 {!isDirectChat && (
                   <button
                     data-testid="qgroup-menu-share-link-btn"
@@ -399,17 +422,13 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
                   type="button"
                   onClick={() => {
                     setIsHeaderMenuOpen(false);
-                    if (isDirectChat) {
-                      onOpenProfile(activeInfo.partnerEmail || null, activeInfo.displayName);
-                    } else {
-                      onOpenDetails(activeGroup, 'about');
-                    }
+                    onOpenDetails(activeGroup, 'about');
                   }}
                   className="w-full px-3.5 py-2 text-left hover:bg-slate-50 flex items-center justify-between text-slate-700 font-medium cursor-pointer"
                 >
                   <span className="flex items-center gap-2.5">
                     {isDirectChat ? <User className="w-3.5 h-3.5 text-slate-400" /> : <Settings className="w-3.5 h-3.5 text-slate-400" />}
-                    <span>{isDirectChat ? 'Xem trang cá nhân' : 'Chi tiết & Cài đặt kênh'}</span>
+                    <span>{isDirectChat ? 'Chi tiết đoạn chat' : 'Chi tiết & Cài đặt kênh'}</span>
                   </span>
                   <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
                 </button>
@@ -458,6 +477,18 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
 
               {!isDirectChat && isGroupOwner && (
                 <div className="py-1">
+                  <button
+                    data-testid="qgroup-menu-channel-settings-btn"
+                    type="button"
+                    onClick={() => {
+                      setIsHeaderMenuOpen(false);
+                      onOpenChannelSettings();
+                    }}
+                    className="w-full px-3.5 py-2 text-left hover:bg-slate-50 flex items-center gap-2.5 text-slate-700 font-medium cursor-pointer"
+                  >
+                    <Settings className="w-3.5 h-3.5 text-slate-600" />
+                    <span>Cài đặt nhanh & Quyền tham gia</span>
+                  </button>
                   <button
                     data-testid="qgroup-menu-transfer-owner-btn"
                     type="button"

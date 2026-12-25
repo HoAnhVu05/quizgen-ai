@@ -10,6 +10,7 @@ from typing import List, Dict, Optional, Any
 
 from fastapi import APIRouter, File, HTTPException, UploadFile, Depends, Query, status, Body, Request
 from fastapi.responses import FileResponse
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
 from ..database import get_db, SessionLocal
@@ -31,16 +32,48 @@ from ..storage_helpers import (
     save_friend_requests,
     load_server_forum_posts,
     save_server_forum_posts,
+    coerce_router_payload,
 )
 
 logger = logging.getLogger("document-service")
 router = APIRouter()
 
-@router.post("/friends/unfriend")
+
+class UnfriendRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    myEmail: Optional[str] = None
+    targetEmail: Optional[str] = None
+
+
+class FriendRequestCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    id: Optional[str] = None
+    senderEmail: Optional[str] = None
+    senderName: Optional[str] = None
+    targetEmail: Optional[str] = None
+    recipientEmail: Optional[str] = None
+    message: Optional[str] = None
+
+
+class FriendRequestRespondRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    action: Optional[str] = None
+    userEmail: Optional[str] = None
+    userName: Optional[str] = None
+
+
+@router.post(
+    "/friends/unfriend",
+    tags=["quanta_tool"],
+    description="Hủy kết bạn giữa hai giảng viên nhưng vẫn giữ lại lịch sử trò chuyện 1-1.",
+)
 @router.post("/documents/friends/unfriend")
-async def unfriend_endpoint(request: Request):
+async def unfriend_endpoint(payload_in: UnfriendRequest):
     """Hủy kết bạn giữa 2 tài khoản, dọn dẹp lời mời và phòng trò chuyện 1-1"""
-    payload = await request.json()
+    payload = await coerce_router_payload(payload_in)
     my_email = str(payload.get("myEmail") or "").strip().lower()
     target_email = str(payload.get("targetEmail") or "").strip().lower()
     if not my_email or not target_email:
@@ -115,22 +148,36 @@ async def unfriend_endpoint(request: Request):
     return {"status": "success", "message": "Đã hủy kết bạn (lịch sử trò chuyện vẫn được giữ lại)."}
 
 
-@router.get("/friend-requests")
+@router.get(
+    "/friend-requests",
+    tags=["quanta_tool"],
+    description="Lấy danh sách lời mời kết bạn đã nhận hoặc đã gửi theo email, hỗ trợ lọc `type` ('received' | 'sent' | 'all') và `status` ('pending' đang chờ phản hồi | 'accepted' | 'declined').",
+)
 @router.get("/documents/friend-requests")
-def get_friend_requests(email: Optional[str] = None, type: Optional[str] = None):
+def get_friend_requests(
+    email: Optional[str] = Query(None, description="Email giảng viên (tự lấy từ phiên đăng nhập nếu bỏ trống)"),
+    type: Optional[str] = Query(None, description="Phạm vi: received (mặc định - lời mời nhận được) | sent (đã gửi) | all"),
+    status: Optional[str] = Query(None, description="Lọc trạng thái: pending (đang chờ nhận/chấp nhận) | accepted | declined"),
+    request: Request = None,
+):
     """Lấy danh sách lời mời kết bạn theo email người nhận hoặc người gửi"""
     reqs = load_friend_requests()
     for r in reqs:
         if not r.get("status"):
             r["status"] = "pending"
-    if email:
-        clean = email.strip().lower()
+    eff_email = (email or "").strip().lower()
+    if not eff_email and request is not None:
+        eff_email = str(request.headers.get("X-User-Email") or "").strip().lower()
+    if eff_email:
         if type == "sent":
-            reqs = [r for r in reqs if r.get("senderEmail", "").strip().lower() == clean]
+            reqs = [r for r in reqs if r.get("senderEmail", "").strip().lower() == eff_email]
         elif type == "all":
-            reqs = [r for r in reqs if (r.get("targetEmail") or r.get("recipientEmail") or "").strip().lower() == clean or r.get("senderEmail", "").strip().lower() == clean]
+            reqs = [r for r in reqs if (r.get("targetEmail") or r.get("recipientEmail") or "").strip().lower() == eff_email or r.get("senderEmail", "").strip().lower() == eff_email]
         else:
-            reqs = [r for r in reqs if (r.get("targetEmail") or r.get("recipientEmail") or "").strip().lower() == clean]
+            reqs = [r for r in reqs if (r.get("targetEmail") or r.get("recipientEmail") or "").strip().lower() == eff_email]
+    if status and status.strip():
+        clean_status = status.strip().lower()
+        reqs = [r for r in reqs if str(r.get("status") or "pending").strip().lower() == clean_status]
     return reqs
 
 @router.delete("/friend-requests/{req_id}")
@@ -142,14 +189,18 @@ def cancel_friend_request(req_id: str):
     save_friend_requests(cleaned)
     return {"status": "success", "message": f"Đã thu hồi lời mời kết bạn {req_id}"}
 
-@router.post("/friend-requests")
+@router.post(
+    "/friend-requests",
+    tags=["quanta_tool"],
+    description="Gửi lời mời kết bạn tới đồng nghiệp theo email.",
+)
 @router.post("/documents/friend-requests")
-async def create_friend_request(request: Request):
+async def create_friend_request(payload_in: FriendRequestCreateRequest):
     """Gửi lời mời kết bạn từ tài khoản A tới email B"""
-    payload = await request.json()
+    payload = await coerce_router_payload(payload_in)
     reqs = load_friend_requests()
-    sender = payload.get("senderEmail", "").strip().lower()
-    target = payload.get("targetEmail", "").strip().lower()
+    sender = (payload.get("senderEmail") or "").strip().lower()
+    target = (payload.get("targetEmail") or "").strip().lower()
     if not sender or not target:
         return {"status": "error", "message": "senderEmail và targetEmail là bắt buộc"}
     if sender == target:
@@ -187,14 +238,18 @@ async def create_friend_request(request: Request):
     )
     return {"status": "success", "request": payload}
 
-@router.post("/friend-requests/{req_id}/respond")
+@router.post(
+    "/friend-requests/{req_id}/respond",
+    tags=["quanta_tool"],
+    description="Chấp nhận hoặc từ chối lời mời kết bạn.",
+)
 @router.post("/documents/friend-requests/{req_id}/respond")
-async def respond_friend_request(req_id: str, request: Request):
+async def respond_friend_request(req_id: str, payload_in: FriendRequestRespondRequest):
     """Chấp nhận hoặc từ chối lời mời kết bạn"""
-    payload = await request.json()
+    payload = await coerce_router_payload(payload_in)
     action = payload.get("action")  # "accept" | "reject"
-    user_email = payload.get("userEmail", "").strip().lower()
-    user_name = payload.get("userName", "Giảng viên")
+    user_email = (payload.get("userEmail") or "").strip().lower()
+    user_name = payload.get("userName") or "Giảng viên"
 
     reqs = load_friend_requests()
     target_req = next((r for r in reqs if r.get("id") == req_id), None)
