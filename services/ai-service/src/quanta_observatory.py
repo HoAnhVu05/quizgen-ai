@@ -23,12 +23,12 @@ from sqlalchemy.orm import Session
 
 try:
     from .database import Base, engine as default_engine
-    from .models import CopilotChatMessageDB, QuantaEvolutionReleaseDB, QuantaTurnTraceDB
+    from .models import CopilotChatMessageDB, QuantaEpisodicMemoryDB, QuantaEvolutionReleaseDB, QuantaTurnTraceDB
     from .copilot_router import DOMAINS, SCREEN_TO_DOMAIN, _DOMAIN_LEXICAL_PATTERNS
     from .quanta_trace_auditor import audit_turn_advanced_signals, is_implicit_frustration_or_correction
 except ImportError:
     from src.database import Base, engine as default_engine
-    from src.models import CopilotChatMessageDB, QuantaEvolutionReleaseDB, QuantaTurnTraceDB
+    from src.models import CopilotChatMessageDB, QuantaEpisodicMemoryDB, QuantaEvolutionReleaseDB, QuantaTurnTraceDB
     from src.copilot_router import DOMAINS, SCREEN_TO_DOMAIN, _DOMAIN_LEXICAL_PATTERNS
     from src.quanta_trace_auditor import audit_turn_advanced_signals, is_implicit_frustration_or_correction
 
@@ -138,6 +138,7 @@ def ensure_observatory_schema(engine: Any = None) -> None:
     try:
         QuantaTurnTraceDB.__table__.create(bind=target, checkfirst=True)
         QuantaEvolutionReleaseDB.__table__.create(bind=target, checkfirst=True)
+        QuantaEpisodicMemoryDB.__table__.create(bind=target, checkfirst=True)
         with target.begin() as conn:
             dialect = str(getattr(target.dialect, "name", "") or "").lower()
             if dialect == "postgresql":
@@ -853,8 +854,16 @@ def list_observatory_traces(
     domain: Optional[str] = None,
     status: Optional[str] = None,
     search: Optional[str] = None,
+    user_email: Optional[str] = None,
+    days: Optional[int] = None,
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+    feedback: Optional[str] = None,
+    fail_category: Optional[str] = None,
+    incident_only: Optional[bool] = None,
     limit: int = 40,
     offset: int = 0,
+    max_limit: int = 100,
 ) -> Dict[str, Any]:
     ensure_observatory_schema()
     backfill_traces_from_history(db)
@@ -865,6 +874,36 @@ def list_observatory_traces(
         q = q.filter(QuantaTurnTraceDB.verdict.in_(["FAIL", "SUSPECT"]))
     if status and status.upper() in ("OPEN", "FROZEN_GATE", "FIXED", "IGNORED"):
         q = q.filter(QuantaTurnTraceDB.resolution_status == status.upper())
+    if user_email and user_email.strip():
+        q = q.filter(QuantaTurnTraceDB.user_email.ilike(f"%{user_email.strip()}%"))
+    if days is not None and int(days) > 0:
+        since_dt = _utc_now() - timedelta(days=max(1, min(365, int(days))))
+        q = q.filter(QuantaTurnTraceDB.created_at >= since_dt)
+    if date_from and date_from.strip():
+        try:
+            df = datetime.fromisoformat(date_from.strip().replace("Z", "+00:00"))
+            if df.tzinfo is not None:
+                df = df.astimezone(timezone.utc).replace(tzinfo=None)
+            q = q.filter(QuantaTurnTraceDB.created_at >= df)
+        except ValueError:
+            pass
+    if date_to and date_to.strip():
+        try:
+            dt_end = datetime.fromisoformat(date_to.strip().replace("Z", "+00:00"))
+            if dt_end.tzinfo is not None:
+                dt_end = dt_end.astimezone(timezone.utc).replace(tzinfo=None)
+            q = q.filter(QuantaTurnTraceDB.created_at <= dt_end)
+        except ValueError:
+            pass
+    fb_clean = str(feedback or "").strip().lower()
+    if fb_clean in ("up", "down"):
+        q = q.filter(QuantaTurnTraceDB.user_feedback == fb_clean)
+    elif fb_clean == "none":
+        q = q.filter((QuantaTurnTraceDB.user_feedback == "") | (QuantaTurnTraceDB.user_feedback.is_(None)))
+    if fail_category and fail_category.strip():
+        q = q.filter(QuantaTurnTraceDB.fail_category == fail_category.strip())
+    if incident_only is True:
+        q = q.filter(QuantaTurnTraceDB.incident_triggered.is_(True))
     if search and search.strip():
         like_pat = f"%{search.strip()}%"
         q = q.filter(
@@ -873,13 +912,14 @@ def list_observatory_traces(
             | (QuantaTurnTraceDB.diagnosis_note.ilike(like_pat))
         )
 
-    rows = q.order_by(desc(QuantaTurnTraceDB.created_at)).limit(300).all()
+    scan_cap = max(300, min(2000, int(max_limit or 100) * 2))
+    rows = q.order_by(desc(QuantaTurnTraceDB.created_at)).limit(scan_cap).all()
     if domain and domain.strip():
         dom_f = domain.strip()
         rows = [r for r in rows if isinstance(r.domains, list) and dom_f in r.domains]
 
     total = len(rows)
-    cap = max(1, min(100, int(limit or 40)))
+    cap = max(1, min(max(1, int(max_limit or 100)), int(limit or 40)))
     off = max(0, int(offset or 0))
     return {
         "total": total,

@@ -47,7 +47,7 @@ export interface QuantaTraceItem {
   routeMode: string;
   domains: string[];
   toolCount: number;
-  calledTools: { name: string; ok: boolean; errorCode?: string; latencyMs?: number }[];
+  calledTools: { name: string; ok: boolean; errorCode?: string; latencyMs?: number; argsSig?: string }[];
   toolErrors: string[];
   actionTypes: string[];
   latencyMs: number;
@@ -98,4 +98,21 @@ export interface EvolutionReleaseItem {
   fixedIssues: string[];
   gateStatus: string;
   createdAt: string;
+}
+
+export interface QuantaEpisodicItem {
+  id: string;
+  traceId: string;
+  userQuery: string;
+  domains: string[];
+  routeMode: string;
+  calledTools: ({ name?: string; ok?: boolean } | string)[];
+  planSummary: string;
+  correctionNote: string;
+  status: 'ACTIVE' | 'REVOKED' | string;
+  source: 'auto_verified' | 'admin_fixed' | 'manual' | string;
+  qualityScore: number;
+  usageCount: number;
+  createdAt: string;
+  updatedAt: string;
 }

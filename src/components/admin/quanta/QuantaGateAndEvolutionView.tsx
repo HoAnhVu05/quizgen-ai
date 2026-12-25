@@ -50,8 +50,13 @@ export const QuantaReleaseGateView: React.FC<QuantaGateViewProps> = ({ gate }) =
               Bài Test Kiểm Duyệt Trước Deploy ({gate?.gateVersion || 'v2.0'}): {headingLabel}
             </h3>
             <p className="text-xs text-slate-600 mt-0.5">
-              Lần kiểm định gần nhất: {gate?.executedAt || 'N/A'} • Số ca lỗi thực tế đã đóng băng (Frozen Gate): <strong>{gate?.frozenCasesCount || 0}</strong>
+              Lần kiểm định gần nhất: {gate?.executedAt || 'N/A'} • Cổng tự động đã chạy: <strong>{gate?.executedChecksCount ?? 0}</strong> • Cổng cũ STALE: <strong>{gate?.staleChecksCount ?? 0}</strong> • Số ca đóng băng (Frozen Gate): <strong>{gate?.frozenCasesCount || 0}</strong>
             </p>
+            {isPassedWithStale && (
+              <p className="text-[11px] font-semibold text-amber-800 mt-1">
+                Minh bạch dữ liệu: các mục đánh dấu STALE giữ nguyên số liệu lịch sử cũ và chưa được chạy lại ở phiên bản này (thường do cần Live Gemini key hoặc corpus VM).
+              </p>
+            )}
           </div>
         </div>
         <span className={`px-3 py-1 rounded-full text-xs font-extrabold border ${badgeClasses}`}>
@@ -76,6 +81,9 @@ export const QuantaReleaseGateView: React.FC<QuantaGateViewProps> = ({ gate }) =
                   <div>
                     <div className="font-bold text-slate-800">{chk.name}</div>
                     <div className="text-[11px] text-slate-400">Ngưỡng yêu cầu: {chk.target}</div>
+                    {isStale && chk.staleReason && (
+                      <div className="text-[11px] text-amber-700 mt-0.5">Lý do STALE: {chk.staleReason}</div>
+                    )}
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
@@ -129,23 +137,29 @@ export const QuantaEvolutionLedgerView: React.FC<QuantaEvolutionViewProps> = ({ 
     }
   };
 
-  const passRateChart = releases.map((r, i) => ({
-    label: r.version,
-    value: Number(r.metrics?.overallPassRatePct || 0),
-    color: i === releases.length - 1 ? '#008689' : '#94a3b8',
-  }));
+  const passRateChart = releases
+    .filter((r) => r.metrics?.overallPassRatePct !== undefined)
+    .map((r, i, arr) => ({
+      label: r.version,
+      value: Number(r.metrics.overallPassRatePct),
+      color: i === arr.length - 1 ? '#008689' : '#94a3b8',
+    }));
 
-  const ragChart = releases.map((r, i) => ({
-    label: r.version,
-    value: Number(r.metrics?.ragHybridR5Pct || 0),
-    color: i === releases.length - 1 ? '#059669' : '#94a3b8',
-  }));
+  const ragChart = releases
+    .filter((r) => r.metrics?.ragHybridR5Pct !== undefined)
+    .map((r, i, arr) => ({
+      label: r.version,
+      value: Number(r.metrics.ragHybridR5Pct),
+      color: i === arr.length - 1 ? '#059669' : '#94a3b8',
+    }));
 
-  const promptChart = releases.map((r, i) => ({
-    label: r.version,
-    value: Math.round(Number(r.metrics?.avgRoutedSystemPromptChars || r.metrics?.baseSystemPromptChars || 0)),
-    color: i === releases.length - 1 ? '#6366f1' : '#cbd5e1',
-  }));
+  const promptChart = releases
+    .filter((r) => (r.metrics?.avgRoutedSystemPromptChars ?? r.metrics?.baseSystemPromptChars) !== undefined)
+    .map((r, i, arr) => ({
+      label: r.version,
+      value: Math.round(Number(r.metrics.avgRoutedSystemPromptChars ?? r.metrics.baseSystemPromptChars)),
+      color: i === arr.length - 1 ? '#6366f1' : '#cbd5e1',
+    }));
 
   return (
     <div className="space-y-5">
@@ -203,21 +217,46 @@ export const QuantaEvolutionLedgerView: React.FC<QuantaEvolutionViewProps> = ({ 
 
               {rel.metrics && Object.keys(rel.metrics).length > 0 && (
                 <div className="flex flex-wrap gap-2 pt-1 text-[11px]">
-                  <span className="px-2 py-0.5 rounded bg-white border border-slate-200 font-semibold text-slate-700">
-                    Pass: {rel.metrics.overallPassRatePct ?? '-'}%
-                  </span>
-                  <span className="px-2 py-0.5 rounded bg-white border border-slate-200 font-semibold text-slate-700">
-                    RAG R@5: {rel.metrics.ragHybridR5Pct ?? '-'}%
-                  </span>
-                  <span className="px-2 py-0.5 rounded bg-white border border-slate-200 font-semibold text-slate-700">
-                    Cross-lingual: {rel.metrics.ragCrossLingualR5Pct ?? '-'}%
-                  </span>
-                  <span className="px-2 py-0.5 rounded bg-white border border-slate-200 font-semibold text-slate-700">
-                    Prompt TB: {rel.metrics.avgRoutedSystemPromptChars ?? '-'} chars
-                  </span>
-                  <span className="px-2 py-0.5 rounded bg-white border border-slate-200 font-semibold text-slate-700">
-                    RAM Peak: {rel.metrics.ramPeak300ChunksMb ?? '-'} MB
-                  </span>
+                  {rel.metrics.overallPassRatePct !== undefined && (
+                    <span className="px-2 py-0.5 rounded bg-white border border-slate-200 font-semibold text-slate-700">
+                      Pass: {rel.metrics.overallPassRatePct}%
+                    </span>
+                  )}
+                  {rel.metrics.ragHybridR5Pct !== undefined && (
+                    <span className="px-2 py-0.5 rounded bg-white border border-slate-200 font-semibold text-slate-700">
+                      RAG R@5: {rel.metrics.ragHybridR5Pct}%
+                    </span>
+                  )}
+                  {rel.metrics.routerModeAccPct !== undefined && (
+                    <span className="px-2 py-0.5 rounded bg-teal-50 border border-teal-200 font-semibold text-[#008689]">
+                      Unseen Mode Acc: {rel.metrics.routerModeAccPct}%
+                    </span>
+                  )}
+                  {rel.metrics.postEscalationToolRecallPct !== undefined && (
+                    <span className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 font-semibold text-emerald-700">
+                      Tool Recall: {rel.metrics.postEscalationToolRecallPct}%
+                    </span>
+                  )}
+                  {rel.metrics.a1VerifiedElements !== undefined && (
+                    <span className="px-2 py-0.5 rounded bg-indigo-50 border border-indigo-200 font-semibold text-indigo-700">
+                      A1 Xác nhận: {rel.metrics.a1VerifiedElements}/{rel.metrics.lecturerElementsTotal ?? rel.metrics.a1VerifiedElements}
+                    </span>
+                  )}
+                  {rel.metrics.contractTestsPassed !== undefined && (
+                    <span className="px-2 py-0.5 rounded bg-white border border-slate-200 font-semibold text-slate-700">
+                      Contracts: {rel.metrics.contractTestsPassed} PASS
+                    </span>
+                  )}
+                  {rel.metrics.avgRoutedSystemPromptChars !== undefined && (
+                    <span className="px-2 py-0.5 rounded bg-white border border-slate-200 font-semibold text-slate-700">
+                      Prompt TB: {rel.metrics.avgRoutedSystemPromptChars} chars
+                    </span>
+                  )}
+                  {rel.metrics.ramPeak300ChunksMb !== undefined && (
+                    <span className="px-2 py-0.5 rounded bg-white border border-slate-200 font-semibold text-slate-700">
+                      RAM Peak: {rel.metrics.ramPeak300ChunksMb} MB
+                    </span>
+                  )}
                 </div>
               )}
 

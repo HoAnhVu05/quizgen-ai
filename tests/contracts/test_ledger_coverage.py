@@ -201,9 +201,12 @@ _EXEMPT_SPEC: Dict[str, Dict[str, Tuple[Tuple[str, str], ...]]] = {
         ),
         "binary_or_stream": (("GET", "/chat/uploads/{filename}"), ("GET", "/chat/exports/{filename}"), ("POST", "/chat/export-docx")),
         "admin_staff_only": (
-            ("GET", "/observatory/overview"), ("GET", "/observatory/traces"), ("POST", "/observatory/traces/{trace_id}/freeze"),
-            ("POST", "/observatory/traces/{trace_id}/resolve"), ("GET", "/observatory/gate"),
-            ("GET", "/observatory/evolution"), ("POST", "/observatory/evolution"), ("GET", "/quanta/engine-info"),
+            ("GET", "/observatory/overview"), ("GET", "/observatory/traces"), ("GET", "/observatory/traces/export"),
+            ("POST", "/observatory/traces/{trace_id}/freeze"), ("POST", "/observatory/traces/{trace_id}/resolve"),
+            ("GET", "/observatory/episodes"), ("GET", "/observatory/episodes/export"),
+            ("POST", "/observatory/episodes/{episode_id}/revoke"), ("POST", "/observatory/episodes/{episode_id}/restore"),
+            ("GET", "/observatory/gate"), ("GET", "/observatory/evolution"), ("POST", "/observatory/evolution"),
+            ("GET", "/quanta/engine-info"),
         ),
     },
 }
