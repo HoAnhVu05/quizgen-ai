@@ -76,8 +76,8 @@ export const StudyGroupChatPanel: React.FC<StudyGroupChatPanelProps> = ({
         void loadMessages();
       }
     };
-    window.addEventListener('quizgen:study-groups-refresh', onStudyRefresh);
-    return () => window.removeEventListener('quizgen:study-groups-refresh', onStudyRefresh);
+    window.addEventListener('quanta:study-groups-sync', onStudyRefresh);
+    return () => window.removeEventListener('quanta:study-groups-sync', onStudyRefresh);
   }, [groupId, loadMessages]);
 
   useEffect(() => {

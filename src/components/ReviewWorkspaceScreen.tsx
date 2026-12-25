@@ -56,10 +56,12 @@ import {
   QUESTION_TYPE_OPTIONS,
 } from '../utils/questionConversionUtils';
 import { EssayLinesControl } from './common/EssayLinesControl';
+import { applyNormalizedQuestionPatch } from '../utils/questionPatchNormalizer';
 import { InteractiveExamImage } from './common/InteractiveExamImage';
 import { MultiTypeReviewEditor, PassageReviewBanner } from './review/MultiTypeReviewEditor';
 import MathRenderer from './MathRenderer';
-import apiClient, { API_BASE, resolveApiUrl, resolveImageUrl } from '../services/apiClient';
+import apiClient, { API_BASE, resolveImageUrl } from '../services/apiClient';
+import { runCommand } from '../services/quantaCommandRegistry';
 import { cleanExtractedChunkPreview, normalizeVietnameseLegacyFont } from '../utils/vietnameseFontUtils';
 import { normalizeGeneratedQuestion } from '../utils/questionNormalizer';
 import { LatexFormulaToolbar } from './LatexFormulaToolbar';
@@ -719,14 +721,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
       const targetId = payload.id || payload.questionId || activeQuestion?.id;
       const current = questions.find((q) => q.id === targetId);
       if (current) {
-        const updated: Question = {
-          ...current,
-          ...(payload.question ? { question: payload.question } : {}),
-          ...(payload.explanation ? { explanation: payload.explanation } : {}),
-          ...(payload.correctAnswerId ? { correctAnswerId: payload.correctAnswerId } : {}),
-          ...(payload.bloomLevel ? { bloomLevel: payload.bloomLevel } : {}),
-          ...(Array.isArray(payload.options) ? { options: payload.options } : {}),
-        };
+        const updated: Question = applyNormalizedQuestionPatch(current, payload);
         onUpdateQuestion(updated);
         onShowToast('success', 'Quanta Bàn tay ảo', `Đã cập nhật nội dung câu hỏi [${targetId}] trên giao diện.`);
       }
@@ -903,10 +898,10 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
         Array.isArray(lastReq?.chapters) && lastReq.chapters.length > 0
           ? lastReq.chapters
           : Array.from(new Set(questions.map((q) => q.chapter).filter(Boolean)));
-      const res = await apiClient.fetch(`${API_BASE}/ai/generate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const genRes = await runCommand('exam.generate', {
+        mode: 'api',
+        action: 'regenerate_question',
+        payload: {
           documentId: refDocId,
           document_id: refDocId,
           documentIds: Array.isArray(lastReq?.documentIds) && lastReq.documentIds.length > 0 ? lastReq.documentIds : [refDocId],
@@ -917,13 +912,15 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
           bloom_matrix: bloomMatrix,
           domain: lastReq?.domain || genAudit.effectiveDomain || 'auto',
           pedagogicalPrompt: lastReq?.pedagogicalPrompt || `Sinh bổ sung ${missing} câu mới không trùng các câu đã có.`,
-        }),
+        },
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
       });
-      if (!res.ok) {
-        const errText = await res.text().catch(() => '');
-        throw new Error(errText || `HTTP ${res.status}`);
+      if (!genRes.ok) {
+        throw new Error(genRes.data?.errorText || genRes.error || `HTTP ${genRes.data?.httpStatus || 500}`);
       }
-      const data = await res.json();
+      const data = genRes.data?.payload;
       const rawNew: any[] = Array.isArray(data) ? data : Array.isArray(data?.questions) ? data.questions : [];
       if (rawNew.length === 0) {
         throw new Error('Không sinh thêm được câu hỏi mới từ ngữ cảnh này.');
@@ -1683,19 +1680,17 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                                   if (file) {
                                     setIsAttachPopoverOpen(false);
                                     try {
-                                      const formData = new FormData();
-                                      formData.append('file', file);
-                                      const uploadRes = await fetch(resolveApiUrl('/api/v1/documents/questions/upload-image'), {
-                                        method: 'POST',
-                                        body: formData,
+                                      const uploadRes = await runCommand('exam.review', {
+                                        action: 'upload_image',
+                                        file,
+                                        skipVisual: true,
+                                        skipNavigate: true,
+                                        silentSync: true,
                                       });
-                                      if (uploadRes.ok) {
-                                        const uploadData = await uploadRes.json();
-                                        if (uploadData.imageUrl) {
-                                          setEditImageUrl(uploadData.imageUrl);
-                                          setEditHasImage(true);
-                                          return;
-                                        }
+                                      if (uploadRes.ok && uploadRes.data?.imageUrl) {
+                                        setEditImageUrl(uploadRes.data.imageUrl);
+                                        setEditHasImage(true);
+                                        return;
                                       }
                                     } catch (err) {
                                       console.warn('Lỗi tải ảnh server, dùng Data URL', err);
@@ -1774,7 +1769,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                           data-testid="review-editor-preview-zoom-btn"
                           type="button"
                           onClick={() => setLightboxData({ isOpen: true, url: resolveImageUrl(editImageUrl), caption: editImageCaption })}
-                          className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity text-[10px] font-medium"
+                          className="absolute inset-0 bg-black/35 hover:bg-black/50 opacity-85 hover:opacity-100 focus:opacity-100 flex items-center justify-center text-white transition-opacity text-[10px] font-medium cursor-pointer"
                         >
                           Phóng to
                         </button>
@@ -1793,7 +1788,10 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                               <PenTool className="w-3 h-3 text-slate-500" />
                               <span>Sửa trong Studio</span>
                             </button>
-                            <label className="px-2 py-0.5 rounded text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 cursor-pointer transition-colors flex items-center gap-1">
+                            <label
+                              data-testid="review-editor-change-image-label"
+                              className="px-2 py-0.5 rounded text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 cursor-pointer transition-colors flex items-center gap-1"
+                            >
                               <Upload className="w-3 h-3 text-slate-500" />
                               <span>Đổi ảnh</span>
                               <input
@@ -1805,18 +1803,16 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                                   const file = e.target.files?.[0];
                                   if (file) {
                                     try {
-                                      const formData = new FormData();
-                                      formData.append('file', file);
-                                      const uploadRes = await fetch(resolveApiUrl('/api/v1/documents/questions/upload-image'), {
-                                        method: 'POST',
-                                        body: formData,
+                                      const uploadRes = await runCommand('exam.review', {
+                                        action: 'upload_image',
+                                        file,
+                                        skipVisual: true,
+                                        skipNavigate: true,
+                                        silentSync: true,
                                       });
-                                      if (uploadRes.ok) {
-                                        const uploadData = await uploadRes.json();
-                                        if (uploadData.imageUrl) {
-                                          setEditImageUrl(uploadData.imageUrl);
-                                          return;
-                                        }
+                                      if (uploadRes.ok && uploadRes.data?.imageUrl) {
+                                        setEditImageUrl(uploadRes.data.imageUrl);
+                                        return;
                                       }
                                     } catch (err) {
                                       console.warn('Lỗi tải ảnh server, dùng Data URL', err);

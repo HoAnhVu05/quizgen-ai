@@ -10,11 +10,6 @@ import {
   BookLineageModal,
   SmartDeduplicationModal,
   TextbookOcrConfirmModal,
-  TextbookQGroupTab,
-  QGroupOwnerModal,
-  QGroupAttachModals,
-  QGroupActionModals,
-  useTextbookQGroup,
   useTextbookDocuments,
 } from './textbook';
 import { DocumentPreviewModal } from './DocumentPreviewModal';
@@ -37,11 +32,11 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
   initialTab,
   onOpenPricingModal,
 }) => {
-  const [activeTab, setActiveTab] = useState<'my' | 'library' | 'qgroup'>(() => {
-    if (initialTab) return initialTab;
+  const [activeTab, setActiveTab] = useState<'my' | 'library'>(() => {
+    if (initialTab === 'library' || initialTab === 'my') return initialTab;
     try {
       const saved = localStorage.getItem('quizgen_textbook_tab');
-      if (saved === 'library' || saved === 'qgroup' || saved === 'my') {
+      if (saved === 'library' || saved === 'my') {
         return saved;
       }
     } catch {}
@@ -49,7 +44,7 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
   });
 
   useEffect(() => {
-    if (initialTab) {
+    if (initialTab === 'library' || initialTab === 'my') {
       setActiveTab(initialTab);
     }
   }, [initialTab]);
@@ -57,11 +52,26 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
   const [reportingBook, setReportingBook] = useState<TextbookFile | null>(null);
 
   const handleTabChange = useCallback((tab: 'my' | 'library' | 'qgroup') => {
+    if (tab === 'qgroup') {
+      onNavigate('qgroup');
+      return;
+    }
     setActiveTab(tab);
     try {
       localStorage.setItem('quizgen_textbook_tab', tab);
     } catch {}
-  }, []);
+  }, [onNavigate]);
+
+  useEffect(() => {
+    const onSwitchTab = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail;
+      if (detail?.screen === 'upload' && (detail?.tab === 'my' || detail?.tab === 'library' || detail?.tab === 'qgroup')) {
+        handleTabChange(detail.tab);
+      }
+    };
+    window.addEventListener('quanta:switch-screen-tab', onSwitchTab);
+    return () => window.removeEventListener('quanta:switch-screen-tab', onSwitchTab);
+  }, [handleTabChange]);
 
   const docState = useTextbookDocuments({
     onNavigate,
@@ -72,22 +82,25 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
     onSwitchTab: handleTabChange,
   });
 
-  const qgroupState = useTextbookQGroup({
-    currentUser,
-    onShowToast,
-  });
+  const foldVi = (val?: string | null) =>
+    String(val || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'D')
+      .toLowerCase();
 
   const matchesBookQuery = (b: typeof docState.textbooks[number], q: string) => {
-    const clean = q.trim().toLowerCase();
+    const clean = foldVi(q).trim();
     if (!clean) return true;
     return (
-      b.name.toLowerCase().includes(clean) ||
-      Boolean(b.authorName && b.authorName.toLowerCase().includes(clean)) ||
-      Boolean(b.subject && b.subject.toLowerCase().includes(clean)) ||
-      Boolean(b.major && b.major.toLowerCase().includes(clean)) ||
-      Boolean(b.faculty && b.faculty.toLowerCase().includes(clean)) ||
-      Boolean(b.university && b.university.toLowerCase().includes(clean)) ||
-      Boolean(b.academicLevel && b.academicLevel.toLowerCase().includes(clean))
+      foldVi(b.name).includes(clean) ||
+      foldVi(b.authorName).includes(clean) ||
+      foldVi(b.subject).includes(clean) ||
+      foldVi(b.major).includes(clean) ||
+      foldVi(b.faculty).includes(clean) ||
+      foldVi(b.university).includes(clean) ||
+      foldVi(b.academicLevel).includes(clean)
     );
   };
 
@@ -201,106 +214,6 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
         />
       )}
 
-      {activeTab === 'qgroup' && (
-        <TextbookQGroupTab
-          qgroups={qgroupState.qgroups}
-          selectedGroupId={qgroupState.selectedGroupId}
-          setSelectedGroupId={qgroupState.setSelectedGroupId}
-          activeGroup={qgroupState.activeGroup}
-          currentUser={currentUser}
-          sidebarGroupFilter={qgroupState.sidebarGroupFilter}
-          setSidebarGroupFilter={qgroupState.setSidebarGroupFilter}
-          groupSearchQuery={qgroupState.groupSearchQuery}
-          setGroupSearchQuery={qgroupState.setGroupSearchQuery}
-          groupInvitations={qgroupState.groupInvitations}
-          isChatSearchOpen={qgroupState.isChatSearchOpen}
-          setIsChatSearchOpen={qgroupState.setIsChatSearchOpen}
-          chatSearchQuery={qgroupState.chatSearchQuery}
-          setChatSearchQuery={qgroupState.setChatSearchQuery}
-          isAttachMenuOpen={qgroupState.isAttachMenuOpen}
-          setIsAttachMenuOpen={qgroupState.setIsAttachMenuOpen}
-          chatInputText={qgroupState.chatInputText}
-          setChatInputText={qgroupState.setChatInputText}
-          onOpenNewDirectModal={() => qgroupState.setIsNewDirectModalOpen(true)}
-          onOpenJoinGroupModal={() => qgroupState.setIsJoinGroupModalOpen(true)}
-          onOpenCreateGroupModal={() => qgroupState.setIsCreateGroupModalOpen(true)}
-          onOpenGroupSettings={qgroupState.handleOpenGroupSettings}
-          onOpenAttachTextbook={() => qgroupState.setIsAttachTextbookModalOpen(true)}
-          onOpenAttachExam={() => qgroupState.setIsAttachExamModalOpen(true)}
-          onAcceptInvitation={qgroupState.handleAcceptInvitation}
-          onDeclineInvitation={qgroupState.handleDeclineInvitation}
-          onSendMessage={qgroupState.handleSendMessage}
-          onToggleReaction={qgroupState.handleToggleReaction}
-          onTogglePinMessage={qgroupState.handleTogglePinMessage}
-          onDeleteMessage={qgroupState.handleDeleteMessage}
-          onNavigate={onNavigate}
-          onShowToast={onShowToast}
-        />
-      )}
-
-      <QGroupOwnerModal
-        isOpen={qgroupState.isOwnerSettingsModalOpen}
-        onClose={() => qgroupState.setIsOwnerSettingsModalOpen(false)}
-        activeGroup={qgroupState.activeGroup}
-        currentUser={currentUser}
-        ownerSettingsTab={qgroupState.ownerSettingsTab}
-        setOwnerSettingsTab={qgroupState.setOwnerSettingsTab}
-        editGroupName={qgroupState.editGroupName}
-        setEditGroupName={qgroupState.setEditGroupName}
-        editGroupDept={qgroupState.editGroupDept}
-        setEditGroupDept={qgroupState.setEditGroupDept}
-        editGroupDesc={qgroupState.editGroupDesc}
-        setEditGroupDesc={qgroupState.setEditGroupDesc}
-        newMemberEmailInput={qgroupState.newMemberEmailInput}
-        setNewMemberEmailInput={qgroupState.setNewMemberEmailInput}
-        onSaveGroupInfo={qgroupState.handleSaveGroupInfo}
-        onAddDirectMember={qgroupState.handleAddDirectMember}
-        onStartDirectMessage={qgroupState.handleStartDirectMessage}
-        onTransferOwner={qgroupState.handleTransferOwner}
-        onKickMember={qgroupState.handleKickMember}
-        onUpdatePolicy={qgroupState.handleUpdatePolicy}
-        onApproveRequest={qgroupState.handleApproveRequest}
-        onRejectRequest={qgroupState.handleRejectRequest}
-        onLeaveGroup={qgroupState.handleLeaveGroup}
-        onDeleteGroup={qgroupState.handleDeleteGroup}
-      />
-
-      <QGroupAttachModals
-        isAttachTextbookOpen={qgroupState.isAttachTextbookModalOpen}
-        onCloseAttachTextbook={() => qgroupState.setIsAttachTextbookModalOpen(false)}
-        textbooks={docState.textbooks}
-        onShareTextbook={qgroupState.handleShareTextbookToChat}
-        isAttachExamOpen={qgroupState.isAttachExamModalOpen}
-        onCloseAttachExam={() => qgroupState.setIsAttachExamModalOpen(false)}
-        onShareExam={qgroupState.handleShareExamToChat}
-      />
-
-      <QGroupActionModals
-        qgroups={qgroupState.qgroups}
-        currentUser={currentUser}
-        isNewDirectOpen={qgroupState.isNewDirectModalOpen}
-        onCloseNewDirect={() => qgroupState.setIsNewDirectModalOpen(false)}
-        directPartnerInput={qgroupState.directPartnerInput}
-        setDirectPartnerInput={qgroupState.setDirectPartnerInput}
-        onStartDirectMessage={qgroupState.handleStartDirectMessage}
-        isCreateGroupOpen={qgroupState.isCreateGroupModalOpen}
-        onCloseCreateGroup={() => qgroupState.setIsCreateGroupModalOpen(false)}
-        newGroupName={qgroupState.newGroupName}
-        setNewGroupName={qgroupState.setNewGroupName}
-        newGroupDept={qgroupState.newGroupDept}
-        setNewGroupDept={qgroupState.setNewGroupDept}
-        newGroupDesc={qgroupState.newGroupDesc}
-        setNewGroupDesc={qgroupState.setNewGroupDesc}
-        newGroupPolicy={qgroupState.newGroupJoinPolicy}
-        setNewGroupPolicy={qgroupState.setNewGroupJoinPolicy}
-        onCreateGroup={qgroupState.handleCreateQGroup}
-        isJoinGroupOpen={qgroupState.isJoinGroupModalOpen}
-        onCloseJoinGroup={() => qgroupState.setIsJoinGroupModalOpen(false)}
-        joinCodeInput={qgroupState.joinCodeInput}
-        setJoinCodeInput={qgroupState.setJoinCodeInput}
-        onJoinGroup={qgroupState.handleJoinQGroup}
-      />
-
       <ShareEmailModal
         isOpen={docState.isShareEmailModalOpen}
         selectedBook={docState.selectedBookForEmail}
@@ -345,6 +258,7 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
           fileName={docState.previewDocumentFile.name}
           fileSize={docState.previewDocumentFile.size}
           fileType={docState.previewDocumentFile.type}
+          initialPage={docState.previewDocumentFile.initialPage}
           onClose={() => docState.setPreviewDocumentFile(null)}
           onDownload={() => {
             if (docState.previewDocumentFile) {

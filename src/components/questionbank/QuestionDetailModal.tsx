@@ -544,7 +544,7 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
                   <div className="flex flex-wrap gap-1.5">
                     {question.essayRubric.map((rb, idx) => (
                       <span key={idx} className="px-2 py-0.5 rounded bg-white border border-rose-200 text-rose-800 font-bold">
-                        {rb.step} ({rb.score}đ)
+                        <MathRenderer content={rb.step} inline /> ({rb.score}đ)
                       </span>
                     ))}
                   </div>

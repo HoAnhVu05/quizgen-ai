@@ -8,6 +8,183 @@ import { DocumentPreviewModal } from './DocumentPreviewModal';
 import { downloadFileSafely } from '../utils/fileDownloadHelper';
 import { normalizeVietnameseLegacyFont } from '../utils/vietnameseFontUtils';
 import { normalizeGeneratedQuestion } from '../utils/questionNormalizer';
+
+function normalizeBlueprintSectionType(
+  rawType: unknown
+): ExamBlueprint['sections'][number]['questionType'] {
+  const key = String(rawType || 'SINGLE_CHOICE').trim().toUpperCase();
+  const alias: Record<string, ExamBlueprint['sections'][number]['questionType']> = {
+    SINGLE_CHOICE: 'SINGLE_CHOICE',
+    MCQ: 'SINGLE_CHOICE',
+    MULTIPLE_CHOICE: 'SINGLE_CHOICE',
+    SINGLE: 'SINGLE_CHOICE',
+    MULTIPLE_RESPONSE: 'MULTIPLE_RESPONSE',
+    MULTI_CHOICE: 'MULTIPLE_RESPONSE',
+    MULTI_RESPONSE: 'MULTIPLE_RESPONSE',
+    TRUE_FALSE_GROUP: 'TRUE_FALSE_GROUP',
+    TRUE_FALSE: 'TRUE_FALSE_GROUP',
+    TF: 'TRUE_FALSE_GROUP',
+    GROUP_PASSAGE: 'GROUP_PASSAGE',
+    PASSAGE: 'GROUP_PASSAGE',
+    CLOZE: 'GROUP_PASSAGE',
+    READING: 'GROUP_PASSAGE',
+    SHORT_ANSWER: 'SHORT_ANSWER',
+    SHORT: 'SHORT_ANSWER',
+    FILL_BLANK: 'SHORT_ANSWER',
+    MATCHING: 'MATCHING',
+    MATCH: 'MATCHING',
+    ESSAY: 'ESSAY',
+    WRITTEN: 'ESSAY',
+  };
+  return alias[key] || 'SINGLE_CHOICE';
+}
+
+/** Tạo cấu trúc ExamBlueprint đa phần từ spec (`sections` hoặc `mcqCount`/`essayCount`/...) dùng chung cho Blueprint & Trigger Generate. */
+function buildCustomBlueprintFromSpec(
+  bp: Record<string, any> | null | undefined,
+  baseBlueprint: ExamBlueprint,
+  resolvedRatioPct: BloomRatioPct,
+  totalCount: number
+): ExamBlueprint | undefined {
+  if (!bp || typeof bp !== 'object') return undefined;
+  const explicitSections = Array.isArray(bp.sections) ? bp.sections : null;
+  const essayCnt = Math.max(0, Number(bp.essayCount || 0));
+  const tfCnt = Math.max(0, Number(bp.trueFalseCount || 0));
+  const shortCnt = Math.max(0, Number(bp.shortAnswerCount || 0));
+  const matchCnt = Math.max(0, Number(bp.matchingCount || 0));
+  const hasExplicitMcq = bp.mcqCount !== undefined && bp.mcqCount !== null;
+  const explicitMcqCnt = Math.max(0, Number(bp.mcqCount || 0));
+  const hasMixedCounts = hasExplicitMcq || essayCnt > 0 || tfCnt > 0 || shortCnt > 0 || matchCnt > 0;
+
+  const buildSection = (
+    order: number,
+    qType: ExamBlueprint['sections'][number]['questionType'],
+    qCount: number,
+    titleOverride?: string,
+    instructionOverride?: string,
+    answerModeOverride?: ExamBlueprint['sections'][number]['answerMode'],
+    scoreOverride?: number
+  ): ExamBlueprint['sections'][number] => {
+    const roman = ['I', 'II', 'III', 'IV', 'V', 'VI'][order - 1] || String(order);
+    const labelMap: Record<string, { title: string; instruction: string; answerMode: ExamBlueprint['sections'][number]['answerMode'] }> = {
+      SINGLE_CHOICE: {
+        title: `PHẦN ${roman}: TRẮC NGHIỆM KHÁCH QUAN`,
+        instruction: 'Thí sinh chọn một phương án trả lời đúng nhất.',
+        answerMode: 'MCQ_OMR',
+      },
+      TRUE_FALSE_GROUP: {
+        title: `PHẦN ${roman}: CÂU HỎI ĐÚNG / SAI`,
+        instruction: 'Trong mỗi ý a), b), c), d) thí sinh chọn Đúng hoặc Sai.',
+        answerMode: bp.examStandard === 'THPT_2025' ? 'OMR_2025' : 'MCQ_OMR',
+      },
+      SHORT_ANSWER: {
+        title: `PHẦN ${roman}: TRẢ LỜI NGẮN`,
+        instruction: 'Thí sinh điền đáp án ngắn gọn vào phiếu trả lời.',
+        answerMode: bp.examStandard === 'THPT_2025' ? 'OMR_2025' : 'WRITTEN',
+      },
+      MATCHING: {
+        title: `PHẦN ${roman}: GHÉP ĐÔI NỐI CỘT`,
+        instruction: 'Thí sinh nối mỗi mục ở cột A với mục tương ứng ở cột B.',
+        answerMode: 'MCQ_OMR',
+      },
+      MULTIPLE_RESPONSE: {
+        title: `PHẦN ${roman}: TRẮC NGHIỆM NHIỀU LỰA CHỌN`,
+        instruction: 'Thí sinh chọn tất cả các phương án đúng.',
+        answerMode: 'MCQ_OMR',
+      },
+      ESSAY: {
+        title: `PHẦN ${roman}: TỰ LUẬN`,
+        instruction: 'Thí sinh trình bày lời giải chi tiết vào giấy làm bài.',
+        answerMode: 'WRITTEN',
+      },
+    };
+    const meta = labelMap[qType] || labelMap.SINGLE_CHOICE;
+    return {
+      id: `sec-${order}`,
+      order,
+      title: titleOverride || meta.title,
+      instruction: instructionOverride || meta.instruction,
+      questionType: qType,
+      answerMode: answerModeOverride || meta.answerMode,
+      scorePerQuestion: scoreOverride || 0.25,
+      totalQuestions: qCount,
+      questions: [],
+    };
+  };
+
+  if (explicitSections && explicitSections.length > 0) {
+    const mapped: ExamBlueprint['sections'] = explicitSections.map((s: any, idx: number) =>
+      buildSection(
+        idx + 1,
+        normalizeBlueprintSectionType(s?.questionType || s?.question_type),
+        Math.max(1, Number(s?.totalQuestions ?? s?.total_questions ?? 1)),
+        s?.title ? String(s.title) : undefined,
+        s?.instruction ? String(s.instruction) : undefined,
+        s?.answerMode || s?.answer_mode,
+        typeof (s?.scorePerQuestion ?? s?.score_per_question) === 'number'
+          ? (s?.scorePerQuestion ?? s?.score_per_question)
+          : undefined
+      )
+    );
+    const totalSecQ = mapped.reduce((acc: number, s) => acc + s.totalQuestions, 0) || totalCount || 1;
+    mapped.forEach((s) => {
+      if (!explicitSections[s.order - 1]?.scorePerQuestion) {
+        s.scorePerQuestion = Number((10 / totalSecQ).toFixed(2));
+      }
+    });
+    return {
+      ...baseBlueprint,
+      id: `bp-quanta-${Date.now()}`,
+      isCustom: true,
+      examStandard: bp.examStandard || baseBlueprint.examStandard || 'UNIVERSITY_ABCD',
+      defaultBloomRatio: resolvedRatioPct,
+      sections: mapped,
+    };
+  }
+
+  if (hasMixedCounts) {
+    const otherTyped = essayCnt + tfCnt + shortCnt + matchCnt;
+    const resolvedMcq = hasExplicitMcq ? explicitMcqCnt : Math.max(0, totalCount - otherTyped);
+    const rawSpecs: Array<{ type: ExamBlueprint['sections'][number]['questionType']; count: number }> = [
+      ...(resolvedMcq > 0 ? [{ type: 'SINGLE_CHOICE' as const, count: resolvedMcq }] : []),
+      ...(tfCnt > 0 ? [{ type: 'TRUE_FALSE_GROUP' as const, count: tfCnt }] : []),
+      ...(shortCnt > 0 ? [{ type: 'SHORT_ANSWER' as const, count: shortCnt }] : []),
+      ...(matchCnt > 0 ? [{ type: 'MATCHING' as const, count: matchCnt }] : []),
+      ...(essayCnt > 0 ? [{ type: 'ESSAY' as const, count: essayCnt }] : []),
+    ];
+    if (rawSpecs.length > 0) {
+      const grandTotal = rawSpecs.reduce((sum, item) => sum + item.count, 0) || 1;
+      const perScore = Number((10 / grandTotal).toFixed(2));
+      return {
+        ...baseBlueprint,
+        id: `bp-quanta-${Date.now()}`,
+        isCustom: true,
+        examStandard: bp.examStandard || baseBlueprint.examStandard || 'UNIVERSITY_ABCD',
+        defaultBloomRatio: resolvedRatioPct,
+        sections: rawSpecs.map((item, idx) =>
+          buildSection(idx + 1, item.type, item.count, undefined, undefined, undefined, perScore)
+        ),
+      };
+    }
+  }
+
+  if (bp.examStandard) {
+    const safeTotal = Math.max(1, Number(totalCount || 0));
+    const singleScore = Number((10 / safeTotal).toFixed(2));
+    return {
+      ...baseBlueprint,
+      id: `bp-quanta-${Date.now()}`,
+      isCustom: true,
+      examStandard: bp.examStandard,
+      defaultBloomRatio: resolvedRatioPct,
+      sections:
+        totalCount > 0
+          ? [buildSection(1, 'SINGLE_CHOICE', safeTotal, undefined, undefined, undefined, singleScore)]
+          : baseBlueprint.sections,
+    };
+  }
+  return undefined;
+}
 import {
   BloomDistribution,
   DocumentItem,
@@ -27,7 +204,12 @@ import {
   resolveQuestionAnswerMode,
   resolveSectionAnswerMode,
 } from '../utils/examPartitionUtils';
+import {
+  evaluateGenerationCountOutcome,
+  normalizeExamGenerateConfig,
+} from '../utils/examGenerationCounts';
 import { useQuantaAction, useQuantaStateObserver } from '../hooks/useQuantaAction';
+import { runCommand } from '../services/quantaCommandRegistry';
 
 export type { GenerationHistoryRecord, BloomDistribution, DocumentItem } from './aigen';
 
@@ -427,6 +609,17 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
   const [generationStep, setGenerationStep] = useState('');
   const [generationProgress, setGenerationProgress] = useState(0);
   const [generationError, setGenerationError] = useState<string | null>(null);
+  const generationRunSeqRef = useRef<number>(0);
+  const pendingQuantaGenConfigRef = useRef<{
+    bookId?: string;
+    bookName?: string;
+    chapter?: string;
+    bloomDistribution?: BloomDistribution;
+    pedagogicalPrompt?: string;
+    blueprint?: ExamBlueprint;
+    domain?: string;
+    expiresAt: number;
+  } | null>(null);
   const [activePreset, setActivePreset] = useState<GenerationPreset>('giuaKy');
   const [activeMainTab, setActiveMainTab] = useState<'generate' | 'history'>('generate');
   const [assignHistoryRecord, setAssignHistoryRecord] = useState<GenerationHistoryRecord | null>(null);
@@ -874,6 +1067,8 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
       setActiveMainTab('generate');
 
       // 1. Tự động chọn đúng sách
+      let matchedDocId = '';
+      let matchedDocName = '';
       if (bp.documentId || bp.documentName) {
         const allAvailable = [...documents, ...myDocuments, ...sharedDocuments];
         const targetDoc = allAvailable.find(
@@ -886,6 +1081,8 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
             ))
         );
         if (targetDoc) {
+          matchedDocId = targetDoc.id;
+          matchedDocName = targetDoc.name;
           setSelectedBook(targetDoc.id);
           try {
             localStorage.setItem('quizgen_selected_book_id', targetDoc.id);
@@ -893,6 +1090,8 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
             localStorage.setItem('quizgen_selected_book_pages', String(targetDoc.totalPages || 120));
           } catch {}
         } else if (bp.documentId) {
+          matchedDocId = bp.documentId;
+          matchedDocName = bp.documentName || '';
           setSelectedBook(bp.documentId);
           try {
             localStorage.setItem('quizgen_selected_book_id', bp.documentId);
@@ -916,9 +1115,56 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         phanTich: vdc,
       });
 
-      // 3. Tự động chọn chương
+      const resolvedRatioPct: BloomRatioPct = {
+        nhanBiet: Number(ratio.know ?? 30),
+        thongHieu: Number(ratio.understand ?? 40),
+        vanDung: Number(ratio.apply ?? 20),
+        phanTich: Number(ratio.analyze ?? 10),
+      };
+      if (bp.bloomRatio) {
+        setDefaultBloomRatio(resolvedRatioPct);
+      }
+
+      if (typeof bp.domain === 'string' && bp.domain.trim()) {
+        setSelectedDomain(bp.domain.trim());
+      }
+
+      const customBpToApply = buildCustomBlueprintFromSpec(bp, blueprint, resolvedRatioPct, count);
+
+      if (customBpToApply) {
+        setBlueprint(customBpToApply);
+        setIsCustomBlueprint(true);
+      } else {
+        setIsCustomBlueprint(false);
+      }
+
+      const resolvedBookId = matchedDocId || bp.documentId || '';
+      pendingQuantaGenConfigRef.current = {
+        bookId: resolvedBookId || undefined,
+        bookName: matchedDocName || bp.documentName || undefined,
+        chapter: bp.chapter && bp.chapter !== 'Toàn bộ giáo trình' ? String(bp.chapter) : undefined,
+        bloomDistribution: {
+          nhanBiet: nb,
+          thongHieu: th,
+          vanDung: vd,
+          phanTich: vdc,
+        },
+        pedagogicalPrompt: typeof bp.pedagogicalPrompt === 'string' ? bp.pedagogicalPrompt : undefined,
+        ...(customBpToApply ? { blueprint: customBpToApply } : {}),
+        ...(typeof bp.domain === 'string' && bp.domain.trim() ? { domain: bp.domain.trim() } : {}),
+        expiresAt: Date.now() + 8000,
+      };
+
+      // 3. Tự động chọn chương (khi không chỉ định chương cụ thể, phủ toàn bộ các chương của giáo trình)
       if (bp.chapter && bp.chapter !== 'Toàn bộ giáo trình') {
         setSelectedChapters([bp.chapter]);
+      } else if (resolvedBookId) {
+        const knownChs = chaptersByDocument[resolvedBookId];
+        if (knownChs && knownChs.length > 0) {
+          setSelectedChapters([...knownChs]);
+        } else if (resolvedBookId !== selectedBook) {
+          setSelectedChapters([]);
+        }
       }
 
       onShowToast(
@@ -1124,23 +1370,149 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
     }
   };
 
-  const handleStartGenerate = async () => {
-    if (selectedChapters.length === 0) {
-      onShowToast('warning', 'Chưa chọn chương mục', 'Vui lòng chọn ít nhất 1 chương giáo trình để sinh câu hỏi.');
-      return;
+  const handleStartGenerate = async (quantaOverride?: any) => {
+    const pendingCfg =
+      pendingQuantaGenConfigRef.current && pendingQuantaGenConfigRef.current.expiresAt > Date.now()
+        ? pendingQuantaGenConfigRef.current
+        : null;
+    pendingQuantaGenConfigRef.current = null;
+    const overrideObj = quantaOverride && typeof quantaOverride === 'object' ? quantaOverride : null;
+    const effBookId = String(overrideObj?.bookId || pendingCfg?.bookId || selectedBook || '').trim();
+    const effBookIds = effBookId
+      ? [effBookId, ...selectedBooks.filter((b) => b !== effBookId)]
+      : selectedBooks;
+    const overrideNormCounts = overrideObj
+      ? normalizeExamGenerateConfig({
+          questionCount: overrideObj.questionCount,
+          mcqCount: overrideObj.mcqCount,
+          essayCount: overrideObj.essayCount,
+          trueFalseCount: overrideObj.trueFalseCount,
+          shortAnswerCount: overrideObj.shortAnswerCount,
+          matchingCount: overrideObj.matchingCount,
+          sections: overrideObj.sections,
+          bloomRatio: overrideObj.bloomRatio,
+          staleCustomBlueprintTotal: isCustomBlueprint
+            ? (blueprint.sections || []).reduce((acc, s) => acc + Number(s?.totalQuestions || 0), 0)
+            : 0,
+        })
+      : null;
+    const rawBloomIn: BloomDistribution =
+      overrideObj?.bloomDistribution ||
+      pendingCfg?.bloomDistribution ||
+      (overrideNormCounts?.hasExplicitCount ? overrideNormCounts.bloomDistribution : bloomDistribution);
+    const rawBloomSum =
+      (rawBloomIn.nhanBiet || 0) +
+      (rawBloomIn.thongHieu || 0) +
+      (rawBloomIn.vanDung || 0) +
+      (rawBloomIn.phanTich || 0);
+    const effOverrideSpec =
+      overrideObj && overrideNormCounts?.hasExplicitCount
+        ? { ...overrideObj, mcqCount: overrideNormCounts.mcqCount, questionCount: overrideNormCounts.questionCount }
+        : overrideObj;
+    const effBlueprint =
+      overrideObj?.blueprint ||
+      pendingCfg?.blueprint ||
+      buildCustomBlueprintFromSpec(
+        effOverrideSpec,
+        blueprint,
+        defaultBloomRatio,
+        Number(overrideNormCounts?.hasExplicitCount ? overrideNormCounts.questionCount : rawBloomSum || 0)
+      ) ||
+      (!overrideNormCounts?.shouldOverrideStaleBlueprint && isCustomBlueprint
+        ? { ...blueprint, defaultBloomRatio }
+        : undefined);
+    if (overrideNormCounts?.hasExplicitCount && overrideNormCounts.shouldOverrideStaleBlueprint) {
+      setIsCustomBlueprint(Boolean(effBlueprint?.isCustom));
+      setBloomDistribution(rawBloomIn);
     }
-    if (totalQuestions === 0) {
+    const bpSectionTotal =
+      effBlueprint && Array.isArray(effBlueprint.sections)
+        ? effBlueprint.sections.reduce((acc: number, s: any) => acc + Number(s?.totalQuestions || 0), 0)
+        : 0;
+    const effBloom: BloomDistribution =
+      rawBloomSum > 0
+        ? rawBloomIn
+        : bpSectionTotal > 0
+        ? (() => {
+            const r = effBlueprint?.defaultBloomRatio || defaultBloomRatio;
+            const sum = (r.nhanBiet || 0) + (r.thongHieu || 0) + (r.vanDung || 0) + (r.phanTich || 0) || 100;
+            const nb = Math.round((bpSectionTotal * (r.nhanBiet || 0)) / sum);
+            const th = Math.round((bpSectionTotal * (r.thongHieu || 0)) / sum);
+            const vd = Math.round((bpSectionTotal * (r.vanDung || 0)) / sum);
+            const pt = Math.max(0, bpSectionTotal - nb - th - vd);
+            return { nhanBiet: nb, thongHieu: th, vanDung: vd, phanTich: pt };
+          })()
+        : rawBloomIn;
+    const effTotal =
+      (effBloom.nhanBiet || 0) +
+      (effBloom.thongHieu || 0) +
+      (effBloom.vanDung || 0) +
+      (effBloom.phanTich || 0);
+    const effPrompt = String(
+      overrideObj?.pedagogicalPrompt ?? pendingCfg?.pedagogicalPrompt ?? pedagogicalPrompt ?? ''
+    ).trim();
+
+    if (effTotal === 0) {
+      setGenerationError('Tổng số lượng câu hỏi trong ma trận phải lớn hơn 0.');
       onShowToast('warning', 'Chưa cấu hình ma trận Bloom', 'Tổng số lượng câu hỏi trong ma trận phải lớn hơn 0.');
       return;
     }
 
+    const switchingToDifferentBook = Boolean(effBookId && selectedBook && effBookId !== selectedBook);
+    let effChapters = switchingToDifferentBook
+      ? [...(chaptersByDocument[effBookId] || [])]
+      : [...selectedChapters];
+    const overrideChap = String(overrideObj?.chapterTitle || pendingCfg?.chapter || '').trim();
+    if (overrideChap && overrideChap !== 'Toàn bộ giáo trình') {
+      effChapters = [overrideChap];
+    }
+
+    generationRunSeqRef.current += 1;
     setIsGenerating(true);
     setGenerationError(null);
     setGenerationProgress(12);
     setGenerationStep('Đang đọc hiểu và trích xuất nội dung từ giáo trình môn học...');
 
-    const bookName = selectedDocument?.name || 'Tài liệu đã chọn';
-    const defaultChapter = selectedChapters[0] || 'Chương tổng hợp';
+    if (effChapters.length === 0 && effBookId) {
+      const cachedCh = chaptersByDocument[effBookId];
+      if (cachedCh && cachedCh.length > 0) {
+        effChapters = [...cachedCh];
+      } else {
+        try {
+          let chRes = await apiClient.fetch(`${API_BASE}/documents/documents/${effBookId}`);
+          if (!chRes.ok) chRes = await apiClient.fetch(`${API_BASE}/documents/${effBookId}`);
+          if (chRes.ok) {
+            const detail = await chRes.json();
+            const rawChs = Array.isArray(detail?.chapters) ? detail.chapters.filter(Boolean) : [];
+            const normChs = rawChs.map((c: string) => normalizeVietnameseLegacyFont(c));
+            const resolvedList = normChs.length > 0 ? normChs : ['Toàn bộ nội dung tài liệu'];
+            setChaptersByDocument((prev) => ({ ...prev, [effBookId]: resolvedList }));
+            effChapters = [...resolvedList];
+          } else {
+            effChapters = ['Toàn bộ nội dung tài liệu'];
+          }
+        } catch {
+          effChapters = ['Toàn bộ nội dung tài liệu'];
+        }
+      }
+      setSelectedChapters(effChapters);
+    }
+
+    if (effChapters.length === 0) {
+      setIsGenerating(false);
+      setGenerationError('Chưa chọn chương mục để sinh câu hỏi.');
+      onShowToast('warning', 'Chưa chọn chương mục', 'Vui lòng chọn ít nhất 1 chương giáo trình để sinh câu hỏi.');
+      return;
+    }
+
+    const matchedOverrideDoc = [...documents, ...myDocuments, ...sharedDocuments].find((d) => d.id === effBookId);
+    const bookName =
+      matchedOverrideDoc?.name ||
+      overrideObj?.bookName ||
+      pendingCfg?.bookName ||
+      selectedDocument?.name ||
+      'Tài liệu đã chọn';
+    const defaultChapter = effChapters[0] || 'Chương tổng hợp';
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => {
@@ -1166,20 +1538,22 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
     }, 8000);
 
     try {
+      const effDomain = String(overrideObj?.domain || pendingCfg?.domain || selectedDomain || 'auto').trim();
+
       const payload = {
-        documentId: selectedBook,
-        document_id: selectedBook,
-        documentIds: selectedBooks.length > 0 ? selectedBooks : [selectedBook],
-        document_ids: selectedBooks.length > 0 ? selectedBooks : [selectedBook],
-        document_name: selectedDocument?.name || '',
-        documentName: selectedDocument?.name || '',
-        chapters: selectedChapters,
-        bloomMatrix: bloomDistribution,
-        bloom_matrix: bloomDistribution,
-        pedagogicalPrompt: pedagogicalPrompt.trim(),
-        pedagogical_prompt: pedagogicalPrompt.trim(),
-        domain: selectedDomain || 'auto',
-        blueprint: isCustomBlueprint ? { ...blueprint, defaultBloomRatio } : undefined,
+        documentId: effBookId,
+        document_id: effBookId,
+        documentIds: effBookIds.length > 0 ? effBookIds : [effBookId],
+        document_ids: effBookIds.length > 0 ? effBookIds : [effBookId],
+        document_name: bookName,
+        documentName: bookName,
+        chapters: effChapters,
+        bloomMatrix: effBloom,
+        bloom_matrix: effBloom,
+        pedagogicalPrompt: effPrompt,
+        pedagogical_prompt: effPrompt,
+        domain: effDomain || 'auto',
+        blueprint: effBlueprint,
       };
 
       const token = localStorage.getItem('quizgen_auth_token');
@@ -1190,44 +1564,44 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         headers['Authorization'] = `Bearer ${token}`;
       }
 
-      let res = await apiClient.fetch(`${API_BASE}/ai/generate-async`, {
-        method: 'POST',
+      const genCmdRes = await runCommand('exam.generate', {
+        mode: 'api',
+        action: 'generate_api',
+        payload,
         headers,
-        body: JSON.stringify(payload),
         signal: controller.signal,
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
       });
 
-      if (res.status === 404 || res.status === 405) {
-        res = await apiClient.fetch(`${API_BASE}/ai/generate`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify(payload),
-          signal: controller.signal,
-        });
-      }
-
-      if (!res.ok) {
+      if (!genCmdRes.ok) {
+        if (genCmdRes.data?.isAborted || genCmdRes.status === 'aborted') {
+          throw new DOMException('Aborted', 'AbortError');
+        }
+        if (genCmdRes.status === 'network_error') {
+          throw new TypeError(genCmdRes.error || 'Failed to fetch');
+        }
         clearTimeout(timeoutId);
         clearInterval(progressTimer);
         clearTimeout(stepTimer2);
         clearTimeout(stepTimer3);
+        const httpStatus = Number(genCmdRes.data?.httpStatus || 500);
+        const errorData = genCmdRes.data?.errorBody;
         let errorDetail = '';
         let errorTip = '';
         let errorCode = '';
-        try {
-          const errorData = await res.json();
-          if (errorData?.detail && typeof errorData.detail === 'object') {
-            errorCode = String(errorData.detail.code || '');
-            errorDetail = errorData.detail.message || '';
-            errorTip = errorData.detail.tip || '';
-          } else {
-            errorDetail = errorData.detail || errorData.message || '';
-          }
-        } catch {
-          errorDetail = await res.text();
+        if (errorData?.detail && typeof errorData.detail === 'object') {
+          errorCode = String(errorData.detail.code || '');
+          errorDetail = errorData.detail.message || '';
+          errorTip = errorData.detail.tip || '';
+        } else if (errorData) {
+          errorDetail = errorData.detail || errorData.message || '';
+        } else {
+          errorDetail = genCmdRes.data?.errorText || genCmdRes.error || '';
         }
 
-        if (res.status === 429) {
+        if (httpStatus === 429) {
           const err = new Error(
             errorTip
               ? `${errorDetail} (${errorTip})`
@@ -1236,20 +1610,20 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
           ) as Error & { isQuotaExceeded?: boolean };
           err.isQuotaExceeded = errorCode === 'TOKEN_QUOTA_EXCEEDED';
           throw err;
-        } else if (res.status === 401 || res.status === 403) {
+        } else if (httpStatus === 401 || httpStatus === 403) {
           throw new Error(
             errorDetail || 'Phiên làm việc hết hạn hoặc không có quyền truy cập AI Service. Vui lòng đăng nhập lại.'
           );
-        } else if (res.status === 503) {
+        } else if (httpStatus === 503) {
           throw new Error(
             errorDetail || 'AI Service hoặc API Gateway hiện đang bận / ngoại tuyến. Vui lòng thử lại sau.'
           );
         } else {
-          throw new Error(errorDetail || `AI Service báo lỗi (Mã phản hồi HTTP ${res.status})`);
+          throw new Error(errorDetail || `AI Service báo lỗi (Mã phản hồi HTTP ${httpStatus})`);
         }
       }
 
-      let data = await res.json();
+      let data = genCmdRes.data?.payload;
       if (data?.jobId && data?.status === 'processing' && !Array.isArray(data?.questions)) {
         const jobId = String(data.jobId);
         const pollStartedAt = Date.now();
@@ -1304,18 +1678,21 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
       // [SỬA LỖI LỆCH SỐ LƯỢNG]: Đảm bảo số lượng câu hỏi nhận được khớp với ma trận Bloom yêu cầu (ví dụ 80 câu),
       // chỉ ưu tiên Blueprint nếu người dùng đã chủ động tùy biến đề thi đa phần trong modal hoặc từ Quanta
       const bloomTotal =
-        (bloomDistribution.nhanBiet || 0) +
-        (bloomDistribution.thongHieu || 0) +
-        (bloomDistribution.vanDung || 0) +
-        (bloomDistribution.phanTich || 0);
+        (effBloom.nhanBiet || 0) +
+        (effBloom.thongHieu || 0) +
+        (effBloom.vanDung || 0) +
+        (effBloom.phanTich || 0);
 
+      const effIsCustomBlueprint = Boolean(
+        effBlueprint?.isCustom || (isCustomBlueprint && !overrideNormCounts?.shouldOverrideStaleBlueprint)
+      );
       const blueprintTotal =
-        blueprint && blueprint.sections && blueprint.sections.length > 0
-          ? blueprint.sections.reduce((acc, s) => acc + (s.totalQuestions || 0), 0)
+        effBlueprint && effBlueprint.sections && effBlueprint.sections.length > 0
+          ? effBlueprint.sections.reduce((acc: number, s: any) => acc + (s.totalQuestions || 0), 0)
           : 0;
 
       const expectedTotalQuestions =
-        isCustomBlueprint && blueprintTotal > 0
+        effIsCustomBlueprint && blueprintTotal > 0
           ? blueprintTotal
           : (bloomTotal > 0 ? bloomTotal : blueprintTotal);
 
@@ -1327,41 +1704,52 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
       const rawMapped: Question[] = trimmedRaw.map((item, index) =>
         normalizeGeneratedQuestion(item, bookName, defaultChapter, index)
       );
-      const mappedQuestions: Question[] = isCustomBlueprint
-        ? partitionExamQuestions(rawMapped, blueprint?.examStandard || 'UNIVERSITY_ABCD').orderedQuestions
+      const mappedQuestions: Question[] = effIsCustomBlueprint
+        ? partitionExamQuestions(rawMapped, effBlueprint?.examStandard || 'UNIVERSITY_ABCD').orderedQuestions
         : rawMapped;
 
+      const countOutcome = evaluateGenerationCountOutcome(expectedTotalQuestions, mappedQuestions.length);
+
       try {
-        if (data?.generationAudit) {
-          sessionStorage.setItem('quizgen_last_gen_audit', JSON.stringify(data.generationAudit));
+        const auditToStore =
+          data?.generationAudit && typeof data.generationAudit === 'object'
+            ? { ...data.generationAudit, ...(countOutcome.matched ? {} : { countMismatch: countOutcome }) }
+            : !countOutcome.matched
+            ? { countMismatch: countOutcome }
+            : null;
+        if (auditToStore) {
+          sessionStorage.setItem('quizgen_last_gen_audit', JSON.stringify(auditToStore));
         } else {
           sessionStorage.removeItem('quizgen_last_gen_audit');
         }
         sessionStorage.setItem(
           'quizgen_last_gen_request',
           JSON.stringify({
-            documentId: selectedBook,
-            documentIds: selectedBooks.length > 0 ? selectedBooks : [selectedBook],
+            documentId: effBookId,
+            documentIds: effBookIds.length > 0 ? effBookIds : [effBookId],
             documentName: bookName,
-            chapters: selectedChapters,
-            domain: data?.generationAudit?.effectiveDomain || selectedDomain || 'auto',
-            pedagogicalPrompt: pedagogicalPrompt.trim(),
+            chapters: effChapters,
+            domain: data?.generationAudit?.effectiveDomain || effDomain || 'auto',
+            pedagogicalPrompt: effPrompt.trim(),
             defaultChapter,
           })
         );
       } catch {}
 
+      const resolvedBlueprint = effIsCustomBlueprint && effBlueprint
+        ? { ...effBlueprint, defaultBloomRatio: effBlueprint.defaultBloomRatio || defaultBloomRatio }
+        : undefined;
       const newRecord: GenerationHistoryRecord = {
         id: `gen-${Date.now()}`,
         jobId: data?.jobId,
-        documentId: selectedBook,
+        documentId: effBookId,
         documentName: bookName,
-        chapters: [...selectedChapters],
-        bloomDistribution: { ...bloomDistribution },
-        blueprint: isCustomBlueprint ? { ...blueprint, defaultBloomRatio } : undefined,
-        isCustomBlueprint,
-        domain: data?.generationAudit?.effectiveDomain || selectedDomain,
-        pedagogicalPrompt: pedagogicalPrompt.trim() || undefined,
+        chapters: [...effChapters],
+        bloomDistribution: { ...effBloom },
+        blueprint: resolvedBlueprint,
+        isCustomBlueprint: effIsCustomBlueprint,
+        domain: data?.generationAudit?.effectiveDomain || effDomain,
+        pedagogicalPrompt: effPrompt.trim() || undefined,
         totalQuestions: mappedQuestions.length,
         questions: mappedQuestions,
         createdAt: new Date().toLocaleString('vi-VN'),
@@ -1373,20 +1761,20 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         localStorage.setItem(
           metaKey,
           JSON.stringify({
-            examTitle: isCustomBlueprint && blueprint?.title ? blueprint.title : 'ĐỀ KIỂM TRA GIỮA KỲ / KẾT THÚC HỌC PHẦN',
-            subjectName: isCustomBlueprint && blueprint?.subject && blueprint.subject !== 'Môn học'
-              ? blueprint.subject
+            examTitle: effIsCustomBlueprint && effBlueprint?.title ? effBlueprint.title : 'ĐỀ KIỂM TRA GIỮA KỲ / KẾT THÚC HỌC PHẦN',
+            subjectName: effIsCustomBlueprint && effBlueprint?.subject && effBlueprint.subject !== 'Môn học'
+              ? effBlueprint.subject
               : bookName.replace(/\.[^/.]+$/, ''),
-            examDuration: isCustomBlueprint && blueprint?.durationMinutes
-              ? blueprint.durationMinutes
+            examDuration: effIsCustomBlueprint && effBlueprint?.durationMinutes
+              ? effBlueprint.durationMinutes
               : activePreset === 'quiz15p'
               ? 15
               : 60,
-            examStandard: isCustomBlueprint ? (blueprint?.examStandard || 'UNIVERSITY_ABCD') : 'UNIVERSITY_ABCD',
-            partNumberingMode: isCustomBlueprint ? (blueprint?.partNumberingMode || 'restart') : 'restart',
-            includeOmrDefault: isCustomBlueprint && blueprint?.includeOmrDefault !== undefined
-              ? blueprint.includeOmrDefault
-              : blueprint?.examStandard !== 'GENERAL_PAPER',
+            examStandard: effIsCustomBlueprint ? (effBlueprint?.examStandard || 'UNIVERSITY_ABCD') : 'UNIVERSITY_ABCD',
+            partNumberingMode: effIsCustomBlueprint ? (effBlueprint?.partNumberingMode || 'restart') : 'restart',
+            includeOmrDefault: effIsCustomBlueprint && effBlueprint?.includeOmrDefault !== undefined
+              ? effBlueprint.includeOmrDefault
+              : effBlueprint?.examStandard !== 'GENERAL_PAPER',
           })
         );
       } catch {}
@@ -1397,7 +1785,13 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         setIsGenerating(false);
         const fbCnt = Number(data?.generationAudit?.fallbackCount || 0);
         const flagCnt = Number(data?.generationAudit?.criticFlaggedCount || 0);
-        if (fbCnt > 0 || flagCnt > 0) {
+        if (!countOutcome.matched) {
+          onShowToast(
+            'warning',
+            `Số câu lệch yêu cầu (${countOutcome.actual}/${countOutcome.requested} câu)`,
+            countOutcome.warningMessage
+          );
+        } else if (fbCnt > 0 || flagCnt > 0) {
           onShowToast(
             'warning',
             `Đã sinh ${mappedQuestions.length} câu — Có ${flagCnt} câu cần rà soát`,
@@ -1412,8 +1806,14 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
             `Đã khởi tạo & kiểm tra xong ${mappedQuestions.length} câu hỏi từ Quanta AI. Đang chuyển sang Không gian Kiểm duyệt...`
           );
         }
-        if (selectedBook) {
-          apiClient.post(`/documents/${selectedBook}/increment-usage`).catch(() => {});
+        if (effBookId) {
+          void runCommand('exam.generate', {
+            action: 'increment_usage',
+            documentId: effBookId,
+            skipVisual: true,
+            skipNavigate: true,
+            silentSync: true,
+          }).catch(() => {});
         }
         onGenerateSuccess(mappedQuestions);
         onNavigate('review');
@@ -1475,10 +1875,10 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
 
   useQuantaAction(
     'TRIGGER_GENERATE',
-    () => {
-      void handleStartGenerate();
+    (payload) => {
+      void handleStartGenerate(payload);
     },
-    [selectedChapters, totalQuestions, selectedBook, selectedBooks, selectedDocument, bloomDistribution, pedagogicalPrompt, isCustomBlueprint, blueprint]
+    [selectedChapters, totalQuestions, selectedBook, selectedBooks, selectedDocument, bloomDistribution, pedagogicalPrompt, isCustomBlueprint, blueprint, chaptersByDocument]
   );
 
   useQuantaStateObserver(
@@ -1491,8 +1891,10 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
       bloomDistribution,
       totalQuestions,
       isGenerating,
+      generationError,
+      generationRunSeq: generationRunSeqRef.current,
     }),
-    [selectedBook, selectedDocument, selectedBooks, selectedChapters, bloomDistribution, totalQuestions, isGenerating]
+    [selectedBook, selectedDocument, selectedBooks, selectedChapters, bloomDistribution, totalQuestions, isGenerating, generationError]
   );
 
   const handleUseFallbackQuestions = () => {

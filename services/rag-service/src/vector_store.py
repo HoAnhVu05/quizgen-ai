@@ -669,18 +669,34 @@ class RAGVectorStore:
         self._last_metrics_tls.metrics = metrics
         self._last_global_metrics = metrics
 
+    @staticmethod
+    def _build_document_where(
+        document_id: Optional[str] = None,
+        document_ids: Optional[List[str]] = None,
+    ) -> Optional[Dict[str, Any]]:
+        if document_id:
+            return {"document_id": document_id}
+        cleaned = sorted({str(d).strip() for d in (document_ids or []) if str(d or "").strip()})
+        if len(cleaned) == 1:
+            return {"document_id": cleaned[0]}
+        if len(cleaned) > 1:
+            return {"document_id": {"$in": cleaned}}
+        return None
+
     def _query_single_chapter(
         self,
         query_embeddings: List[List[float]],
         chapter: str,
         document_id: Optional[str],
         top_k: int,
-        query_text: Optional[str] = None
+        query_text: Optional[str] = None,
+        document_ids: Optional[List[str]] = None,
     ) -> List[Dict[str, Any]]:
         """Truy vấn Top-K vector của một chương cụ thể (phục vụ chạy song song trong worker thread)"""
-        conds = [{"chapter": chapter}]
-        if document_id:
-            conds.append({"document_id": document_id})
+        conds: List[Dict[str, Any]] = [{"chapter": chapter}]
+        doc_filter = self._build_document_where(document_id=document_id, document_ids=document_ids)
+        if doc_filter:
+            conds.append(doc_filter)
 
         where_filter = conds[0] if len(conds) == 1 else {"$and": conds}
 
@@ -701,6 +717,7 @@ class RAGVectorStore:
         self,
         query_text: str,
         document_id: Optional[str] = None,
+        document_ids: Optional[List[str]] = None,
         chapter: Optional[str] = None,
         chapters: Optional[List[str]] = None,
         top_k: int = 5,
@@ -773,7 +790,8 @@ class RAGVectorStore:
                         ch,
                         document_id,
                         k_per_chapter,
-                        query_text
+                        query_text,
+                        document_ids,
                     ): ch
                     for ch in target_chapters
                 }
@@ -800,9 +818,10 @@ class RAGVectorStore:
 
         else:
             # 4. Tìm kiếm đơn chương hoặc toàn bộ giáo trình (Candidate Expansion + Hybrid Reranking)
-            conditions = []
-            if document_id:
-                conditions.append({"document_id": document_id})
+            conditions: List[Dict[str, Any]] = []
+            doc_filter = self._build_document_where(document_id=document_id, document_ids=document_ids)
+            if doc_filter:
+                conditions.append(doc_filter)
             if len(target_chapters) == 1:
                 conditions.append({"chapter": target_chapters[0]})
 

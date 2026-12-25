@@ -7,7 +7,7 @@ from typing import Dict, List, Literal, Optional, Any
 from uuid import uuid4
 
 import httpx
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -17,8 +17,9 @@ from .models import RetrievalLogDB, VectorIndexDB, UsageQuotaDB
 from .vector_store import RAGVectorStore
 from .system_knowledge import SystemKnowledgeStore
 from .nsfw_scorer import nsfw_scorer
+from .quanta_router_engine import quanta_router_engine
 from .cache import cache
-from .auth import get_current_user_id, get_optional_user_id, get_optional_user_info
+from .auth import get_current_user_id, get_optional_user_id, get_optional_user_info, _is_trusted_gateway
 
 try:
     from dotenv import load_dotenv
@@ -119,6 +120,8 @@ class QueryContextRequest(BaseModel):
     query: str
     document_id: Optional[str] = None
     documentId: Optional[str] = None
+    document_ids: Optional[List[str]] = None
+    documentIds: Optional[List[str]] = None
     chapter: Optional[str] = None
     chapters: Optional[List[str]] = None
     top_k: Optional[int] = Field(default=None, ge=1, le=50)
@@ -141,6 +144,13 @@ class QueryContextRequest(BaseModel):
     def get_document_id(self) -> Optional[str]:
         doc_id = self.document_id or self.documentId
         return doc_id.strip() if doc_id else None
+
+    def get_document_ids(self) -> Optional[List[str]]:
+        raw = self.document_ids if self.document_ids is not None else self.documentIds
+        if not raw:
+            return None
+        cleaned = sorted({str(x).strip() for x in raw if str(x or "").strip()})
+        return cleaned or None
 
     def get_top_k(self) -> int:
         val = self.topK if self.topK is not None else self.top_k
@@ -218,6 +228,29 @@ def _require_internal_service(
 _require_internal_or_staff = _require_internal_service
 
 
+def _get_primary_vector_index(
+    db: Session,
+    document_id: str,
+    deduplicate: bool = False,
+) -> Optional[VectorIndexDB]:
+    """Lấy bản ghi chỉ mục chính theo `document_id` (tự dọn các dòng trùng cũ khi cần)."""
+    rows = list(
+        db.execute(
+            select(VectorIndexDB)
+            .where(VectorIndexDB.document_id == document_id)
+            .order_by(VectorIndexDB.indexed_at.desc().nullslast())
+        )
+        .scalars()
+        .all()
+    )
+    if not rows:
+        return None
+    if deduplicate and len(rows) > 1:
+        for stale in rows[1:]:
+            db.delete(stale)
+    return rows[0]
+
+
 @app.post("/index-chunks", status_code=status.HTTP_200_OK, dependencies=[Depends(_require_internal_service)])
 def index_chunks(
     req: IndexChunksRequest,
@@ -286,18 +319,26 @@ def index_chunks(
 
         vector_count = vector_store.count_by_document_id(doc_id)
         
-        # Cập nhật hoặc tạo bản ghi trong bảng rag.vector_indexes kèm user_id thật
-        index_row = db.execute(
-            select(VectorIndexDB).where(VectorIndexDB.document_id == doc_id)
-        ).scalar_one_or_none()
+        from sqlalchemy import text as _sa_text
+        safe_user_id: Optional[str] = None
+        if user_id:
+            try:
+                with db.begin_nested():
+                    if db.execute(_sa_text("SELECT 1 FROM auth.users WHERE id = :uid"), {"uid": user_id}).first():
+                        safe_user_id = user_id
+            except Exception:
+                safe_user_id = None
+
+        # Cập nhật hoặc tạo bản ghi trong bảng rag.vector_indexes kèm user_id hợp lệ
+        index_row = _get_primary_vector_index(db, doc_id, deduplicate=True)
         prev_vectors = int(index_row.total_vectors or 0) if index_row else 0
         prev_user_id = index_row.user_id if index_row else None
-        
+
         if not index_row:
             index_row = VectorIndexDB(
                 id=f"idx-{uuid4().hex[:12]}",
                 document_id=doc_id,
-                user_id=user_id,
+                user_id=safe_user_id,
                 collection_name=COLLECTION_NAME,
                 total_vectors=vector_count,
                 embedding_model=vector_store.embedding_model_name,
@@ -310,8 +351,8 @@ def index_chunks(
         else:
             index_row.total_vectors = vector_count
             index_row.embedding_model = vector_store.embedding_model_name
-            if user_id:
-                index_row.user_id = user_id
+            if safe_user_id:
+                index_row.user_id = safe_user_id
             index_row.status = "ready"
             index_row.indexed_at = datetime.now(timezone.utc).replace(tzinfo=None)
 
@@ -327,22 +368,23 @@ def index_chunks(
         else:
             tokens_delta = int(estimated_tokens * min(1.0, delta_vectors / max(1, indexed_count))) if delta_vectors > 0 else 0
 
-        effective_user = user_id or prev_user_id or "lec-001"
-        quota = db.query(UsageQuotaDB).filter(UsageQuotaDB.user_id == effective_user).first()
-        if not quota:
-            quota = UsageQuotaDB(
-                id=f"quota-{uuid4().hex[:12]}",
-                user_id=effective_user,
-                max_tokens=1000000,
-                used_tokens=max(0, tokens_delta),
-                total_embeddings_count=max(0, vector_count),
-                updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
-            )
-            db.add(quota)
-        else:
-            quota.used_tokens = max(0, int(quota.used_tokens or 0) + tokens_delta)
-            quota.total_embeddings_count = max(0, int(quota.total_embeddings_count or 0) + delta_vectors)
-            quota.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        effective_user = safe_user_id or prev_user_id
+        if effective_user:
+            quota = db.query(UsageQuotaDB).filter(UsageQuotaDB.user_id == effective_user).first()
+            if not quota:
+                quota = UsageQuotaDB(
+                    id=f"quota-{uuid4().hex[:12]}",
+                    user_id=effective_user,
+                    max_tokens=1000000,
+                    used_tokens=max(0, tokens_delta),
+                    total_embeddings_count=max(0, vector_count),
+                    updated_at=datetime.now(timezone.utc).replace(tzinfo=None)
+                )
+                db.add(quota)
+            else:
+                quota.used_tokens = max(0, int(quota.used_tokens or 0) + tokens_delta)
+                quota.total_embeddings_count = max(0, int(quota.total_embeddings_count or 0) + delta_vectors)
+                quota.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
 
         db.commit()
 
@@ -441,9 +483,7 @@ def _verify_document_chunk_access(
     except httpx.RequestError:
         pass
 
-    index_row = db.execute(
-        select(VectorIndexDB).where(VectorIndexDB.document_id == document_id)
-    ).scalar_one_or_none()
+    index_row = _get_primary_vector_index(db, document_id, deduplicate=False)
     if index_row:
         idx_status = str(index_row.status or "").strip().lower()
         if idx_status in _BLOCKED_DOC_STATUSES:
@@ -536,6 +576,7 @@ def query_context(
         contexts = vector_store.query_context(
             query_text=req.query,
             document_id=doc_id,
+            document_ids=req.get_document_ids(),
             chapter=req.chapter,
             chapters=req.chapters,
             top_k=top_k,
@@ -655,9 +696,7 @@ def delete_document_vectors(document_id: str, db: Session = Depends(get_db)):
     try:
         deleted_count = vector_store.delete_by_document_id(document_id)
 
-        index_row = db.execute(
-            select(VectorIndexDB).where(VectorIndexDB.document_id == document_id)
-        ).scalar_one_or_none()
+        index_row = _get_primary_vector_index(db, document_id, deduplicate=True)
         if index_row:
             prev_vectors = int(index_row.total_vectors or 0)
             decrement_count = max(deleted_count, prev_vectors) if deleted_count > 0 else prev_vectors
@@ -756,8 +795,48 @@ def get_stats(db: Session = Depends(get_db)):
 
 
 @app.get("/quotas")
-def get_user_quota(user_id: Optional[str] = Depends(get_optional_user_id), db: Session = Depends(get_db)):
+def get_user_quota(
+    user_id: Optional[str] = Depends(get_optional_user_id),
+    user_ids: Optional[str] = Query(None, description="Danh sách user_id nội bộ phân tách bởi dấu phẩy"),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
+    x_forwarded_host: Optional[str] = Header(None, alias="X-Forwarded-Host"),
+    x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+    db: Session = Depends(get_db),
+):
     """Tra cứu hạn ngạch RAG và lượng token đã sử dụng thực tế (100% Real Data, Zero Mock) kèm cảnh báo ngưỡng sử dụng"""
+    is_internal_caller = _is_trusted_gateway(x_internal_gateway_secret) and (
+        not x_forwarded_host or (x_user_role or "").strip().lower() in ("admin", "super_admin")
+    )
+    if user_ids and is_internal_caller:
+        clean_ids = list(dict.fromkeys(x.strip() for x in user_ids.split(",") if x and x.strip()))[:20]
+        if clean_ids:
+            quotas = db.query(UsageQuotaDB).filter(UsageQuotaDB.user_id.in_(clean_ids)).all()
+            used_tokens = sum(int(q.used_tokens or 0) for q in quotas)
+            max_tokens = max((int(q.max_tokens or 0) for q in quotas), default=1000000) or 1000000
+            total_chunks = sum(int(q.total_embeddings_count or 0) for q in quotas)
+            if total_chunks == 0 and not quotas:
+                user_indexes = db.query(VectorIndexDB).filter(VectorIndexDB.user_id.in_(clean_ids)).all()
+                total_chunks = sum(int(idx.total_vectors or 0) for idx in user_indexes)
+            pct_used = round((used_tokens / max_tokens) * 100, 1) if max_tokens > 0 else 0.0
+            status_label = "critical" if pct_used >= 100.0 else ("warning" if pct_used >= 80.0 else "optimal")
+            warning_msg = None
+            if pct_used >= 100.0:
+                warning_msg = "Nguy cấp: Tài khoản đã vượt quá 100% hạn ngạch token RAG. Cần mở rộng gói tài nguyên."
+            elif pct_used >= 80.0:
+                warning_msg = "Cảnh báo: Tài khoản đã sử dụng trên 80% hạn ngạch token RAG. Vui lòng theo dõi dung lượng lưu trữ."
+            return {
+                "userId": clean_ids[0],
+                "userIds": clean_ids,
+                "maxTokens": max_tokens,
+                "usedTokens": used_tokens,
+                "totalChunks": total_chunks,
+                "remainingTokens": max(0, max_tokens - used_tokens),
+                "percentageUsed": pct_used,
+                "quotaStatus": status_label,
+                "warningMessage": warning_msg,
+                "isOverQuota": pct_used >= 100.0,
+            }
+
     target_user = user_id or "lec-001"
     quota = db.query(UsageQuotaDB).filter(UsageQuotaDB.user_id == target_user).first()
     if not quota:
@@ -766,6 +845,7 @@ def get_user_quota(user_id: Optional[str] = Depends(get_optional_user_id), db: S
         actual_chunks = sum(idx.total_vectors for idx in user_indexes)
         return {
             "userId": target_user,
+            "userIds": [target_user],
             "maxTokens": 1000000,
             "usedTokens": 0,
             "totalChunks": actual_chunks,
@@ -786,6 +866,7 @@ def get_user_quota(user_id: Optional[str] = Depends(get_optional_user_id), db: S
 
     return {
         "userId": quota.user_id,
+        "userIds": [quota.user_id],
         "maxTokens": quota.max_tokens,
         "usedTokens": quota.used_tokens,
         "totalChunks": quota.total_embeddings_count,
@@ -892,6 +973,34 @@ def embed_texts_endpoint(req: EmbedTextsRequest):
     }
 
 
+class RouterPredictRequest(BaseModel):
+    query: str = Field(..., min_length=1, max_length=2000)
+    currentScreen: Optional[str] = "dashboard"
+    current_screen: Optional[str] = None
+    history: Optional[List[Dict[str, Any]]] = None
+    hasAttachments: bool = False
+    has_attachments: Optional[bool] = None
+
+
+@app.get("/router/stats", dependencies=[Depends(_require_internal_service)])
+def get_router_stats():
+    """Trạng thái model ONNX Router tách biệt hoàn toàn với embedding RAG giáo trình."""
+    return {"status": "success", **quanta_router_engine.get_stats()}
+
+
+@app.post("/router/predict", dependencies=[Depends(_require_internal_service)])
+def predict_quanta_router(req: RouterPredictRequest):
+    """Phân loại 3 lớp Mode + 7 Domains + 23 Tools bằng ONNX INT8 Router (<15ms CPU)."""
+    scr = req.current_screen if req.current_screen is not None else (req.currentScreen or "dashboard")
+    has_att = bool(req.has_attachments if req.has_attachments is not None else req.hasAttachments)
+    return quanta_router_engine.predict_route(
+        query=req.query,
+        current_screen=scr,
+        history=req.history,
+        has_attachments=has_att,
+    )
+
+
 @app.post("/system-knowledge/query")
 def query_system_knowledge(req: QuerySystemKnowledgeRequest):
     """Truy vấn tri thức toàn hệ thống (Closed-World Zone Passports + Product/SOP Docs)."""
@@ -927,9 +1036,7 @@ def prune_stale_document_vectors(
         keep_ids = req.keep_ids if req.keep_ids is not None else (req.keepIds or [])
         deleted_count = vector_store.prune_except_chunk_ids(document_id=document_id, keep_chunk_ids=keep_ids)
         vector_count = vector_store.count_by_document_id(document_id)
-        index_row = db.execute(
-            select(VectorIndexDB).where(VectorIndexDB.document_id == document_id)
-        ).scalar_one_or_none()
+        index_row = _get_primary_vector_index(db, document_id, deduplicate=True)
         if index_row:
             prev_vectors = int(index_row.total_vectors or 0)
             delta_vectors = vector_count - prev_vectors

@@ -10,6 +10,7 @@ COPY src/config/quantaUIAddressMap.json ./config/quantaUIAddressMap.json
 COPY docs/ ./docs/
 COPY README.md ./README.md
 COPY services/rag-service/src/ ./src/
+COPY services/rag-service/models/ ./models/
 
 RUN groupadd -r -g 10001 appgroup \
     && useradd -r -u 10001 -g appgroup -m -d /home/appuser appuser \

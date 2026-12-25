@@ -43,11 +43,11 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 
-def _detect_nvidia_gpu() -> Optional[Tuple[str, str]]:
-    """Kiểm tra nhanh máy trạm có card NVIDIA + driver CUDA qua `nvidia-smi` không."""
+def _detect_nvidia_gpu() -> Optional[Tuple[str, str, int]]:
+    """Kiểm tra nhanh máy trạm có card NVIDIA + driver CUDA + VRAM (MB) qua `nvidia-smi` không."""
     try:
         proc = subprocess.run(
-            ["nvidia-smi", "--query-gpu=name,driver_version", "--format=csv,noheader"],
+            ["nvidia-smi", "--query-gpu=name,driver_version,memory.total", "--format=csv,noheader,nounits"],
             capture_output=True,
             text=True,
             timeout=4,
@@ -55,8 +55,13 @@ def _detect_nvidia_gpu() -> Optional[Tuple[str, str]]:
         )
         if proc.returncode == 0 and proc.stdout.strip():
             first = proc.stdout.strip().splitlines()[0]
-            parts = [p.strip() for p in first.split(",", 1)]
-            return (parts[0], parts[1] if len(parts) > 1 else "")
+            parts = [p.strip() for p in first.split(",")]
+            vram_val = 0
+            if len(parts) > 2:
+                m_vr = re.search(r"(\d+)", parts[2])
+                if m_vr:
+                    vram_val = int(m_vr.group(1))
+            return (parts[0], parts[1] if len(parts) > 1 else "", vram_val)
     except Exception:
         pass
     return None
@@ -82,6 +87,56 @@ def _bootstrap_dependencies() -> None:
         )
 
 
+def _run_pip_with_stall_guard(
+    cmd: List[str],
+    watch_dirs: Sequence[Path],
+    stall_timeout_sec: int = 45,
+    max_total_sec: int = 480,
+) -> Tuple[int, bool]:
+    """Chạy `pip` có giám sát dung lượng tải về: tự hủy trong ~45s nếu CDN bị treo, nhưng cho phép tải hết nếu băng thông vẫn đang chạy."""
+    proc = subprocess.Popen(cmd)
+    start_ts = time.monotonic()
+    last_growth_ts = start_ts
+    last_bytes = -1
+
+    def _measure_bytes() -> int:
+        total = 0
+        for wd in watch_dirs:
+            try:
+                if not wd.exists():
+                    continue
+                for p in wd.rglob("*"):
+                    if p.is_file():
+                        try:
+                            total += p.stat().st_size
+                        except OSError:
+                            pass
+            except Exception:
+                pass
+        return total
+
+    while True:
+        rc = proc.poll()
+        if rc is not None:
+            return int(rc), False
+        now = time.monotonic()
+        cur_bytes = _measure_bytes()
+        if cur_bytes > last_bytes:
+            last_bytes = cur_bytes
+            last_growth_ts = now
+        if (now - last_growth_ts) >= stall_timeout_sec or (now - start_ts) >= max_total_sec:
+            try:
+                proc.terminate()
+                proc.wait(timeout=5)
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+            return -1, True
+        time.sleep(5)
+
+
 def _ensure_gpu_packages(force_retry: bool = False) -> bool:
     """
     Khi máy có GPU NVIDIA: tự kiểm tra & nâng cấp `onnxruntime-gpu` + `paddlepaddle-gpu`.
@@ -93,7 +148,7 @@ def _ensure_gpu_packages(force_retry: bool = False) -> bool:
         print("[Hardware] Không phát hiện card NVIDIA CUDA -> chạy chế độ CPU đa nhân.")
         return False
 
-    gpu_name, drv = gpu_info
+    gpu_name, drv, _ = gpu_info
     print(f"[Hardware] Phát hiện GPU NVIDIA: {gpu_name} (Driver {drv or 'N/A'})")
 
     paddle_ok = False
@@ -122,42 +177,58 @@ def _ensure_gpu_packages(force_retry: bool = False) -> bool:
         print("[GPU Setup] Trước đó đã thử cài CUDA nhưng giữ CPU dự phòng (dùng `--setup-gpu` để thử lại).")
         return paddle_ok
 
-    # 1. Nâng cấp onnxruntime-gpu từ PyPI (nhanh, phục vụ RapidLaTeXOCR)
+    # 1. Nâng cấp onnxruntime-gpu từ PyPI (nhanh, phục vụ RapidLaTeXOCR; gỡ bản CPU trước để tránh xung đột DLL)
     if not ort_ok:
         print("[GPU Setup] Đang cài `onnxruntime-gpu` cho RapidLaTeXOCR...")
+        subprocess.run([sys.executable, "-m", "pip", "uninstall", "-y", "onnxruntime"], check=False)
         res_ort = subprocess.run(
             [sys.executable, "-m", "pip", "install", "--no-cache-dir", "--upgrade", "--default-timeout=25", "onnxruntime-gpu"],
             check=False,
         )
         if res_ort.returncode == 0:
             ort_ok = True
+        else:
+            subprocess.run([sys.executable, "-m", "pip", "install", "--no-cache-dir", "onnxruntime>=1.17.0"], check=False)
 
-    # 2. Thử tải wheel `paddlepaddle-gpu>=3.0.0` vào thư mục tạm trên chính ổ chứa Worker
+    # 2. Thử tải wheel `paddlepaddle-gpu>=3.0.0` vào thư mục tạm trên chính ổ chứa Worker (giám sát treo 45s)
     if not paddle_ok:
-        for cuda_tag in ("cu126", "cu123", "cu118"):
+        tmp_root = Path(os.environ.get("TEMP") or kit_dir)
+        for cuda_tag in ("cu126", "cu118"):
             idx_url = f"https://www.paddlepaddle.org.cn/packages/stable/{cuda_tag}/"
             print(f"[GPU Setup] Đang kiểm tra & tải `paddlepaddle-gpu>=3.0.0` ({cuda_tag})...")
             with tempfile.TemporaryDirectory(prefix="qgw_whl_", dir=str(kit_dir)) as tmp_whl:
-                dl = subprocess.run(
+                dl_rc, dl_stalled = _run_pip_with_stall_guard(
                     [
                         sys.executable, "-m", "pip", "download", "--no-cache-dir",
                         "--dest", tmp_whl,
                         "--default-timeout=25", "--retries=1",
                         "--no-deps", "paddlepaddle-gpu>=3.0.0", "-i", idx_url,
                     ],
-                    check=False,
+                    watch_dirs=[Path(tmp_whl), tmp_root],
+                    stall_timeout_sec=45,
+                    max_total_sec=480,
                 )
-                if dl.returncode == 0 and any(Path(tmp_whl).glob("*.whl")):
+                if dl_stalled:
+                    print(f"[GPU Setup] Tải `paddlepaddle-gpu` ({cuda_tag}) bị treo/chậm bất thường -> chuyển dự phòng ổn định.")
+                    break
+                if dl_rc == 0 and any(Path(tmp_whl).glob("*.whl")):
                     subprocess.run([sys.executable, "-m", "pip", "uninstall", "-y", "paddlepaddle"], check=False)
                     paddle_cpu_ok = False
-                    inst = subprocess.run(
+                    inst_rc, inst_stalled = _run_pip_with_stall_guard(
                         [
                             sys.executable, "-m", "pip", "install", "--no-cache-dir",
-                            "--find-links", tmp_whl, "paddlepaddle-gpu>=3.0.0", "-i", idx_url,
+                            "--default-timeout=25", "--retries=1",
+                            "--find-links", tmp_whl, "paddlepaddle-gpu>=3.0.0",
+                            "--extra-index-url", idx_url,
                         ],
-                        check=False,
+                        watch_dirs=[kit_dir / ".venv", tmp_root],
+                        stall_timeout_sec=60,
+                        max_total_sec=480,
                     )
-                    if inst.returncode == 0:
+                    if inst_stalled:
+                        print(f"[GPU Setup] Cài đặt phụ thuộc CUDA ({cuda_tag}) bị treo quá 60s -> khôi phục CPU.")
+                        break
+                    if inst_rc == 0:
                         paddle_ok = True
                         paddle_cpu_ok = True
                         break
@@ -255,6 +326,7 @@ def detect_hardware_profile(prefer_gpu: bool = True, worker_token: Optional[str]
         nv_info = _detect_nvidia_gpu()
         if nv_info:
             gpu_name = nv_info[0]
+            vram_mb = int(nv_info[2] or 0)
         try:
             import torch
 
@@ -267,7 +339,8 @@ def detect_hardware_profile(prefer_gpu: bool = True, worker_token: Optional[str]
 
         if paddle_cuda or ort_cuda:
             device_type = "cuda"
-            gpu_name = gpu_name or "NVIDIA CUDA GPU"
+            base_gpu = gpu_name or "NVIDIA CUDA GPU"
+            gpu_name = base_gpu if paddle_cuda else f"{base_gpu} (LaTeX GPU / OCR CPU)"
         elif gpu_name:
             device_type = "cpu"
             gpu_name = f"{gpu_name} (CPU fallback)"
@@ -312,7 +385,9 @@ class OcrEngineManager:
             try:
                 from paddleocr import LayoutDetection
 
+                layout_sig = inspect.signature(LayoutDetection.__init__).parameters
                 layout_kwargs: Dict[str, Any] = {}
+                paddle_cuda = False
                 try:
                     import paddle
 
@@ -320,6 +395,12 @@ class OcrEngineManager:
                     layout_kwargs["device"] = "gpu:0" if paddle_cuda else "cpu"
                 except Exception:
                     pass
+                # Paddle 3.3.x + oneDNN (MKLDNN) trên CPU gặp lỗi PIR ConvertPirAttribute2RuntimeAttribute -> tắt MKLDNN khi chạy CPU
+                if not paddle_cuda and (
+                    "enable_mkldnn" in layout_sig
+                    or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in layout_sig.values())
+                ):
+                    layout_kwargs["enable_mkldnn"] = False
                 logger.info("[Layout] Loading PP-DocLayout_plus-L (device=%s)...", layout_kwargs.get("device", "auto"))
                 self._layout_engine = LayoutDetection(**layout_kwargs)
                 return self._layout_engine
@@ -357,8 +438,14 @@ class OcrEngineManager:
                     pass
                 if "use_gpu" in sig:
                     kwargs["use_gpu"] = paddle_cuda
-                elif "kwargs" in sig:
+                elif "kwargs" in sig or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.values()):
                     kwargs["device"] = "gpu:0" if paddle_cuda else "cpu"
+                # Paddle 3.3.x CPU + oneDNN gây lỗi PIR ConvertPirAttribute2RuntimeAttribute -> tắt MKLDNN khi chạy CPU
+                if not paddle_cuda and (
+                    "enable_mkldnn" in sig
+                    or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.values())
+                ):
+                    kwargs["enable_mkldnn"] = False
                 if "show_log" in sig:
                     kwargs["show_log"] = False
                 logger.info("[OCR] Loading PaddleOCR model (lang=%s, paddle_gpu=%s)...", p_lang, paddle_cuda)
@@ -661,10 +748,13 @@ def process_bundle_zip(
 
         if abort_event.is_set():
             raise InterruptedError("Worker aborted job before loading OCR engine.")
+        progress_cb(6, "loading_ocr_model")
         ocr_eng = engines.get_paddle_ocr(scan_lang)
         if abort_event.is_set():
             raise InterruptedError("Worker aborted job during OCR engine warmup.")
+        progress_cb(8, "loading_latex_model")
         latex_eng = engines.get_latex_ocr()
+        progress_cb(9, "loading_layout_model")
         layout_eng = engines.get_layout_detector()
 
         for idx, slot in enumerate(slots):
@@ -680,6 +770,8 @@ def process_bundle_zip(
 
             pct = min(92, 10 + int(((idx + 1) / total) * 80))
             progress_cb(pct, f"slot_{idx + 1}_{total}")
+            if idx == 0 or (idx + 1) % 5 == 0 or (idx + 1) == total:
+                logger.info("[Slot %d/%d] (%d%%) %s", idx + 1, total, pct, kind)
 
             if kind == "mathtype_wmf":
                 ext_hint = str(slot.get("ext") or "wmf")

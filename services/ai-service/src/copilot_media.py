@@ -48,6 +48,21 @@ _MIME_TO_EXT = {
     "image/webp": "webp",
     "image/gif": "gif",
     "application/pdf": "pdf",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+    "application/msword": "doc",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+    "application/vnd.ms-excel": "xls",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
+    "application/vnd.ms-powerpoint": "ppt",
+    "text/plain": "txt",
+    "text/csv": "csv",
+    "application/zip": "zip",
+    "application/x-zip-compressed": "zip",
+}
+
+_SAFE_UPLOAD_EXTS = {
+    "png", "jpg", "jpeg", "webp", "gif", "pdf",
+    "docx", "doc", "xlsx", "xls", "pptx", "ppt", "txt", "csv", "zip",
 }
 
 
@@ -91,6 +106,10 @@ def persist_chat_attachments(
                 ext = _MIME_TO_EXT.get(mime)
                 if not ext and mime.startswith("image/"):
                     ext = mime.split("/", 1)[1].split("+", 1)[0] or "png"
+                if not ext and "." in str(item["name"]):
+                    cand_ext = str(item["name"]).rsplit(".", 1)[-1].lower().strip()
+                    if cand_ext in _SAFE_UPLOAD_EXTS:
+                        ext = cand_ext
                 if ext:
                     decoded = base64.b64decode(b64_payload)
                     if len(decoded) <= 10 * 1024 * 1024:

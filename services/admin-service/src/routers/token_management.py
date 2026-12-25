@@ -1,10 +1,11 @@
+import hmac
 import json
 import os
 import sqlite3
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -20,6 +21,7 @@ from ..shared import (
 from shared.db_compat import open_db_connection, is_postgres_active
 
 router = APIRouter(prefix="/tokens", tags=["Token Management"])
+internal_router = APIRouter(tags=["Token Internal"])
 
 ADMIN_DB_PATH = os.path.abspath(
     os.path.join(os.path.dirname(__file__), "..", "..", "data", "admin.db")
@@ -781,3 +783,68 @@ def update_tier_token_policies(payload: TierTokenPolicyRequest, db: Session = De
 
     clear_analytics_cache()
     return {"message": "Đã lưu định mức Token mặc định theo gói cước!", "tierPolicies": current}
+
+
+def _require_internal_token_reader(
+    x_internal_gateway_secret: Optional[str] = None,
+    x_forwarded_host: Optional[str] = None,
+    x_user_role: Optional[str] = None,
+) -> None:
+    expected = os.getenv("INTERNAL_GATEWAY_SECRET", "").strip()
+    if expected:
+        if not isinstance(x_internal_gateway_secret, str) or not x_internal_gateway_secret.strip():
+            raise HTTPException(status_code=403, detail="Forbidden: Missing internal gateway secret.")
+        if not hmac.compare_digest(x_internal_gateway_secret.strip(), expected):
+            raise HTTPException(status_code=403, detail="Forbidden: Invalid internal gateway secret.")
+    # Chặn caller ngoài qua API Gateway (có X-Forwarded-Host) trừ khi mang quyền admin thực thụ
+    if x_forwarded_host and (x_user_role or "").strip().lower() not in ("admin", "super_admin"):
+        raise HTTPException(status_code=403, detail="Forbidden: Internal token override endpoint.")
+
+
+@internal_router.get("/internal/tokens/overrides")
+def get_internal_user_token_override(
+    user_ids: str = Query(..., description="Danh sách user_id/email phân tách bởi dấu phẩy"),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
+    x_forwarded_host: Optional[str] = Header(None, alias="X-Forwarded-Host"),
+    x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+):
+    """API nội bộ cho ai-service đọc override hạn mức token của 1 user (không đọc chéo DB)."""
+    _require_internal_token_reader(x_internal_gateway_secret, x_forwarded_host, x_user_role)
+    clean_ids = list(dict.fromkeys(x.strip() for x in (user_ids or "").split(",") if x and x.strip()))[:20]
+    if not clean_ids:
+        return {
+            "found": False,
+            "userId": "",
+            "customLimit": None,
+            "bonusTokens": 0,
+            "resetOffsetTokens": 0,
+            "note": "",
+        }
+    lower_ids = [x.lower() for x in clean_ids]
+    ph = ",".join("?" for _ in lower_ids)
+    conn = _get_admin_sqlite()
+    try:
+        row = conn.execute(
+            f"SELECT user_id, custom_limit, bonus_tokens, reset_offset_tokens, note "
+            f"FROM user_token_overrides WHERE LOWER(user_id) IN ({ph}) LIMIT 1",
+            tuple(lower_ids),
+        ).fetchone()
+    finally:
+        conn.close()
+    if not row:
+        return {
+            "found": False,
+            "userId": clean_ids[0],
+            "customLimit": None,
+            "bonusTokens": 0,
+            "resetOffsetTokens": 0,
+            "note": "",
+        }
+    return {
+        "found": True,
+        "userId": str(row["user_id"]),
+        "customLimit": int(row["custom_limit"]) if row["custom_limit"] is not None else None,
+        "bonusTokens": int(row["bonus_tokens"] or 0),
+        "resetOffsetTokens": int(row["reset_offset_tokens"] or 0),
+        "note": str(row["note"] or ""),
+    }

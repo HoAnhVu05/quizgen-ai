@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   FileText,
   Pencil,
@@ -9,8 +9,18 @@ import {
 } from 'lucide-react';
 import { UserProfile } from '../../types';
 import apiClient, { API_BASE } from '../../services/apiClient';
+import { runCommand } from '../../services/quantaCommandRegistry';
 import { compressImageFile } from '../../utils/imageCompressor';
+import { isQuantaReplayActive } from '../../utils/quantaReplayState';
 import { ForumPost } from './forumTypesAndData';
+
+export interface ForumComposerDraft {
+  title?: string;
+  content?: string;
+  category?: 'exam' | 'qa' | 'textbook';
+  tags?: string[];
+  nonce?: number;
+}
 
 interface ForumComposerModalProps {
   isOpen: boolean;
@@ -18,6 +28,7 @@ interface ForumComposerModalProps {
   currentUser?: UserProfile | null;
   onShowToast: (type: 'success' | 'info' | 'warning' | 'error', title: string, message: string) => void;
   onPostCreated: (post: ForumPost) => void;
+  initialDraft?: ForumComposerDraft | null;
 }
 
 export const ForumComposerModal: React.FC<ForumComposerModalProps> = ({
@@ -26,6 +37,7 @@ export const ForumComposerModal: React.FC<ForumComposerModalProps> = ({
   currentUser,
   onShowToast,
   onPostCreated,
+  initialDraft,
 }) => {
   const [newTitle, setNewTitle] = useState('');
   const [newCategory, setNewCategory] = useState<'exam' | 'qa' | 'textbook'>('exam');
@@ -46,6 +58,47 @@ export const ForumComposerModal: React.FC<ForumComposerModalProps> = ({
   const [showAttachLink, setShowAttachLink] = useState(false);
   const [linkUrl, setLinkUrl] = useState('');
   const [linkLabel, setLinkLabel] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const resetComposerFields = useCallback(() => {
+    setNewTitle('');
+    setNewCategory('exam');
+    setNewContent('');
+    setNewTags([]);
+    setTagInput('');
+    setShowAttachFile(false);
+    setAttachedFileName('');
+    setAttachedFileSize('');
+    setAttachedFileUrl('');
+    setShowAttachImage(false);
+    setImageUrl('');
+    setShowAttachLink(false);
+    setLinkUrl('');
+    setLinkLabel('');
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) {
+      resetComposerFields();
+      return;
+    }
+    if (initialDraft) {
+      if (typeof initialDraft.title === 'string') setNewTitle(initialDraft.title);
+      if (typeof initialDraft.content === 'string') setNewContent(initialDraft.content);
+      if (initialDraft.category) setNewCategory(initialDraft.category);
+      if (Array.isArray(initialDraft.tags)) setNewTags(initialDraft.tags);
+    }
+  }, [isOpen, initialDraft, resetComposerFields]);
+
+  useEffect(() => {
+    const handleReplayReset = (e: Event) => {
+      const targetDomain = (e as CustomEvent)?.detail?.targetDomain;
+      if (targetDomain && targetDomain !== 'forum') return;
+      resetComposerFields();
+    };
+    window.addEventListener('quanta:replay-reset', handleReplayReset);
+    return () => window.removeEventListener('quanta:replay-reset', handleReplayReset);
+  }, [resetComposerFields]);
 
   if (!isOpen) return null;
 
@@ -62,7 +115,9 @@ export const ForumComposerModal: React.FC<ForumComposerModalProps> = ({
   };
 
   const handleSelectLocalFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const inputEl = e.currentTarget;
+    const file = inputEl.files?.[0];
+    inputEl.value = '';
     if (!file) return;
 
     const userTier = (currentUser?.planTier || 'FREE').toUpperCase();
@@ -115,7 +170,9 @@ export const ForumComposerModal: React.FC<ForumComposerModalProps> = ({
   };
 
   const handleSelectLocalImage = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const inputEl = e.currentTarget;
+    const file = inputEl.files?.[0];
+    inputEl.value = '';
     if (file) {
       const reader = new FileReader();
       reader.onload = (ev) => {
@@ -129,8 +186,13 @@ export const ForumComposerModal: React.FC<ForumComposerModalProps> = ({
     }
   };
 
-  const handleCreatePost = (e: React.FormEvent) => {
+  const handleCreatePost = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isQuantaReplayActive()) {
+      resetComposerFields();
+      onClose();
+      return;
+    }
     if (!newTitle.trim()) {
       onShowToast('warning', 'Thiếu tiêu đề', 'Vui lòng nhập tiêu đề cho cuộc thảo luận.');
       return;
@@ -139,6 +201,7 @@ export const ForumComposerModal: React.FC<ForumComposerModalProps> = ({
       onShowToast('warning', 'Thiếu nội dung', 'Vui lòng nhập nội dung chi tiết.');
       return;
     }
+    if (isUploadingFile || isSubmitting) return;
 
     const pendingTag = tagInput.trim().replace(/^#/, '').replace(/\s+/g, '_');
     const finalTags = [...newTags];
@@ -147,8 +210,9 @@ export const ForumComposerModal: React.FC<ForumComposerModalProps> = ({
     }
 
     const nowIso = new Date().toISOString();
-    const newPost: ForumPost = {
-      id: `post-${Date.now()}`,
+    const postId = `post-${Date.now()}`;
+    const fallbackPost: ForumPost = {
+      id: postId,
       title: newTitle.trim(),
       authorEmail: currentUser?.email,
       authorName: currentUser?.fullName || 'TS. Hồ Anh Vũ',
@@ -171,25 +235,52 @@ export const ForumComposerModal: React.FC<ForumComposerModalProps> = ({
       comments: [],
     };
 
-    onPostCreated(newPost);
+    setIsSubmitting(true);
+    try {
+      const res = await runCommand('forum.managePost', {
+        action: 'create',
+        id: postId,
+        title: fallbackPost.title,
+        content: fallbackPost.content,
+        category: newCategory,
+        tags: finalTags,
+        authorEmail: fallbackPost.authorEmail,
+        authorName: fallbackPost.authorName,
+        authorTitle: fallbackPost.authorTitle,
+        authorRole: fallbackPost.authorRole,
+        authorAvatarUrl: fallbackPost.authorAvatarUrl,
+        department: fallbackPost.department,
+        createdAt: nowIso,
+        imageUrl: fallbackPost.imageUrl,
+        attachmentFileName: fallbackPost.attachmentFileName,
+        attachmentFileSize: fallbackPost.attachmentFileSize,
+        attachmentUrl: fallbackPost.attachmentUrl,
+        linkUrl: fallbackPost.linkUrl,
+        linkLabel: fallbackPost.linkLabel,
+        skipVisual: true,
+        skipNavigate: true,
+      });
 
-    // Reset Form
-    setNewTitle('');
-    setNewContent('');
-    setNewTags([]);
-    setTagInput('');
-    setShowAttachFile(false);
-    setAttachedFileName('');
-    setAttachedFileSize('');
-    setAttachedFileUrl('');
-    setShowAttachImage(false);
-    setImageUrl('');
-    setShowAttachLink(false);
-    setLinkUrl('');
-    setLinkLabel('');
-    onClose();
+      if (!res.ok) {
+        onShowToast('error', 'Không thể đăng bài', res.error || 'Lỗi lưu bài viết lên máy chủ.');
+        return;
+      }
 
-    onShowToast('success', 'Đã đăng thảo luận', 'Chủ đề của Thầy/Cô đã được đưa lên Diễn đàn.');
+      const createdPost: ForumPost = {
+        ...fallbackPost,
+        ...(res.data?.createdPost || {}),
+        comments: Array.isArray(res.data?.createdPost?.comments) ? res.data.createdPost.comments : [],
+      };
+      onPostCreated(createdPost);
+
+      // Reset Form
+      resetComposerFields();
+      onClose();
+
+      onShowToast('success', 'Đã đăng thảo luận', 'Chủ đề của Thầy/Cô đã được đưa lên Diễn đàn.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -479,10 +570,10 @@ export const ForumComposerModal: React.FC<ForumComposerModalProps> = ({
             <button
               type="submit"
               data-testid="forum-post-submit"
-              disabled={!newTitle.trim() || !newContent.trim() || isUploadingFile}
+              disabled={!newTitle.trim() || !newContent.trim() || isUploadingFile || isSubmitting}
               className="px-4 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-semibold rounded-lg text-xs shadow-2xs transition-colors cursor-pointer"
             >
-              {isUploadingFile ? 'Đang tải tệp...' : 'Đăng chủ đề'}
+              {isUploadingFile ? 'Đang tải tệp...' : isSubmitting ? 'Đang đăng...' : 'Đăng chủ đề'}
             </button>
           </div>
         </div>

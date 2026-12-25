@@ -10,6 +10,7 @@ import { CopilotHeader } from './copilot/CopilotHeader';
 import { CopilotMessageList } from './copilot/CopilotMessageList';
 import { CopilotInputBar } from './copilot/CopilotInputBar';
 import { buildRecoveryWakePrompt, ProactiveHelpNudge, QuantaIncidentReport } from '../services/quantaRecoveryBus';
+import { QuantaTreeRunner } from '../services/quantaTreeRunner';
 import { ModuleMaintenanceNotice } from './common/ModuleMaintenanceNotice';
 
 export type { ChatAttachment } from './copilot/types';
@@ -52,6 +53,7 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
 
   const { fabElementRef, snapSide, isCurrentlyDragging, fabStyle, handlePointerDown } =
     useDraggableFab({
+      currentScreen,
       onOpenChat: () => {
         setIsOpen(true);
         setIsMinimized(false);
@@ -131,6 +133,7 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
     handlePatchQuestion,
     handleImportExam,
     handleAutoGenerateExam,
+    handleSelectDisambiguation,
     processStructuredOrFallbackActions,
   } = useCopilotActions({
     currentScreen,
@@ -141,6 +144,7 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
     activeQuestion,
     messages,
     setMessages,
+    handleSendMessage,
     onNavigate,
     onGenerateSuccess,
     onUpdateQuestion,
@@ -167,6 +171,12 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
     }
     messagesEndRef.current?.scrollIntoView({ behavior, block: 'end' });
   }, []);
+
+  useEffect(() => {
+    if (isOpen) {
+      void QuantaTreeRunner.preloadMap();
+    }
+  }, [isOpen]);
 
   useEffect(() => {
     if (isOpen && !isMinimized) {
@@ -419,6 +429,7 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
                 onAutoGenerateExam={handleAutoGenerateExam}
                 onPatchQuestion={handlePatchQuestion}
                 onImportExam={handleImportExam}
+                onSelectDisambiguation={handleSelectDisambiguation}
               />
 
               <CopilotInputBar

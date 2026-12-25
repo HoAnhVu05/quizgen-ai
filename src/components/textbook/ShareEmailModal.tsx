@@ -17,10 +17,9 @@ import {
 } from 'lucide-react';
 import { TextbookFile, UserProfile } from '../../types';
 import apiClient from '../../services/apiClient';
+import { runCommand } from '../../services/quantaCommandRegistry';
 import { normalizeAllowlistedAscii } from '../../utils/safeStorageValue';
 import {
-  serializeForServer,
-  ForumPost,
   getCleanChatName,
   removeVietnameseTones,
 } from '../forum/forumTypesAndData';
@@ -231,18 +230,11 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
       }
       setIsSending(true);
       try {
-        const now = new Date();
-        const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
         const results = await Promise.allSettled(
-          selectedGroupIds.map(async (gid, idx) => {
-            const msgPayload = {
-              id: `msg-${Date.now()}-${idx}`,
-              senderEmail: currentUser?.email || 'lecturer@quizgen.ai',
-              senderName: currentUser?.fullName || 'Giảng viên',
-              senderTitle: currentUser?.department || currentUser?.academicTitle || 'Giảng viên',
-              avatarColor: 'bg-teal-600',
-              text: qgroupNote.trim() || `Chia sẻ giáo trình: ${selectedBook.name}`,
-              timestamp: timeStr,
+          selectedGroupIds.map(async (gid) => {
+            const cmdRes = await runCommand('qgroup.sendMessage', {
+              targetId: gid,
+              message: qgroupNote.trim() || `Chia sẻ giáo trình: ${selectedBook.name}`,
               attachment: {
                 type: 'textbook',
                 id: selectedBook.id,
@@ -251,13 +243,15 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
                 totalPages: selectedBook.totalPages,
                 authorName: selectedBook.authorName || currentUser?.fullName || 'Giảng viên',
               },
-            };
-            const res = await apiClient.fetch(`${API_BASE}/documents/qgroups/${encodeURIComponent(gid)}/messages`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(msgPayload),
+              senderEmail: currentUser?.email || 'lecturer@quizgen.ai',
+              senderName: currentUser?.fullName || 'Giảng viên',
+              senderTitle: currentUser?.department || currentUser?.academicTitle || 'Giảng viên',
+              visualSteps: [],
+              skipVisual: true,
+              skipNavigate: true,
+              silentSync: true,
             });
-            if (!res.ok) throw new Error(`Lỗi gửi tới ${gid}`);
+            if (!cmdRes.ok) throw new Error(cmdRes.error || `Lỗi gửi tới ${gid}`);
             return gid;
           })
         );
@@ -288,9 +282,12 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
     if (shareChannel === 'forum') {
       setIsSending(true);
       try {
-        const newPost: ForumPost = {
+        const postTitle = forumTitle.trim() || `Chia sẻ giáo trình: ${selectedBook.name}`;
+        const cmdRes = await runCommand('forum.managePost', {
+          action: 'create',
           id: `post-tb-${Date.now()}`,
-          title: forumTitle.trim() || `Chia sẻ giáo trình: ${selectedBook.name}`,
+          title: postTitle,
+          preserveTitle: true,
           authorEmail: currentUser?.email || '',
           authorName: currentUser?.fullName || 'Giảng viên UTH',
           authorAvatarUrl: currentUser?.avatarUrl || '',
@@ -304,16 +301,12 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
           attachmentFileName: selectedBook.name,
           attachmentFileSize: selectedBook.size,
           attachmentUrl: `${API_BASE}/documents/documents/${selectedBook.id}/download`,
-          likes: 0,
-          comments: [],
-        };
-        const res = await apiClient.fetch(`${API_BASE}/documents/forum/posts`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(serializeForServer(newPost)),
+          skipVisual: true,
+          skipNavigate: true,
+          silentSync: true,
         });
-        if (!res.ok) throw new Error('Không thể đăng bài lên Diễn đàn.');
-        onShowToast?.('success', 'Đã đăng lên Diễn đàn', `Bài viết "${newPost.title}" kèm giáo trình đã được đăng tải.`);
+        if (!cmdRes.ok) throw new Error(cmdRes.error || 'Không thể đăng bài lên Diễn đàn.');
+        onShowToast?.('success', 'Đã đăng lên Diễn đàn', `Bài viết "${postTitle}" kèm giáo trình đã được đăng tải.`);
         onClose();
       } catch (err: any) {
         onShowToast?.('error', 'Lỗi đăng Diễn đàn', err?.message || 'Vui lòng thử lại.');

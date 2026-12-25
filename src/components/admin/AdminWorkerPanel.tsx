@@ -124,20 +124,26 @@ export const AdminWorkerPanel: React.FC<AdminWorkerPanelProps> = ({ onShowToast 
     setAttemptsDraft(null);
   }, []);
 
-  const loadStatus = useCallback(async () => {
-    setLoading(true);
+  const loadStatus = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const data = await apiClient.get<WorkerClusterResponse>('/documents/worker/admin/status');
       setCluster(data);
     } catch {
       // Quietly handle initial load if gateway doesn't expose yet in offline test
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     void loadStatus();
+    const timer = window.setInterval(() => {
+      void loadStatus(true);
+    }, 4000);
+    return () => {
+      window.clearInterval(timer);
+    };
   }, [loadStatus]);
 
   useEffect(() => {

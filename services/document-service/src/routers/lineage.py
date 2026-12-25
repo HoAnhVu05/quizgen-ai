@@ -50,7 +50,11 @@ def _serialize_version(d: DocumentDB, caller_uid: Optional[str]) -> Dict[str, An
     }
 
 
-@router.get("/{document_id}/versions")
+@router.get(
+    "/{document_id}/versions",
+    tags=["quanta_tool"],
+    description="Lấy cây phiên bản (Đời sách) nối chung với giáo trình hiện tại.",
+)
 @router.get("/documents/{document_id}/versions")
 def list_document_versions(
     document_id: str,

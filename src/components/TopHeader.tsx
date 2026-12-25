@@ -32,6 +32,7 @@ import {
   Palette,
 } from 'lucide-react';
 import { ScreenId, UserProfile, UserRole, UserSubscriptionInfo } from '../types';
+import { runCommand } from '../services/quantaCommandRegistry';
 
 interface TopHeaderProps {
   currentScreen: ScreenId;
@@ -92,7 +93,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   unreadQGroupCount,
   studentTab = 'overview',
 }) => {
-  const { currentTheme, activeThemeId, showParticles, toggleParticles } = useTheme();
+  const { currentTheme, activeThemeId, showParticles } = useTheme();
   const isAdmin = currentUser?.role === 'admin';
   const isStudent = currentUser?.role === 'student';
   const isAdminScreen = currentScreen === 'admin_portal';
@@ -881,7 +882,15 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               <button
                 type="button"
                 data-testid="topheader-particle-toggle-btn"
-                onClick={toggleParticles}
+                onClick={() => {
+                  const nextVal = !showParticles;
+                  void runCommand('account.manage', {
+                    action: 'toggle_particles',
+                    enabled: nextVal,
+                    skipVisual: true,
+                    skipNavigate: true,
+                  });
+                }}
                 className={`hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-2xs cursor-pointer ${
                   showParticles
                     ? activeThemeId === 'spring'

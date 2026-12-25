@@ -51,13 +51,27 @@ export interface ImportExamActionData {
 
 export interface PatchQuestionActionData {
   questionId: string;
+  questionIndex?: number;
+  autoExecute?: boolean;
   diffSummary?: string;
   patch: {
     question?: string;
+    questionText?: string;
+    questionType?: string;
+    answerMode?: string;
+    points?: number;
+    sectionTitle?: string;
     options?: { id: string; label?: string; text: string }[];
     correctAnswerId?: string;
+    shortAnswer?: string;
+    sampleAnswer?: string;
+    essayRubric?: any;
+    statements?: any[];
+    matchingPairs?: any[];
+    answerLines?: number;
     explanation?: string;
     bloomLevel?: string;
+    hasFormula?: boolean;
   };
 }
 
@@ -98,8 +112,21 @@ export interface ExportDocxActionData {
   source?: string;
 }
 
+export interface DisambiguationChoiceItem {
+  id: string;
+  label: string;
+  subtitle?: string;
+}
+
+export interface DisambiguationChoicesActionData {
+  sessionId?: string;
+  session_id?: string;
+  prompt?: string;
+  choices?: DisambiguationChoiceItem[];
+}
+
 export interface QuantaAction {
-  type: 'support_ticket' | 'exam_blueprint' | 'navigate' | 'patch_question' | 'import_exam' | 'export_docx' | 'virtual_hands' | 'DISPLAY_METRIC_CARD' | 'metric_card' | 'workflow_live' | string;
+  type: 'support_ticket' | 'exam_blueprint' | 'navigate' | 'patch_question' | 'import_exam' | 'export_docx' | 'virtual_hands' | 'confirmation_required' | 'disambiguation_choices' | 'DISPLAY_METRIC_CARD' | 'metric_card' | 'workflow_live' | string;
   data: any;
 }
 
@@ -111,6 +138,7 @@ interface QuantaMarkdownRendererProps {
   onAutoGenerateExam?: (blueprint: ExamBlueprintActionData) => void;
   onPatchQuestion?: (patchData: PatchQuestionActionData) => Promise<boolean> | void;
   onImportExam?: (data: ImportExamActionData, targetScreen?: ScreenId) => Promise<boolean> | void;
+  onSelectDisambiguation?: (sessionId: string, choiceId: string, label: string) => void;
 }
 
 /**
@@ -269,17 +297,21 @@ const SupportTicketCard: React.FC<{
     setIsSubmitting(true);
     setSentFileCount(files.length);
     try {
+      let ok = false;
       if (onSubmitTicket) {
-        await onSubmitTicket({
+        const res = await onSubmitTicket({
           ...data,
           title: editableTitle.trim() || data.title,
           description: `${editableDesc.trim() || data.description}${note.trim() ? ` (Ghi chú: ${note.trim()})` : ''}`,
           files,
         });
+        ok = res !== false;
       }
-      setIsSent(true);
+      if (ok) {
+        setIsSent(true);
+      }
     } catch {
-      setIsSent(true);
+      // Giữ nguyên biểu mẫu chưa gửi để người dùng có thể thử lại.
     } finally {
       setIsSubmitting(false);
     }
@@ -692,7 +724,7 @@ const QuestionPatchCard: React.FC<{
   onPatchQuestion?: (data: PatchQuestionActionData) => Promise<boolean> | void;
 }> = ({ data, onPatchQuestion }) => {
   const [isApplying, setIsApplying] = useState(false);
-  const [isApplied, setIsApplied] = useState(false);
+  const [isApplied, setIsApplied] = useState(Boolean(data?.autoExecute));
 
   const handleApply = async () => {
     setIsApplying(true);
@@ -1093,27 +1125,51 @@ const CodeBlock: React.FC<{ code: string; language?: string }> = ({ code, langua
   );
 };
 
-// ── Resilient JSON Repair Helper ────────────────────────────────────────────
-const repairAndParseJson = (rawStr: string): any => {
-  if (!rawStr || !rawStr.trim()) return {};
-  const trimmed = rawStr.trim();
-  try {
-    return JSON.parse(trimmed);
-  } catch {
-    // Sửa trailing comma và backslash LaTeX chưa escape
-    const noTrailing = trimmed.replace(/,\s*([}\]])/g, '$1');
-    try {
-      return JSON.parse(noTrailing);
-    } catch {
-      try {
-        const escaped = noTrailing.replace(/([^\\])\\(?!["\\/bfnrtu])/g, '$1\\\\');
-        return JSON.parse(escaped);
-      } catch (e) {
-        console.warn('Lỗi parse Quanta action JSON:', e);
-        return {};
-      }
-    }
-  }
+const DisambiguationChoicesCard: React.FC<{
+  data: DisambiguationChoicesActionData;
+  onSelectDisambiguation?: (sessionId: string, choiceId: string, label: string) => void;
+}> = ({ data, onSelectDisambiguation }) => {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const choices = Array.isArray(data?.choices) ? data.choices : [];
+  const sessionId = String(data?.sessionId || data?.session_id || '').trim();
+  if (choices.length === 0) return null;
+
+  return (
+    <div className="my-2.5 p-3 rounded-xl bg-teal-50/70 border border-teal-200/80 space-y-2">
+      <div className="text-[11px] font-bold text-teal-900">
+        {data?.prompt || 'Vui lòng chọn mục chính xác để Quanta tiếp tục:'}
+      </div>
+      <div className="flex flex-col gap-1.5">
+        {choices.map((choice, idx) => {
+          const isChosen = selectedId === choice.id;
+          return (
+            <button
+              key={choice.id || idx}
+              type="button"
+              data-testid={`markdown-disambiguation-choice-btn-${idx}`}
+              disabled={Boolean(selectedId)}
+              onClick={() => {
+                setSelectedId(choice.id);
+                onSelectDisambiguation?.(sessionId, choice.id, choice.label);
+              }}
+              className={`w-full text-left px-3 py-2 rounded-lg border text-xs transition-all cursor-pointer disabled:cursor-default ${
+                isChosen
+                  ? 'bg-teal-600 text-white border-teal-600 font-semibold'
+                  : 'bg-white hover:bg-teal-50 text-slate-800 border-slate-200 hover:border-teal-400 disabled:opacity-60'
+              }`}
+            >
+              <div className="font-semibold">{choice.label}</div>
+              {choice.subtitle && (
+                <div className={`text-[10px] mt-0.5 ${isChosen ? 'text-teal-100' : 'text-slate-500'}`}>
+                  {choice.subtitle}
+                </div>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
 };
 
 // ── Main Quanta Markdown Renderer ───────────────────────────────────────────
@@ -1125,6 +1181,7 @@ export const QuantaMarkdownRenderer: React.FC<QuantaMarkdownRendererProps> = ({
   onAutoGenerateExam,
   onPatchQuestion,
   onImportExam,
+  onSelectDisambiguation,
 }) => {
   const renderActionCard = (actionType: string, parsedData: any, key: string) => {
     if (actionType === 'support_ticket') {
@@ -1183,10 +1240,19 @@ export const QuantaMarkdownRenderer: React.FC<QuantaMarkdownRendererProps> = ({
     if (actionType === 'workflow_live' || actionType === 'WORKFLOW_STEP') {
       return <QuantaWorkflowStepCard key={key} data={parsedData} />;
     }
+    if (actionType === 'disambiguation_choices') {
+      return (
+        <DisambiguationChoicesCard
+          key={key}
+          data={parsedData}
+          onSelectDisambiguation={onSelectDisambiguation}
+        />
+      );
+    }
     return null;
   };
 
-  // Tách Action Blocks (ưu tiên structuredActions từ API, fallback parse markdown ```action:...```)
+  // Tách Action Blocks từ structuredActions (chuẩn JSON có cấu trúc từ API)
   const { actionElements, markdownText } = useMemo(() => {
     const actions: React.ReactNode[] = [];
     if (Array.isArray(structuredActions) && structuredActions.length > 0) {
@@ -1234,41 +1300,57 @@ export const QuantaMarkdownRenderer: React.FC<QuantaMarkdownRendererProps> = ({
             </span>
           </div>
         );
+
+        const externalLinks = vhActs
+          .map((a) => {
+            const d = a?.data || {};
+            const p = d.payload || {};
+            const rawUrl = String(p.href || d.href || '').trim();
+            if (!rawUrl) return null;
+            try {
+              const parsed = new URL(rawUrl);
+              if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+              return {
+                href: parsed.toString(),
+                label: String(d.intentSummary || p.targetName || d.targetName || parsed.hostname).trim(),
+              };
+            } catch {
+              return null;
+            }
+          })
+          .filter((item): item is { href: string; label: string } => Boolean(item));
+
+        if (externalLinks.length > 0) {
+          actions.push(
+            <div key="structured-vh-links" className="my-1.5 flex flex-wrap gap-1.5">
+              {externalLinks.map((lnk, lIdx) => (
+                <a
+                  key={`vh-ext-${lIdx}-${lnk.href}`}
+                  data-testid="markdown-vh-external-link"
+                  href={lnk.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white hover:bg-teal-50 border border-teal-200 text-teal-700 text-[11px] font-semibold shadow-sm transition-colors"
+                >
+                  <ExternalLink className="w-3 h-3 shrink-0" />
+                  <span>Mở trực tiếp: {lnk.label}</span>
+                </a>
+              ))}
+            </div>
+          );
+        }
       }
     }
 
     if (!content) return { actionElements: actions, markdownText: '' };
 
     // Chuẩn hóa \[...\] -> $$...$$ và \(...\) -> $...$
-    let normalizedContent = content
+    const normalizedContent = content
       .replace(/\\\[([\s\S]*?)\\\]/g, (_, m) => `$$${m}$$`)
       .replace(/\\\(([\s\S]*?)\\\)/g, (_, m) => `$${m}$`);
 
-    const actionRegex =
-      /```action:(support_ticket|exam_blueprint|navigate|patch_question|import_exam|export_docx|virtual_hands|DISPLAY_METRIC_CARD|metric_card|workflow_live|WORKFLOW_STEP)\s*([\s\S]*?)```/g;
-    let cleanText = normalizedContent;
-    let match: RegExpExecArray | null;
-
-    let index = 0;
-    while ((match = actionRegex.exec(normalizedContent)) !== null) {
-      if (!structuredActions || structuredActions.length === 0) {
-        const actionType = match[1];
-        const parsedData = repairAndParseJson(match[2]);
-        const el = renderActionCard(actionType, parsedData, `action-${index}`);
-        if (el) actions.push(el);
-      }
-      cleanText = cleanText.replace(match[0], '');
-      index++;
-    }
-
-    // Ẩn khối ```action:... đang stream dở (chưa có dấu đóng ```) để giao diện mượt
-    cleanText = cleanText.replace(
-      /```action:(support_ticket|exam_blueprint|navigate|patch_question|import_exam|export_docx|virtual_hands|DISPLAY_METRIC_CARD|metric_card|workflow_live|WORKFLOW_STEP)[\s\S]*$/g,
-      ''
-    );
-
-    return { actionElements: actions, markdownText: cleanText.trim() };
-  }, [content, structuredActions, onNavigate, onSubmitTicket, onAutoGenerateExam, onPatchQuestion, onImportExam]);
+    return { actionElements: actions, markdownText: normalizedContent.trim() };
+  }, [content, structuredActions, onNavigate, onSubmitTicket, onAutoGenerateExam, onPatchQuestion, onImportExam, onSelectDisambiguation]);
 
   // Render các khối dòng của Markdown
   const renderedBlocks = useMemo(() => {

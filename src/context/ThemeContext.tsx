@@ -2,6 +2,9 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { SystemThemeId, ThemeConfig, SYSTEM_THEMES } from '../types/theme';
 import { apiClient, API_BASE } from '../services/apiClient';
 import { DEFAULT_SHOWCASE_SLIDES, ShowcaseSlideConfig } from '../data/defaultShowcaseSlides';
+import { hydrateUserPreferencesFromServer, pushUserPreferencesToServer } from '../utils/userPreferencesSync';
+import { hydrateNotificationPrefsFromServer } from '../utils/notificationPrefs';
+import { QuantaDOMOperator } from '../services/quantaDOMOperator';
 
 interface ThemeContextValue {
   currentTheme: ThemeConfig;
@@ -421,8 +424,53 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       } catch {
         // ignore
       }
+      pushUserPreferencesToServer({ showParticles: next });
       return next;
     });
+  }, []);
+
+  const hasHydratedPrefsRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    let active = true;
+    const tryHydratePreferences = async () => {
+      if (hasHydratedPrefsRef.current || !apiClient.getAccessToken()) return;
+      hasHydratedPrefsRef.current = true;
+      const prefs = await hydrateUserPreferencesFromServer();
+      if (!active || !prefs) return;
+      if (typeof prefs.showParticles === 'boolean') {
+        setShowParticles(prefs.showParticles);
+        try {
+          localStorage.setItem(STORAGE_PARTICLES_KEY, String(prefs.showParticles));
+        } catch {}
+      }
+      if (typeof prefs.visualMode === 'boolean') {
+        QuantaDOMOperator.setVisualMode(prefs.visualMode, { fromHydration: true });
+      }
+      if (prefs.mutedGroups || prefs.pinnedGroups) {
+        hydrateNotificationPrefsFromServer(prefs.mutedGroups, prefs.pinnedGroups);
+      }
+    };
+
+    const handleTokensUpdated = () => {
+      void tryHydratePreferences();
+    };
+    const handleAuthCleared = () => {
+      hasHydratedPrefsRef.current = false;
+    };
+
+    void tryHydratePreferences();
+    window.addEventListener('quizgen:auth-tokens-updated', handleTokensUpdated);
+    window.addEventListener('quizgen:auth-cleared', handleAuthCleared);
+    window.addEventListener('quizgen:auth-expired', handleAuthCleared);
+    window.addEventListener('quizgen:auth-revoked', handleAuthCleared);
+    return () => {
+      active = false;
+      window.removeEventListener('quizgen:auth-tokens-updated', handleTokensUpdated);
+      window.removeEventListener('quizgen:auth-cleared', handleAuthCleared);
+      window.removeEventListener('quizgen:auth-expired', handleAuthCleared);
+      window.removeEventListener('quizgen:auth-revoked', handleAuthCleared);
+    };
   }, []);
 
   useEffect(() => {
@@ -433,11 +481,18 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         try {
           localStorage.setItem(STORAGE_PARTICLES_KEY, String(next));
         } catch {}
+        if (!detail?.fromHydration) {
+          pushUserPreferencesToServer({ showParticles: next });
+        }
         return next;
       });
     };
     window.addEventListener('quanta:set-particles', handleQuantaParticles);
-    return () => window.removeEventListener('quanta:set-particles', handleQuantaParticles);
+    window.addEventListener('quanta:toggle-particles', handleQuantaParticles);
+    return () => {
+      window.removeEventListener('quanta:set-particles', handleQuantaParticles);
+      window.removeEventListener('quanta:toggle-particles', handleQuantaParticles);
+    };
   }, []);
 
   return (

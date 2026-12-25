@@ -181,7 +181,11 @@ def _resolve_quarantine_file(doc: DocumentDB) -> Optional[Path]:
     return None
 
 
-@router.get("/upload-guard-status")
+@router.get(
+    "/upload-guard-status",
+    tags=["quanta_tool"],
+    description="Xem trạng thái hạn mức và bộ lọc bảo vệ tải lên giáo trình của giảng viên.",
+)
 @router.get("/documents/upload-guard-status")
 def read_upload_guard_status(
     user_id: str = Depends(get_current_user_id),

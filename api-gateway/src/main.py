@@ -333,7 +333,7 @@ def get_shared_proxy_client() -> httpx.AsyncClient:
     global _shared_proxy_client
     if _shared_proxy_client is None or _shared_proxy_client.is_closed:
         _shared_proxy_client = httpx.AsyncClient(
-            limits=httpx.Limits(max_connections=200, max_keepalive_connections=50, keepalive_expiry=30.0),
+            limits=httpx.Limits(max_connections=200, max_keepalive_connections=50, keepalive_expiry=4.0),
             timeout=httpx.Timeout(360.0, connect=10.0),
             follow_redirects=True,
         )
@@ -542,15 +542,25 @@ async def proxy_request(service_url: str, path: str, request: Request, timeout: 
     await verify_and_inject_jwt_async(request, headers)
 
     req_timeout = httpx.Timeout(timeout, connect=10.0, write=timeout, read=timeout, pool=30.0)
+    can_retry_stale = request.method.upper() in ("GET", "HEAD") and not is_multipart_upload
+    max_attempts = 2 if can_retry_stale else 1
     try:
-        req = client.build_request(
-            method=request.method,
-            url=url,
-            headers=headers,
-            content=body,
-            timeout=req_timeout,
-        )
-        res = await client.send(req)
+        res = None
+        for attempt in range(max_attempts):
+            req = client.build_request(
+                method=request.method,
+                url=url,
+                headers=headers,
+                content=body,
+                timeout=req_timeout,
+            )
+            try:
+                res = await client.send(req)
+                break
+            except (httpx.RemoteProtocolError, httpx.ConnectError):
+                if attempt + 1 >= max_attempts:
+                    raise
+        assert res is not None
         filtered_headers = {
             k: v for k, v in res.headers.items()
             if k.lower() not in _HOP_BY_HOP_HEADERS

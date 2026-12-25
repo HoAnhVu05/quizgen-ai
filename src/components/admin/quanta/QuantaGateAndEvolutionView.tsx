@@ -16,31 +16,46 @@ interface QuantaGateViewProps {
 }
 
 export const QuantaReleaseGateView: React.FC<QuantaGateViewProps> = ({ gate }) => {
-  const isPassed = (gate?.overallStatus || 'PASSED') === 'PASSED';
+  const status = gate?.overallStatus || 'PASSED';
+  const isPassed = status === 'PASSED';
+  const isPassedWithStale = status === 'PASSED_WITH_STALE';
+  const bannerClasses = isPassed
+    ? 'bg-emerald-50/70 border-emerald-200'
+    : isPassedWithStale
+    ? 'bg-amber-50/70 border-amber-200'
+    : 'bg-rose-50/70 border-rose-200';
+  const badgeClasses = isPassed
+    ? 'bg-emerald-600 text-white border-emerald-700'
+    : isPassedWithStale
+    ? 'bg-amber-500 text-white border-amber-600'
+    : 'bg-rose-600 text-white border-rose-700';
+  const headingLabel = isPassed
+    ? 'ĐẠT CHUẨN PHÁT HÀNH'
+    : isPassedWithStale
+    ? `ĐẠT CỔNG TỰ ĐỘNG (CÒN ${gate?.staleChecksCount ?? 0} MỤC CŨ STALE)`
+    : 'BỊ CHẶN';
   return (
     <div className="space-y-4">
-      <div className={`rounded-2xl border p-5 flex flex-wrap items-center justify-between gap-4 ${
-        isPassed ? 'bg-emerald-50/70 border-emerald-200' : 'bg-rose-50/70 border-rose-200'
-      }`}>
+      <div className={`rounded-2xl border p-5 flex flex-wrap items-center justify-between gap-4 ${bannerClasses}`}>
         <div className="flex items-center gap-3">
           {isPassed ? (
             <ShieldCheck className="w-8 h-8 text-emerald-600 shrink-0" />
+          ) : isPassedWithStale ? (
+            <ShieldAlert className="w-8 h-8 text-amber-600 shrink-0" />
           ) : (
             <ShieldAlert className="w-8 h-8 text-rose-600 shrink-0" />
           )}
           <div>
             <h3 className="text-sm font-extrabold text-slate-900">
-              Bài Test Kiểm Duyệt Trước Deploy ({gate?.gateVersion || 'v2.0'}): {isPassed ? 'ĐẠT CHUẨN PHÁT HÀNH' : 'BỊ CHẶN'}
+              Bài Test Kiểm Duyệt Trước Deploy ({gate?.gateVersion || 'v2.0'}): {headingLabel}
             </h3>
             <p className="text-xs text-slate-600 mt-0.5">
               Lần kiểm định gần nhất: {gate?.executedAt || 'N/A'} • Số ca lỗi thực tế đã đóng băng (Frozen Gate): <strong>{gate?.frozenCasesCount || 0}</strong>
             </p>
           </div>
         </div>
-        <span className={`px-3 py-1 rounded-full text-xs font-extrabold border ${
-          isPassed ? 'bg-emerald-600 text-white border-emerald-700' : 'bg-rose-600 text-white border-rose-700'
-        }`}>
-          {gate?.overallStatus || 'PASSED'}
+        <span className={`px-3 py-1 rounded-full text-xs font-extrabold border ${badgeClasses}`}>
+          {status}
         </span>
       </div>
 
@@ -53,10 +68,11 @@ export const QuantaReleaseGateView: React.FC<QuantaGateViewProps> = ({ gate }) =
         <div className="divide-y divide-slate-100">
           {(gate?.checks || []).map((chk) => {
             const ok = chk.status === 'PASSED';
+            const isStale = chk.status === 'STALE' || chk.status === 'NOT_RUN';
             return (
               <div key={chk.id} className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
                 <div className="flex items-center gap-2.5">
-                  <CheckCircle2 className={`w-4 h-4 shrink-0 ${ok ? 'text-emerald-600' : 'text-rose-600'}`} />
+                  <CheckCircle2 className={`w-4 h-4 shrink-0 ${ok ? 'text-emerald-600' : isStale ? 'text-amber-500' : 'text-rose-600'}`} />
                   <div>
                     <div className="font-bold text-slate-800">{chk.name}</div>
                     <div className="text-[11px] text-slate-400">Ngưỡng yêu cầu: {chk.target}</div>
@@ -65,7 +81,11 @@ export const QuantaReleaseGateView: React.FC<QuantaGateViewProps> = ({ gate }) =
                 <div className="flex items-center gap-3">
                   <span className="font-semibold text-slate-700">{chk.value}</span>
                   <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                    ok ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'
+                    ok
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      : isStale
+                      ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                      : 'bg-rose-50 text-rose-700 border border-rose-200'
                   }`}>
                     {chk.status}
                   </span>

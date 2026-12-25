@@ -8,7 +8,8 @@ import {
   X,
   Trash2,
 } from 'lucide-react';
-import { resolveImageUrl, resolveApiUrl } from '../../services/apiClient';
+import { resolveImageUrl } from '../../services/apiClient';
+import { runCommand } from '../../services/quantaCommandRegistry';
 import { DiagramStudioModal } from '../DiagramStudioModal';
 import { TextbookSnipperModal } from '../TextbookSnipperModal';
 
@@ -57,18 +58,16 @@ export const QuestionMediaEditor: React.FC<QuestionMediaEditorProps> = ({
 
   const uploadLocalImageFile = async (file: File) => {
     try {
-      const formData = new FormData();
-      formData.append('file', file);
-      const res = await fetch(resolveApiUrl('/api/v1/documents/questions/upload-image'), {
-        method: 'POST',
-        body: formData,
+      const cmdRes = await runCommand('exam.review', {
+        action: 'upload_image',
+        file,
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
       });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.imageUrl) {
-          onImageChange(data.imageUrl, true, imageCaption);
-          return;
-        }
+      if (cmdRes.ok && cmdRes.data?.imageUrl) {
+        onImageChange(cmdRes.data.imageUrl, true, imageCaption);
+        return;
       }
     } catch (err) {
       console.warn('Lỗi tải ảnh lên máy chủ, dùng Data URL:', err);
@@ -131,7 +130,10 @@ export const QuestionMediaEditor: React.FC<QuestionMediaEditorProps> = ({
                     </div>
                   </button>
 
-                  <label className="w-full flex items-center gap-2.5 px-3 py-2 text-slate-700 hover:bg-slate-50 hover:text-slate-900 text-left cursor-pointer transition-colors font-medium">
+                  <label
+                    data-testid={`${testIdPrefix}-upload-label-${questionId}`}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 text-slate-700 hover:bg-slate-50 hover:text-slate-900 text-left cursor-pointer transition-colors font-medium"
+                  >
                     <Upload className="w-4 h-4 text-slate-500" />
                     <div>
                       <div className="font-semibold text-slate-800">Tải file ảnh từ máy</div>
@@ -243,7 +245,10 @@ export const QuestionMediaEditor: React.FC<QuestionMediaEditorProps> = ({
                   <Scissors className="w-3 h-3 text-slate-500" />
                   <span>Cắt từ sách</span>
                 </button>
-                <label className="px-2 py-0.5 rounded text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 cursor-pointer transition-colors flex items-center gap-1">
+                <label
+                  data-testid={`${testIdPrefix}-img-change-label-${questionId}`}
+                  className="px-2 py-0.5 rounded text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 cursor-pointer transition-colors flex items-center gap-1"
+                >
                   <Upload className="w-3 h-3 text-slate-500" />
                   <span>Đổi ảnh</span>
                   <input

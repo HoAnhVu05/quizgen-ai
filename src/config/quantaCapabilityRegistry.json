@@ -1,0 +1,3111 @@
+{
+  "version": "1.0.0",
+  "scope": "lecturer",
+  "description": "Sổ năng lực (Capability Registry) cho Web Giảng Viên Quanta AI. Không bao gồm Admin Portal và Cổng Sinh Viên.",
+  "uiVerbsRef": "src/config/quantaUIVerbs.json",
+  "closedGroups": [
+    "qgroup",
+    "exam_4step",
+    "community",
+    "account_support_shared"
+  ],
+  "groups": {
+    "qgroup": {
+      "batch": "dot5",
+      "nameVi": "Q-Group (Nhắn tin, Nhóm, Huddle)",
+      "screens": [
+        "qgroup"
+      ]
+    },
+    "exam_4step": {
+      "batch": "dot6",
+      "nameVi": "Sinh đề 4 bước (Giáo trình, Sinh đề, Duyệt, Kho đề)",
+      "screens": [
+        "upload",
+        "generate",
+        "review",
+        "bank"
+      ]
+    },
+    "community": {
+      "batch": "dot7",
+      "nameVi": "Diễn đàn & Lớp học tập",
+      "screens": [
+        "forum",
+        "study_groups"
+      ]
+    },
+    "account_support_shared": {
+      "batch": "dot8",
+      "nameVi": "Hỗ trợ, Tài khoản, Auth, Dashboard & Dùng chung (*)",
+      "screens": [
+        "support",
+        "login",
+        "register",
+        "dashboard",
+        "*"
+      ]
+    }
+  },
+  "capabilities": [
+    {
+      "capabilityId": "qgroup-open-room-and-star",
+      "group": "qgroup",
+      "nameVi": "Mở phòng chat Q-Group và đánh dấu sao",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "qgroup"
+          },
+          {
+            "verb": "wait_for",
+            "targetScreen": "qgroup",
+            "selector": "[data-testid=\"qgroup-sidebar\"]"
+          },
+          {
+            "verb": "select_item",
+            "targetScreen": "qgroup",
+            "targetName": "qgroup-conversation-item"
+          },
+          {
+            "verb": "wait_for",
+            "targetScreen": "qgroup",
+            "selector": "[data-testid=\"qgroup-chat-header\"]"
+          },
+          {
+            "verb": "click",
+            "targetScreen": "qgroup",
+            "targetName": "qgroup-header-star-btn"
+          }
+        ]
+      },
+      "params": {
+        "required": [
+          "targetGroupName"
+        ],
+        "optional": [
+          "targetGroupId"
+        ],
+        "schema": {
+          "targetGroupName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "samples": [
+              "A",
+              "__CAP_PW_QG__",
+              "Nhóm trao đổi học thuật giảng viên bộ môn kiểm thử biên độ dài tối đa"
+            ]
+          },
+          "targetGroupId": {
+            "type": "string",
+            "pattern": "^(qg|dm)-[a-zA-Z0-9_-]+$",
+            "samples": [
+              "qg-1",
+              "qg-cap-sample",
+              "dm-colleague-01"
+            ]
+          }
+        }
+      },
+      "preconditions": {
+        "startScreen": "dashboard",
+        "dataRequired": [
+          "Có ít nhất 1 phòng Q-Group tồn tại trong danh sách hội thoại của giảng viên"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Thanh tiêu đề chat-header-title hiển thị đúng tên phòng Q-Group đã chọn",
+          "Nút qgroup-header-star-btn được bấm thành công không báo lỗi"
+        ]
+      },
+      "risk": "write_reversible",
+      "requiresConfirm": false,
+      "elementIds": [
+        "qgroup-sidebar",
+        "qgroup-conversation-item",
+        "qgroup-chat-header",
+        "qgroup-header-star-btn"
+      ],
+      "verifiedByRunner": true
+    },
+    {
+      "capabilityId": "qgroup-search-conversations",
+      "group": "qgroup",
+      "nameVi": "Tìm kiếm và xóa bộ lọc hội thoại Q-Group",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "qgroup"
+          },
+          {
+            "verb": "wait_for",
+            "targetScreen": "qgroup",
+            "selector": "[data-testid=\"qgroup-search-input\"]"
+          },
+          {
+            "verb": "type",
+            "targetScreen": "qgroup",
+            "targetName": "qgroup-search-input"
+          },
+          {
+            "verb": "set_value",
+            "targetScreen": "qgroup",
+            "targetName": "qgroup-search-input"
+          }
+        ]
+      },
+      "params": {
+        "required": [
+          "query"
+        ],
+        "optional": [],
+        "schema": {
+          "query": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 100,
+            "samples": [
+              "",
+              "__CAP_PW_QG__",
+              "Tìm kiếm nhóm môn học dài kiểm thử giới hạn ô nhập Q-Group"
+            ]
+          }
+        }
+      },
+      "preconditions": {
+        "startScreen": "qgroup",
+        "dataRequired": [
+          "Đang mở màn hình Q-Group có ô tìm kiếm hiển thị"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Ô qgroup-search-input nhận đúng chuỗi sau lệnh type",
+          "Ô qgroup-search-input được cập nhật đúng giá trị sau lệnh set_value"
+        ]
+      },
+      "risk": "read",
+      "requiresConfirm": false,
+      "elementIds": [
+        "qgroup-search-input",
+        "qgroup-filter-all-btn"
+      ],
+      "verifiedByRunner": true
+    },
+    {
+      "capabilityId": "qgroup-send-message-backend",
+      "group": "qgroup",
+      "nameVi": "Gửi tin nhắn vào phòng Q-Group qua Backend",
+      "path": {
+        "kind": "backend_tool",
+        "tool": "qgroup.sendMessage",
+        "defaultArgs": {}
+      },
+      "params": {
+        "required": [
+          "targetId",
+          "message"
+        ],
+        "optional": [
+          "targetName"
+        ],
+        "schema": {
+          "targetId": {
+            "type": "string",
+            "pattern": "^(qg|dm)-[a-zA-Z0-9_-]+$",
+            "samples": [
+              "qg-1",
+              "qg-cap-test",
+              "dm-colleague-01"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "samples": [
+              "OK",
+              "Thông báo lịch họp bộ môn tuần này.",
+              "Nội dung dài kiểm thử biên tối đa của tin nhắn học thuật trên hệ thống Q-Group."
+            ]
+          }
+        }
+      },
+      "preconditions": {
+        "startScreen": "*",
+        "dataRequired": [
+          "Phòng Q-Group đích tồn tại và giảng viên là thành viên"
+        ]
+      },
+      "expected": {
+        "dbChecks": [
+          "Bản ghi tin nhắn mới xuất hiện trong social.qgroups"
+        ],
+        "uiChecks": [
+          "Danh sách tin nhắn đồng bộ mà không mở modal thừa"
+        ]
+      },
+      "risk": "write_reversible",
+      "requiresConfirm": false,
+      "elementIds": [
+        "qgroup-composer-message-input",
+        "qgroup-composer-send-btn"
+      ],
+      "verifiedByRunner": true
+    },
+    {
+      "capabilityId": "qgroup-dissolve-group-backend",
+      "group": "qgroup",
+      "nameVi": "Giải tán nhóm Q-Group vĩnh viễn",
+      "path": {
+        "kind": "backend_tool",
+        "tool": "qgroup.group",
+        "defaultArgs": {
+          "action": "dissolve"
+        }
+      },
+      "params": {
+        "required": [
+          "groupId"
+        ],
+        "optional": [
+          "groupName"
+        ],
+        "schema": {
+          "groupId": {
+            "type": "string",
+            "pattern": "^qg-[a-zA-Z0-9_-]+$",
+            "samples": [
+              "qg-test-min",
+              "qg-cap-mid",
+              "qg-test-dissolve-boundary-001"
+            ]
+          }
+        }
+      },
+      "preconditions": {
+        "startScreen": "*",
+        "dataRequired": [
+          "Giảng viên là chủ sở hữu nhóm Q-Group cần giải tán"
+        ]
+      },
+      "expected": {
+        "dbChecks": [
+          "Nhóm bị xóa khỏi social.qgroups chỉ sau khi người dùng xác nhận"
+        ],
+        "uiChecks": [
+          "Phải bật hộp thoại xác nhận trước khi thực thi"
+        ]
+      },
+      "risk": "write_irreversible",
+      "requiresConfirm": true,
+      "elementIds": [
+        "qgroup-menu-disband-group-btn",
+        "qgroup-settings-disband-btn"
+      ],
+      "verifiedByRunner": true
+    },
+    {
+      "capabilityId": "chain-upload-to-qgroup-select",
+      "group": "qgroup",
+      "nameVi": "Chuỗi liên màn hình: Từ Giáo trình sang Q-Group chọn phòng và đánh dấu sao",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "qgroup"
+          },
+          {
+            "verb": "select_item",
+            "targetScreen": "qgroup",
+            "targetName": "qgroup-conversation-item"
+          },
+          {
+            "verb": "click",
+            "targetScreen": "qgroup",
+            "targetName": "qgroup-header-star-btn"
+          }
+        ]
+      },
+      "params": {
+        "required": [
+          "targetGroupName"
+        ],
+        "optional": [],
+        "schema": {
+          "targetGroupName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "samples": [
+              "A",
+              "__CAP_PW_QG__",
+              "Phòng Q-Group liên màn hình độ dài mẫu kiểm thử"
+            ]
+          }
+        }
+      },
+      "preconditions": {
+        "startScreen": "upload",
+        "dataRequired": [
+          "Bắt đầu ở màn hình upload và có phòng Q-Group đích"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Chuyển màn hình upload -> qgroup cập nhật active_screen, không báo UI_ELEMENT_OFF_SCREEN",
+          "Chọn đúng phòng đích và bấm qgroup-header-star-btn thành công"
+        ]
+      },
+      "risk": "write_reversible",
+      "requiresConfirm": false,
+      "elementIds": [
+        "qgroup-conversation-item",
+        "qgroup-header-star-btn"
+      ],
+      "verifiedByRunner": true
+    },
+    {
+      "capabilityId": "qgroup-chat-header-controls",
+      "group": "qgroup",
+      "nameVi": "Thanh tiêu đề phòng chat Q-Group (ghim sao, tắt tiếng, sao chép mã, Huddle)",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "qgroup"
+          }
+        ]
+      },
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "qgroup",
+        "dataRequired": [
+          "Phòng dữ liệu test __CAP_PW_* trong PostgreSQL"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Runner Playwright xác nhận trực tiếp 7 phần tử trong vùng qgroup.chat_header"
+        ]
+      },
+      "risk": "write_reversible",
+      "requiresConfirm": false,
+      "elementIds": [
+        "chat-header-menu",
+        "chat-header-title",
+        "qgroup-header-add-member-btn",
+        "qgroup-header-copy-code-btn",
+        "qgroup-header-huddle-btn",
+        "qgroup-header-mobile-back-btn",
+        "qgroup-header-mute-btn"
+      ],
+      "verifiedByRunner": true
+    },
+    {
+      "capabilityId": "qgroup-stream-pinned-and-audio",
+      "group": "qgroup",
+      "nameVi": "Thanh tin nhắn ghim và trình phát tin nhắn thoại trong Q-Group",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "qgroup"
+          }
+        ]
+      },
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "qgroup",
+        "dataRequired": [
+          "Phòng dữ liệu test __CAP_PW_* trong PostgreSQL"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Runner Playwright xác nhận trực tiếp 8 phần tử trong vùng qgroup.chat_stream"
+        ]
+      },
+      "risk": "read",
+      "requiresConfirm": false,
+      "elementIds": [
+        "audio-player-download-btn",
+        "audio-player-seek-input",
+        "audio-player-speed-btn",
+        "audio-player-toggle-btn",
+        "qgroup-att-download-file-item-btn",
+        "qgroup-pinned-jump-btn",
+        "qgroup-pinned-next-btn",
+        "qgroup-pinned-unpin-btn",
+        "qgroup-welcome-view-profile-btn"
+      ],
+      "verifiedByRunner": true
+    },
+    {
+      "capabilityId": "qgroup-composer-messaging-voice",
+      "group": "qgroup",
+      "nameVi": "Khung soạn tin nhắn, emoji, đính kèm tệp và ghi âm voice Q-Group",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "qgroup"
+          }
+        ]
+      },
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "qgroup",
+        "dataRequired": [
+          "Phòng dữ liệu test __CAP_PW_* trong PostgreSQL"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Runner Playwright xác nhận trực tiếp 9 phần tử trong vùng qgroup.composer"
+        ]
+      },
+      "risk": "write_reversible",
+      "requiresConfirm": false,
+      "elementIds": [
+        "qgroup-composer-attach-file-btn",
+        "qgroup-composer-cancel-recording-btn",
+        "qgroup-composer-cancel-reply-btn",
+        "qgroup-composer-cycle-mic-btn",
+        "qgroup-composer-emoji-btn",
+        "qgroup-composer-file-input",
+        "qgroup-composer-mention-btn",
+        "qgroup-composer-record-btn",
+        "qgroup-composer-send-recording-btn",
+        "qgroup-composer-textbook-btn"
+      ],
+      "verifiedByRunner": true
+    },
+    {
+      "capabilityId": "qgroup-confirm-modal-action",
+      "group": "qgroup",
+      "nameVi": "Hộp thoại xác nhận thao tác nguy hiểm (giải tán kênh test)",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "qgroup"
+          }
+        ]
+      },
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "qgroup",
+        "dataRequired": [
+          "Phòng dữ liệu test __CAP_PW_* trong PostgreSQL"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Runner Playwright xác nhận trực tiếp 1 phần tử trong vùng qgroup.confirm_modal"
+        ]
+      },
+      "risk": "write_irreversible",
+      "requiresConfirm": true,
+      "elementIds": [
+        "confirm-modal-btn",
+        "qgroup-confirm-cancel-btn"
+      ],
+      "verifiedByRunner": true
+    },
+    {
+      "capabilityId": "qgroup-create-join-group-modal",
+      "group": "qgroup",
+      "nameVi": "Hộp thoại tạo kênh chuyên môn mới và nhập mã tham gia",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "qgroup"
+          }
+        ]
+      },
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "qgroup",
+        "dataRequired": [
+          "Phòng dữ liệu test __CAP_PW_* trong PostgreSQL"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Runner Playwright xác nhận trực tiếp 12 phần tử trong vùng qgroup.create_group_modal"
+        ]
+      },
+      "risk": "write_reversible",
+      "requiresConfirm": false,
+      "elementIds": [
+        "qgroup-create-clear-member-search-btn",
+        "qgroup-create-clear-members-btn",
+        "qgroup-create-dept-input",
+        "qgroup-create-desc-input",
+        "qgroup-create-lookedup-add-btn",
+        "qgroup-create-lookedup-deselect-btn",
+        "qgroup-create-member-search-input",
+        "qgroup-create-modal-cancel-btn",
+        "qgroup-create-modal-close-btn",
+        "qgroup-create-name-input",
+        "qgroup-create-submit-btn",
+        "qgroup-create-tab-create-btn",
+        "qgroup-create-tab-join-btn",
+        "qgroup-join-code-input",
+        "qgroup-join-submit-btn"
+      ],
+      "verifiedByRunner": true
+    },
+    {
+      "capabilityId": "qgroup-channel-details-modal",
+      "group": "qgroup",
+      "nameVi": "Hộp thoại xem và sửa thông tin chi tiết kênh Q-Group",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "qgroup"
+          }
+        ]
+      },
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "qgroup",
+        "dataRequired": [
+          "Phòng dữ liệu test __CAP_PW_* trong PostgreSQL"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Runner Playwright xác nhận trực tiếp 12 phần tử trong vùng qgroup.details_modal"
+        ]
+      },
+      "risk": "write_reversible",
+      "requiresConfirm": false,
+      "elementIds": [
+        "qgroup-details-add-lookedup-btn",
+        "qgroup-details-close-btn",
+        "qgroup-details-code-input",
+        "qgroup-details-copy-code-btn",
+        "qgroup-details-delete-dm-btn",
+        "qgroup-details-dept-input",
+        "qgroup-details-desc-input",
+        "qgroup-details-disband-btn",
+        "qgroup-details-invite-btn",
+        "qgroup-details-invite-email-input",
+        "qgroup-details-leave-btn",
+        "qgroup-details-name-input",
+        "qgroup-details-owner-input",
+        "qgroup-details-policy-select",
+        "qgroup-details-quick-invite-btn",
+        "qgroup-details-save-btn",
+        "qgroup-details-tab-about-btn",
+        "qgroup-details-tab-members-btn",
+        "qgroup-details-unfriend-btn"
+      ],
+      "verifiedByRunner": true
+    },
+    {
+      "capabilityId": "qgroup-direct-add-member-modal",
+      "group": "qgroup",
+      "nameVi": "Hộp thoại thêm thành viên trực tiếp vào kênh Q-Group",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "qgroup"
+          }
+        ]
+      },
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "qgroup",
+        "dataRequired": [
+          "Phòng dữ liệu test __CAP_PW_* trong PostgreSQL"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Runner Playwright xác nhận trực tiếp 4 phần tử trong vùng qgroup.direct_add_modal"
+        ]
+      },
+      "risk": "write_reversible",
+      "requiresConfirm": false,
+      "elementIds": [
+        "qgroup-direct-add-batch-add-btn",
+        "qgroup-direct-add-batch-invite-btn",
+        "qgroup-direct-add-cancel-btn",
+        "qgroup-direct-add-clear-search-btn",
+        "qgroup-direct-add-clear-selected-btn",
+        "qgroup-direct-add-close-btn",
+        "qgroup-direct-add-lookedup-add-now-btn",
+        "qgroup-direct-add-lookedup-deselect-btn",
+        "qgroup-direct-add-lookedup-invite-btn",
+        "qgroup-direct-add-lookedup-queue-btn",
+        "qgroup-direct-add-search-input"
+      ],
+      "verifiedByRunner": true
+    },
+    {
+      "capabilityId": "qgroup-emoji-picker-controls",
+      "group": "qgroup",
+      "nameVi": "Bảng chọn biểu tượng cảm xúc Slack Emoji trong Q-Group",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "qgroup"
+          }
+        ]
+      },
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "qgroup",
+        "dataRequired": [
+          "Phòng dữ liệu test __CAP_PW_* trong PostgreSQL"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Runner Playwright xác nhận trực tiếp 11 phần tử trong vùng qgroup.emoji_picker"
+        ]
+      },
+      "risk": "read",
+      "requiresConfirm": false,
+      "elementIds": [
+        "emoji-picker-cat-activities-btn",
+        "emoji-picker-cat-flags-btn",
+        "emoji-picker-cat-food-btn",
+        "emoji-picker-cat-frequently-btn",
+        "emoji-picker-cat-nature-btn",
+        "emoji-picker-cat-objects-btn",
+        "emoji-picker-cat-people-btn",
+        "emoji-picker-cat-smileys-btn",
+        "emoji-picker-cat-symbols-btn",
+        "emoji-picker-clear-search-btn",
+        "emoji-picker-search-input"
+      ],
+      "verifiedByRunner": true
+    },
+    {
+      "capabilityId": "qgroup-friend-search-modal",
+      "group": "qgroup",
+      "nameVi": "Hộp thoại tìm kiếm và kết bạn đồng nghiệp",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "qgroup"
+          }
+        ]
+      },
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "qgroup",
+        "dataRequired": [
+          "Phòng dữ liệu test __CAP_PW_* trong PostgreSQL"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Runner Playwright xác nhận trực tiếp 4 phần tử trong vùng qgroup.friend_modal"
+        ]
+      },
+      "risk": "write_reversible",
+      "requiresConfirm": false,
+      "elementIds": [
+        "qgroup-friend-batch-send-btn",
+        "qgroup-friend-clear-search-btn",
+        "qgroup-friend-clear-selected-btn",
+        "qgroup-friend-lookedup-accept-btn",
+        "qgroup-friend-lookedup-add-btn",
+        "qgroup-friend-lookedup-deselect-btn",
+        "qgroup-friend-lookedup-queue-btn",
+        "qgroup-friend-modal-cancel-btn",
+        "qgroup-friend-modal-close-btn",
+        "qgroup-friend-search-input"
+      ],
+      "verifiedByRunner": true
+    },
+    {
+      "capabilityId": "qgroup-header-menu-actions",
+      "group": "qgroup",
+      "nameVi": "Menu tùy chọn 3 chấm trong phòng chat Q-Group",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "qgroup"
+          }
+        ]
+      },
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "qgroup",
+        "dataRequired": [
+          "Phòng dữ liệu test __CAP_PW_* trong PostgreSQL"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Runner Playwright xác nhận trực tiếp 13 phần tử trong vùng qgroup.header_menu"
+        ]
+      },
+      "risk": "write_reversible",
+      "requiresConfirm": false,
+      "elementIds": [
+        "chat-header-leave-btn",
+        "chat-header-unfriend-btn",
+        "group-invite-cancel-btn",
+        "group-invite-close-btn",
+        "group-invite-join-btn",
+        "group-invite-link-modal",
+        "qgroup-menu-channel-settings-btn",
+        "qgroup-menu-copy-code-btn",
+        "qgroup-menu-delete-dm-btn",
+        "qgroup-menu-details-btn",
+        "qgroup-menu-disband-group-btn",
+        "qgroup-menu-hide-group-btn",
+        "qgroup-menu-huddle-btn",
+        "qgroup-menu-mute-btn",
+        "qgroup-menu-pin-btn",
+        "qgroup-menu-share-link-btn",
+        "qgroup-menu-shared-media-btn",
+        "qgroup-menu-study-announcements-btn",
+        "qgroup-menu-transfer-owner-btn"
+      ],
+      "verifiedByRunner": true
+    },
+    {
+      "capabilityId": "qgroup-huddle-call-controls",
+      "group": "qgroup",
+      "nameVi": "Hộp thoại gọi Huddle: tắt mic, chọn micro, thu nhỏ và rời phòng",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "qgroup"
+          }
+        ]
+      },
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "qgroup",
+        "dataRequired": [
+          "Phòng dữ liệu test __CAP_PW_* trong PostgreSQL"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Runner Playwright xác nhận trực tiếp 4 phần tử trong vùng qgroup.huddle_call_modal"
+        ]
+      },
+      "risk": "write_reversible",
+      "requiresConfirm": false,
+      "elementIds": [
+        "qgroup-huddle-leave-btn",
+        "qgroup-huddle-mic-select",
+        "qgroup-huddle-minimize-btn",
+        "qgroup-huddle-toggle-mute-btn"
+      ],
+      "verifiedByRunner": true
+    },
+    {
+      "capabilityId": "qgroup-huddle-mini-bar-controls",
+      "group": "qgroup",
+      "nameVi": "Thanh Huddle thu nhỏ: tắt mic và phóng to",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "qgroup"
+          }
+        ]
+      },
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "qgroup",
+        "dataRequired": [
+          "Phòng dữ liệu test __CAP_PW_* trong PostgreSQL"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Runner Playwright xác nhận trực tiếp 2 phần tử trong vùng qgroup.huddle_mini_bar"
+        ]
+      },
+      "risk": "write_reversible",
+      "requiresConfirm": false,
+      "elementIds": [
+        "qgroup-huddle-mini-expand-btn",
+        "qgroup-huddle-mini-leave-btn",
+        "qgroup-huddle-mini-mute-btn"
+      ],
+      "verifiedByRunner": true
+    },
+    {
+      "capabilityId": "qgroup-invitations-panel-tabs",
+      "group": "qgroup",
+      "nameVi": "Bảng quản lý lời mời đã nhận, đã gửi và đã chấp nhận",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "qgroup"
+          }
+        ]
+      },
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "qgroup",
+        "dataRequired": [
+          "Phòng dữ liệu test __CAP_PW_* trong PostgreSQL"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Runner Playwright xác nhận trực tiếp 4 phần tử trong vùng qgroup.invitations_panel"
+        ]
+      },
+      "risk": "read",
+      "requiresConfirm": false,
+      "elementIds": [
+        "qgroup-invite-back-btn",
+        "qgroup-invite-tab-accepted-btn",
+        "qgroup-invite-tab-received-btn",
+        "qgroup-invite-tab-sent-btn"
+      ],
+      "verifiedByRunner": true
+    },
+    {
+      "capabilityId": "qgroup-media-lightbox-controls",
+      "group": "qgroup",
+      "nameVi": "Hộp thoại xem ảnh phóng to, xoay và tải xuống trong Q-Group",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "qgroup"
+          }
+        ]
+      },
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "qgroup",
+        "dataRequired": [
+          "Phòng dữ liệu test __CAP_PW_* trong PostgreSQL"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Runner Playwright xác nhận trực tiếp 8 phần tử trong vùng qgroup.lightbox_modal"
+        ]
+      },
+      "risk": "read",
+      "requiresConfirm": false,
+      "elementIds": [
+        "qgroup-lightbox-back-btn",
+        "qgroup-lightbox-bottom-close-btn",
+        "qgroup-lightbox-download-btn",
+        "qgroup-lightbox-reset-btn",
+        "qgroup-lightbox-rotate-btn",
+        "qgroup-lightbox-top-close-btn",
+        "qgroup-lightbox-zoom-in-btn",
+        "qgroup-lightbox-zoom-out-btn"
+      ],
+      "verifiedByRunner": true
+    },
+    {
+      "capabilityId": "qgroup-shared-media-drawer",
+      "group": "qgroup",
+      "nameVi": "Ngăn kéo Kho lưu trữ phương tiện, tệp, liên kết và giáo trình",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "qgroup"
+          }
+        ]
+      },
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "qgroup",
+        "dataRequired": [
+          "Phòng dữ liệu test __CAP_PW_* trong PostgreSQL"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Runner Playwright xác nhận trực tiếp 6 phần tử trong vùng qgroup.shared_media_drawer"
+        ]
+      },
+      "risk": "read",
+      "requiresConfirm": false,
+      "elementIds": [
+        "qgroup-media-drawer-close-btn",
+        "qgroup-media-drawer-search-input",
+        "qgroup-media-drawer-tab-files-btn",
+        "qgroup-media-drawer-tab-links-btn",
+        "qgroup-media-drawer-tab-media-btn",
+        "qgroup-media-drawer-tab-textbooks-btn"
+      ],
+      "verifiedByRunner": true
+    },
+    {
+      "capabilityId": "qgroup-sidebar-controls",
+      "group": "qgroup",
+      "nameVi": "Điều khiển danh sách kênh, bộ lọc và thu gọn Q-Group",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "qgroup"
+          }
+        ]
+      },
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "qgroup",
+        "dataRequired": [
+          "Phòng dữ liệu test __CAP_PW_* trong PostgreSQL"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Runner Playwright xác nhận trực tiếp 39 phần tử trong vùng qgroup.sidebar"
+        ]
+      },
+      "risk": "read",
+      "requiresConfirm": false,
+      "elementIds": [
+        "qgroup-add-friend-btn",
+        "qgroup-create-group-btn",
+        "qgroup-filter-invitations-btn",
+        "qgroup-filter-unread-btn",
+        "qgroup-header-create-study-btn",
+        "qgroup-header-study-history-btn",
+        "qgroup-sidebar-add-dm-btn",
+        "qgroup-sidebar-create-channel-btn",
+        "qgroup-sidebar-create-study-btn",
+        "qgroup-sidebar-study-archive-toggle-btn",
+        "qgroup-sidebar-study-item-btn",
+        "qgroup-sidebar-study-sort-select",
+        "qgroup-sidebar-toggle-channels-btn",
+        "qgroup-sidebar-toggle-dms-btn",
+        "qgroup-sidebar-toggle-study-btn",
+        "study-history-add-exam-btn",
+        "study-history-close-btn",
+        "study-history-filter-all-btn",
+        "study-history-filter-mock_exam-btn",
+        "study-history-filter-practice-btn",
+        "study-history-modal",
+        "study-history-quick-cancel-btn",
+        "study-history-quick-close-input",
+        "study-history-quick-count-select",
+        "study-history-quick-doc-select",
+        "study-history-quick-duration-input",
+        "study-history-quick-essay-mode-select",
+        "study-history-quick-exam-select",
+        "study-history-quick-max-attempts-input",
+        "study-history-quick-mode-select",
+        "study-history-quick-open-input",
+        "study-history-quick-policy-select",
+        "study-history-quick-prompt-textarea",
+        "study-history-quick-shuffle-opt-checkbox",
+        "study-history-quick-shuffle-q-checkbox",
+        "study-history-quick-submit-btn",
+        "study-history-quick-tab-ai-btn",
+        "study-history-quick-tab-bank-btn",
+        "study-history-quick-title-input"
+      ],
+      "verifiedByRunner": true
+    },
+    {
+      "capabilityId": "qgroup-study-announcements-tab-controls",
+      "group": "qgroup",
+      "nameVi": "Tab đăng thông báo ghim lên lớp học tập",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "qgroup"
+          }
+        ]
+      },
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "qgroup",
+        "dataRequired": [
+          "Phòng dữ liệu test __CAP_PW_* trong PostgreSQL"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Runner Playwright xác nhận trực tiếp 3 phần tử trong vùng qgroup.study_announcements"
+        ]
+      },
+      "risk": "write_reversible",
+      "requiresConfirm": false,
+      "elementIds": [
+        "qgroup-study-ann-content-textarea",
+        "qgroup-study-ann-submit-btn",
+        "qgroup-study-ann-title-input"
+      ],
+      "verifiedByRunner": true
+    },
+    {
+      "capabilityId": "qgroup-study-create-modal-controls",
+      "group": "qgroup",
+      "nameVi": "Hộp thoại tạo lớp học tập HS/SV và tab đồng giảng viên",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "qgroup"
+          }
+        ]
+      },
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "qgroup",
+        "dataRequired": [
+          "Phòng dữ liệu test __CAP_PW_* trong PostgreSQL"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Runner Playwright xác nhận trực tiếp 10 phần tử trong vùng qgroup.study_create_modal"
+        ]
+      },
+      "risk": "write_reversible",
+      "requiresConfirm": false,
+      "elementIds": [
+        "qgroup-study-create-desc-textarea",
+        "qgroup-study-create-name-input",
+        "qgroup-study-create-policy-select",
+        "qgroup-study-create-public-checkbox",
+        "qgroup-study-create-semester-input",
+        "qgroup-study-create-subject-input",
+        "qgroup-study-create-submit-btn",
+        "qgroup-study-join-co-code-input",
+        "qgroup-study-join-co-submit-btn",
+        "qgroup-study-modal",
+        "qgroup-study-modal-cancel-btn",
+        "qgroup-study-modal-close-btn",
+        "qgroup-study-tab-create-btn",
+        "qgroup-study-tab-join-co-btn"
+      ],
+      "verifiedByRunner": true
+    },
+    {
+      "capabilityId": "qgroup-study-members-tab-controls",
+      "group": "qgroup",
+      "nameVi": "Tab quản lý và mời thành viên lớp học tập",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "qgroup"
+          }
+        ]
+      },
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "qgroup",
+        "dataRequired": [
+          "Phòng dữ liệu test __CAP_PW_* trong PostgreSQL"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Runner Playwright xác nhận trực tiếp 2 phần tử trong vùng qgroup.study_members"
+        ]
+      },
+      "risk": "write_reversible",
+      "requiresConfirm": false,
+      "elementIds": [
+        "qgroup-study-member-approve-all-btn",
+        "qgroup-study-member-invite-email-input",
+        "qgroup-study-member-invite-submit-btn",
+        "qgroup-study-member-approve-btn",
+        "qgroup-study-member-reject-btn"
+      ],
+      "verifiedByRunner": true
+    },
+    {
+      "capabilityId": "qgroup-study-settings-modal-controls",
+      "group": "qgroup",
+      "nameVi": "Hộp thoại cài đặt lớp học tập (thông tin, chính sách, ghim, lưu trữ)",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "qgroup"
+          }
+        ]
+      },
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "qgroup",
+        "dataRequired": [
+          "Phòng dữ liệu test __CAP_PW_* trong PostgreSQL"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Runner Playwright xác nhận trực tiếp 19 phần tử trong vùng qgroup.study_settings_modal"
+        ]
+      },
+      "risk": "write_reversible",
+      "requiresConfirm": false,
+      "elementIds": [
+        "qgroup-study-settings-archive-btn",
+        "qgroup-study-settings-close-btn",
+        "qgroup-study-settings-code-input",
+        "qgroup-study-settings-copy-code-btn",
+        "qgroup-study-settings-copy-link-btn",
+        "qgroup-study-settings-delete-btn",
+        "qgroup-study-settings-desc-textarea",
+        "qgroup-study-settings-leave-btn",
+        "qgroup-study-settings-modal",
+        "qgroup-study-settings-name-input",
+        "qgroup-study-settings-pin-btn",
+        "qgroup-study-settings-policy-select",
+        "qgroup-study-settings-public-checkbox",
+        "qgroup-study-settings-regen-code-btn",
+        "qgroup-study-settings-save-btn",
+        "qgroup-study-settings-semester-input",
+        "qgroup-study-settings-subject-input",
+        "qgroup-study-settings-tab-about-btn",
+        "qgroup-study-settings-tab-announcements-btn",
+        "qgroup-study-settings-tab-members-btn"
+      ],
+      "verifiedByRunner": true
+    },
+    {
+      "capabilityId": "qgroup-textbook-picker-controls",
+      "group": "qgroup",
+      "nameVi": "Hộp thoại chọn và tìm kiếm giáo trình đính kèm vào Q-Group",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "qgroup"
+          }
+        ]
+      },
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "qgroup",
+        "dataRequired": [
+          "Phòng dữ liệu test __CAP_PW_* trong PostgreSQL"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Runner Playwright xác nhận trực tiếp 9 phần tử trong vùng qgroup.textbook_picker_modal"
+        ]
+      },
+      "risk": "read",
+      "requiresConfirm": false,
+      "elementIds": [
+        "qgroup-textbook-card-item",
+        "qgroup-textbook-clear-search-btn",
+        "qgroup-textbook-close-btn",
+        "qgroup-textbook-manage-btn",
+        "qgroup-textbook-refresh-btn",
+        "qgroup-textbook-search-input",
+        "qgroup-textbook-tab-all-btn",
+        "qgroup-textbook-tab-my-btn",
+        "qgroup-textbook-tab-shared-btn"
+      ],
+      "verifiedByRunner": true
+    },
+    {
+      "capabilityId": "chain-bank-to-forum-search",
+      "group": "community",
+      "nameVi": "Chuỗi liên màn hình: Từ Kho đề sang Diễn đàn và tìm kiếm bài viết",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "forum"
+          },
+          {
+            "verb": "wait_for",
+            "targetScreen": "forum",
+            "selector": "[data-testid=\"forum-main-feed\"]"
+          },
+          {
+            "verb": "type",
+            "targetScreen": "forum",
+            "targetName": "forum-search-input"
+          }
+        ]
+      },
+      "params": {
+        "required": [
+          "keyword"
+        ],
+        "optional": [],
+        "schema": {
+          "keyword": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "samples": [
+              "a",
+              "CAP_CHAIN_TEST",
+              "từ khóa tìm kiếm bài viết diễn đàn kiểm thử biên"
+            ]
+          }
+        }
+      },
+      "preconditions": {
+        "startScreen": "bank",
+        "dataRequired": [
+          "Bắt đầu ở màn hình Kho đề"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Hiển thị dòng thời gian forum-main-feed",
+          "Ô forum-search-input nhận đúng từ khóa tìm kiếm"
+        ]
+      },
+      "risk": "read",
+      "requiresConfirm": false,
+      "elementIds": [
+        "forum-main-feed",
+        "forum-search-input"
+      ],
+      "verifiedByRunner": true
+    },
+    {
+      "capabilityId": "qgroup-channel-settings-modal",
+      "group": "qgroup",
+      "nameVi": "Cài đặt kênh Q-Group (tên, mô tả, bộ môn, chính sách tham gia, chuyển chủ, giải tán)",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "qgroup"
+          }
+        ]
+      },
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "qgroup",
+        "dataRequired": [
+          "Phòng Q-Group thử nghiệm do giảng viên làm chủ sở hữu"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Mở được ChannelSettingsModal từ menu Cài đặt kênh và xác nhận đủ 10 điều khiển"
+        ]
+      },
+      "risk": "write_reversible",
+      "requiresConfirm": false,
+      "elementIds": [
+        "qgroup-settings-cancel-btn",
+        "qgroup-settings-close-btn",
+        "qgroup-settings-dept-input",
+        "qgroup-settings-desc-input",
+        "qgroup-settings-name-input",
+        "qgroup-settings-policy-approval-radio",
+        "qgroup-settings-policy-invite-radio",
+        "qgroup-settings-policy-open-radio",
+        "qgroup-settings-save-btn",
+        "qgroup-settings-transfer-owner-btn"
+      ],
+      "verifiedByRunner": true
+    },
+    {
+      "capabilityId": "qgroup-transfer-owner-modal",
+      "group": "qgroup",
+      "nameVi": "Chuyển quyền trưởng nhóm Q-Group (>= 2 thành viên giảng viên)",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "qgroup"
+          }
+        ]
+      },
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "qgroup",
+        "dataRequired": [
+          "Phòng Q-Group cô lập có >= 2 thành viên (@cap-pw.local)"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Mở TransferOwnerModal và xác nhận đủ 5 điều khiển chọn người nhận, rời kèm, giải tán, hủy/đóng"
+        ]
+      },
+      "risk": "write_irreversible",
+      "requiresConfirm": true,
+      "elementIds": [
+        "qgroup-transfer-also-leave-checkbox",
+        "qgroup-transfer-cancel-btn",
+        "qgroup-transfer-close-btn",
+        "qgroup-transfer-disband-btn",
+        "qgroup-transfer-submit-btn"
+      ],
+      "verifiedByRunner": true
+    },
+    {
+      "capabilityId": "qgroup-study-monitor-and-grading",
+      "group": "qgroup",
+      "nameVi": "Giám sát bài thi trực tuyến, cảnh báo SEB, lịch sử bài giao và chấm tự luận trong lớp học tập",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "qgroup"
+          }
+        ]
+      },
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "qgroup",
+        "dataRequired": [
+          "Lớp học tập cô lập __CAP_PW_SG__ kèm bài giao asg-cap-pw-1 và bài nộp att-cap-pw-1"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Runner xác nhận đủ 36 điều khiển ẩn/hiện phòng, giám sát trực tuyến, lọc/xem bài làm và chấm điểm tự luận"
+        ]
+      },
+      "risk": "write_reversible",
+      "requiresConfirm": false,
+      "elementIds": [
+        "attempt-review-back-btn",
+        "attempt-review-filter-select",
+        "attempt-review-manual-comment-input",
+        "attempt-review-manual-score-input",
+        "attempt-review-question-select",
+        "attempt-review-save-manual-grade-btn",
+        "attempt-review-section-select",
+        "lecturer-live-monitor-modal",
+        "lecturer-monitor-close-btn",
+        "qgroup-chat-analytics-assignment-btn",
+        "qgroup-chat-monitor-assignment-btn",
+        "qgroup-sidebar-toggle-hidden-btn",
+        "study-history-back-btn",
+        "study-history-class-scores-btn",
+        "study-history-export-pdf-btn",
+        "study-history-export-word-btn",
+        "study-history-manual-comment-input",
+        "study-history-manual-score-input",
+        "study-history-monitor-btn",
+        "study-history-review-filter-all-btn",
+        "study-history-review-filter-correct-btn",
+        "study-history-review-filter-essay-btn",
+        "study-history-review-filter-pending-btn",
+        "study-history-review-filter-wrong-btn",
+        "study-history-review-question-select",
+        "study-history-save-manual-grade-btn",
+        "study-history-toggle-close-btn",
+        "study-history-view-student-attempt-btn",
+        "study-inspect-export-pdf-btn",
+        "study-inspect-export-word-btn",
+        "study-inspect-refresh-btn",
+        "study-inspect-seb-view-attempt-btn",
+        "study-inspect-tab-overview-btn",
+        "study-inspect-tab-seb-btn",
+        "study-inspect-tab-submissions-btn",
+        "study-inspect-view-attempt-btn",
+        "qgroup-unhide-group-item-btn"
+      ],
+      "verifiedByRunner": true
+    },
+    {
+      "capabilityId": "cap-exam-upload",
+      "group": "exam_4step",
+      "nameVi": "Quản lý giáo trình & kho học liệu (Bước 1)",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "upload"
+          }
+        ]
+      },
+      "elementIds": [
+        "textbook-appeal-cancel-btn",
+        "textbook-appeal-close-btn",
+        "textbook-appeal-reason-input",
+        "textbook-header-qgroup-nav-btn",
+        "textbook-header-refresh-btn",
+        "textbook-header-tab-library-btn",
+        "textbook-header-tab-my-btn",
+        "textbook-inspect-close-btn",
+        "textbook-inspect-filter-input",
+        "textbook-inspect-footer-close-btn",
+        "textbook-inspect-modal",
+        "textbook-inspect-refresh-btn",
+        "textbook-inspect-view-original-btn",
+        "textbook-inspect-zoom-close-btn",
+        "textbook-inspect-zoom-img-item-btn",
+        "textbook-library-clear-filter-btn",
+        "textbook-library-faculty-filter",
+        "textbook-library-inspect-item-btn",
+        "textbook-library-lineage-item-btn",
+        "textbook-library-major-filter",
+        "textbook-library-report-item-btn",
+        "textbook-library-search-input",
+        "textbook-library-share-item-btn",
+        "textbook-library-university-filter",
+        "textbook-library-use-item-btn",
+        "textbook-library-view-original-item-btn",
+        "textbook-lineage-close-btn",
+        "textbook-lineage-note-input",
+        "textbook-lineage-preview-item-btn",
+        "textbook-lineage-set-default-item-btn",
+        "textbook-main-screen",
+        "textbook-my-appeal-item-btn",
+        "textbook-my-cancel-item-btn",
+        "textbook-my-delete-item-btn",
+        "textbook-my-inspect-item-btn",
+        "textbook-my-lineage-item-btn",
+        "textbook-my-major-filter",
+        "textbook-my-ocr-confirm-item-btn",
+        "textbook-my-retry-item-btn",
+        "textbook-my-rules-toggle-btn",
+        "textbook-my-scan-lang-select",
+        "textbook-my-search-input",
+        "textbook-my-share-email-item-btn",
+        "textbook-my-toggle-share-item-btn",
+        "textbook-my-university-filter",
+        "textbook-my-upload-dropzone",
+        "textbook-my-use-item-btn",
+        "textbook-my-view-original-item-btn",
+        "textbook-ocr-confirm-cancel-btn",
+        "textbook-report-cancel-btn",
+        "textbook-report-category-select",
+        "textbook-report-close-btn",
+        "textbook-report-page-input",
+        "textbook-report-reason-input",
+        "textbook-share-attach-checkbox",
+        "textbook-share-email-cancel-btn",
+        "textbook-share-email-close-btn",
+        "textbook-share-email-input",
+        "textbook-share-email-message-input",
+        "textbook-share-email-modal",
+        "textbook-share-forum-cat-btn",
+        "textbook-share-forum-content-input",
+        "textbook-share-forum-tag-add-btn",
+        "textbook-share-forum-tag-input",
+        "textbook-share-forum-tag-remove-btn",
+        "textbook-share-forum-title-input",
+        "textbook-share-qgroup-filter-all-btn",
+        "textbook-share-qgroup-filter-direct-btn",
+        "textbook-share-qgroup-filter-groups-btn",
+        "textbook-share-qgroup-message-input",
+        "textbook-share-qgroup-recipient-item",
+        "textbook-share-qgroup-search-input",
+        "textbook-share-qgroup-toggle-all-btn",
+        "textbook-share-tab-email-btn",
+        "textbook-share-tab-forum-btn",
+        "textbook-share-tab-qgroup-btn",
+        "textbook-appeal-submit-btn",
+        "textbook-dedup-cancel-btn",
+        "textbook-dedup-close-btn",
+        "textbook-dedup-modal",
+        "textbook-dedup-use-existing-btn",
+        "textbook-inspect-image-lightbox",
+        "textbook-inspect-load-more-btn",
+        "textbook-library-card-item",
+        "textbook-lineage-upload-btn",
+        "textbook-lineage-upload-input",
+        "textbook-lineage-use-item-btn",
+        "textbook-my-file-input",
+        "textbook-my-guard-banner",
+        "textbook-my-row-item",
+        "textbook-ocr-confirm-close-btn",
+        "textbook-ocr-confirm-proceed-btn",
+        "textbook-report-modal",
+        "textbook-report-submit-btn",
+        "textbook-share-email-submit-btn",
+        "textbook-upload-abort-btn"
+      ],
+      "verifiedByRunner": true,
+      "runnerCase": "exam_upload_suite",
+      "params": {
+        "required": [],
+        "optional": [
+          "docId"
+        ],
+        "schema": {
+          "docId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "samples": [
+              "doc-cap-pw-ready"
+            ]
+          }
+        }
+      },
+      "preconditions": {
+        "startScreen": "upload",
+        "dataRequired": [
+          "Có giáo trình mẫu __CAP_PW_* ở các trạng thái ready/ocr/flagged/error/extracting"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Tất cả modal xem trích đoạn, phả hệ, chia sẻ, OCR, khiếu nại, báo cáo mở/đóng sạch và hiển thị đúng data-doc-id"
+        ]
+      },
+      "risk": "write_reversible",
+      "requiresConfirm": false
+    },
+    {
+      "capabilityId": "cap-exam-generate",
+      "group": "exam_4step",
+      "nameVi": "Cấu hình sinh đề AI & lịch sử (Bước 2)",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "generate"
+          }
+        ]
+      },
+      "elementIds": [
+        "aigen-blueprint-add-section-btn",
+        "aigen-blueprint-balance-score-btn",
+        "aigen-blueprint-cancel-btn",
+        "aigen-blueprint-close-x-btn",
+        "aigen-blueprint-cloze-toggle-btn",
+        "aigen-blueprint-default-preset-btn",
+        "aigen-blueprint-duration-input",
+        "aigen-blueprint-modal",
+        "aigen-blueprint-numbering-continuous-btn",
+        "aigen-blueprint-numbering-restart-btn",
+        "aigen-blueprint-preset-item-btn",
+        "aigen-blueprint-save-btn",
+        "aigen-blueprint-sec-bloom-input",
+        "aigen-blueprint-sec-bloom-toggle-btn",
+        "aigen-blueprint-sec-count-input",
+        "aigen-blueprint-sec-down-btn",
+        "aigen-blueprint-sec-instruction-input",
+        "aigen-blueprint-sec-mode-btn",
+        "aigen-blueprint-sec-remove-btn",
+        "aigen-blueprint-sec-score-input",
+        "aigen-blueprint-sec-title-input",
+        "aigen-blueprint-sec-type-select",
+        "aigen-blueprint-sec-up-btn",
+        "aigen-blueprint-standard-paper-btn",
+        "aigen-blueprint-standard-thpt2025-btn",
+        "aigen-blueprint-standard-university-btn",
+        "aigen-blueprint-title-input",
+        "aigen-card-item",
+        "aigen-config-add-book-banner-btn",
+        "aigen-config-add-more-book-btn",
+        "aigen-config-balance-bloom-btn",
+        "aigen-config-bloom-input-mode-btn",
+        "aigen-config-bloom-nhanbiet-slider",
+        "aigen-config-bloom-phantich-slider",
+        "aigen-config-bloom-thonghieu-slider",
+        "aigen-config-bloom-vandung-slider",
+        "aigen-config-blueprint-bloom-fit-btn",
+        "aigen-config-blueprint-bloom-slider",
+        "aigen-config-blueprint-btn",
+        "aigen-config-chapter-item",
+        "aigen-config-chapter-search-input",
+        "aigen-config-choose-library-btn",
+        "aigen-config-default-bloom-input",
+        "aigen-config-default-bloom-preset-btn",
+        "aigen-config-group-toggle-btn",
+        "aigen-config-grouped-chapter-item",
+        "aigen-config-mode-bloom-btn",
+        "aigen-config-mode-blueprint-btn",
+        "aigen-config-remove-book-item-btn",
+        "aigen-config-single-bloom-mode-btn",
+        "aigen-config-single-bloom-pct-input",
+        "aigen-config-single-bloom-preset-btn",
+        "aigen-config-single-bloom-total-input",
+        "aigen-config-toggle-all-chapters-btn",
+        "aigen-config-upload-book-btn",
+        "aigen-config-view-original-btn",
+        "aigen-header-preset-cuoiky-btn",
+        "aigen-header-preset-giuaky-btn",
+        "aigen-header-preset-quiz15p-btn",
+        "aigen-header-tab-generate-btn",
+        "aigen-header-tab-history-btn",
+        "aigen-history-apply-btn",
+        "aigen-history-assign-btn",
+        "aigen-history-delete-btn",
+        "aigen-history-drawer",
+        "aigen-history-empty-start-btn",
+        "aigen-history-new-generate-btn",
+        "aigen-history-preview-apply-bank-btn",
+        "aigen-history-preview-apply-btn",
+        "aigen-history-preview-btn",
+        "aigen-history-preview-close-btn",
+        "aigen-history-preview-close-x-btn",
+        "aigen-history-preview-modal",
+        "aigen-history-preview-restore-btn",
+        "aigen-history-restore-btn",
+        "aigen-history-search-input",
+        "aigen-library-close-btn",
+        "aigen-library-close-x-btn",
+        "aigen-library-modal",
+        "aigen-library-search-input",
+        "aigen-library-select-book-btn",
+        "aigen-library-tab-my-btn",
+        "aigen-library-tab-shared-btn",
+        "aigen-library-upload-btn",
+        "aigen-progress-close-btn",
+        "aigen-progress-fallback-btn",
+        "aigen-progress-modal",
+        "aigen-progress-retry-btn",
+        "aigen-prompt-clear-btn",
+        "aigen-prompt-domain-option-btn",
+        "aigen-prompt-preset-chip-btn",
+        "aigen-prompt-textarea",
+        "assign-study-cancel-btn",
+        "assign-study-close-at-input",
+        "assign-study-close-btn",
+        "assign-study-duration-input",
+        "assign-study-essay-mode-select",
+        "assign-study-group-modal",
+        "assign-study-group-select",
+        "assign-study-mode-mock-btn",
+        "assign-study-mode-practice-btn",
+        "assign-study-open-at-input",
+        "assign-study-result-policy-select",
+        "assign-study-submit-btn",
+        "assign-study-title-input",
+        "generate-exam-start-btn"
+      ],
+      "verifiedByRunner": true,
+      "runnerCase": "exam_generate_suite",
+      "params": {
+        "required": [],
+        "optional": [
+          "questionCount",
+          "mcqCount",
+          "essayCount"
+        ],
+        "schema": {
+          "questionCount": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "samples": [
+              12
+            ]
+          }
+        }
+      },
+      "preconditions": {
+        "startScreen": "generate",
+        "dataRequired": [
+          "Có giáo trình sẵn sàng doc-cap-pw-ready và lịch sử sinh đề cô lập"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Cấu hình exam.generate đồng bộ đúng 12 và 4+6=10 trên UI; modal Thư viện, Blueprint, Lịch sử và Giao lớp hoạt động sạch"
+        ]
+      },
+      "risk": "write_reversible",
+      "requiresConfirm": false
+    },
+    {
+      "capabilityId": "cap-exam-review",
+      "group": "exam_4step",
+      "nameVi": "Duyệt & biên tập đa định dạng câu hỏi (Bước 3)",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "review"
+          }
+        ]
+      },
+      "elementIds": [
+        "diagram-caption-input",
+        "diagram-close-btn",
+        "diagram-studio-modal",
+        "diagram-tab-circuit-btn",
+        "diagram-tab-desmos-btn",
+        "diagram-tab-drawio-btn",
+        "diagram-tab-geogebra-btn",
+        "diagram-tab-molview-btn",
+        "latex-grid-item-btn",
+        "latex-panel-close-btn",
+        "latex-panel-toggle-btn",
+        "latex-pin-toggle-btn",
+        "latex-search-clear-btn",
+        "latex-search-input",
+        "latex-search-item-btn",
+        "latex-toolbar",
+        "review-batch-approve-btn",
+        "review-decision-approve-btn",
+        "review-decision-reject-btn",
+        "review-editor-amode-select",
+        "review-editor-attach-toggle-btn",
+        "review-editor-bloom-select",
+        "review-editor-cycle-bloom-btn",
+        "review-editor-diagram-studio-btn",
+        "review-editor-edit-btn",
+        "review-editor-explanation-textarea",
+        "review-editor-opt-correct-btn",
+        "review-editor-opt-text-input",
+        "review-editor-points-input",
+        "review-editor-qtype-select",
+        "review-editor-save-btn",
+        "review-editor-section-input",
+        "review-editor-snipper-btn",
+        "review-editor-stem-textarea",
+        "review-editor-url-btn",
+        "review-editor-url-close-btn",
+        "review-editor-url-input",
+        "review-evidence-fullscreen-split-btn",
+        "review-evidence-open-doc-btn",
+        "review-evidence-split-toggle-btn",
+        "review-filter-bloom-select",
+        "review-filter-part-all-btn",
+        "review-filter-part-omr-btn",
+        "review-filter-part-written-btn",
+        "review-filter-status-all-btn",
+        "review-filter-status-approved-btn",
+        "review-filter-status-pending-btn",
+        "review-filter-status-rejected-btn",
+        "review-list-item-btn",
+        "review-main-workspace",
+        "review-multitype-essay-sample-textarea",
+        "review-multitype-multi-text-input",
+        "review-multitype-multi-toggle-btn",
+        "review-multitype-passage-content-textarea",
+        "review-multitype-passage-title-input",
+        "review-multitype-rubric-score-input",
+        "review-multitype-rubric-step-input",
+        "review-multitype-short-answer-input",
+        "review-multitype-stmt-text-input",
+        "review-multitype-stmt-toggle-btn",
+        "review-proceed-export-btn",
+        "review-reader-page-go-btn",
+        "review-reader-page-input",
+        "review-reader-search-input",
+        "review-reader-tab-pdf-btn",
+        "review-reader-tab-text-btn",
+        "review-split-next-q-btn",
+        "review-split-prev-q-btn",
+        "snipper-caption-input",
+        "snipper-close-btn",
+        "snipper-doc-search-btn",
+        "snipper-doc-search-clear-btn",
+        "snipper-doc-search-input",
+        "snipper-modal",
+        "diagram-apply-btn",
+        "diagram-paste-clipboard-btn",
+        "diagram-upload-file-input",
+        "diagram-upload-file-label",
+        "latex-category-tab-btn",
+        "latex-quick-symbol-btn",
+        "review-audit-dismiss-btn",
+        "review-editor-change-image-input",
+        "review-editor-change-image-label",
+        "review-editor-edit-diagram-btn",
+        "review-editor-error-remove-btn",
+        "review-editor-error-studio-btn",
+        "review-editor-error-upload-btn",
+        "review-editor-image-caption-input",
+        "review-editor-image-zoom-img",
+        "review-editor-img-pos-range-input",
+        "review-editor-img-size-range-input",
+        "review-editor-img-size-reset-btn",
+        "review-editor-img-zoom-btn",
+        "review-editor-preview-zoom-btn",
+        "review-editor-remove-image-btn",
+        "review-editor-upload-image-input",
+        "review-empty-generate-btn",
+        "review-empty-load-sample-btn",
+        "review-filter-status-flagged-btn",
+        "review-generate-missing-btn",
+        "review-lines-dynamic-controls",
+        "review-multitype-match-left-input",
+        "review-multitype-match-right-input",
+        "review-multitype-multi-sample-textarea",
+        "review-reader-fullscreen-btn",
+        "review-reader-retry-pdf-btn",
+        "review-reader-switch-text-btn",
+        "review-split-jump-q-select",
+        "snipper-apply-btn",
+        "snipper-doc-select",
+        "snipper-doc-upload-fallback-btn",
+        "snipper-image-upload-input",
+        "snipper-image-upload-label",
+        "snipper-local-file-input",
+        "snipper-local-file-label",
+        "snipper-reopen-doc-btn"
+      ],
+      "verifiedByRunner": true,
+      "runnerCase": "exam_review_suite",
+      "params": {
+        "required": [],
+        "optional": [
+          "questionId"
+        ],
+        "schema": {
+          "questionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "samples": [
+              "q-cap-pw-mcq"
+            ]
+          }
+        }
+      },
+      "preconditions": {
+        "startScreen": "review",
+        "dataRequired": [
+          "Có bộ 7 câu hỏi đa định dạng cô lập trong phiên duyệt Bước 3"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Đổi loại câu hỏi SINGLE_CHOICE <-> ESSAY dọn sạch trường cũ; toàn bộ 7 dạng câu hỏi, LaTeX, Diagram Studio và Snipper hoạt động sạch"
+        ]
+      },
+      "risk": "write_reversible",
+      "requiresConfirm": false
+    },
+    {
+      "capabilityId": "cap-exam-bank",
+      "group": "exam_4step",
+      "nameVi": "Ngân hàng đề, trộn mã đề & xuất đề (Bước 4)",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "bank"
+          }
+        ]
+      },
+      "elementIds": [
+        "qbank-analytics-view",
+        "qbank-answer-key-view",
+        "qbank-answerkey-download-btn",
+        "qbank-detail-amode-select",
+        "qbank-detail-bloom-select",
+        "qbank-detail-close-btn",
+        "qbank-detail-close-x-btn",
+        "qbank-detail-copy-btn",
+        "qbank-detail-edit-btn",
+        "qbank-detail-explanation-textarea",
+        "qbank-detail-modal",
+        "qbank-detail-points-input",
+        "qbank-detail-qtype-select",
+        "qbank-detail-question-textarea",
+        "qbank-detail-save-btn",
+        "qbank-export-modal-answerkey-checkbox",
+        "qbank-export-modal-cancel-btn",
+        "qbank-export-modal-close-btn",
+        "qbank-export-modal-code-toggle-item-btn",
+        "qbank-export-modal-confirm-btn",
+        "qbank-export-modal-explanation-checkbox",
+        "qbank-export-modal-merge-single-btn",
+        "qbank-export-modal-merge-zip-btn",
+        "qbank-export-modal-omr-checkbox",
+        "qbank-export-modal-scope-all-btn",
+        "qbank-export-modal-scope-omr-btn",
+        "qbank-export-modal-scope-separate-btn",
+        "qbank-export-modal-scope-written-btn",
+        "qbank-export-modal-select-all-btn",
+        "qbank-export-modal-select-current-btn",
+        "qbank-header-add-code-btn",
+        "qbank-header-code-count-select",
+        "qbank-header-code-del-dynamic-btn",
+        "qbank-header-code-input-dynamic",
+        "qbank-header-download-key-btn",
+        "qbank-header-duration-input",
+        "qbank-header-duration-select",
+        "qbank-header-exam-title-input",
+        "qbank-header-export-docx-btn",
+        "qbank-header-export-pdf-btn",
+        "qbank-header-export-qti-btn",
+        "qbank-header-faculty-input",
+        "qbank-header-reshuffle-btn",
+        "qbank-header-saved-exams-btn",
+        "qbank-header-subject-input",
+        "qbank-header-tab-analytics-btn",
+        "qbank-header-tab-answer_key-btn",
+        "qbank-header-tab-preview_paper-btn",
+        "qbank-header-tab-question_list-btn",
+        "qbank-header-university-input",
+        "qbank-list-bloom-select",
+        "qbank-list-item-checkbox",
+        "qbank-list-item-detail-btn",
+        "qbank-list-item-detail-expanded-btn",
+        "qbank-list-item-toggle-btn",
+        "qbank-list-page-size-select",
+        "qbank-list-search-input",
+        "qbank-list-select-all-checkbox",
+        "qbank-list-subject-select",
+        "qbank-main-workspace",
+        "qbank-paper-preview-view",
+        "qbank-preview-add-question-btn",
+        "qbank-preview-code-btn",
+        "qbank-preview-delete-dynamic-btn",
+        "qbank-preview-edit-add-opt-btn",
+        "qbank-preview-edit-amode-select",
+        "qbank-preview-edit-bloom-select",
+        "qbank-preview-edit-cancel-btn",
+        "qbank-preview-edit-explanation-textarea",
+        "qbank-preview-edit-img-caption-input",
+        "qbank-preview-edit-opt-remove-btn",
+        "qbank-preview-edit-opt-text-input",
+        "qbank-preview-edit-points-input",
+        "qbank-preview-edit-qtype-select",
+        "qbank-preview-edit-start-btn",
+        "qbank-preview-edit-stem-textarea",
+        "qbank-preview-lang-toggle-btn",
+        "qbank-preview-numbering-toggle-btn",
+        "qbank-preview-omr-toggle-btn",
+        "qbank-preview-open-structure-btn",
+        "qbank-preview-pagination-toggle-btn",
+        "qbank-preview-print-btn",
+        "qbank-preview-scope-all-btn",
+        "qbank-preview-scope-omr-btn",
+        "qbank-preview-scope-separate-btn",
+        "qbank-preview-scope-written-btn",
+        "qbank-preview-view-all-keys-btn",
+        "qbank-question-list-view",
+        "qbank-saved-assign-group-item-btn",
+        "qbank-saved-close-btn",
+        "qbank-saved-close-x-btn",
+        "qbank-saved-delete-btn",
+        "qbank-saved-exams-modal",
+        "qbank-saved-load-btn",
+        "qbank-saved-preview-back-btn",
+        "qbank-saved-preview-btn",
+        "qbank-saved-search-input",
+        "qbank-struct-add-section-btn",
+        "qbank-struct-code-label-input",
+        "qbank-struct-footer-note-input",
+        "qbank-struct-new-sec-name-input",
+        "qbank-struct-order-auto-btn",
+        "qbank-struct-order-custom-btn",
+        "qbank-struct-part1-title-input",
+        "qbank-struct-part2-title-input",
+        "qbank-struct-show-points-checkbox",
+        "qbank-struct-shuffle-mode-select",
+        "qbank-struct-standard-select",
+        "qbank-struct-stu-id-input",
+        "qbank-struct-stu-name-input",
+        "qbank-structure-cancel-btn",
+        "qbank-structure-done-btn",
+        "qbank-structure-tab-layout-btn",
+        "qbank-structure-tab-sections-btn",
+        "qbank-studio-header",
+        "maintenance-qti-close-btn",
+        "qbank-analytics-empty-view",
+        "qbank-detail-opt-dynamic-controls",
+        "qbank-detail-sample-textarea",
+        "qbank-detail-shortans-input",
+        "qbank-detail-stmt-dynamic-controls",
+        "qbank-export-modal",
+        "qbank-list-item-delete-btn",
+        "qbank-list-item-edit-btn",
+        "qbank-list-item-image-img",
+        "qbank-list-page-btn",
+        "qbank-list-page-next-btn",
+        "qbank-list-page-prev-btn",
+        "qbank-preview-cancel-section-title-btn",
+        "qbank-preview-edit-attach-toggle-btn",
+        "qbank-preview-edit-essay-rubric-add-btn",
+        "qbank-preview-edit-essay-rubric-remove-btn",
+        "qbank-preview-edit-essay-rubric-score-input",
+        "qbank-preview-edit-essay-rubric-step-input",
+        "qbank-preview-edit-essay-sample-textarea",
+        "qbank-preview-edit-img-change-input",
+        "qbank-preview-edit-img-change-label",
+        "qbank-preview-edit-img-remove-btn",
+        "qbank-preview-edit-img-snipper-btn",
+        "qbank-preview-edit-img-studio-btn",
+        "qbank-preview-edit-img-zoom-btn",
+        "qbank-preview-edit-match-left-input",
+        "qbank-preview-edit-match-right-input",
+        "qbank-preview-edit-opt-correct-input",
+        "qbank-preview-edit-part1-btn",
+        "qbank-preview-edit-part1-input",
+        "qbank-preview-edit-part2-btn",
+        "qbank-preview-edit-part2-input",
+        "qbank-preview-edit-passage-content-textarea",
+        "qbank-preview-edit-passage-title-input",
+        "qbank-preview-edit-save-btn",
+        "qbank-preview-edit-section-batch-btn",
+        "qbank-preview-edit-section-input",
+        "qbank-preview-edit-section-title-input",
+        "qbank-preview-edit-short-ans-input",
+        "qbank-preview-edit-snipper-btn",
+        "qbank-preview-edit-stmt-false-btn",
+        "qbank-preview-edit-stmt-text-input",
+        "qbank-preview-edit-stmt-true-btn",
+        "qbank-preview-edit-studio-btn",
+        "qbank-preview-edit-upload-input",
+        "qbank-preview-edit-upload-label",
+        "qbank-preview-edit-url-close-btn",
+        "qbank-preview-edit-url-input",
+        "qbank-preview-edit-url-toggle-btn",
+        "qbank-preview-fix-short-written-dynamic-btn",
+        "qbank-preview-image-fallback-zoom-btn",
+        "qbank-preview-image-zoom-img",
+        "qbank-preview-img-control",
+        "qbank-preview-lines-add-page-dynamic-btn",
+        "qbank-preview-lines-count-input",
+        "qbank-preview-lines-dec-btn",
+        "qbank-preview-lines-inc-btn",
+        "qbank-preview-lines-spacing-btn",
+        "qbank-preview-lines-width-btn",
+        "qbank-preview-page-bottom-next-btn",
+        "qbank-preview-page-bottom-prev-btn",
+        "qbank-preview-page-next-btn",
+        "qbank-preview-page-prev-btn",
+        "qbank-preview-page-select",
+        "qbank-preview-save-part1-btn",
+        "qbank-preview-save-part2-btn",
+        "qbank-preview-save-section-title-btn",
+        "qbank-saved-export-docx-btn",
+        "qbank-saved-export-pdf-btn",
+        "qbank-saved-preview-load-btn",
+        "qbank-struct-equal-10pts-btn",
+        "qbank-struct-new-sec-type-select",
+        "qbank-struct-q-dynamic-controls",
+        "qbank-struct-sec-dynamic-controls",
+        "qbank-struct-show-all-sections-btn",
+        "qbank-structure-close-x-btn",
+        "qbank-structure-modal"
+      ],
+      "verifiedByRunner": true,
+      "runnerCase": "exam_bank_suite",
+      "params": {
+        "required": [],
+        "optional": [
+          "examId"
+        ],
+        "schema": {
+          "examId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "samples": [
+              "exam-cap-pw-saved-1"
+            ]
+          }
+        }
+      },
+      "preconditions": {
+        "startScreen": "bank",
+        "dataRequired": [
+          "Có đề thi đã lưu exam-cap-pw-saved-1 kèm 7 câu hỏi đa định dạng"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Lưu đa định dạng qua PUT /questions/{id} ghi thật vào Postgres extra_metadata; in stub, xuất modal, cấu trúc phần và chi tiết câu hoạt động sạch"
+        ]
+      },
+      "risk": "write_reversible",
+      "requiresConfirm": false
+    },
+    {
+      "capabilityId": "cap-forum-feed-composer",
+      "group": "community",
+      "nameVi": "Diễn đàn học thuật: bảng tin & soạn bài mới",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "forum"
+          }
+        ]
+      },
+      "verifiedByRunner": true,
+      "runnerCase": "community_forum",
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "forum",
+        "dataRequired": [
+          "Tài khoản giảng viên đã đăng nhập"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Tất cả điều khiển lọc, tìm kiếm và biểu mẫu soạn bài kèm đính kèm hoạt động thật và lưu vào DB"
+        ]
+      },
+      "risk": "write_reversible",
+      "requiresConfirm": false,
+      "elementIds": [
+        "create-post-btn",
+        "forum-category-all-btn",
+        "forum-category-exam-btn",
+        "forum-category-qa-btn",
+        "forum-category-textbook-btn",
+        "forum-composer-add-tag-btn",
+        "forum-composer-cancel-btn",
+        "forum-composer-category-select",
+        "forum-composer-close-btn",
+        "forum-composer-content-input",
+        "forum-composer-file-input",
+        "forum-composer-image-file-input",
+        "forum-composer-image-url-input",
+        "forum-composer-link-label-input",
+        "forum-composer-link-url-input",
+        "forum-composer-remove-file-btn",
+        "forum-composer-remove-image-btn",
+        "forum-composer-remove-link-btn",
+        "forum-composer-remove-tag-item-btn",
+        "forum-composer-tag-input",
+        "forum-composer-title-input",
+        "forum-composer-toggle-image-btn",
+        "forum-composer-toggle-link-btn",
+        "forum-filter-file-btn",
+        "forum-post-submit",
+        "forum-search-clear-btn"
+      ]
+    },
+    {
+      "capabilityId": "cap-forum-post-card-comments-modals",
+      "group": "community",
+      "nameVi": "Diễn đàn học thuật: thẻ bài, bình luận, chia sẻ, sửa & xóa",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "forum"
+          }
+        ]
+      },
+      "verifiedByRunner": true,
+      "runnerCase": "community_forum",
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "forum",
+        "dataRequired": [
+          "Có bài viết kiểm thử __CAP_S7_* trên bảng tin"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Bình luận, sửa/hủy bình luận, chia sẻ vào Q-Group, chỉnh sửa và xác nhận xóa bài viết cập nhật DB thật và giữ nguyên data-post-id"
+        ]
+      },
+      "risk": "write_irreversible",
+      "requiresConfirm": true,
+      "elementIds": [
+        "forum-comment-author-item-btn",
+        "forum-comment-delete-item-btn",
+        "forum-comment-edit-cancel-item-btn",
+        "forum-comment-edit-item-btn",
+        "forum-comment-edit-item-input",
+        "forum-comment-edit-save-item-btn",
+        "forum-comment-input",
+        "forum-comment-submit-btn",
+        "forum-confirm-cancel-btn",
+        "forum-confirm-delete-btn",
+        "forum-edit-add-tag-btn",
+        "forum-edit-cancel-btn",
+        "forum-edit-category-select",
+        "forum-edit-close-btn",
+        "forum-edit-content-input",
+        "forum-edit-file-input",
+        "forum-edit-image-file-input",
+        "forum-edit-link-label-input",
+        "forum-edit-link-url-input",
+        "forum-edit-modal",
+        "forum-edit-remove-file-btn",
+        "forum-edit-remove-image-btn",
+        "forum-edit-remove-link-btn",
+        "forum-edit-remove-tag-item-btn",
+        "forum-edit-save-btn",
+        "forum-edit-tag-input",
+        "forum-edit-title-input",
+        "forum-menu-copy-link-btn",
+        "forum-menu-share-btn",
+        "forum-post-author-btn",
+        "forum-post-card",
+        "forum-post-comment-toggle-btn",
+        "forum-post-copy-link-btn",
+        "forum-post-download-btn",
+        "forum-post-edit-btn",
+        "forum-post-like-btn",
+        "forum-post-share-btn",
+        "forum-post-title",
+        "forum-share-cancel-btn",
+        "forum-share-close-btn",
+        "forum-share-modal",
+        "forum-share-note-input",
+        "forum-share-recipient-item",
+        "forum-share-search-input",
+        "forum-share-submit-btn",
+        "post-delete-btn",
+        "post-options-btn"
+      ]
+    },
+    {
+      "capabilityId": "cap-dashboard-lecturer",
+      "group": "account_support_shared",
+      "nameVi": "Bảng điều khiển Tổng quan (Giảng viên & Trưởng bộ môn)",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "dashboard"
+          }
+        ]
+      },
+      "verifiedByRunner": true,
+      "runnerCase": "community_study_support",
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "dashboard",
+        "dataRequired": [
+          "Tài khoản giảng viên/trưởng bộ môn đã đăng nhập"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Cả 8 nút hành động chính, phím tắt và thẻ giáo trình chuyển hướng đúng màn hình đích"
+        ]
+      },
+      "risk": "read",
+      "requiresConfirm": false,
+      "elementIds": [
+        "dashboard-bank-shortcut-btn",
+        "dashboard-hero-generate-btn",
+        "dashboard-hero-hod-bank-btn",
+        "dashboard-hero-hod-review-btn",
+        "dashboard-hero-upload-btn",
+        "dashboard-library-open-btn",
+        "dashboard-library-use-item-btn",
+        "dashboard-library-view-more-btn",
+        "dashboard-review-shortcut-btn",
+        "dashboard-workflow-step-item-btn"
+      ]
+    },
+    {
+      "capabilityId": "cap-support-center",
+      "group": "account_support_shared",
+      "nameVi": "Trung tâm Hỗ trợ: FAQ, tạo phiếu, phản hồi & CSAT",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "support"
+          }
+        ]
+      },
+      "verifiedByRunner": true,
+      "runnerCase": "community_study_support",
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "support",
+        "dataRequired": [
+          "Có phiếu hỗ trợ kiểm thử __CAP_S8_* ở trạng thái resolved"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Tìm kiếm/xem FAQ, tạo phiếu mới kèm ảnh, gửi phản hồi và đánh giá CSAT lưu DB thật"
+        ]
+      },
+      "risk": "write_reversible",
+      "requiresConfirm": false,
+      "elementIds": [
+        "support-create-att-remove-item-btn",
+        "support-create-file-dropzone",
+        "support-create-file-input",
+        "support-csat-comment-input",
+        "support-csat-star-item-btn",
+        "support-csat-submit-btn",
+        "support-empty-create-ticket-btn",
+        "support-faq-art-item-btn",
+        "support-faq-back-btn",
+        "support-faq-cat-item-btn",
+        "support-faq-clear-cat-btn",
+        "support-faq-helpful-btn",
+        "support-faq-search-input",
+        "support-main-screen",
+        "support-msg-agent-profile-item-btn",
+        "support-msg-me-profile-item-btn",
+        "support-reply-att-remove-item-btn",
+        "support-reply-attach-btn",
+        "support-reply-file-input",
+        "support-reply-input",
+        "support-reply-send-btn",
+        "support-tab-create-ticket-btn",
+        "support-tab-faq-btn",
+        "support-tab-my-tickets-btn",
+        "support-ticket-back-list-btn",
+        "support-ticket-cancel-btn",
+        "support-ticket-category-select",
+        "support-ticket-description-input",
+        "support-ticket-priority-select",
+        "support-ticket-subject-input",
+        "support-ticket-submit-btn",
+        "support-tickets-new-btn",
+        "support-tickets-refresh-btn"
+      ]
+    },
+    {
+      "capabilityId": "cap-shared-shell-header-sidebar",
+      "group": "account_support_shared",
+      "nameVi": "Khung giao diện chung: Header, Sidebar, Spotlight & Bảo trì",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "dashboard"
+          }
+        ]
+      },
+      "verifiedByRunner": true,
+      "runnerCase": "shared_shell_profile_billing",
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "dashboard",
+        "dataRequired": [
+          "Đã đăng nhập giao diện giảng viên (desktop & mobile)"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Tất cả điều hướng, tìm kiếm nhanh, chuyển hiệu ứng hạt, chế độ mobile, liên kết xã hội và đăng xuất hoạt động sạch"
+        ]
+      },
+      "risk": "read",
+      "requiresConfirm": false,
+      "elementIds": [
+        "copilot-fab-open-btn",
+        "copilot-nudge-assist-btn",
+        "copilot-nudge-dismiss-btn",
+        "maintenance-forum-back-btn",
+        "maintenance-qgroup-back-btn",
+        "nav-bank-btn",
+        "nav-dashboard-btn",
+        "nav-forum-btn",
+        "nav-generate-btn",
+        "nav-qgroup-btn",
+        "nav-review-btn",
+        "nav-upload-btn",
+        "sidebar-billing-btn",
+        "sidebar-brand-home-btn",
+        "sidebar-logout-btn",
+        "sidebar-mobile-close-btn",
+        "sidebar-profile-btn",
+        "sidebar-social-facebook-link",
+        "sidebar-social-tiktok-link",
+        "sidebar-social-youtube-link",
+        "sidebar-workflow-toggle-btn",
+        "theme-luckymoney-claim-btn",
+        "theme-luckymoney-close-btn",
+        "topheader-logout-btn",
+        "topheader-mobile-menu-btn",
+        "topheader-mobile-refresh-btn",
+        "topheader-particle-toggle-btn",
+        "topheader-pricing-active-btn",
+        "topheader-pricing-free-btn",
+        "topheader-search-desktop-btn",
+        "topheader-search-mobile-btn",
+        "topheader-spotlight-clear-btn",
+        "topheader-spotlight-close-btn",
+        "topheader-spotlight-search-input",
+        "topheader-support-btn"
+      ]
+    },
+    {
+      "capabilityId": "cap-shared-profile-and-public",
+      "group": "account_support_shared",
+      "nameVi": "Hồ sơ cá nhân, thu hồi phiên & hồ sơ công khai",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "dashboard"
+          }
+        ]
+      },
+      "verifiedByRunner": true,
+      "runnerCase": "shared_shell_profile_billing",
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "dashboard",
+        "dataRequired": [
+          "Tài khoản kiểm thử S9 và đồng nghiệp giả S9"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Cập nhật hồ sơ/ảnh đại diện, thu hồi phiên, xem hồ sơ công khai, kết bạn/hủy lời mời/hủy kết bạn hoạt động sạch"
+        ]
+      },
+      "risk": "write_reversible",
+      "requiresConfirm": false,
+      "elementIds": [
+        "profile-avatar-file-input",
+        "profile-avatar-reset-btn",
+        "profile-avatar-upload-btn",
+        "profile-bio-input",
+        "profile-cancel-btn",
+        "profile-dept-input",
+        "profile-email-input",
+        "profile-faculty-input",
+        "profile-modal",
+        "profile-modal-close-btn",
+        "profile-name-input",
+        "profile-office-input",
+        "profile-phone-input",
+        "profile-position-input",
+        "profile-research-input",
+        "profile-reverse-name-btn",
+        "profile-revoke-cancel-btn",
+        "profile-revoke-confirm-btn",
+        "profile-revoke-confirm-modal",
+        "profile-revoke-sessions-btn",
+        "profile-save-btn",
+        "profile-staffid-input",
+        "profile-subjects-input",
+        "profile-tab-academic-btn",
+        "profile-tab-profile-btn",
+        "profile-tab-security-btn",
+        "profile-title-opt-item-btn",
+        "profile-univ-input",
+        "public-profile-add-friend-btn",
+        "public-profile-cancel-request-btn",
+        "public-profile-chat-btn",
+        "public-profile-close-btn",
+        "public-profile-footer-close-btn",
+        "public-profile-tab-info-btn",
+        "public-profile-tab-posts-btn",
+        "public-profile-tab-textbooks-btn",
+        "public-profile-unfriend-btn"
+      ]
+    },
+    {
+      "capabilityId": "cap-shared-billing-pricing-qr",
+      "group": "account_support_shared",
+      "nameVi": "Thanh toán: Lịch sử gói, Bảng giá & VietQR",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "dashboard"
+          }
+        ]
+      },
+      "verifiedByRunner": true,
+      "runnerCase": "shared_shell_profile_billing",
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "dashboard",
+        "dataRequired": [
+          "Tài khoản kiểm thử S9 ở gói Free"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Lọc lịch sử thanh toán, nhập voucher, mở bảng giá, tạo/sao chép/kiểm tra VietQR và màn hình thành công hoạt động sạch"
+        ]
+      },
+      "risk": "write_reversible",
+      "requiresConfirm": false,
+      "elementIds": [
+        "billing-empty-open-pricing-btn",
+        "billing-filter-all-btn",
+        "billing-filter-completed-btn",
+        "billing-filter-expired-btn",
+        "billing-open-pricing-btn",
+        "billing-open-profile-btn",
+        "maintenance-payments-close-btn",
+        "payment-check-status-btn",
+        "payment-copy-account-btn",
+        "payment-copy-amount-btn",
+        "payment-copy-content-btn",
+        "payment-qr-close-btn",
+        "payment-qr-modal",
+        "payment-success-continue-btn",
+        "pricing-close-btn",
+        "pricing-modal",
+        "pricing-personal-token-card",
+        "pricing-select-enterprise-btn",
+        "pricing-select-free-btn",
+        "pricing-select-pro_month-btn",
+        "pricing-select-pro_year-btn",
+        "pricing-voucher-apply-btn",
+        "pricing-voucher-clear-btn",
+        "pricing-voucher-code-input",
+        "sidebar-account-close-btn",
+        "sidebar-account-footer-close-btn",
+        "sidebar-account-modal",
+        "token-quota-close-btn",
+        "token-quota-dismiss-btn",
+        "token-quota-exceeded-modal",
+        "token-quota-upgrade-btn"
+      ]
+    },
+    {
+      "capabilityId": "cap-shared-docpreview-lightbox",
+      "group": "account_support_shared",
+      "nameVi": "Trình xem trước PDF, Excel, Office, Ảnh & Lightbox",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "qgroup"
+          }
+        ]
+      },
+      "verifiedByRunner": true,
+      "runnerCase": "shared_preview_copilot",
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "qgroup",
+        "dataRequired": [
+          "Có tệp mẫu PDF/XLSX/DOCX/PNG/XLS cô lập cho S10"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Toàn bộ modal xem trước, thu phóng, xoay, tìm kiếm Excel, chuyển sheet, trạng thái lỗi và lightbox hoạt động sạch"
+        ]
+      },
+      "risk": "read",
+      "requiresConfirm": false,
+      "elementIds": [
+        "docpreview-excel-close-btn",
+        "docpreview-excel-download-btn",
+        "docpreview-excel-error-download-btn",
+        "docpreview-excel-load-all-btn",
+        "docpreview-excel-load-more-btn",
+        "docpreview-excel-modal",
+        "docpreview-excel-search-clear-btn",
+        "docpreview-excel-search-input",
+        "docpreview-excel-sheet-tab-item-btn",
+        "docpreview-image-back-btn",
+        "docpreview-image-close-btn",
+        "docpreview-image-download-btn",
+        "docpreview-image-footer-close-btn",
+        "docpreview-image-modal",
+        "docpreview-image-reset-btn",
+        "docpreview-image-rotate-btn",
+        "docpreview-image-zoom-in-btn",
+        "docpreview-image-zoom-out-btn",
+        "docpreview-office-back-btn",
+        "docpreview-office-close-btn",
+        "docpreview-office-download-btn",
+        "docpreview-office-modal",
+        "docpreview-office-open-newtab-link",
+        "docpreview-pdf-close-btn",
+        "docpreview-pdf-download-btn",
+        "docpreview-pdf-error-close-btn",
+        "docpreview-pdf-error-download-btn",
+        "docpreview-pdf-modal",
+        "docpreview-pdf-open-newtab-link",
+        "docpreview-quicklook-close-btn",
+        "docpreview-quicklook-download-btn",
+        "docpreview-quicklook-modal",
+        "docpreview-quicklook-open-newtab-link",
+        "docpreview-quicklook-preview-btn",
+        "lightbox-close-btn",
+        "lightbox-download-btn",
+        "lightbox-expand-btn",
+        "lightbox-reset-btn",
+        "lightbox-rotate-btn",
+        "lightbox-zoom-in-btn",
+        "lightbox-zoom-out-btn"
+      ]
+    },
+    {
+      "capabilityId": "cap-shared-copilot-panel",
+      "group": "account_support_shared",
+      "nameVi": "Bảng điều khiển Trợ lý Quanta & Hộp thoại xác nhận",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "forum"
+          }
+        ]
+      },
+      "verifiedByRunner": true,
+      "runnerCase": "shared_preview_copilot",
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "forum",
+        "dataRequired": [
+          "Đã nạp lịch sử tin nhắn mẫu chứa thẻ hành động S10"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Tất cả điều khiển bảng chat, bộ nhớ, bridge HUD, thẻ markdown, đính kèm và hộp thoại xác nhận chạy qua pipeline thật"
+        ]
+      },
+      "risk": "write_reversible",
+      "requiresConfirm": false,
+      "elementIds": [
+        "copilot-bridge-abort-btn",
+        "copilot-bridge-manual-btn",
+        "copilot-bridge-resume-btn",
+        "copilot-header-clear-btn",
+        "copilot-header-close-btn",
+        "copilot-header-dismiss-question-btn",
+        "copilot-header-memory-btn",
+        "copilot-header-minimize-btn",
+        "copilot-header-visual-mode-btn",
+        "copilot-header-wide-btn",
+        "copilot-input-attach-btn",
+        "copilot-input-file",
+        "copilot-input-send-btn",
+        "copilot-input-stop-btn",
+        "copilot-input-textarea",
+        "copilot-load-older-btn",
+        "copilot-memory-close-btn",
+        "copilot-memory-reset-btn",
+        "maintenance-copilot-close-btn",
+        "markdown-blueprint-customize-btn",
+        "markdown-blueprint-start-btn",
+        "markdown-blueprint-view-review-btn",
+        "markdown-codeblock-copy-btn",
+        "markdown-export-download-btn",
+        "markdown-export-print-btn",
+        "markdown-import-bank-btn",
+        "markdown-import-docx-btn",
+        "markdown-import-print-btn",
+        "markdown-import-review-btn",
+        "markdown-import-toggle-expand-btn",
+        "markdown-patch-apply-btn",
+        "markdown-quicknav-btn",
+        "markdown-ticket-add-attach-btn",
+        "markdown-ticket-attach-btn",
+        "markdown-ticket-desc-input",
+        "markdown-ticket-extra-file-input",
+        "markdown-ticket-extra-note-input",
+        "markdown-ticket-file-input",
+        "markdown-ticket-note-input",
+        "markdown-ticket-submit-btn",
+        "markdown-ticket-title-input",
+        "markdown-ticket-toggle-note-btn",
+        "markdown-ticket-update-btn",
+        "markdown-vh-external-link",
+        "quanta-confirm-cancel-btn",
+        "quanta-confirm-modal",
+        "quanta-confirm-proceed-btn"
+      ]
+    },
+    {
+      "capabilityId": "cap-auth-login-unlock",
+      "group": "account_support_shared",
+      "nameVi": "Xác thực: Đăng nhập, Quên mật khẩu, 2FA, Google & Mở khóa",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "login"
+          }
+        ]
+      },
+      "verifiedByRunner": true,
+      "runnerCase": "auth_login_register",
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "login",
+        "dataRequired": [
+          "Trạng thái chưa đăng nhập & tài khoản giả bị khóa S11"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Đăng nhập, quên mật khẩu, OTP 2FA, onboarding Google và gửi phiếu mở khóa tài khoản bị khóa trả HTTP 201 thật"
+        ]
+      },
+      "risk": "write_reversible",
+      "requiresConfirm": false,
+      "elementIds": [
+        "auth-showcase-dot-1-btn",
+        "auth-showcase-dot-2-btn",
+        "auth-showcase-dot-3-btn",
+        "auth-showcase-dot-4-btn",
+        "auth-showcase-dot-5-btn",
+        "auth-showcase-dot-6-btn",
+        "auth-showcase-video-toggle-btn",
+        "login-2fa-cancel-btn",
+        "login-2fa-change-email-btn",
+        "login-2fa-close-btn",
+        "login-2fa-email-cancel-btn",
+        "login-2fa-personal-email-input",
+        "login-2fa-pin-input",
+        "login-2fa-resend-otp-btn",
+        "login-2fa-send-otp-btn",
+        "login-2fa-submit-btn",
+        "login-email-input",
+        "login-forgot-back-btn",
+        "login-forgot-close-btn",
+        "login-forgot-confirm-btn",
+        "login-forgot-confirmpass-input",
+        "login-forgot-done-btn",
+        "login-forgot-email-input",
+        "login-forgot-newpass-input",
+        "login-forgot-otp-input",
+        "login-forgot-password-btn",
+        "login-forgot-resend-otp-btn",
+        "login-forgot-send-otp-btn",
+        "login-forgot-toggle-pass-btn",
+        "login-go-register-btn",
+        "login-google-oauth-btn",
+        "login-google-redirect-btn",
+        "login-locked-support-btn",
+        "login-onboarding-department-input",
+        "login-onboarding-fullname-input",
+        "login-onboarding-proof-file-input",
+        "login-onboarding-proof-note-textarea",
+        "login-onboarding-proof-upload-btn",
+        "login-onboarding-reverse-name-btn",
+        "login-onboarding-role-lecturer-btn",
+        "login-onboarding-role-student-btn",
+        "login-onboarding-skip-btn",
+        "login-onboarding-student-code-input",
+        "login-onboarding-submit-btn",
+        "login-onboarding-title-item-btn",
+        "login-onboarding-university-input",
+        "login-password-input",
+        "login-remember-checkbox",
+        "login-submit-btn",
+        "login-toggle-password-btn",
+        "login-unlock-cancel-btn",
+        "login-unlock-close-btn",
+        "login-unlock-done-btn",
+        "login-unlock-email-input",
+        "login-unlock-reason-input",
+        "login-unlock-submit-btn"
+      ]
+    },
+    {
+      "capabilityId": "cap-auth-register",
+      "group": "account_support_shared",
+      "nameVi": "Xác thực: Đăng ký tài khoản 4 bước kèm OTP & Minh chứng",
+      "path": {
+        "kind": "ui_sequence",
+        "steps": [
+          {
+            "verb": "navigate",
+            "targetScreen": "register"
+          }
+        ]
+      },
+      "verifiedByRunner": true,
+      "runnerCase": "auth_login_register",
+      "params": {
+        "required": [],
+        "optional": [],
+        "schema": {}
+      },
+      "preconditions": {
+        "startScreen": "register",
+        "dataRequired": [
+          "Trạng thái chưa đăng nhập với email giả S11"
+        ]
+      },
+      "expected": {
+        "uiChecks": [
+          "Điền biểu mẫu, xác minh OTP, chọn vai trò SV/GV, tải minh chứng và gửi duyệt hoàn tất sạch cả 4 bước"
+        ]
+      },
+      "risk": "write_reversible",
+      "requiresConfirm": false,
+      "elementIds": [
+        "register-academic-title-select",
+        "register-back-step-btn",
+        "register-confirm-password-input",
+        "register-custom-faculty-input",
+        "register-custom-faculty-toggle-btn",
+        "register-email-input",
+        "register-faculty-select",
+        "register-final-submit-btn",
+        "register-fullname-input",
+        "register-go-login-btn",
+        "register-otp-input",
+        "register-password-input",
+        "register-pending-login-btn",
+        "register-proof-file-input",
+        "register-proof-note-textarea",
+        "register-proof-upload-btn",
+        "register-resend-otp-btn",
+        "register-role-lecturer-btn",
+        "register-role-student-btn",
+        "register-student-code-input",
+        "register-submit-btn",
+        "register-terms-checkbox",
+        "register-toggle-confirm-password-btn",
+        "register-toggle-password-btn",
+        "register-univ-dropdown-btn",
+        "register-university-input",
+        "register-verify-submit-btn"
+      ]
+    }
+  ],
+  "exceptions": [
+    {
+      "elementId": "qgroup-ai-summary-ack-btn",
+      "group": "qgroup",
+      "reason": "Modal AI Summary chỉ mở sau khi gọi Gemini API (tuân thủ nguyên tắc 0 quota Gemini của runner Đợt 5B).",
+      "approvedByUser": true
+    },
+    {
+      "elementId": "qgroup-ai-summary-close-btn",
+      "group": "qgroup",
+      "reason": "Modal AI Summary chỉ mở sau khi gọi Gemini API (tuân thủ nguyên tắc 0 quota Gemini của runner Đợt 5B).",
+      "approvedByUser": true
+    },
+    {
+      "elementId": "qgroup-huddle-banner-join-btn",
+      "group": "qgroup",
+      "reason": "Banner tham gia Huddle chỉ xuất hiện khi có người dùng từ xa đang mở phòng Huddle WebRTC song song.",
+      "approvedByUser": true
+    },
+    {
+      "elementId": "qgroup-huddle-banner-join-mobile-btn",
+      "group": "qgroup",
+      "reason": "Banner tham gia Huddle bản mobile chỉ xuất hiện khi có người dùng từ xa đang mở phòng Huddle WebRTC song song.",
+      "approvedByUser": true
+    },
+    {
+      "elementId": "qgroup-huddle-mini-unlock-audio-btn",
+      "group": "qgroup",
+      "reason": "Chỉ xuất hiện khi trình duyệt chặn autoplay âm thanh LiveKit (không xảy ra trên Chromium headless có fake-media-stream).",
+      "approvedByUser": true
+    },
+    {
+      "elementId": "qgroup-huddle-unlock-audio-btn",
+      "group": "qgroup",
+      "reason": "Chỉ xuất hiện khi trình duyệt chặn autoplay âm thanh LiveKit (không xảy ra trên Chromium headless có fake-media-stream).",
+      "approvedByUser": true
+    },
+    {
+      "elementId": "qgroup-incoming-huddle-accept-btn",
+      "group": "qgroup",
+      "reason": "Hộp thoại cuộc gọi Huddle đến yêu cầu 2 phiên trình duyệt WebRTC song song từ người dùng thứ 2 đang trực tuyến.",
+      "approvedByUser": true
+    },
+    {
+      "elementId": "qgroup-incoming-huddle-decline-btn",
+      "group": "qgroup",
+      "reason": "Hộp thoại cuộc gọi Huddle đến yêu cầu 2 phiên trình duyệt WebRTC song song từ người dùng thứ 2 đang trực tuyến.",
+      "approvedByUser": true
+    },
+    {
+      "elementId": "qgroup-textbook-empty-upload-btn",
+      "group": "qgroup",
+      "reason": "Nút tải giáo trình ở trạng thái rỗng chỉ hiển thị khi DB có 0 giáo trình (DB hiện có >= 50 giáo trình).",
+      "approvedByUser": true
+    },
+    {
+      "elementId": "study-inspect-back-btn",
+      "group": "qgroup",
+      "reason": "Chỉ render khi caller truyền prop onBack (chỉ AdminQGroupTab truyền, AssignmentLiveMonitorModal của giảng viên không truyền).",
+      "approvedByUser": true
+    },
+    {
+      "elementId": "error-boundary-reload-btn",
+      "reason": "Chỉ hiển thị khi xảy ra ngoại lệ render React chưa bắt được bên trong `ErrorBoundary.tsx` (không thể kích hoạt trong luồng nghiệp vụ bình thường không gây crash app).",
+      "approvedByUser": true
+    }
+  ]
+}

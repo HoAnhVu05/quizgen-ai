@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import apiClient, { API_BASE } from '../../services/apiClient';
+import { runCommand } from '../../services/quantaCommandRegistry';
 import { TextbookFile } from '../../types';
 
 export interface BookVersionNode {
@@ -85,14 +86,19 @@ export const BookLineageModal: React.FC<BookLineageModalProps> = ({
   const handleSetDefault = async (ver: BookVersionNode) => {
     setBusyId(ver.id);
     try {
-      const res = await apiClient.fetch(`${API_BASE}/documents/${ver.id}/set-default-version`, {
-        method: 'POST',
+      const cmdRes = await runCommand('doc.manage', {
+        action: 'set_default_version',
+        documentId: ver.id,
+        documentName: ver.name,
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        onShowToast('error', 'Không thể đổi bản mặc định', data?.detail || 'Chỉ chủ sở hữu tệp mới có quyền này.');
+      if (!cmdRes.ok) {
+        onShowToast('error', 'Không thể đổi bản mặc định', cmdRes.data?.detail || cmdRes.error || 'Chỉ chủ sở hữu tệp mới có quyền này.');
         return;
       }
+      const data = cmdRes.data || {};
       onShowToast('success', 'Đã cập nhật bản mặc định', data?.message || `Phiên bản v${ver.versionNumber} đã trở thành bản mặc định.`);
       await loadVersions();
       await onRefreshDocuments();

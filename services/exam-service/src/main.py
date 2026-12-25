@@ -1,9 +1,11 @@
 import io
 import zipfile
 import os
+import re
 import sys
 import json
 import sqlite3
+import unicodedata
 import uuid
 import random
 import httpx
@@ -59,7 +61,7 @@ from .exporters.qti_exporter import QTIExporter
 from .exporters.bundle_exporter import ExamBundleExporter
 from .shuffler import ExamShuffler
 from .cache import RedisCacheClient
-from .auth import get_current_user_id, get_optional_user_id, get_current_user
+from .auth import get_current_user_id, get_optional_user_id, get_current_user, _is_trusted_gateway
 
 
 app = FastAPI(
@@ -121,9 +123,65 @@ def _reject_if_student_request(request: Request, action: str = "truy cập Ngân
                 raise
 
 # SERIALIZATION & FORMATTING HELPERS
+_MULTI_FORMAT_META_KEYS = (
+    "questionType",
+    "answerMode",
+    "points",
+    "sectionTitle",
+    "correctAnswerIds",
+    "shortAnswer",
+    "sampleAnswer",
+    "essayRubric",
+    "statements",
+    "matchingPairs",
+    "answerLines",
+    "imageWidthPct",
+    "imagePositionPct",
+)
+
+_EMPTY_CLEAR_SENTINELS = (None, "", [], 0)
+
+
+def _merge_question_extra_metadata(existing: Any, payload_obj: Any) -> Dict[str, Any]:
+    """Gộp dữ liệu đa định dạng vào `extra_metadata`, xóa sạch các khóa gửi giá trị rỗng tường minh."""
+    base: Dict[str, Any] = {}
+    if isinstance(existing, dict):
+        base = dict(existing)
+    elif isinstance(existing, str):
+        try:
+            parsed = json.loads(existing or "{}")
+            if isinstance(parsed, dict):
+                base = parsed
+        except Exception:
+            base = {}
+
+    for key in _MULTI_FORMAT_META_KEYS:
+        val = getattr(payload_obj, key, None)
+        if val is None:
+            continue
+        if key == "answerLines" and val == 0:
+            base.pop(key, None)
+        elif val == "" or val == []:
+            base.pop(key, None)
+        else:
+            base[key] = val
+    return base
+
+
 def format_question_response(q: QuestionDB) -> dict:
     opts = q.options if isinstance(q.options, list) else json.loads(q.options or "[]")
-    return {
+    raw_meta = getattr(q, "extra_metadata", None)
+    meta: Dict[str, Any] = {}
+    if isinstance(raw_meta, dict):
+        meta = raw_meta
+    elif isinstance(raw_meta, str):
+        try:
+            parsed = json.loads(raw_meta or "{}")
+            if isinstance(parsed, dict):
+                meta = parsed
+        except Exception:
+            meta = {}
+    res = {
         "id": q.id,
         "documentId": q.document_id,
         "sourceChunkId": q.source_chunk_id,
@@ -145,6 +203,10 @@ def format_question_response(q: QuestionDB) -> dict:
         "createdBy": q.created_by,
         "createdAt": q.created_at.strftime("%d/%m/%Y") if q.created_at else "Hôm nay"
     }
+    for key in _MULTI_FORMAT_META_KEYS:
+        if key in meta and meta[key] is not None:
+            res[key] = meta[key]
+    return res
 
 
 def format_exam_response(e: ExamDB) -> dict:
@@ -480,6 +542,7 @@ def startup_db():
             ("questions", "image_url TEXT"),
             ("questions", "has_formula BOOLEAN DEFAULT FALSE" if DATABASE_URL.startswith("postgresql") else "has_formula BOOLEAN DEFAULT 0"),
             ("questions", "image_caption TEXT"),
+            ("questions", "extra_metadata JSON" if DATABASE_URL.startswith("postgresql") else "extra_metadata TEXT"),
             ("exams", "questions_snapshot JSON" if DATABASE_URL.startswith("postgresql") else "questions_snapshot TEXT"),
         ]:
             try:
@@ -587,8 +650,8 @@ def health(db: Session = Depends(get_db)):
 
 
 # QUESTION BANK & CRUD WITH FULL AUDIT LOGGING
-@app.get("/questions")
-@app.get("/bank")
+@app.get("/questions", tags=["quanta_tool"])
+@app.get("/bank", tags=["quanta_tool"])
 def list_questions(
     request: Request,
     search: Optional[str] = None,
@@ -634,7 +697,12 @@ def list_questions(
     return [format_question_response(q) for q in items]
 
 
-@app.post("/questions", status_code=status.HTTP_201_CREATED)
+@app.post(
+    "/questions",
+    status_code=status.HTTP_201_CREATED,
+    tags=["quanta_tool"],
+    description="Tạo mới một câu hỏi trắc nghiệm vào Ngân hàng câu hỏi giảng viên.",
+)
 def create_question(
     payload: QuestionCreateSchema,
     current_user_id: str = Depends(get_current_user_id),
@@ -659,6 +727,7 @@ def create_question(
         image_url=payload.get_image_url(),
         has_formula=payload.get_has_formula(),
         image_caption=payload.get_image_caption(),
+        extra_metadata=_merge_question_extra_metadata({}, payload) or None,
         created_by=payload.created_by or current_user_id
     )
     db.add(new_q)
@@ -667,7 +736,7 @@ def create_question(
     return format_question_response(new_q)
 
 
-@app.get("/questions/{question_id}")
+@app.get("/questions/{question_id}", tags=["quanta_tool"])
 def get_question(question_id: str, request: Request, db: Session = Depends(get_db)):
     _reject_if_student_request(request, "xem chi tiết câu hỏi trong Ngân hàng Giảng viên")
     q = db.query(QuestionDB).filter(QuestionDB.id == question_id).first()
@@ -676,7 +745,11 @@ def get_question(question_id: str, request: Request, db: Session = Depends(get_d
     return format_question_response(q)
 
 
-@app.put("/questions/{question_id}")
+@app.put(
+    "/questions/{question_id}",
+    tags=["quanta_tool"],
+    description="Cập nhật nội dung, đáp án, giải thích hoặc mức độ Bloom của câu hỏi.",
+)
 def update_question(
     question_id: str, 
     payload: QuestionUpdateSchema, 
@@ -713,6 +786,7 @@ def update_question(
             image_url=payload.imageUrl or payload.image_url,
             has_formula=bool(payload.hasFormula if payload.hasFormula is not None else payload.has_formula),
             image_caption=payload.imageCaption or payload.image_caption,
+            extra_metadata=_merge_question_extra_metadata({}, payload) or None,
             created_by=creator_uid,
         )
         db.add(q)
@@ -792,6 +866,13 @@ def update_question(
         changes_desc.append("chú thích hình vẽ")
         q.image_caption = new_caption
 
+    old_meta = dict(q.extra_metadata) if isinstance(q.extra_metadata, dict) else {}
+    merged_meta = _merge_question_extra_metadata(old_meta, payload)
+    if merged_meta != old_meta:
+        field_changes["extra_metadata"] = {"old": old_meta, "new": merged_meta}
+        changes_desc.append("cấu trúc đa định dạng")
+        q.extra_metadata = merged_meta or None
+
     # 3. Snapshot trạng thái mới
     new_state = {
         "question": q.question_text,
@@ -841,7 +922,11 @@ def update_question(
     return format_question_response(q)
 
 
-@app.patch("/questions/{question_id}/status")
+@app.patch(
+    "/questions/{question_id}/status",
+    tags=["quanta_tool"],
+    description="Cập nhật trạng thái phê duyệt câu hỏi (pending, approved, rejected).",
+)
 def update_status(
     question_id: str, 
     payload: QuestionStatusUpdate, 
@@ -909,7 +994,7 @@ def update_status(
     return {"message": "Cập nhật trạng thái thành công.", "question": format_question_response(q)}
 
 
-@app.post("/questions/{question_id}/review")
+@app.post("/questions/{question_id}/review", tags=["quanta_tool"])
 def review_question(
     question_id: str,
     payload: QuestionReviewRequest,
@@ -967,7 +1052,7 @@ def review_question(
     }
 
 
-@app.post("/questions/batch-approve")
+@app.post("/questions/batch-approve", tags=["quanta_tool"])
 def batch_approve(
     payload: BatchApproveRequest, 
     request: Request,
@@ -1022,7 +1107,11 @@ def batch_approve(
 
 
 # [SCRUM-58] QUESTION AUDIT TRAIL & REVISION HISTORY ENDPOINTS
-@app.get("/questions/{question_id}/audit-logs")
+@app.get(
+    "/questions/{question_id}/audit-logs",
+    tags=["quanta_tool"],
+    description="Lấy lịch sử chỉnh sửa và vết khảo thí của một câu hỏi.",
+)
 def get_question_audit_logs(question_id: str, db: Session = Depends(get_db)):
     """[SCRUM-58] Lấy toàn bộ lịch sử chỉnh sửa và vết khảo thí của một câu hỏi cụ thể"""
     q = db.query(QuestionDB).filter(QuestionDB.id == question_id).first()
@@ -1038,7 +1127,11 @@ def get_question_audit_logs(question_id: str, db: Session = Depends(get_db)):
     return [format_audit_log_response(log) for log in logs]
 
 
-@app.get("/audit-logs/questions")
+@app.get(
+    "/audit-logs/questions",
+    tags=["quanta_tool"],
+    description="Truy vấn danh sách vết khảo thí câu hỏi có bộ lọc và phân trang.",
+)
 def list_question_audit_logs(
     question_id: Optional[str] = None,
     lecturer_id: Optional[str] = None,
@@ -1067,7 +1160,11 @@ def list_question_audit_logs(
 
 
 # EXAM VARIANT GENERATION (Fisher-Yates Shuffler)
-@app.post("/generate-variants")
+@app.post(
+    "/generate-variants",
+    tags=["quanta_tool"],
+    description="Trộn đề thi ngẫu nhiên thành nhiều mã đề từ danh sách câu hỏi đã chọn.",
+)
 @app.post("/shuffle")
 @app.post("/exams/generate-variants")
 @app.post("/exams/shuffle")
@@ -1277,7 +1374,11 @@ def _split_separated_variant_parts(
     return v_omr, v_written
 
 
-@app.post("/export/unified")
+@app.post(
+    "/export/unified",
+    tags=["quanta_tool"],
+    description="Xuất đề thi hợp nhất sang định dạng Word (.docx), PDF Vector, OMR, QTI hoặc gói ZIP nhiều mã đề.",
+)
 @app.post("/export")
 @app.post("/exams/export")
 def unified_export(
@@ -1285,7 +1386,32 @@ def unified_export(
     current_user_id: str = Depends(get_current_user_id),
     db: Session = Depends(get_db)
 ):
-    questions = _resolve_questions(req.questions, req.selectedQuestionIds, db)
+    req_questions = req.questions
+    req_qids = req.selectedQuestionIds or req.selected_question_ids
+    target_exam_id = req.get_exam_id()
+    exam_row = None
+    if target_exam_id:
+        exam_row = db.query(ExamDB).filter(ExamDB.id == target_exam_id).first()
+        if not exam_row:
+            raise HTTPException(status_code=404, detail="Không tìm thấy bản ghi đề thi theo exam_id.")
+        if not req_questions:
+            snap = getattr(exam_row, "questions_snapshot", None)
+            if isinstance(snap, str):
+                try:
+                    snap = json.loads(snap or "[]")
+                except Exception:
+                    snap = []
+            if isinstance(snap, list) and snap:
+                req_questions = snap
+        if not req_qids:
+            saved_qids = exam_row.selected_question_ids if isinstance(exam_row.selected_question_ids, list) else json.loads(exam_row.selected_question_ids or "[]")
+            if isinstance(saved_qids, list) and saved_qids:
+                req_qids = saved_qids
+        if not (req.examTitle or req.exam_title or req.title) and exam_row.title:
+            req.examTitle = exam_row.title
+        if not (req.subjectName or req.subject) and exam_row.subject:
+            req.subjectName = exam_row.subject
+    questions = _resolve_questions(req_questions, req_qids, db)
     if not questions:
         raise HTTPException(status_code=400, detail="Danh sách câu hỏi trống.")
 
@@ -1581,8 +1707,31 @@ def save_exam_record(
     export_fmt = payload.format or "docx"
 
     # 1. Upsert bài thi đã kiểm duyệt vào DB exams.exams (tránh tạo bản ghi trùng khi xuất nhiều định dạng)
-    _upsert_exam_questions_to_db(db, payload.questions, user_id)
+    resolved_questions = list(payload.questions) if payload.questions else []
+    if resolved_questions:
+        _upsert_exam_questions_to_db(db, resolved_questions, user_id)
+    elif q_ids:
+        db_qs = db.query(QuestionDB).filter(QuestionDB.id.in_(q_ids)).all()
+        by_id = {q.id: format_question_response(q) for q in db_qs}
+        resolved_questions = [by_id[qid] for qid in q_ids if qid in by_id]
+
     existing_exam = db.query(ExamDB).filter(ExamDB.id == eid).first()
+    if not resolved_questions and existing_exam and existing_exam.questions_snapshot:
+        existing_snap = existing_exam.questions_snapshot
+        if isinstance(existing_snap, str):
+            try:
+                existing_snap = json.loads(existing_snap or "[]")
+            except Exception:
+                existing_snap = []
+        if isinstance(existing_snap, list) and existing_snap:
+            resolved_questions = existing_snap
+    if not resolved_questions:
+        raise HTTPException(
+            status_code=400,
+            detail="Đề thi lưu kho bắt buộc phải có ít nhất 1 câu hỏi chi tiết (`questions` hoặc `selected_question_ids` hợp lệ).",
+        )
+
+    effective_q_ids = q_ids or [str(q.get("id") or "") for q in resolved_questions if isinstance(q, dict) and q.get("id")]
     if existing_exam:
         existing_exam.title = title
         existing_exam.subject = subject
@@ -1590,9 +1739,8 @@ def save_exam_record(
         existing_exam.university = university
         existing_exam.duration_minutes = duration
         existing_exam.exam_codes = codes
-        existing_exam.selected_question_ids = q_ids
-        if payload.questions is not None:
-            existing_exam.questions_snapshot = payload.questions
+        existing_exam.selected_question_ids = effective_q_ids
+        existing_exam.questions_snapshot = resolved_questions
         existing_exam.format = export_fmt
         new_exam = existing_exam
         db.query(ExamVariantDB).filter(ExamVariantDB.exam_id == eid).delete()
@@ -1606,8 +1754,8 @@ def save_exam_record(
             university=university,
             duration_minutes=duration,
             exam_codes=codes,
-            selected_question_ids=q_ids,
-            questions_snapshot=payload.questions,
+            selected_question_ids=effective_q_ids,
+            questions_snapshot=resolved_questions,
             format=export_fmt,
             created_at=datetime.now(timezone.utc).replace(tzinfo=None)
         )
@@ -1615,10 +1763,10 @@ def save_exam_record(
 
     # 2. Lưu chi tiết các biến thể mã đề vào DB exams.exam_variants
     variants_to_save = payload.variants
-    if not variants_to_save and payload.questions and len(codes) > 1:
+    if not variants_to_save and resolved_questions and len(codes) > 1:
         try:
             shuffled = ExamShuffler.generate_variants(
-                questions=payload.questions,
+                questions=resolved_questions,
                 exam_code_count=len(codes),
                 base_exam_code=int(codes[0]) if codes[0].isdigit() else 101
             )
@@ -1686,10 +1834,15 @@ def save_exam_record(
     }
 
 
-@app.get("/exams")
+@app.get(
+    "/exams",
+    tags=["quanta_tool"],
+    description="Lấy danh sách các gói đề thi đã lưu của giảng viên.",
+)
 @app.get("/api/v1/exams")
 def list_exams(
     user_id: Optional[str] = Query(None, description="Lọc theo mã định danh giảng viên"),
+    keyword: Optional[str] = Query(None, description="Tìm kiếm đề thi theo tiêu đề hoặc môn học"),
     limit: int = Query(20, ge=1, le=100),
     current_user: Dict[str, Any] = Depends(get_current_user),
     db: Session = Depends(get_db)
@@ -1711,11 +1864,25 @@ def list_exams(
 
     if target_user_id:
         query = query.filter(ExamDB.user_id == target_user_id)
-    exams = query.order_by(desc(ExamDB.created_at)).limit(limit).all()
+    ordered = query.order_by(desc(ExamDB.created_at))
+    kw_clean = keyword.strip() if isinstance(keyword, str) else ""
+    if kw_clean:
+        def _fold(s: str) -> str:
+            nfd = unicodedata.normalize("NFD", (s or "").lower())
+            return "".join(c for c in nfd if unicodedata.category(c) != "Mn").replace("đ", "d")
+        kw_f = _fold(kw_clean)
+        all_rows = ordered.all()
+        exams = [e for e in all_rows if kw_f in _fold(f"{e.title or ''} {e.subject or ''}")][:limit]
+    else:
+        exams = ordered.limit(limit).all()
     return [format_exam_response(e) for e in exams]
 
 
-@app.get("/exams/analytics")
+@app.get(
+    "/exams/analytics",
+    tags=["quanta_tool"],
+    description="Xem thống kê tổng số câu hỏi, trạng thái duyệt, phân bố Bloom và số đề đã lưu.",
+)
 def get_analytics(db: Session = Depends(get_db)):
     total_q = db.query(QuestionDB).count()
     approved_q = db.query(QuestionDB).filter(QuestionDB.status == "approved").count()
@@ -1744,20 +1911,109 @@ def get_analytics(db: Session = Depends(get_db)):
     }
 
 
+def _strip_accents_exam(val: str) -> str:
+    nfd = unicodedata.normalize("NFD", (val or "").lower())
+    return "".join(c for c in nfd if unicodedata.category(c) != "Mn").replace("đ", "d").strip()
+
+
+def _resolve_exam_owner_aliases(
+    current_user: Dict[str, Any],
+    x_user_email: Optional[str] = None,
+    x_internal_gateway_secret: Optional[str] = None,
+    x_forwarded_host: Optional[str] = None,
+    owner_ids_csv: Optional[str] = None,
+    explicit_user_id: Optional[str] = None,
+) -> List[str]:
+    aliases: List[str] = []
+    trusted = _is_trusted_gateway(x_internal_gateway_secret)
+    role = (current_user.get("role") or "").strip().lower()
+    raw_cands: List[str] = [
+        str(current_user.get("user_id") or "").strip(),
+        str(explicit_user_id or "").strip(),
+    ]
+    uid0 = raw_cands[0]
+    if uid0.endswith("__staff"):
+        raw_cands.append(uid0[:-7])
+    elif uid0 and not uid0.endswith("__stu"):
+        raw_cands.append(f"{uid0}__staff")
+    if uid0 in ("usr-lec-001", "usr-lec-001__staff"):
+        raw_cands.extend(["usr-lec-001", "lec-001"])
+    elif uid0 == "lec-001":
+        raw_cands.append("usr-lec-001")
+
+    if trusted and x_user_email and x_user_email.strip():
+        raw_cands.append(x_user_email.strip().lower())
+    else:
+        cur_email = str(current_user.get("email") or "").strip().lower()
+        if cur_email and not cur_email.endswith("@vnu.edu.vn"):
+            raw_cands.append(cur_email)
+
+    if trusted and owner_ids_csv and (not x_forwarded_host or role in ("admin", "super_admin", "head_of_department")):
+        for item in owner_ids_csv.split(","):
+            s = item.strip()
+            if s:
+                raw_cands.append(s)
+
+    for c in raw_cands:
+        if c and c not in aliases:
+            aliases.append(c)
+    return aliases
+
+
+def _format_inspect_question_item(q: Any) -> Dict[str, Any]:
+    if isinstance(q, dict):
+        q_text = str(q.get("question") or q.get("question_text") or "")
+        corr_id = str(q.get("correctAnswerId") or q.get("correct_answer_id") or "")
+        bloom = str(q.get("bloomLevel") or q.get("bloom_level") or "Thông hiểu")
+        return {
+            **q,
+            "question": q_text,
+            "question_text": q_text,
+            "correctAnswerId": corr_id,
+            "correct_answer_id": corr_id,
+            "bloomLevel": bloom,
+            "bloom_level": bloom,
+        }
+    d = format_question_response(q)
+    return {
+        **d,
+        "question_text": d.get("question", ""),
+        "correct_answer_id": d.get("correctAnswerId", ""),
+        "bloom_level": d.get("bloomLevel", "Thông hiểu"),
+    }
+
+
 @app.get("/exams/workspace/sync")
 @app.get("/api/v1/exams/workspace/sync")
 def get_workspace_sync(
     user_id: Optional[str] = Query(None),
+    owner_ids: Optional[str] = Query(None),
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
+    x_forwarded_host: Optional[str] = Header(None, alias="X-Forwarded-Host"),
     current_user: Dict[str, Any] = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """Lấy trạng thái câu hỏi & cấu hình đề thi đang làm dở theo tài khoản để đồng bộ xuyên trình duyệt."""
     _assert_exam_staff_access(current_user, "đồng bộ không gian soạn đề Giảng viên")
-    target_uid = (current_user.get("user_id") or user_id or "").strip()
-    if not target_uid:
+    aliases = _resolve_exam_owner_aliases(
+        current_user,
+        x_user_email=x_user_email,
+        x_internal_gateway_secret=x_internal_gateway_secret,
+        x_forwarded_host=x_forwarded_host,
+        owner_ids_csv=owner_ids,
+        explicit_user_id=user_id,
+    )
+    if not aliases:
         return {"questions": [], "examMeta": None, "updatedAtMs": 0, "source": "empty"}
 
-    sync_row = db.query(UserWorkspaceSyncDB).filter(UserWorkspaceSyncDB.user_id == target_uid).first()
+    lower_aliases = [a.lower() for a in aliases]
+    sync_row = (
+        db.query(UserWorkspaceSyncDB)
+        .filter(func.lower(UserWorkspaceSyncDB.user_id).in_(lower_aliases))
+        .order_by(desc(UserWorkspaceSyncDB.updated_at_ms))
+        .first()
+    )
     if sync_row:
         qs = sync_row.questions_json
         if isinstance(qs, str):
@@ -1782,7 +2038,7 @@ def get_workspace_sync(
     # Fallback: Nếu tài khoản chưa từng sync workspace nhưng đã có đề lưu trong ExamDB
     latest_exam = (
         db.query(ExamDB)
-        .filter(ExamDB.user_id == target_uid)
+        .filter(func.lower(ExamDB.user_id).in_(lower_aliases))
         .order_by(desc(ExamDB.created_at))
         .first()
     )
@@ -1858,9 +2114,155 @@ def upsert_workspace_sync(
     }
 
 
-@app.get("/exams/{exam_id}")
+@app.get("/exams/internal/inspect")
+@app.get("/api/v1/exams/internal/inspect")
+def internal_inspect_exam(
+    exam_id: Optional[str] = Query(None),
+    keyword: Optional[str] = Query(None),
+    limit: int = Query(20, ge=1, le=500),
+    fallback_latest: bool = Query(False),
+    owner_ids: Optional[str] = Query(None),
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
+    x_forwarded_host: Optional[str] = Header(None, alias="X-Forwarded-Host"),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """API nội bộ cho ai-service tra cứu chi tiết đề thi, câu hỏi và đáp án theo ID hoặc từ khóa."""
+    if not _is_trusted_gateway(x_internal_gateway_secret):
+        raise HTTPException(status_code=403, detail="Forbidden: Invalid internal gateway secret.")
+    role = _assert_exam_staff_access(current_user, "xem chi tiết đề thi Giảng viên")
+    if x_forwarded_host and role not in ("admin", "super_admin"):
+        raise HTTPException(status_code=403, detail="Forbidden: Internal exam inspect endpoint.")
+
+    aliases = _resolve_exam_owner_aliases(
+        current_user,
+        x_user_email=x_user_email,
+        x_internal_gateway_secret=x_internal_gateway_secret,
+        x_forwarded_host=x_forwarded_host,
+        owner_ids_csv=owner_ids,
+    )
+    lower_aliases = [a.lower() for a in aliases]
+
+    base_q = db.query(ExamDB)
+    if role == "lecturer" and lower_aliases:
+        base_q = base_q.filter(func.lower(ExamDB.user_id).in_(lower_aliases))
+
+    matched_exams: List[ExamDB] = []
+    clean_eid = (exam_id or "").strip()
+    clean_kw = (keyword or "").strip()
+    if clean_eid:
+        ex_one = base_q.filter(ExamDB.id == clean_eid).first()
+        if ex_one:
+            matched_exams = [ex_one]
+    elif clean_kw:
+        candidates = base_q.order_by(desc(ExamDB.created_at)).limit(80).all()
+        kw_norm = _strip_accents_exam(clean_kw)
+        kw_toks = [t for t in re.split(r"[^a-z0-9]+", kw_norm) if len(t) >= 2]
+        scored: List[tuple] = []
+        for idx, cand in enumerate(candidates):
+            hay = _strip_accents_exam(f"{cand.title or ''} {cand.subject or ''}")
+            if not hay:
+                continue
+            if kw_norm == hay:
+                sc = 1.0
+            elif kw_norm in hay:
+                sc = 0.9
+            elif kw_toks:
+                hits = sum(1 for t in kw_toks if t in hay)
+                cov = hits / len(kw_toks)
+                sc = cov * 0.85 if (hits >= (1 if len(kw_toks) <= 1 else 2) and cov >= 0.55) else 0.0
+            else:
+                sc = 0.0
+            if sc > 0.0:
+                scored.append((-sc, idx, cand))
+        scored.sort(key=lambda x: (x[0], x[1]))
+        matched_exams = [x[2] for x in scored[:5]]
+    elif fallback_latest:
+        ex_latest = base_q.order_by(desc(ExamDB.created_at)).first()
+        if ex_latest:
+            matched_exams = [ex_latest]
+
+    if not matched_exams:
+        raise HTTPException(status_code=404, detail="Không tìm thấy bản ghi gói đề thi.")
+
+    exam = matched_exams[0]
+    res = format_exam_response(exam)
+    variants = (
+        db.query(ExamVariantDB)
+        .filter(ExamVariantDB.exam_id == exam.id)
+        .order_by(ExamVariantDB.exam_code.asc())
+        .limit(6)
+        .all()
+    )
+    variant_list = [
+        {
+            "id": v.id,
+            "examCode": v.exam_code,
+            "questionSequence": v.question_sequence if isinstance(v.question_sequence, list) else json.loads(v.question_sequence or "[]"),
+            "answerKey": v.answer_keys if isinstance(v.answer_keys, list) else json.loads(v.answer_keys or "[]"),
+        }
+        for v in variants
+    ]
+    answer_keys = variant_list[0]["answerKey"][:limit] if variant_list else []
+    variant_codes = [v["examCode"] for v in variant_list if v.get("examCode")]
+
+    detailed_qs: List[Dict[str, Any]] = []
+    q_ids = res.get("selectedQuestionIds", [])
+    if q_ids:
+        sub_ids = [str(qid) for qid in q_ids[:limit] if qid]
+        if sub_ids:
+            q_rows = db.query(QuestionDB).filter(QuestionDB.id.in_(sub_ids)).all()
+            q_map = {q.id: _format_inspect_question_item(q) for q in q_rows}
+            detailed_qs = [q_map[qid] for qid in sub_ids if qid in q_map]
+    if not detailed_qs:
+        snap = getattr(exam, "questions_snapshot", None)
+        if isinstance(snap, str):
+            try:
+                snap = json.loads(snap or "[]")
+            except Exception:
+                snap = []
+        if isinstance(snap, list):
+            detailed_qs = [_format_inspect_question_item(q) for q in snap[:limit] if isinstance(q, dict)]
+
+    exam_codes = res.get("examCodes") or variant_codes
+    total_questions = len(q_ids) if q_ids else len(detailed_qs)
+
+    return {
+        "exam": {
+            "id": exam.id,
+            "userId": exam.user_id,
+            "title": exam.title,
+            "subject": exam.subject,
+            "faculty": exam.faculty,
+            "university": exam.university,
+            "durationMinutes": exam.duration_minutes,
+            "format": exam.format,
+            "createdAt": res.get("createdAt"),
+            "examCodes": exam_codes,
+            "totalQuestions": total_questions,
+        },
+        "questions": detailed_qs,
+        "answerKeys": answer_keys,
+        "variants": variant_list,
+        "otherMatches": [
+            {"id": m.id, "title": m.title, "subject": m.subject}
+            for m in matched_exams[1:]
+        ],
+    }
+
+
+@app.get(
+    "/exams/{exam_id}",
+    tags=["quanta_tool"],
+    description="Xem chi tiết gói đề thi gồm các mã đề biến thể, đáp án và câu hỏi.",
+)
+@app.get("/api/v1/exams/{exam_id}")
 def get_exam(
     exam_id: str,
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
+    x_forwarded_host: Optional[str] = Header(None, alias="X-Forwarded-Host"),
     current_user: Dict[str, Any] = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -1868,7 +2270,14 @@ def get_exam(
     exam = db.query(ExamDB).filter(ExamDB.id == exam_id).first()
     if not exam:
         raise HTTPException(status_code=404, detail="Không tìm thấy bản ghi gói đề thi.")
-    if role == "lecturer" and exam.user_id != current_user.get("user_id"):
+    owner_aliases = _resolve_exam_owner_aliases(
+        current_user,
+        x_user_email=x_user_email,
+        x_internal_gateway_secret=x_internal_gateway_secret,
+        x_forwarded_host=x_forwarded_host,
+    )
+    lower_aliases = {a.lower() for a in owner_aliases}
+    if role == "lecturer" and str(exam.user_id or "").strip().lower() not in lower_aliases:
         raise HTTPException(status_code=403, detail="Bạn không có quyền xem chi tiết đề thi của giảng viên khác.")
     res = format_exam_response(exam)
     # Trả về chi tiết các biến thể mã đề và câu hỏi kèm theo để Frontend tái tạo trực quan
@@ -1987,7 +2396,11 @@ def download_saved_exam(
         return Response(content=docx_bytes, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document", headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
 
-@app.delete("/exams/{exam_id}")
+@app.delete(
+    "/exams/{exam_id}",
+    tags=["quanta_tool"],
+    description="Xóa một gói đề thi đã lưu của giảng viên.",
+)
 @app.delete("/api/v1/exams/{exam_id}")
 def delete_saved_exam(
     exam_id: str,
@@ -2022,7 +2435,11 @@ def delete_saved_exam(
 
 
 # [SCRUM-58] ANALYTICS & BLOOM TAXONOMY ENDPOINTS
-@app.get("/analytics/bloom")
+@app.get(
+    "/analytics/bloom",
+    tags=["quanta_tool"],
+    description="Thống kê phân bổ câu hỏi theo 4 mức nhận thức Bloom và khuyến nghị sư phạm.",
+)
 @app.get("/questions/statistics/bloom")
 def get_bloom_taxonomy_analytics(
     status: Optional[str] = Query(None, description="Trạng thái câu hỏi: approved, pending, rejected, hoặc all"),
@@ -2044,8 +2461,12 @@ def get_bloom_taxonomy_analytics(
     return stats
 
 
-@app.get("/analytics/dashboard")
-def get_dashboard_analytics(db: Session = Depends(get_db)):
+@app.get(
+    "/analytics/dashboard",
+    tags=["quanta_tool"],
+    description="Lấy số liệu tổng quan bảng điều khiển giảng viên (giáo trình, câu hỏi, đề thi, Bloom, RAG quota).",
+)
+def get_dashboard_analytics(request: Request, db: Session = Depends(get_db)):
     """Trả về số liệu thống kê toàn hệ thống cho DashboardScreen đồng bộ với Bloom Statistics"""
     try:
         total_questions = db.query(QuestionDB).count()
@@ -2073,12 +2494,19 @@ def get_dashboard_analytics(db: Session = Depends(get_db)):
             doc_service_url = os.getenv("DOCUMENT_SERVICE_URL", "http://127.0.0.1:8002")
             if "document-service" in doc_service_url and not os.path.exists("/.dockerenv"):
                 doc_service_url = "http://127.0.0.1:8002"
+            fwd_headers: Dict[str, str] = {}
+            for hdr in ("authorization", "x-user-id", "x-user-email", "x-user-role", "x-internal-gateway-secret"):
+                val = request.headers.get(hdr)
+                if val:
+                    fwd_headers[hdr] = val
             with httpx.Client(timeout=3.0) as client:
-                res = client.get(f"{doc_service_url}/documents")
+                res = client.get(f"{doc_service_url}/documents", headers=fwd_headers)
                 if res.status_code == 200:
-                    doc_list = res.json()
-                    if isinstance(doc_list, list):
-                        total_textbooks = len(doc_list)
+                    doc_payload = res.json()
+                    if isinstance(doc_payload, list):
+                        total_textbooks = len(doc_payload)
+                    elif isinstance(doc_payload, dict) and isinstance(doc_payload.get("documents"), list):
+                        total_textbooks = len(doc_payload["documents"])
         except Exception:
             pass
 
@@ -2142,7 +2570,12 @@ def get_dashboard_analytics(db: Session = Depends(get_db)):
         }
 
 
-@app.get("/activities", response_model=List[ActivityResponse])
+@app.get(
+    "/activities",
+    response_model=List[ActivityResponse],
+    tags=["quanta_tool"],
+    description="Lấy 20 hoạt động khảo thí/biên soạn đề gần đây nhất trên hệ thống.",
+)
 def list_activities(db: Session = Depends(get_db)):
     acts = db.query(SystemActivityDB).order_by(desc(SystemActivityDB.created_at)).limit(20).all()
     res = []
@@ -2158,7 +2591,12 @@ def list_activities(db: Session = Depends(get_db)):
     return res
 
 
-@app.get("/subjects", response_model=List[SubjectResponse])
+@app.get(
+    "/subjects",
+    response_model=List[SubjectResponse],
+    tags=["quanta_tool"],
+    description="Lấy danh mục môn học hỗ trợ quản lý ngân hàng câu hỏi và đề thi.",
+)
 def list_subjects(db: Session = Depends(get_db)):
     subjects = db.query(SubjectDB).all()
     return subjects

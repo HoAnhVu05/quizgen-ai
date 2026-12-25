@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Search, X, Check } from 'lucide-react';
 import { UserProfile } from '../../types';
 import apiClient, { API_BASE } from '../../services/apiClient';
+import { runCommand } from '../../services/quantaCommandRegistry';
 import { UserAvatar } from '../common/UserAvatar';
 import { deduplicateDMsAndChannels, resolveChatDisplayInfo } from '../qgroup/chatUtils';
 import { normalizeAllowlistedAscii } from '../../utils/safeStorageValue';
@@ -145,10 +146,13 @@ export const ForumShareModal: React.FC<ForumShareModalProps> = ({
     };
 
     try {
-      await apiClient.fetch(`${API_BASE}/documents/qgroups/${encodeURIComponent(selectedShareGroupId)}/messages`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newMessage),
+      await runCommand('qgroup.sendMessage', {
+        action: 'share_forum_post',
+        groupId: selectedShareGroupId,
+        targetId: selectedShareGroupId,
+        messagePayload: newMessage,
+        skipVisual: true,
+        skipNavigate: true,
       });
     } catch {}
 

@@ -14,6 +14,7 @@ import {
   Search,
 } from 'lucide-react';
 import apiClient, { API_BASE } from '../services/apiClient';
+import { runCommand } from '../services/quantaCommandRegistry';
 
 export interface TextbookSnipperModalProps {
   isOpen: boolean;
@@ -269,31 +270,20 @@ export const TextbookSnipperModal: React.FC<TextbookSnipperModalProps> = ({
   const uploadAndApply = async (dataUrl: string) => {
     setIsProcessing(true);
     try {
-      const byteString = atob(dataUrl.split(',')[1] || '');
-      const mimeString = dataUrl.split(',')[0].split(':')[1].split(';')[0];
-      const ab = new ArrayBuffer(byteString.length);
-      const ia = new Uint8Array(ab);
-      for (let i = 0; i < byteString.length; i++) {
-        ia[i] = byteString.charCodeAt(i);
-      }
-      const blob = new Blob([ab], { type: mimeString });
-
-      const formData = new FormData();
-      formData.append('file', blob, `snip-${Date.now()}.png`);
-
-      const res = await apiClient.fetch(`${API_BASE}/documents/questions/upload-image`, {
-        method: 'POST',
-        body: formData,
+      const res = await runCommand('exam.review', {
+        action: 'snip_question',
+        dataUrl,
+        filename: `snip-${Date.now()}.png`,
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
       });
 
-      if (res.ok) {
-        const data = await res.json();
-        if (data.imageUrl) {
-          onApplyImage(data.imageUrl, caption || 'Hình trích xuất từ giáo trình');
-          setIsProcessing(false);
-          onClose();
-          return;
-        }
+      if (res.ok && res.data?.imageUrl) {
+        onApplyImage(res.data.imageUrl, caption || 'Hình trích xuất từ giáo trình');
+        setIsProcessing(false);
+        onClose();
+        return;
       }
     } catch (err) {
       console.warn('Lỗi upload ảnh:', err);

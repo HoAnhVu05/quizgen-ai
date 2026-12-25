@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { AlertCircle, Loader2, Send, X } from 'lucide-react';
 import { TextbookFile } from '../../types';
-import apiClient from '../../services/apiClient';
+import { runCommand } from '../../services/quantaCommandRegistry';
 
 export interface TextbookReportModalProps {
   book: TextbookFile | null;
@@ -38,11 +38,20 @@ export const TextbookReportModal: React.FC<TextbookReportModalProps> = ({
     }
     setSubmitting(true);
     try {
-      await apiClient.post(`/documents/${book.id}/report`, {
+      const cmdRes = await runCommand('doc.manage', {
+        action: 'report',
+        documentId: book.id,
+        documentName: book.name,
         category,
         pageHint: pageHint.trim() || undefined,
         reason: cleanReason,
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
       });
+      if (!cmdRes.ok) {
+        throw new Error(cmdRes.data?.detail || cmdRes.error || 'Vui lòng thử lại sau.');
+      }
       onShowToast?.(
         'success',
         'Đã gửi báo cáo giáo trình',

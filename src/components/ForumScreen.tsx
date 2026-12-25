@@ -10,7 +10,8 @@ import {
   MessageSquare,
 } from 'lucide-react';
 import { UserProfile, ScreenId } from '../types';
-import apiClient, { resolveApiUrl } from '../services/apiClient';
+import { resolveApiUrl } from '../services/apiClient';
+import { runCommand } from '../services/quantaCommandRegistry';
 import { ImageLightboxModal } from './ImageLightboxModal';
 import { downloadFileSafely } from '../utils/fileDownloadHelper';
 import {
@@ -19,12 +20,11 @@ import {
   splitCamelCase,
   VIETNAMESE_HONORIFICS,
   DEFAULT_POSTS,
-  serializeForServer,
   parseServerPost,
   sortPostsNewestFirst,
   getPostSortTimeMs,
 } from './forum/forumTypesAndData';
-import { ForumComposerModal } from './forum/ForumComposerModal';
+import { ForumComposerModal, type ForumComposerDraft } from './forum/ForumComposerModal';
 import { ForumEditPostModal } from './forum/ForumEditPostModal';
 import { ForumShareModal } from './forum/ForumShareModal';
 import { ForumPostCard } from './forum/ForumPostCard';
@@ -60,6 +60,17 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
     } catch {}
     return sortPostsNewestFirst(DEFAULT_POSTS);
   });
+
+  const [highlightedPostId, setHighlightedPostId] = useState<string | null>(null);
+  const [highlightBadgeText, setHighlightBadgeText] = useState<string>('Đang xem bài viết được chia sẻ');
+
+  useEffect(() => {
+    if (!highlightedPostId) return;
+    const t = window.setTimeout(() => {
+      setHighlightedPostId(null);
+    }, 4000);
+    return () => window.clearTimeout(t);
+  }, [highlightedPostId]);
 
   // Đồng bộ danh sách bài viết từ Backend Server (sắp xếp chuẩn mới nhất lên đầu, tôn trọng bản server)
   const fetchServerPosts = async () => {
@@ -154,15 +165,127 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
     }, 5000);
 
     const handleWindowFocus = () => void fetchServerPosts();
+    const parseDeltaPost = (raw: any): ForumPost => {
+      const parsed = parseServerPost(raw, currentUser?.email);
+      if (raw?.likedByEmails === undefined && typeof raw?.hasLiked === 'boolean') {
+        parsed.hasLiked = raw.hasLiked;
+      }
+      if (raw?.bookmarkedByEmails === undefined && typeof raw?.isBookmarked === 'boolean') {
+        parsed.isBookmarked = raw.isBookmarked;
+      }
+      return parsed;
+    };
+    const persistPostsCache = (nextPosts: ForumPost[]) => {
+      try {
+        localStorage.setItem('quizgen_academic_forum_posts_v3', JSON.stringify(nextPosts));
+      } catch {}
+    };
     const handleQuantaForumSync = (ev: Event) => {
       const detail = (ev as CustomEvent)?.detail;
-      if (detail?.deletedPostId) {
-        setPosts((prev) => prev.filter((p) => p.id !== detail.deletedPostId));
+      let handledDelta = false;
+      if (detail?.updatedCommentId && detail?.postId && typeof detail?.content === 'string') {
+        handledDelta = true;
+        const targetPostId = String(detail.postId);
+        const updCommentId = String(detail.updatedCommentId);
+        setPosts((prev) => {
+          const next = prev.map((p) =>
+            p.id === targetPostId
+              ? {
+                  ...p,
+                  comments: (p.comments || []).map((c) =>
+                    c.id === updCommentId ? { ...c, content: detail.content } : c
+                  ),
+                }
+              : p
+          );
+          persistPostsCache(next);
+          return next;
+        });
       }
-      void fetchServerPosts();
+      if (detail?.deletedCommentId && detail?.postId) {
+        handledDelta = true;
+        const targetPostId = String(detail.postId);
+        const delCommentId = String(detail.deletedCommentId);
+        setPosts((prev) => {
+          const next = prev.map((p) =>
+            p.id === targetPostId
+              ? { ...p, comments: (p.comments || []).filter((c) => c.id !== delCommentId) }
+              : p
+          );
+          persistPostsCache(next);
+          return next;
+        });
+        setHighlightBadgeText('Đã xóa bình luận');
+        setHighlightedPostId(targetPostId);
+      }
+      if (detail?.deletedPostId) {
+        handledDelta = true;
+        const deletedId = String(detail.deletedPostId);
+        setPosts((prev) => {
+          const next = prev.filter((p) => p.id !== deletedId);
+          persistPostsCache(next);
+          return next;
+        });
+      }
+      if (detail?.createdPost && detail.createdPost.id) {
+        handledDelta = true;
+        const parsed = parseDeltaPost(detail.createdPost);
+        setPosts((prev) => {
+          const exists = prev.some((p) => p.id === parsed.id);
+          const next = sortPostsNewestFirst(
+            exists ? prev.map((p) => (p.id === parsed.id ? parsed : p)) : [parsed, ...prev]
+          );
+          persistPostsCache(next);
+          return next;
+        });
+        setHighlightBadgeText('Vừa đăng bài viết mới');
+        setHighlightedPostId(parsed.id);
+      }
+      if (detail?.updatedPost && detail.updatedPost.id) {
+        handledDelta = true;
+        const parsed = parseDeltaPost(detail.updatedPost);
+        setPosts((prev) => {
+          const exists = prev.some((p) => p.id === parsed.id);
+          const next = sortPostsNewestFirst(
+            exists ? prev.map((p) => (p.id === parsed.id ? parsed : p)) : [parsed, ...prev]
+          );
+          persistPostsCache(next);
+          return next;
+        });
+        setHighlightBadgeText('Bài viết vừa được cập nhật');
+        setHighlightedPostId(parsed.id);
+      }
+      if (detail?.fromUi) {
+        handledDelta = true;
+      }
+      const targetHighlightId =
+        detail?.createdPostId || detail?.updatedPostId || (!detail?.fromUi ? detail?.interactedPostId : undefined);
+      if (targetHighlightId) {
+        if (detail?.createdPostId) setHighlightBadgeText('Vừa đăng bài viết mới');
+        else if (detail?.updatedPostId) setHighlightBadgeText('Bài viết vừa được cập nhật');
+        else setHighlightBadgeText('Vừa tương tác bài viết');
+        setHighlightedPostId(String(targetHighlightId));
+      }
+      if (!handledDelta) {
+        void fetchServerPosts();
+      }
+    };
+    const handleQuantaForumDraft = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (!detail || typeof detail !== 'object') return;
+      const cat = detail.category === 'qa' || detail.category === 'textbook' ? detail.category : 'exam';
+      setComposerDraft({
+        title: typeof detail.title === 'string' ? detail.title : '',
+        content: typeof detail.content === 'string' ? detail.content : '',
+        category: cat,
+        tags: Array.isArray(detail.tags) ? detail.tags.map(String) : undefined,
+        nonce: Date.now(),
+      });
+      setIsComposerOpen(true);
     };
     window.addEventListener('focus', handleWindowFocus);
     window.addEventListener('quanta:forum-sync', handleQuantaForumSync);
+    window.addEventListener('quanta:forum-draft', handleQuantaForumDraft);
 
     return () => {
       if (es) es.close();
@@ -170,6 +293,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
       window.clearInterval(intervalId);
       window.removeEventListener('focus', handleWindowFocus);
       window.removeEventListener('quanta:forum-sync', handleQuantaForumSync);
+      window.removeEventListener('quanta:forum-draft', handleQuantaForumDraft);
     };
   }, [currentUser?.email]);
 
@@ -178,7 +302,6 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
   const [filterWithFileOnly, setFilterWithFileOnly] = useState(false);
 
   // Focus Deep-link & Lightbox State
-  const [highlightedPostId, setHighlightedPostId] = useState<string | null>(null);
   const [lightboxImage, setLightboxImage] = useState<{ url: string; title?: string } | null>(null);
   const [deleteConfirmPostId, setDeleteConfirmPostId] = useState<string | null>(null);
 
@@ -213,6 +336,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
     setSelectedCategory('all');
     setSearchQuery('');
     setFilterWithFileOnly(false);
+    setHighlightBadgeText('Đang xem bài viết được chia sẻ');
     setHighlightedPostId(focusPostId);
 
     const scrollToTarget = () => {
@@ -255,6 +379,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
 
   // Modals & Menu State
   const [isComposerOpen, setIsComposerOpen] = useState(false);
+  const [composerDraft, setComposerDraft] = useState<ForumComposerDraft | null>(null);
   const [editingPost, setEditingPost] = useState<ForumPost | null>(null);
   const [sharingPost, setSharingPost] = useState<ForumPost | null>(null);
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
@@ -277,19 +402,19 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
     } catch {}
   };
 
-  // Create Post
+  // Create Post (API đã được xử lý đồng nhất qua forum.managePost trong ForumComposerModal)
   const handlePostCreated = (newPost: ForumPost) => {
-    savePosts([newPost, ...posts]);
-    try {
-      apiClient
-        .fetch(resolveApiUrl('/api/v1/documents/forum/posts'), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(serializeForServer(newPost)),
-        })
-        .then(() => notifyForumTabSync())
-        .catch((err) => console.warn('Lỗi lưu bài viết lên server:', err));
-    } catch {}
+    setPosts((prev) => {
+      const exists = prev.some((p) => p.id === newPost.id);
+      const next = sortPostsNewestFirst(
+        exists ? prev.map((p) => (p.id === newPost.id ? newPost : p)) : [newPost, ...prev]
+      );
+      try {
+        localStorage.setItem('quizgen_academic_forum_posts_v3', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+    notifyForumTabSync();
   };
 
   // Save Edit Post
@@ -298,16 +423,31 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
     const updated = posts.map((p) => (p.id === updatedPost.id ? updatedPost : p));
     savePosts(updated);
     try {
-      const res = await apiClient.fetch(resolveApiUrl(`/api/v1/documents/forum/posts/${encodeURIComponent(updatedPost.id)}`), {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(serializeForServer(updatedPost)),
+      const res = await runCommand('forum.managePost', {
+        action: 'edit',
+        postId: updatedPost.id,
+        post: updatedPost,
+        mode: 'replace',
+        title: updatedPost.title,
+        content: updatedPost.content,
+        category: updatedPost.category,
+        tags: updatedPost.tags,
+        imageUrl: updatedPost.imageUrl,
+        attachmentFileName: updatedPost.attachmentFileName,
+        attachmentFileSize: updatedPost.attachmentFileSize,
+        attachmentUrl: updatedPost.attachmentUrl,
+        linkUrl: updatedPost.linkUrl,
+        linkLabel: updatedPost.linkLabel,
+        skipVisual: true,
+        skipNavigate: true,
+        fromUi: true,
       });
       if (!res.ok) {
         savePosts(previousPosts);
-        const errData = await res.json().catch(() => ({}));
-        onShowToast('error', 'Không thể chỉnh sửa', errData?.detail || 'Bạn chỉ có thể sửa bài viết do chính mình đăng.');
+        onShowToast('error', 'Không thể chỉnh sửa', res.error || 'Bạn chỉ có thể sửa bài viết do chính mình đăng.');
+        return;
       }
+      notifyForumTabSync();
     } catch (err) {
       console.warn('Lỗi cập nhật bài lên server:', err);
     }
@@ -323,18 +463,24 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
     if (!deleteConfirmPostId) return;
     const postId = deleteConfirmPostId;
     const previousPosts = posts;
+    const targetPost = previousPosts.find((p) => p.id === postId);
     savePosts(posts.filter((p) => p.id !== postId));
     setDeleteConfirmPostId(null);
     try {
-      const res = await apiClient.fetch(resolveApiUrl(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}`), {
-        method: 'DELETE',
+      const res = await runCommand('forum.managePost', {
+        action: 'delete',
+        postId,
+        post: targetPost,
+        skipVisual: true,
+        skipNavigate: true,
+        fromUi: true,
       });
       if (!res.ok) {
         savePosts(previousPosts);
-        const errData = await res.json().catch(() => ({}));
-        onShowToast('error', 'Không có quyền xóa', errData?.detail || 'Bạn chỉ có thể xóa bài viết do chính mình đăng.');
+        onShowToast('error', 'Không có quyền xóa', res.error || 'Bạn chỉ có thể xóa bài viết do chính mình đăng.');
         return;
       }
+      notifyForumTabSync();
       onShowToast('success', 'Đã xóa', 'Chủ đề đã được gỡ bỏ khỏi Diễn đàn.');
     } catch (err) {
       console.warn('Lỗi xóa bài trên server:', err);
@@ -347,19 +493,9 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
     await downloadFileSafely(fileName, fileUrl, onShowToast);
   };
 
-  // Đảm bảo bài viết tồn tại trên Server (kể cả bài mẫu DEFAULT_POSTS) trước khi like/comment
-  const ensurePostOnServer = async (post: ForumPost) => {
-    try {
-      await fetch(resolveApiUrl('/api/v1/documents/forum/posts'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(serializeForServer(post)),
-      });
-    } catch {}
-  };
-
-  // Like Toggle (đồng bộ tức thời lên Server)
+  // Like Toggle (đồng bộ tức thời lên Server qua forum.managePost)
   const handleToggleLike = async (postId: string) => {
+    const prevSnapshot = posts;
     const targetPost = posts.find((p) => p.id === postId);
     const updated = posts.map((p) => {
       if (p.id === postId) {
@@ -375,29 +511,30 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
     savePosts(updated);
 
     try {
-      const payload = JSON.stringify({ userEmail: (currentUser?.email || '').toLowerCase() });
-      let res = await fetch(resolveApiUrl(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/like`), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: payload,
+      const res = await runCommand('forum.managePost', {
+        action: 'like',
+        postId,
+        post: targetPost,
+        toggleLike: true,
+        doLike: true,
+        skipVisual: true,
+        skipNavigate: true,
+        fromUi: true,
       });
-
-      if (res.status === 404 && targetPost) {
-        await ensurePostOnServer(targetPost);
-        res = await fetch(resolveApiUrl(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/like`), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: payload,
-        });
+      if (!res.ok) {
+        savePosts(prevSnapshot);
+        return;
       }
-
-      if (res.ok) {
-        const data = await res.json();
+      if (res.data) {
         notifyForumTabSync();
         setPosts((curr) => {
           const synced = curr.map((p) =>
             p.id === postId
-              ? { ...p, likes: typeof data.likes === 'number' ? data.likes : p.likes, hasLiked: typeof data.hasLiked === 'boolean' ? data.hasLiked : p.hasLiked }
+              ? {
+                  ...p,
+                  likes: typeof res.data.likes === 'number' ? res.data.likes : p.likes,
+                  hasLiked: typeof res.data.hasLiked === 'boolean' ? res.data.hasLiked : p.hasLiked,
+                }
               : p
           );
           try {
@@ -411,7 +548,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
     }
   };
 
-  // Add Comment (đồng bộ lên Server để mọi người dùng đều thấy)
+  // Add Comment (đồng bộ lên Server qua forum.managePost)
   const handleAddComment = async (postId: string) => {
     const draft = replyDrafts[postId]?.trim();
     if (!draft) return;
@@ -436,57 +573,46 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
     onShowToast('success', 'Đã phản hồi', 'Bình luận của Thầy/Cô đã được gửi.');
 
     try {
-      const payload = JSON.stringify({
+      const res = await runCommand('forum.managePost', {
+        action: 'comment',
+        postId,
+        post: targetPost,
+        doLike: false,
+        commentText: draft,
         authorEmail: (currentUser?.email || '').toLowerCase(),
         authorName: newC.authorName,
         authorAvatarUrl: newC.authorAvatarUrl,
         authorTitle: newC.authorTitle,
-        content: draft,
+        skipVisual: true,
+        skipNavigate: true,
+        fromUi: true,
       });
 
-      let res = await fetch(resolveApiUrl(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/comments`), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: payload,
-      });
-
-      if (res.status === 404 && targetPost) {
-        await ensurePostOnServer(targetPost);
-        res = await fetch(resolveApiUrl(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/comments`), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: payload,
-        });
-      }
-
-      if (res.ok) {
-        const data = await res.json();
+      if (res.ok && res.data?.comment) {
         notifyForumTabSync();
-        if (data?.comment) {
-          setPosts((curr) => {
-            const synced = curr.map((p) =>
-              p.id === postId
-                ? {
-                    ...p,
-                    comments: p.comments.map((c) =>
-                      c.id === tempId ? { ...data.comment, authorAvatarUrl: newC.authorAvatarUrl } : c
-                    ),
-                  }
-                : p
-            );
-            try {
-              localStorage.setItem('quizgen_academic_forum_posts_v3', JSON.stringify(synced));
-            } catch {}
-            return synced;
-          });
-        }
+        setPosts((curr) => {
+          const synced = curr.map((p) =>
+            p.id === postId
+              ? {
+                  ...p,
+                  comments: p.comments.map((c) =>
+                    c.id === tempId ? { ...res.data.comment, authorAvatarUrl: newC.authorAvatarUrl } : c
+                  ),
+                }
+              : p
+          );
+          try {
+            localStorage.setItem('quizgen_academic_forum_posts_v3', JSON.stringify(synced));
+          } catch {}
+          return synced;
+        });
       }
     } catch (err) {
       console.warn('Lỗi đồng bộ bình luận lên server:', err);
     }
   };
 
-  // Save Edit Comment (đồng bộ lên Server)
+  // Save Edit Comment (đồng bộ lên Server qua forum.managePost)
   const handleSaveEditComment = async () => {
     if (!editingComment || !editingComment.text.trim()) return;
     const { postId, commentId, text } = editingComment;
@@ -503,24 +629,27 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
     });
 
     const previousPosts = posts;
+    const targetPost = previousPosts.find((p) => p.id === postId);
     savePosts(updated);
     setEditingComment(null);
 
     try {
-      const res = await apiClient.fetch(
-        resolveApiUrl(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}`),
-        {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ content: trimmed }),
-        }
-      );
+      const res = await runCommand('forum.managePost', {
+        action: 'edit_comment',
+        postId,
+        commentId,
+        post: targetPost,
+        content: trimmed,
+        skipVisual: true,
+        skipNavigate: true,
+        fromUi: true,
+      });
       if (!res.ok) {
         savePosts(previousPosts);
-        const errData = await res.json().catch(() => ({}));
-        onShowToast('error', 'Không có quyền sửa', errData?.detail || 'Bạn chỉ có thể sửa phản hồi của chính mình.');
+        onShowToast('error', 'Không có quyền sửa', res.error || 'Bạn chỉ có thể sửa phản hồi của chính mình.');
         return;
       }
+      notifyForumTabSync();
       onShowToast('success', 'Cập nhật thành công', 'Phản hồi đã được chỉnh sửa.');
     } catch (err) {
       console.warn('Lỗi cập nhật bình luận lên server:', err);
@@ -528,10 +657,11 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
     }
   };
 
-  // Delete Comment (đồng bộ lên Server)
+  // Delete Comment (đồng bộ lên Server qua forum.managePost)
   const handleDeleteComment = async (postId: string, commentId: string) => {
     if (window.confirm('Thầy/Cô có chắc chắn muốn xóa phản hồi này không?')) {
       const previousPosts = posts;
+      const targetPost = previousPosts.find((p) => p.id === postId);
       const updated = posts.map((p) => {
         if (p.id === postId) {
           return { ...p, comments: p.comments.filter((c) => c.id !== commentId) };
@@ -541,18 +671,21 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
       savePosts(updated);
 
       try {
-        const res = await apiClient.fetch(
-          resolveApiUrl(`/api/v1/documents/forum/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}`),
-          {
-            method: 'DELETE',
-          }
-        );
+        const res = await runCommand('forum.managePost', {
+          action: 'delete_comment',
+          postId,
+          commentId,
+          post: targetPost,
+          skipVisual: true,
+          skipNavigate: true,
+          fromUi: true,
+        });
         if (!res.ok) {
           savePosts(previousPosts);
-          const errData = await res.json().catch(() => ({}));
-          onShowToast('error', 'Không có quyền xóa', errData?.detail || 'Bạn chỉ có thể xóa phản hồi của chính mình.');
+          onShowToast('error', 'Không có quyền xóa', res.error || 'Bạn chỉ có thể xóa phản hồi của chính mình.');
           return;
         }
+        notifyForumTabSync();
         onShowToast('success', 'Đã xóa phản hồi', 'Phản hồi đã được gỡ bỏ.');
       } catch (err) {
         console.warn('Lỗi xóa bình luận trên server:', err);
@@ -774,14 +907,22 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
       </header>
 
       {/* ─── 2. MAIN DISCUSSION FEED ───────────────────────────────────────── */}
-      <main data-testid="forum-main-feed" className="flex-1 overflow-y-auto p-3 sm:p-6 space-y-3 sm:space-y-3.5 max-w-5xl mx-auto w-full">
+      <section
+        data-testid="forum-main-feed"
+        aria-label="Bảng tin Diễn đàn"
+        className="flex-1 overflow-y-auto p-3 sm:p-6 space-y-3 sm:space-y-3.5 max-w-5xl mx-auto w-full"
+      >
         {/* COMPOSER MODAL */}
         <ForumComposerModal
           isOpen={isComposerOpen}
-          onClose={() => setIsComposerOpen(false)}
+          onClose={() => {
+            setIsComposerOpen(false);
+            setComposerDraft(null);
+          }}
           currentUser={currentUser}
           onShowToast={onShowToast}
           onPostCreated={handlePostCreated}
+          initialDraft={composerDraft}
         />
 
         {/* POSTS STREAM */}
@@ -799,6 +940,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
               currentUser={currentUser}
               isHighlighted={highlightedPostId === post.id}
               highlightedPostId={highlightedPostId}
+              highlightBadgeText={highlightBadgeText}
               activeMenuId={activeMenuId}
               setActiveMenuId={setActiveMenuId}
               isCommentsExpanded={Boolean(expandedComments[post.id])}
@@ -825,7 +967,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
             />
           ))
         )}
-      </main>
+      </section>
 
       {/* ─── 3. MODAL CHỈNH SỬA CHỦ ĐỀ ─────────────────────────────────────── */}
       <ForumEditPostModal

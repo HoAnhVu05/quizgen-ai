@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   FileText,
   Pencil,
@@ -43,6 +43,20 @@ export const ForumEditPostModal: React.FC<ForumEditPostModalProps> = ({
   const [editLinkUrl, setEditLinkUrl] = useState('');
   const [editLinkLabel, setEditLinkLabel] = useState('');
 
+  const resetEditFields = useCallback(() => {
+    setEditTitle('');
+    setEditContent('');
+    setEditCategory('exam');
+    setEditTags([]);
+    setEditTagInput('');
+    setEditAttachedFileName('');
+    setEditAttachedFileSize('');
+    setEditAttachedFileUrl('');
+    setEditImageUrl('');
+    setEditLinkUrl('');
+    setEditLinkLabel('');
+  }, []);
+
   useEffect(() => {
     if (post) {
       setEditTitle(post.title || '');
@@ -56,8 +70,20 @@ export const ForumEditPostModal: React.FC<ForumEditPostModalProps> = ({
       setEditImageUrl(post.imageUrl || '');
       setEditLinkUrl(post.linkUrl || post.videoUrl || '');
       setEditLinkLabel(post.linkLabel || (post.videoUrl ? 'Video bài giảng' : ''));
+    } else {
+      resetEditFields();
     }
-  }, [post]);
+  }, [post, resetEditFields]);
+
+  useEffect(() => {
+    const handleReplayReset = (e: Event) => {
+      const targetDomain = (e as CustomEvent)?.detail?.targetDomain;
+      if (targetDomain && targetDomain !== 'forum') return;
+      resetEditFields();
+    };
+    window.addEventListener('quanta:replay-reset', handleReplayReset);
+    return () => window.removeEventListener('quanta:replay-reset', handleReplayReset);
+  }, [resetEditFields]);
 
   if (!post) return null;
 
@@ -70,7 +96,9 @@ export const ForumEditPostModal: React.FC<ForumEditPostModalProps> = ({
   };
 
   const handleSelectEditFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const inputEl = e.currentTarget;
+    const file = inputEl.files?.[0];
+    inputEl.value = '';
     if (!file) return;
 
     const userTier = (currentUser?.planTier || 'FREE').toUpperCase();
@@ -122,7 +150,9 @@ export const ForumEditPostModal: React.FC<ForumEditPostModalProps> = ({
   };
 
   const handleSelectEditImage = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const inputEl = e.currentTarget;
+    const file = inputEl.files?.[0];
+    inputEl.value = '';
     if (file) {
       const reader = new FileReader();
       reader.onload = (ev) => {
