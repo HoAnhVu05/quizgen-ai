@@ -19,43 +19,7 @@ _INTERNAL_ID_RE = re.compile(
     re.IGNORECASE,
 )
 
-_BROADCAST_ALL_GROUPS_RE = re.compile(
-    r"(?:\b(?:tất\s*cả|toàn\s*bộ|mọi)\s+(?:các\s+)?(?:nhóm|lớp(?:\s*học(?:\s*tập)?)?|kênh(?:\s*học\s*tập)?|hội\s*nhóm)\b|"
-    r"\bgửi\s+(?:tất\s*cả|hết|đồng\s*loạt)\b|"
-    r"^\s*(?:tất\s*cả(?:\s+luôn|\s+các\s+(?:nhóm|lớp))?|mọi\s+(?:nhóm|lớp)|hết\s+luôn|gửi\s+hết)\s*[.!?]*\s*$)",
-    re.IGNORECASE,
-)
-
-_GROUP_ASK_RE = re.compile(
-    r"\b(?:nhóm|lớp(?:\s*học(?:\s*tập)?)?|kênh(?:\s*học\s*tập)?|hội\s*nhóm|người\s*nhận|phòng\s*chat|bạn\s*nào|mục\s*nào)\b",
-    re.IGNORECASE,
-)
-_NON_GROUP_ASK_RE = re.compile(
-    r"\b(?:giáo\s*trình|sách|tài\s*liệu|chương|đề\s*thi|câu\s*hỏi|tiêu\s*đề|nội\s*dung\s*bài|bài\s*thơ|thời\s*gian|mấy\s*phút)\b",
-    re.IGNORECASE,
-)
-
-_CLARIFY_MSG_RE = re.compile(
-    r"(?:muốn\s+(?:chọn|gửi|dùng|gọi|nhắn|đăng|tạo|lưu|giao)[^.!]*\?|"
-    r"tìm\s+thấy\s+nhiều\s+(?:nhóm|lớp|kết\s*quả|giảng\s*viên)|"
-    r"vui\s+lòng\s+chọn\s+1\s+mục|"
-    r"bạn\s+muốn\s+đăng\s+bài)",
-    re.IGNORECASE,
-)
-
-_PURE_CASUAL_CHITCHAT_RE = re.compile(
-    r"^\s*(?:hi+|he+l+o+|hey+|a+\s*l+o+|xin\s*chào|chào(?:\s+(?:bạn|em|quanta|ad|thầy|cô|buổi\s+\w+))?|"
-    r"cảm\s*ơn(?:\s+\w+){0,3}|thanks?(?:\s+you)?|ok+|oke+|tạm\s*biệt|bye+|"
-    r"hôm\s*nay\s+(?:là\s+)?(?:ngày|thứ)|mấy\s*giờ\s*rồi|bạn\s+(?:là\s+ai|khỏe\s+không)|"
-    r"em\s+khỏe\s+không|kể\s+chuyện\s+cười|chúc\s+mừng)\s*[.!?]*\s*$",
-    re.IGNORECASE,
-)
-
-_ASSIGN_LATER_RE = re.compile(
-    r"\b(?:giao|assign)\b[^.\n]{0,50}\b(?:lớp|kênh|nhóm)\s*([A-Za-zÀ-ỹ0-9_-]{2,30})?",
-    re.IGNORECASE,
-)
-_OPEN_DELAY_RE = re.compile(r"mở\s*(?:bài\s*thi|đề)?\s*sau\s*(\d{1,4})\s*(phút|giờ|tiếng)", re.IGNORECASE)
+# Intent-guessing regexes removed (C6 Mục 10). Routing relies on ONNX Router & PAUSED flow state.
 
 _SCREEN_TO_DOMAIN_MAP: Dict[str, str] = {
     "upload": "docs_generate",
@@ -72,24 +36,11 @@ _SCREEN_TO_DOMAIN_MAP: Dict[str, str] = {
 }
 
 
-def is_broadcast_all_groups_intent(
-    message: str,
-    history: Optional[List[Dict[str, Any]]] = None,
-) -> bool:
-    """B1: True khi user chỉ rõ phạm vi gửi tới TẤT CẢ / mọi nhóm hoặc lớp."""
-    msg = (message or "").strip()
-    if not msg:
-        return False
-    if _BROADCAST_ALL_GROUPS_RE.search(msg):
-        return True
-    return False
-
-
 def is_repeated_clarify_turn(
     clarify_question: str,
     history: Optional[List[Dict[str, Any]]] = None,
 ) -> bool:
-    """B1: True nếu lượt trợ lý ngay trước đó đã hỏi làm rõ rồi (không cho lặp >= 2 lượt liền)."""
+    """B1: True nếu lượt trợ lý ngay trước đó đã hỏi làm rõ giống hệt (kiểm tra cấu trúc, không regex ý định)."""
     if not history:
         return False
     last_assistant = ""
@@ -99,13 +50,10 @@ def is_repeated_clarify_turn(
             break
     if not last_assistant:
         return False
-    q_clean = re.sub(r"\s+", " ", (clarify_question or "").strip().lower())
-    prev_clean = re.sub(r"\s+", " ", last_assistant.lower())
+    q_clean = " ".join((clarify_question or "").strip().lower().split())
+    prev_clean = " ".join(last_assistant.lower().split())
     if q_clean and len(q_clean) >= 16 and (q_clean == prev_clean or q_clean[:40] in prev_clean):
         return True
-    if _CLARIFY_MSG_RE.search(last_assistant) and _CLARIFY_MSG_RE.search(clarify_question or ""):
-        if "nhiều nhóm" in prev_clean and "nhiều nhóm" in q_clean:
-            return True
     return False
 
 
@@ -114,29 +62,13 @@ def is_clarify_question_compatible_with_groups(
     pending_tool: str = "",
     missing_slots: Optional[List[str]] = None,
 ) -> bool:
-    """
-    B2: Guard chỉ được gắn `disambiguation_choices` nhóm khi câu hỏi khớp chủ đề nhóm.
-    Nếu LLM đang hỏi về sách/giáo trình/đề/nội dung mà KHÔNG hỏi về nhóm ⇒ trả False.
-    """
-    q = (question or "").strip()
-    if not q:
-        return True
-    asks_group = bool(_GROUP_ASK_RE.search(q))
-    asks_non_group = bool(_NON_GROUP_ASK_RE.search(q))
-    if asks_non_group and not re.search(
-        r"(?:nhóm\s+nào|lớp\s+nào|kênh\s+nào|mục\s+nào|người\s+nhận\s+nào|gửi\s+vào\s+nhóm\s+nào|chọn\s+(?:nhóm|lớp|mục))",
-        q,
-        re.IGNORECASE,
-    ):
-        return False
-    if asks_group:
-        return True
+    """B2: Kiểm tra cấu trúc `pending_tool` và `missing_slots` trước khi gắn `disambiguation_choices` nhóm."""
+    del question
     slots_low = {str(s).strip().lower() for s in (missing_slots or [])}
-    if slots_low and not (slots_low & {"groupid", "targetid", "groupname", "targetname", "group"}):
-        return False
-    if (pending_tool or "").strip() in ("qgroup.sendMessage", "qgroup.chatManage", "qgroup.group", "studyGroup.manage") and not asks_non_group:
-        return True
-    return False
+    group_slots = {"groupid", "targetid", "groupname", "targetname", "group"}
+    if slots_low:
+        return bool(slots_low & group_slots)
+    return (pending_tool or "").strip() in ("qgroup.sendMessage", "qgroup.chatManage", "qgroup.group", "studyGroup.manage")
 
 
 def clean_entity_display_name(raw_name: Any, entity_id: str = "") -> str:
@@ -244,30 +176,6 @@ def extract_pending_workflow_update(
             if str(args_s.get("action") or "").lower() == "assign_exam":
                 return True, None
 
-    gen_step = next((st for st in steps if str(st.get("tool") or "").strip() == "exam.generate" and st.get("ok")), None)
-    if gen_step is not None:
-        m_assign = _ASSIGN_LATER_RE.search(msg)
-        if m_assign:
-            sid = str(gen_step.get("id") or "")
-            gout = outputs.get(sid) if isinstance(outputs.get(sid), dict) else {}
-            vc_p = ((gout.get("v3_command") or {}).get("params") or {}) if isinstance(gout.get("v3_command"), dict) else {}
-            target_cls = (m_assign.group(1) or "").strip()
-            delay_m = _OPEN_DELAY_RE.search(msg)
-            open_delay_min = None
-            if delay_m:
-                n = int(delay_m.group(1))
-                open_delay_min = n * 60 if delay_m.group(2).lower() in ("giờ", "tiếng") else n
-            wf: Dict[str, Any] = {
-                "goal": "generate_and_assign_exam",
-                "stage": "awaiting_exam_save",
-                "bookId": str(vc_p.get("bookId") or "").strip(),
-                "bookName": clean_entity_display_name(vc_p.get("bookName")),
-                "targetGroupName": target_cls,
-                "openDelayMinutes": open_delay_min,
-                "note": "Bộ câu hỏi đang sinh ở Bước 2/3, chưa lưu thành đề thi (examId) trong Kho đề. Khi giao lớp, kiểm tra Kho đề trước; TUYỆT ĐỐI KHÔNG gọi lại exam.generate.",
-            }
-            return True, wf
-
     if isinstance(existing_wm, dict) and isinstance(existing_wm.get("pendingWorkflow"), dict):
         for st in steps:
             if str(st.get("tool") or "").strip() == "exam.reviewAction" and st.get("ok"):
@@ -278,6 +186,7 @@ def extract_pending_workflow_update(
                     updated["note"] = "Bộ câu hỏi đã chuyển sang Bước 4; kiểm tra Kho đề để lấy examId rồi giao cho lớp đích."
                     return True, updated
 
+    del msg
     return False, None
 
 
@@ -302,11 +211,12 @@ def should_prevent_casual_downgrade(
     has_paused_clarify: bool = False,
 ) -> Optional[List[str]]:
     """
-    D2: Chặn rơi vào `casual` (0 tool) dựa trên trạng thái phiên (KHÔNG dùng regex câu cụ thể).
-    Trả về danh sách domain cần ép sang `action_command`, hoặc `None` nếu thực sự là trò chuyện.
+    D2: Chỉ chặn rơi vào `casual` (0 tool) khi trạng thái phiên thực sự đang `PAUSED` chờ làm rõ
+    (hoặc follow-up ngay sau 1 thao tác UI). KHÔNG đoán ý định bằng regex hay ép vì `has_active_wm`.
     """
+    del history
     msg = (message or "").strip()
-    if not msg or _PURE_CASUAL_CHITCHAT_RE.match(msg):
+    if not msg or not has_paused_clarify:
         return None
     try:
         from .input_and_entity_guard import is_low_signal_input
@@ -314,43 +224,12 @@ def should_prevent_casual_downgrade(
         from src.quanta_v3.input_and_entity_guard import is_low_signal_input  # type: ignore
     if is_low_signal_input(msg):
         return None
-    if msg.startswith("?") or len(msg) > 65:
-        return None
-
     domains: List[str] = []
     scr_dom = _SCREEN_TO_DOMAIN_MAP.get((screen or "").strip().lower())
-
-    prev_assistant = ""
-    for h in reversed(history or []):
-        if isinstance(h, dict) and str(h.get("role") or "").lower() in ("assistant", "model"):
-            prev_assistant = str(h.get("content") or h.get("text") or "").strip()
-            break
-
-    if has_paused_clarify or (prev_assistant and _CLARIFY_MSG_RE.search(prev_assistant)):
-        if scr_dom:
-            domains.append(scr_dom)
-        if isinstance(wm, dict) and isinstance(wm.get("pendingWorkflow"), dict):
-            domains.extend(["study_groups", "review_bank_export"])
-        if not domains:
-            domains.extend(["forum", "qgroup", "study_groups", "docs_generate"])
-        return list(dict.fromkeys(domains))
-
-    has_active_wm = isinstance(wm, dict) and any(
-        isinstance(wm.get(k), dict) and wm.get(k)
-        for k in ("lastPost", "lastQGroup", "lastStudyGroup", "lastDoc", "lastExam", "pendingWorkflow")
-    )
-    if has_active_wm and scr_dom and len(msg) <= 32:
+    if scr_dom:
         domains.append(scr_dom)
-        if isinstance((wm or {}).get("pendingWorkflow"), dict):
-            domains.extend(["study_groups", "review_bank_export"])
-        return list(dict.fromkeys(domains))
-
-    # Lượt follow-up ngắn ngay sau 1 thao tác UI thực sự (click/link/navigate) không được hạ xuống casual 0-tool
-    last_ui = wm.get("lastUiAction") if isinstance(wm, dict) else None
-    if isinstance(last_ui, dict) and last_ui.get("ok") and len(msg) <= 45:
-        out_doms = ["navigation_ui"]
-        if scr_dom:
-            out_doms.append(scr_dom)
-        return list(dict.fromkeys(out_doms))
-
-    return None
+    if isinstance(wm, dict) and isinstance(wm.get("pendingWorkflow"), dict):
+        domains.extend(["study_groups", "review_bank_export"])
+    if not domains:
+        domains.extend(["forum", "qgroup", "study_groups", "docs_generate"])
+    return list(dict.fromkeys(domains))

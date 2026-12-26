@@ -48,6 +48,7 @@ try:
         get_ram_cooldown_map,
         is_model_in_cooldown,
         record_gemini_error_cooldown,
+        resolve_configured_primary_model,
     )
     from .ui_whitelist import sanitize_ui_leaks
 except ImportError:
@@ -62,6 +63,7 @@ except ImportError:
             get_ram_cooldown_map,
             is_model_in_cooldown,
             record_gemini_error_cooldown,
+            resolve_configured_primary_model,
         )
         from src.quanta_v3.ui_whitelist import sanitize_ui_leaks
     except ImportError:
@@ -84,34 +86,7 @@ _MODEL_COOLDOWN_UNTIL: Dict[Tuple[str, str], float] = get_ram_cooldown_map()
 _CONGESTED_PREVIEW_MODELS = get_congested_models()
 _PROMOTE_BLACKLIST = get_promote_blacklist()
 
-_POISON_HISTORY_RE = re.compile(
-    r"(vui\s+lòng\s+chờ\s+một\s+chút\s+để\s+em\s+soạn|đã\s+soạn\s+sẵn\s+phiếu|đã\s+mở\s+sẵn\s+diễn\s+đàn|"
-    r"sẽ\s+chuyển\s+thầy\s+đến|để\s+em\s+mở\s+thư\s+viện|gặp\s+lỗi\s+khi\s+(?:chuẩn\s+bị|cố\s+gắng\s+mở)|"
-    r"đang\s+cho\s+bàn\s+tay\s+ảo\s+thực\s+hiện\s+phát\s+sóng|vừa\s+được\s+em\s+thực\s+thi\s+xong\s+xuôi|"
-    r"đều\s+đã\s+nhận\s+được\s+thông\s+điệp|\"actionType\"\s*:\s*\"[^\"]+\")",
-    re.IGNORECASE,
-)
-
-_CASUAL_SOCIAL_RE = re.compile(
-    r"(?:chào|xin\s*chào|\bhi\b|\bhello\b|cảm\s*ơn|\bthank|làm\s*(?:1\s*|một\s*)?bài\s*thơ|viết\s*thơ|"
-    r"sáng\s*tác\s*thơ|kể\s*chuyện|bạn\s*là\s*ai|em\s*tên\s*gì|khỏe\s*không|ngủ\s*ngon|chúc\s*(?:mừng|ngủ|buổi)|"
-    r"buổi\s*(?:sáng|trưa|chiều|tối)|trời\s*(?:đẹp|mưa|nắng)|hôm\s*nay\s*thế\s*nào|tạm\s*biệt|\bbye\b)",
-    re.IGNORECASE,
-)
-
-_DOMAIN_OR_ACTION_RE = re.compile(
-    r"(?:giáo\s*trình|\bsách\b|\bchương\b|\btrang\b|câu\s*hỏi|đề\s*thi|sinh\s*đề|tạo\s*đề|làm\s*đề|"
-    r"duyệt|ngân\s*hàng|\bword\b|\bdocx\b|\bpdf\b|\bqti\b|\bzip\b|bundle|bloom|4\s*bước|\bfull\b|"
-    r"q-?group|nhóm|kết\s*bạn|nhắn\s*tin|huddle|diễn\s*đàn|forum|bài\s*(?:viết|đăng)|"
-    r"ticket|hỗ\s*trợ|support|\blỗi\b|thanh\s*toán|\bgói\b|quota|hạn\s*mức|thống\s*kê|số\s*liệu|"
-    r"avatar|hồ\s*sơ|bảng\s*giá|hiệu\s*ứng|màn\s*hình|chuyển\s*sang|\bmở\s+|\bbấm\s+|\bnhấn\s+|\bclick\b|"
-    r"mật\s*khẩu|đổi\s*mật|bảo\s*mật|voice|mic|thu\s*âm|ghi\s*âm|tính\s*năng|chính\s*sách|hoàn\s*tiền|vietqr|omr|voucher|"
-    r"tìm\s+|tra\s*cứu|\blưu\b|ghi\s*nhớ|\bquên\b|nhắc\s*lại|ngày\s*âm|âm\s*lịch|\btết\b|"
-    r"tin\s*tức|thông\s*tư|quy\s*chế|giải\s*thích\s*câu|\[QUANTA_INCIDENT_RECOVERY\]|"
-    r"chốt|xuất|export|\bfile\b|\btệp\b|tải|gửi|xóa|sửa|đăng|đồng\s*ý|\bok\b|làm\s*đi|tiếp\s*tục|"
-    r"tất\s*cả|mọi\s*người|chưa\s*làm|làm\s*lại|thử\s*lại|chạy|bắt\s*đầu)",
-    re.IGNORECASE,
-)
+# Intent regexes removed (C6 Mục 10) — routing handled by ONNX Router & Gemini tool calling.
 
 
 def clear_model_cooldowns() -> None:
@@ -120,9 +95,9 @@ def clear_model_cooldowns() -> None:
 
 
 def _extract_suggestions(message: str, screen: str) -> List[str]:
-    clean_msg = (message or "").lower()
-    if any(k in clean_msg for k in ("lỗi", "thanh toán", "nạp", "support", "hỗ trợ", "ticket")):
-        return ["📞 Hotline Zalo 0364591363", "💳 Kiểm tra gói cước & hạn mức", "🎫 Xem ticket hỗ trợ của tôi"]
+    del message
+    if screen == "support":
+        return ["🎫 Tạo phiếu hỗ trợ kỹ thuật", "💳 Kiểm tra gói cước & hạn mức", "🎫 Xem ticket hỗ trợ của tôi"]
     if screen == "generate":
         return ["📊 Đề xuất ma trận Bloom 20 câu", "📖 Tóm tắt các chương giáo trình", "⚡ Sinh 5 câu hỏi mẫu"]
     if screen == "bank":
@@ -215,23 +190,10 @@ def _sanitize_agent_history(history: Optional[List[Dict[str, Any]]]) -> Optional
         if role != "user":
             if _HISTORY_UI_BADGE_RE.search(content):
                 content = _HISTORY_UI_BADGE_RE.sub("", content).strip()
-            if _POISON_HISTORY_RE.search(content):
-                cleaned.append({**item, "content": "[Lượt trước chưa kích hoạt được công cụ hệ thống]"})
-            else:
-                cleaned.append({**item, "content": content})
+            cleaned.append({**item, "content": content})
         else:
             cleaned.append(item)
     return cleaned
-
-
-def _is_casual_chat_intent(message: str, attachments: Any = None) -> bool:
-    """True CHỈ khi tin nhắn là chào hỏi/cảm ơn/làm thơ xã giao thuần túy."""
-    if attachments:
-        return False
-    msg = (message or "").strip()
-    if not msg or _DOMAIN_OR_ACTION_RE.search(msg):
-        return False
-    return bool(_CASUAL_SOCIAL_RE.search(msg))
 
 
 def _accepts_kwarg(fn: Any, kwarg: str) -> bool:
@@ -272,7 +234,11 @@ def _generate_step_with_fallback(
     else:
         primary_model = raw_primary
     unique_cands = get_quanta_model_ladder(primary_model=primary_model, role=role_norm)
-    configured_primary = configured_base_ladder[0] if configured_base_ladder else (unique_cands[0] if unique_cands else "")
+    configured_primary = (
+        configured_base_ladder[0]
+        if configured_base_ladder
+        else (resolve_configured_primary_model() or (unique_cands[0] if unique_cands else ""))
+    )
     congested_models = get_congested_models()
     promote_blacklist = get_promote_blacklist()
     timeouts = get_model_timeouts()
@@ -507,118 +473,8 @@ def verify_and_sanitize_reply(
             flags=re.IGNORECASE,
         ).strip()
 
-    has_ui_bank_export = any(
-        isinstance(a, dict)
-        and a.get("type") == "virtual_hands"
-        and (
-            (a.get("data") or {}).get("actionType") == "manage_question_bank"
-            or (
-                (a.get("data") or {}).get("actionType") == "v3_command"
-                and ((a.get("data") or {}).get("payload") or {}).get("commandId") == "exam.export"
-            )
-        )
-        for a in actions
-    )
-    export_pats = (
-        r"(đã|vừa)\s+(xuất|chuẩn bị|tạo)\s+(xong|thành công)?\s*(ra\s+)?(file|tệp)\s*(word|\.docx|pdf|\.pdf|zip|bundle)",
-        r"bấm\s+vào\s+(đường\s+)?(link|liên\s*kết|nút)\s*(bên\s+dưới|dưới\s+đây|để\s+tải)",
-        r"tải\s+file\s+[\"'].*?\.(docx|pdf|zip)[\"']",
-    )
-    if any(re.search(p, clean_reply, re.IGNORECASE) for p in export_pats) and not has_export_action and not has_ui_bank_export:
-        clean_reply = (
-            "Dạ, Quanta đã chuẩn bị nội dung câu hỏi hiển thị trên màn hình cho Thầy/Cô rồi ạ. "
-            "Hiện tại em chưa tạo được file Word trực tiếp do chưa nhận đủ cấu trúc câu hỏi. "
-            "Thầy/Cô vui lòng duyệt các câu hỏi trên trước hoặc cho em biết cần chỉnh sửa gì thêm nhé ạ!"
-        )
-
-    email_file_re = re.compile(
-        r"(?:gửi|chuyển|đính\s+kèm)\s+(?:đề\s+thi|file|tệp|tài\s+liệu|bài\s+thi|word|\.docx|pdf|\.pdf|zip|đáp\s+án)"
-        r"[^.\n]{0,80}?(?:qua|tới|đến|về|vào)\s*(?:hòm\s+thư|email|gmail|thư\s+điện\s+tử)",
-        re.IGNORECASE,
-    )
-    _email_neg_re = re.compile(r"\b(?:chưa|không)\s+(?:hỗ\s*trợ|thể|cho\s*phép|có\s*chức\s*năng)\b", re.IGNORECASE)
-    if email_file_re.search(clean_reply):
-        sents = [s.strip() for s in re.split(r"(?<=[a-zA-Z0-9_À-ỹ\s])\.(?:\s+|$)|[\r\n]+", clean_reply) if s.strip()]
-        kept_sents = [s for s in sents if not email_file_re.search(s) or _email_neg_re.search(s)]
-        clean_reply = ". ".join(kept_sents)
-        if clean_reply and not clean_reply.endswith("."):
-            clean_reply += "."
-        if len(clean_reply) < 15:
-            clean_reply = "Dạ, hệ thống QuizGen AI hiện tại hỗ trợ tải đề thi trực tiếp trên giao diện web và chưa hỗ trợ gửi tệp qua email cá nhân ạ."
-
-    has_ticket_action = any(
-        isinstance(a, dict)
-        and (
-            a.get("type") == "support_ticket"
-            or (
-                a.get("type") == "virtual_hands"
-                and (
-                    (a.get("data") or {}).get("actionType") == "support_ticket"
-                    or ((a.get("data") or {}).get("v3Command") or {}).get("command") == "support.ticket"
-                    or ((a.get("data") or {}).get("payload") or {}).get("commandId") == "support.ticket"
-                )
-            )
-        )
-        for a in actions
-    )
-    ticket_act = next((a for a in actions if isinstance(a, dict) and a.get("type") == "support_ticket"), None)
-    is_completed_ticket_op = any(
-        str(p.get("action") or p.get("mode") or "").strip().lower() in ("reply", "update_status", "feedback")
-        and bool(p.get("alreadyExecutedByBackend"))
-        for a in actions
-        if isinstance(a, dict) and a.get("type") == "virtual_hands"
-        for p in [(((a.get("data") or {}).get("v3Command") or {}).get("params") or {})]
-    )
-    if has_ticket_action:
-        t_data = (ticket_act.get("data") or {}) if ticket_act else {}
-        is_really_submitted = is_completed_ticket_op or ((
-            bool(t_data.get("autoSubmit"))
-            and bool(t_data.get("ticketId") or t_data.get("ticketCode") or t_data.get("alreadyExecutedByBackend"))
-        ) if ticket_act else any(
-            bool(p.get("autoSubmit"))
-            and bool(p.get("ticketId") or p.get("ticketCode") or p.get("alreadyExecutedByBackend"))
-            for a in actions
-            if isinstance(a, dict) and a.get("type") == "virtual_hands"
-            for p in [(((a.get("data") or {}).get("v3Command") or {}).get("params") or {})]
-        ))
-        if not is_really_submitted:
-            sent_pats = (
-                r"(đã|vừa)\s+(?:tạo\s+và\s+)?(gửi|chuyển|tiếp nhận)\s+(phiếu|ticket|yêu cầu)",
-                r"(phiếu|ticket|yêu cầu).*?(đã|vừa)\s+được\s+(gửi|chuyển|tiếp nhận)",
-                r"đã\s+gửi\s+(thành công|tới|đến)\s+ban\s+quản\s+trị",
-            )
-            if any(re.search(p, clean_reply, re.IGNORECASE) for p in sent_pats):
-                clean_reply = (
-                    "Dạ em đã soạn sẵn phiếu hỗ trợ ở bên dưới. "
-                    "Thầy/Cô vui lòng kiểm tra nội dung và bấm nút 'Gửi Ticket' để chuyển cho Ban Quản trị nhé ạ!"
-                )
-    else:
-        no_ticket_pats = (
-            r"(đã|vừa)\s+(soạn|tạo|chuẩn bị)\s*(?:xong|sẵn)?\s*(?:thẻ\s+)?(?:phiếu|ticket)\s*hỗ\s*trợ",
-            r"vui\s+lòng\s+chờ\s+(một\s+chút|giây\s+lát).*?(soạn|tạo)\s*(?:thẻ\s+)?(phiếu|ticket)",
-            r"bấm\s+(?:vào\s+)?(?:nút\s+)?[\"']?Gửi\s*Ticket[\"']?",
-        )
-        is_existing_ticket_op_reply = bool(
-            re.search(r"(phản hồi|trả lời|cập nhật trạng thái|đánh giá).*?(phiếu|ticket)", clean_reply, re.IGNORECASE)
-        )
-        if not is_existing_ticket_op_reply and any(re.search(p, clean_reply, re.IGNORECASE) for p in no_ticket_pats):
-            clean_reply = (
-                "Dạ, hiện tại Thẻ Phiếu Hỗ Trợ vẫn chưa được dựng trên màn hình do thiếu thao tác tạo phiếu từ hệ thống. "
-                "Thầy/Cô vui lòng nhắn gọn lại nội dung sự cố để em tạo ngay thẻ phiếu hoặc mở thẳng Trung tâm Hỗ trợ nhé ạ!"
-            )
-
-    if not has_ui_or_nav_action and not has_export_action:
-        no_ui_pats = (
-            r"(đã|vừa)\s+(mở\s*sẵn|mở\s+(?:đường\s*)?(?:link|liên\s*kết|tab|trang)|chuyển\s*(?:thầy|cô|anh|chị|bạn)?\s*(?:sang|đến|tới)|điều\s+hướng\s+.*?đến)\s+(?:[^\n.]{1,60})",
-            r"đang\s+(?:điều\s+khiển|cho|kích\s+hoạt)\s+bàn\s+tay\s+ảo",
-            r"(đã|vừa)\s+hoàn\s+tất\s+việc\s+(?:gửi|duyệt|chuyển|đăng|xóa|tạo)",
-            r"(?:đã|vừa)\s+(?:tắt|bật|mở|ẩn)\s+(?:lại\s+)?(?:các\s+)?(?:hiệu\s*ứng|hạt(?:\s*nền)?)",
-        )
-        if any(re.search(p, clean_reply, re.IGNORECASE) for p in no_ui_pats):
-            clean_reply = (
-                "Dạ, hệ thống chưa kích hoạt được lệnh thao tác giao diện vừa rồi ạ. "
-                "Thầy/Cô vui lòng nhắc lại ngắn gọn màn hình hoặc thao tác muốn thực hiện để Quanta thực thi ngay ạ."
-            )
+    # 3) Remove intent-guessing regexes & Vietnamese post-narrator rewrites (C6 Mục 10)
+    # Only structural/security/protocol sanitizers stay below.
 
     cot_markers = (
         r"INTERNAL_ERROR", r"Tool\s*execution\s*failed", r"Mã\s*lỗi\s*:", r"Thông\s*báo\s*lỗi\s*:",
@@ -631,24 +487,9 @@ def verify_and_sanitize_reply(
         )
 
     clean_reply = re.sub(r"\[QUANTA_INCIDENT_RECOVERY\]\s*", "", clean_reply, flags=re.IGNORECASE).strip()
-    has_record_voice = any(
-        isinstance(a, dict)
-        and a.get("type") == "virtual_hands"
-        and (a.get("data") or {}).get("actionType") == "record_voice"
-        for a in actions
-    )
-    if has_record_voice:
-        clean_reply = re.sub(
-            r"(?:đã|vừa)\s+(?:chọn\s+[^.\n]{0,40}\s+và\s+)?gửi\s+(?:bản\s+ghi\s+)?tin\s+nhắn\s+thoại[^.\n!]*",
-            "đã mở sẵn nút ghi âm trên khung chat để Thầy/Cô nói và bấm gửi",
-            clean_reply,
-            flags=re.IGNORECASE,
-        )
     clean_reply, _ = sanitize_ui_leaks(clean_reply)
     try:
-        from .turn_truth_guard import check_multi_action_completeness, enforce_zero_tool_truth_guard
+        from .turn_truth_guard import enforce_zero_tool_truth_guard
     except ImportError:
-        from src.quanta_v3.turn_truth_guard import check_multi_action_completeness, enforce_zero_tool_truth_guard
-    clean_reply = enforce_zero_tool_truth_guard(clean_reply, actions, executed_tools_ok=executed_tools_ok, flags=verifier_flags)
-    clean_reply = check_multi_action_completeness(user_message, actions, clean_reply)
-    return clean_reply
+        from src.quanta_v3.turn_truth_guard import enforce_zero_tool_truth_guard
+    return enforce_zero_tool_truth_guard(clean_reply, actions, executed_tools_ok=executed_tools_ok, flags=verifier_flags)

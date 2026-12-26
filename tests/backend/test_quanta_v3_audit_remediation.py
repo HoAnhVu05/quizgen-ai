@@ -57,12 +57,14 @@ class TestQuantaV3AuditRemediation(unittest.IsolatedAsyncioTestCase):
         self.assertIn("soạn sẵn", reply.lower())
         self.assertNotIn("đã tạo và gửi", reply.lower())
 
+        # Dot C6 Mục 10: post-narrator sent_pats rewrite removed; Grounded Narrator (build_fast_phase3_reply above) enforces honest draft wording.
         sanitized = verify_and_sanitize_reply(
-            "Dạ em đã tạo và gửi phiếu hỗ trợ Lỗi xuất Word tới Ban Quản trị ạ.",
+            reply,
             draft_res["actions"],
             "báo lỗi",
         )
         self.assertIn("soạn sẵn", sanitized.lower())
+        self.assertNotIn("đã tạo và gửi", sanitized.lower())
 
         async def _fake_post_ticket(method, url, headers=None, json_body=None, params=None, timeout=5.0):
             return {"ok": True, "status_code": 201, "data": {"id": "tk-real-1", "ticket_code": "TK-2026-999"}, "error": ""}

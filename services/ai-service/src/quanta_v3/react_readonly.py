@@ -36,14 +36,14 @@ try:
     from .llm_runtime import _accepts_kwarg, _extract_function_calls, _extract_text, _generate_step_with_fallback, _proto_to_python, _sanitize_for_proto
     from .llm_sim import simulate_react_readonly_step
     from .openapi_bridge import get_openapi_bridge
-    from .plan_executor import ExecutionResult; from .planner_prompt import _build_closed_world_ui_facts, _compact_read_observations, _parse_json_object; from .planner_recovery import guard_ambiguous_round2_write
+    from .plan_executor import ExecutionResult; from .planner_prompt import _build_closed_world_ui_facts, _compact_read_observations, _parse_json_object; from .planner_recovery import canonical_call_sig, guard_ambiguous_round2_write
     from .state_snapshot import build_unified_state_snapshot
     from .tools_catalog import READONLY_ACTION_ALLOWLIST, READ_TOOL_NAMES, V3_TOOL_STATUS_LABELS, _normalize_legacy_name, execute_v3_tool, get_v3_tool_declarations
 except ImportError:
     from src.quanta_v3.llm_runtime import _accepts_kwarg, _extract_function_calls, _extract_text, _generate_step_with_fallback, _proto_to_python, _sanitize_for_proto
     from src.quanta_v3.llm_sim import simulate_react_readonly_step
     from src.quanta_v3.openapi_bridge import get_openapi_bridge
-    from src.quanta_v3.plan_executor import ExecutionResult; from src.quanta_v3.planner_prompt import _build_closed_world_ui_facts, _compact_read_observations, _parse_json_object; from src.quanta_v3.planner_recovery import guard_ambiguous_round2_write
+    from src.quanta_v3.plan_executor import ExecutionResult; from src.quanta_v3.planner_prompt import _build_closed_world_ui_facts, _compact_read_observations, _parse_json_object; from src.quanta_v3.planner_recovery import canonical_call_sig, guard_ambiguous_round2_write
     from src.quanta_v3.state_snapshot import build_unified_state_snapshot
     from src.quanta_v3.tools_catalog import READONLY_ACTION_ALLOWLIST, READ_TOOL_NAMES, V3_TOOL_STATUS_LABELS, _normalize_legacy_name, execute_v3_tool, get_v3_tool_declarations
 
@@ -346,13 +346,7 @@ async def _run_read_then_plan_rounds(
         if not prefixed_steps:
             break
 
-        round_sigs: List[Tuple[str, str]] = []
-        for st in prefixed_steps:
-            t_name, t_args = str(st.get("tool") or "").strip(), (st.get("args") if isinstance(st.get("args"), dict) else {})
-            try:
-                round_sigs.append((t_name, json.dumps(t_args, sort_keys=True, ensure_ascii=False)))
-            except Exception:
-                round_sigs.append((t_name, str(t_args)))
+        round_sigs: List[Tuple[str, str]] = [canonical_call_sig(str(st.get("tool") or ""), st.get("args") if isinstance(st.get("args"), dict) else {}) for st in prefixed_steps]
 
         if all(sig in seen_calls for sig in round_sigs):
             break

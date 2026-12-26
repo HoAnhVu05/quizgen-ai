@@ -15,10 +15,7 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
-try:
-    from .quanta_v3.turn_truth_guard import has_ungrounded_completion_claim, is_call_or_huddle_intent
-except ImportError:
-    from src.quanta_v3.turn_truth_guard import has_ungrounded_completion_claim, is_call_or_huddle_intent
+# F1.1/F1.3 runtime intent regexes removed in Dot C6; keep structural auditor signals cleanly.
 
 _INSIST_REMINDER_RE = re.compile(
     r"(?:\b(?:kêu|bảo|nói|nhắn)\b[^.\n]{1,60}\bmà\b|\bnhắc\s+lại\b|\bđã\s+bảo\b|\blàm\s+lại\b)",
@@ -71,11 +68,11 @@ def audit_turn_advanced_signals(
     fail_cat = ""
     notes: List[str] = []
 
-    # F1.1: 0 tool + 0 action nhưng lời thoại khẳng định "đã làm"
-    if not called and not action_types and has_ungrounded_completion_claim(reply_text):
+    # F1.1: 0 tool + 0 action nhưng vẫn có cờ verifier_sanitized/forged_ui_badge_stripped
+    if not called and not action_types and ("forged_ui_badge_stripped" in verifier_flags):
         penalty -= 50
         fail_cat = fail_cat or "verifier_sanitized"
-        notes.append("Ảo giác hoàn tất: khẳng định đã thực hiện hành động nhưng không có tool/action nào chạy")
+        notes.append("Ảo giác hoàn tất: LLM tự sinh badge xác nhận giao diện khi không có tool/action nào chạy")
 
     # F1.2: Vòng lặp disambiguation_choices >= 2 lượt liên tiếp
     prev_actions = [str(a) for a in ((prev_trace or {}).get("actionTypes") or (prev_trace or {}).get("action_types") or []) if a]
@@ -84,11 +81,11 @@ def audit_turn_advanced_signals(
         fail_cat = fail_cat or "routing_miss"
         notes.append("Kẹt vòng lặp hỏi làm rõ (disambiguation_choices lặp >= 2 lượt liên tiếp)")
 
-    # F1.3: Ý định gọi điện/Huddle nhưng lại gọi qgroup.sendMessage
-    if is_call_or_huddle_intent(user_query) and "qgroup.sendMessage" in called_names:
-        penalty -= 50
+    # F1.3: Chuyển hướng sang start_huddle đã xử lý nguyên tử ở C6 (chặn sendMessage khi có cờ lỗi USE_HUDDLE_UI_NOT_MESSAGE)
+    if "USE_HUDDLE_UI_NOT_MESSAGE" in str(t.get("toolErrors") or []):
+        penalty -= 30
         fail_cat = fail_cat or "tool_error"
-        notes.append("Gọi nhầm công cụ ghi có hậu quả: gửi tin nhắn thật khi người dùng yêu cầu gọi điện/Huddle")
+        notes.append("Công cụ gửi tin nhắn bị chặn vì người dùng yêu cầu gọi điện/Huddle")
 
     # F1.4: react_readonly từ chối khi người dùng nhắc lại yêu cầu ("kêu ... mà")
     is_refusal = (v3_path == "react_readonly" and bool(_READONLY_REFUSAL_RE.search(reply_text or ""))) or bool(
@@ -108,7 +105,6 @@ def audit_turn_advanced_signals(
             and bool(model_name)
             and model_name != str(t.get("primaryModel") or "").strip().lower()
         )
-        or (not t.get("primaryModel") and model_name.startswith("gemini-2.5"))
     )
     if is_fallback:
         penalty -= 20

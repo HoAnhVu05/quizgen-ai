@@ -1208,10 +1208,10 @@ async def chat_copilot_endpoint(
     if not is_sim_llm:
         _attach_quota_summary(context, enforce_token_quota(effective_user_id, x_user_email or context.get("userEmail")))
     context["userId"] = effective_user_id
-    _populate_verified_identity(effective_user_id, context)
     auth_hdr = (request.headers.get("authorization") or "").strip()
     if auth_hdr:
         context["authorization"] = auth_hdr
+    _populate_verified_identity(effective_user_id, context)
     history = load_authoritative_recent_history(db, effective_user_id, history, limit=12)
 
     academic_memory = _get_user_memory_dict(db, effective_user_id)
@@ -1311,10 +1311,10 @@ async def chat_copilot_stream_endpoint(
         if not is_sim_llm:
             _attach_quota_summary(context, enforce_token_quota(eff_uid, x_user_email or context.get("userEmail")))
         context["userId"] = eff_uid
-        _populate_verified_identity(eff_uid, context)
         auth_hdr = (request.headers.get("authorization") or "").strip()
         if auth_hdr:
             context["authorization"] = auth_hdr
+        _populate_verified_identity(eff_uid, context)
         read_db = SessionLocal()
         try:
             loaded_hist = load_authoritative_recent_history(read_db, eff_uid, history, limit=12)

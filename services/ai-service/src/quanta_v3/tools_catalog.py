@@ -21,6 +21,11 @@ from typing import Any, Dict, Iterable, List, Optional, Set
 from google.genai import types
 
 try:
+    from .error_catalog import SUPPORTED_EXAM_EXPORT_FORMATS
+except (ImportError, ValueError):
+    from src.quanta_v3.error_catalog import SUPPORTED_EXAM_EXPORT_FORMATS
+
+try:
     from ..copilot_router import DOMAINS, route_intent
 except (ImportError, ValueError):
     try:
@@ -254,7 +259,8 @@ V3_TOOLS: Dict[str, Dict[str, Any]] = {
                     "Lệnh",
                     enum=[
                         "preview", "update", "share", "share_email", "delete", "confirm_ocr", "cancel_ocr",
-                        "retry", "reprocess", "analyze_metadata", "set_default_version", "resolve_similar", "report", "appeal", "approve_hod",
+                        "retry", "reprocess", "analyze_metadata", "set_default_version", "resolve_similar",
+                        "report", "appeal", "approve_hod", "upload_from_chat",
                     ],
                 ),
                 "documentId": _s("ID"),
@@ -317,14 +323,14 @@ V3_TOOLS: Dict[str, Dict[str, Any]] = {
         "readOnly": False,
         "domains": ["docs_generate"],
         "description": (
-            "Sinh đề/câu hỏi mới Bước 2 (`ui_workflow` mặc định; `blueprint` chỉ khi user yêu cầu dựng ma trận). "
-            "KHÔNG dùng để mở/xem đề cũ (dùng `exam.list` hoặc `ui.openView`). Hỗ trợ đa phần & chuẩn đề."
+            "Sinh đề Bước 2 (`ui_workflow` mặc định; `blueprint` khi dựng ma trận). "
+            "Xem đề cũ: `exam.list`/`ui.openView`."
         ),
         "schema": _obj(
             {
                 "bookId": _s("ID giáo trình"),
                 "bookName": _s("Tên giáo trình"),
-                "topicQuery": _s("Chủ đề môn thuần (không gộp số câu/giờ giao bài)"),
+                "topicQuery": _s("Môn/chủ đề thuần"),
                 "chapterTitle": _s("Tên chương/phạm vi"),
                 "questionCount": _i("Tổng số câu"),
                 "bloomRatio": _s("VD '40/30/20/10'"),
@@ -452,7 +458,7 @@ V3_TOOLS: Dict[str, Dict[str, Any]] = {
                 "omrMode": _s("Chế độ OMR", enum=["single_shared", "per_variant"]),
                 "examStandard": _s("Chuẩn đề", enum=["UNIVERSITY_ABCD", "THPT_2025", "GENERAL_PAPER"]),
                 "partScope": _s("Phần", enum=["all", "separate_sheets", "omr", "written"]),
-                "format": _s("Định dạng (`omr`=phiếu tô, `save`=lưu)", enum=["docx", "pdf", "omr", "qti", "bundle", "print", "zip", "save"]),
+                "format": _s("Định dạng (`omr`=phiếu tô, `save`=lưu)", enum=list(SUPPORTED_EXAM_EXPORT_FORMATS)),
                 "bankAction": _s("`save`=lưu", enum=["save"]),
                 "useWorkspace": _b("Bộ đang mở"),
                 "viaUi": _b("Qua UI"),
@@ -468,8 +474,10 @@ V3_TOOLS: Dict[str, Dict[str, Any]] = {
             {
                 "query": _s("Tên/email/từ khóa Q-Group"),
                 "keyword": _s("Alias query"),
-                "kind": _s("all ưu tiên khi tìm; preview xem mã mời", enum=["all", "friends", "channels", "requests", "lecturers", "preview"]),
+                "kind": _s("all ưu tiên; preview xem mã; messages đọc tin", enum=["all", "friends", "channels", "requests", "lecturers", "preview", "messages"]),
                 "code_or_id": _s("Mã mời/ID nhóm (preview)"),
+                "targetId": _s("ID nhóm/DM (messages)"),
+                "groupId": _s("Alias targetId"),
                 "limit": _i("Tối đa"),
             }
         ),
@@ -479,8 +487,8 @@ V3_TOOLS: Dict[str, Dict[str, Any]] = {
         "readOnly": False,
         "domains": ["qgroup"],
         "description": (
-            "Gửi tin/file vào 1-1, nhóm Q-Group (`qg-*`, `dm-*`) hoặc broadcast. KHÔNG giả lập gọi/Huddle (dùng `ui.openView`: `qgroup-conversation-item` -> `qgroup-header-huddle-btn`). "
-            "KHÔNG dùng cho lớp SV (`sgrp-*` -> `studyGroup.manage`). Nói chung 'nhóm X': tra `qgroup.findContacts` + `studyGroup.list` trước."
+            "Gửi tin/file Q-Group (`qg-*`, `dm-*`)/broadcast. Huddle: `qgroup.chatManage(start_huddle)`. "
+            "Lớp SV: `studyGroup.manage` (`sgrp-*`). Chung 'nhóm X': tra `qgroup.findContacts`+`studyGroup.list`."
         ),
         "schema": _obj(
             {
@@ -502,8 +510,8 @@ V3_TOOLS: Dict[str, Dict[str, Any]] = {
         "readOnly": False,
         "domains": ["qgroup"],
         "description": (
-            "Quản lý hội thoại/tin Q-Group (`qg-*`, `dm-*`): mute/pin/hide/clear/mark_read/thao tác tin. "
-            "KHÔNG dùng cho lớp SV (`sgrp-*` -> `studyGroup.manage`). Nói chung 'nhóm X': tra `qgroup.findContacts` + `studyGroup.list` trước."
+            "Quản lý hội thoại/tin/Huddle Q-Group (`qg-*`, `dm-*`): mute/pin/hide/clear/mark_read/start_huddle. "
+            "Lớp SV: `studyGroup.manage` (`sgrp-*`). Chung 'nhóm X': tra `qgroup.findContacts`+`studyGroup.list`."
         ),
         "schema": _obj(
             {
@@ -511,7 +519,7 @@ V3_TOOLS: Dict[str, Dict[str, Any]] = {
                     "Thao tác hội thoại/tin",
                     enum=[
                         "mute", "pin", "clear_messages", "mark_read", "pin_message",
-                        "recall_message", "delete_message", "edit_message", "react_message", "hide_chat",
+                        "recall_message", "delete_message", "edit_message", "react_message", "hide_chat", "start_huddle",
                     ],
                 ),
                 "targetId": _s("ID bạn/nhóm Q-Group"),
@@ -725,7 +733,7 @@ V3_TOOLS: Dict[str, Dict[str, Any]] = {
         "name": "billing.read",
         "readOnly": True,
         "domains": ["billing_support", "general"],
-        "description": "Chỉ đọc hồ sơ, tùy chọn, bảng giá, gói cước, đơn hàng, quota, phiếu hỗ trợ, FAQ. Hỏi/tra đơn -> dùng `billing.read` hoặc `payment.manage(action='auto_detect')`, KHÔNG `create_order`.",
+        "description": "Chỉ đọc hồ sơ/tùy chọn/gói/đơn/quota/ticket/FAQ. Tra đơn: `billing.read` hoặc `payment.manage(auto_detect)`, KHÔNG `create_order`.",
         "schema": _obj(
             {
                 "action": _s(
@@ -748,7 +756,7 @@ V3_TOOLS: Dict[str, Dict[str, Any]] = {
         "name": "support.prepareTicket",
         "readOnly": False,
         "domains": ["billing_support"],
-        "description": "Phiếu hỗ trợ (soạn thẻ, phản hồi, đổi trạng thái, CSAT, vote FAQ, gợi ý).",
+        "description": "Phiếu hỗ trợ (soạn `autoSubmit: false`, trả lời, đổi TT, CSAT, FAQ).",
         "schema": _obj(
             {
                 "mode": _s(
@@ -1129,55 +1137,30 @@ def build_planner_tool_rules(
     openapi_tools: List[Dict[str, Any]],
     user_message: str,
 ) -> List[str]:
-    """Sinh danh sách quy tắc Phase 1 Planner đồng bộ 23 tools / 7 domains."""
+    """Sinh quy tắc kiến trúc ngắn gọn, tổng quát cho Phase 1 Planner (chi tiết nằm trong Tool Schema)."""
+    del openapi_tools, user_message
     rules_lines = [
-        "- Ưu tiên Atomic Tool cho đọc/ghi; `ui.openView` + `UI_CANDIDATES` chỉ cho điều hướng/UI thuần (cấm bấm `[DISABLED]`, cấm `web.search` thay nút UI).",
-        "- Thiếu nội dung ghi -> trả `{\"mode\":\"clarify\",\"question\":\"...\"}`, cấm tự bịa.",
-        "- Lệnh nối tiếp ngắn ('đăng đi','gửi đi'): lấy ngữ cảnh `t-1` nếu duy nhất; nếu xung đột giữa `t-1` khớp `currentScreen` với tác vụ khác miền `t-2` -> BẮT BUỘC `mode:\"clarify\"` kèm 2 lựa chọn.",
-        "- Ngày/âm lịch/Tết: lấy từ `timeContext` (GMT+7); gọi `web.search` tin hôm nay kèm ngày từ `timeContext`.",
+        "- Ưu tiên Atomic Tool; `ui.openView` chỉ cho điều hướng/UI thuần (cấm bấm `[DISABLED]`).",
+        "- Thiếu ID/đối tượng/nội dung bắt buộc -> đọc trước bằng Read Tool hoặc `mode:\"clarify\"`, CẤM tự bịa.",
+        "- Ngày/âm lịch lấy từ `timeContext` (GMT+7); dùng `web.search` kèm ngày khi tra tin mới.",
     ]
-    if "qgroup.chatManage" in selected_names:
-        rules_lines.append("- `qgroup.chatManage`: BẮT BUỘC `action` + `targetId` (và `muted: true|false` khi `mute`, `pinned: true|false` khi `pin`); nếu thiếu `targetId`, lookup bằng `qgroup.findContacts` + `$s1.items[0].id`.")
-    if "qgroup.friend" in selected_names:
-        rules_lines.append("- Nếu người dùng chỉ yêu cầu tìm/tra cứu giảng viên (không yêu cầu kết bạn/gửi lời mời/đồng ý/hủy kết bạn): CHỈ gọi `qgroup.findContacts` và trả lời kết quả, TUYỆT ĐỐI CẤM gọi `qgroup.friend`. Thu hồi/hủy lời mời kết bạn -> `qgroup.friend(action=\"cancel_request\")` (nếu `qgroup.findContacts(kind=\"requests\")` không thấy lời mời kết bạn đang chờ thì báo rõ cho Thầy/Cô hoặc hỏi rõ, KHÔNG gọi nhầm `studyGroup.manage`).")
     if "qgroup.group" in selected_names or "studyGroup.manage" in selected_names:
         rules_lines.append(
-            "- Phân biệt rõ **Nhóm chuyên môn Q-Group (`qgroup.group`, tiền tố `qg-`)** với **Lớp học tập sinh viên (`studyGroup.manage`, tiền tố `sgrp-`)**: KHÔNG dùng lẫn ID/tool giữa hai loại. "
-            "Khi người dùng muốn gửi thông báo/tin nhắn \"vào nhóm\" mà chưa nêu rõ tên nhóm hoặc loại nhóm, gọi công cụ đọc trước (tra cứu CẢ `qgroup.findContacts` và `studyGroup.list`); CHỈ sau khi nhận kết quả đọc mà có >= 2 nhóm ứng viên chưa phân định được mới gọi `__planner_clarify__` / `mode:\"clarify\"` kèm danh sách lựa chọn từ dữ liệu thật vừa đọc (CẤM gọi gộp `__planner_clarify__` khi chưa đọc xong và CẤM tự chọn ID đầu tiên như `sg-1`). "
-            "Trong `studyGroup.manage`, `invite_lecturer` CHỈ dành cho đồng giảng viên (CẤM dùng để thêm sinh viên); nếu user đòi thêm trực tiếp sinh viên chưa có trong danh sách chờ vào lớp -> trả `mode:\"clarify\"` hoặc hướng dẫn gửi mã tham gia `joinCode` để SV tự tham gia rồi mới duyệt qua `member_action`. "
-            "Nếu user nói chung chung \"tạo 1 nhóm mới\" mà chưa rõ nhóm Q-Group hay lớp học tập SV -> trả `mode:\"clarify\"` với 2 lựa chọn."
+            "- Tách bạch Q-Group (`qg-`, `qgroup.*`) và Lớp học tập SV (`sgrp-`, `studyGroup.manage`); "
+            "`invite_lecturer` chỉ dành cho giảng viên. Chung 'nhóm X': đọc cả hai trước, >= 2 ứng viên thì `clarify`."
         )
-    if "billing.read" in selected_names:
-        rules_lines.append("- Đọc hồ sơ/tùy chọn, bảng giá, gói cước, token quota, lịch sử đơn hoặc phiếu hỗ trợ -> dùng `billing.read` (`get_profile|list_prefs|list_plans|my_subscription|order_history|quota|list_tickets|ticket_detail`).")
     if "account.manage" in selected_names:
         rules_lines.append(
-            "- Cập nhật hồ sơ (`update_profile` — nếu có ảnh đính kèm để đổi avatar thì để hệ thống tự gắn URL thật, CẤM tự bịa `$IMAGE_0$`), lưu tùy chọn (`set_prefs`), bật/tắt hiệu ứng hạt (`toggle_particles` với `enabled: true|false` tường minh), "
-            "hoặc thu hồi CHỈ CÁC THIẾT BỊ KHÁC (`revoke_sessions`). Nếu người dùng yêu cầu **đăng xuất tài khoản / phiên hiện tại** trên trình duyệt này -> dùng `ui.openView(actionType:\"click\", targetName:\"sidebar-logout-btn\")`, TUYỆT ĐỐI KHÔNG gọi `account.manage(action:\"revoke_sessions\")`; nếu mơ hồ giữa máy này vs các máy khác -> `mode:\"clarify\"`. Chỉ mở giao diện Hồ sơ -> `ui.openView(actionType:\"open_profile\")`."
-        )
-    if "payment.manage" in selected_names:
-        rules_lines.append("- Kiểm tra voucher/tạo đơn nâng cấp VietQR: `payment.manage` (`validate_voucher|create_order`), khi `create_order` truyền rõ `plan_code` (`PRO_MONTH|PRO_YEAR|ENTERPRISE`) hoặc `plan_id`.")
-    if "support.prepareTicket" in selected_names:
-        rules_lines.append("- `support.prepareTicket`: `autoSubmit: false`; CHỈ gọi khi user yêu cầu tạo/gửi phiếu hỗ trợ/báo lỗi HOẶC sau khi đã kiểm tra công cụ/API xác nhận chắc chắn có lỗi hệ thống thật (4xx/5xx/hỏng tài nguyên).")
-    if "ui.openView" in selected_names:
-        rules_lines.append("- Nếu user nghi ngờ hệ thống lỗi (\"hình như lỗi\", \"không mở được\"...): kiểm tra tài nguyên/API liên quan trước; CHỈ mở `open_support_tab` hoặc chuẩn bị ticket khi đã xác minh chắc chắn có lỗi thật và nêu đúng mã/nguyên nhân lỗi đã kiểm chứng.")
-    if "doc.manage" in selected_names or "doc.readPages" in selected_names or "doc.searchRag" in selected_names:
-        rules_lines.append("- Hỏi/tìm nội dung chi tiết bên trong sách -> `doc.searchRag(scope=\"textbook\")` (hoặc `react_readonly`), KHÔNG dùng `doc.readPages` đọc trang đầu; chỉ dùng `doc.readPages` khi hỏi mục lục/chương/số trang cụ thể; xem trước/sửa/chia sẻ/xóa giáo trình -> `doc.manage`; CẤM gọi `exam.generate`.")
-    if "doc.list" in selected_names:
-        rules_lines.append(
-            "- Khi Thầy/Cô muốn xem/chọn sách khác từ thư viện (\"chọn sách khác\", \"sách khác nữa\", \"không muốn các giáo trình tiêu biểu\", \"liệt kê giáo trình\"): dùng `mode:\"react_readonly\"` gọi `doc.list(keyword=\"\", limit=25, offset=...)` để liệt kê NHIỀU tên giáo trình đa dạng (bỏ qua 5 cuốn đầu hoặc tăng `offset` nếu user nói \"khác nữa\"); CẤM trả `mode:\"clarify\"` chỉ lặp lại 4–5 lựa chọn đầu tiên."
+            "- Đăng xuất trình duyệt hiện tại: `ui.openView(actionType:\"click\", targetName:\"sidebar-logout-btn\")`; "
+            "chỉ thu hồi thiết bị khác mới gọi `account.manage(action:\"revoke_sessions\")`."
         )
     if "exam.generate" in selected_names or "exam.export" in selected_names:
         rules_lines.append(
-            "- Sinh đề `mode:\"plan\"`: Mọi yêu cầu tạo/sinh câu hỏi hoặc đề thi theo môn/chủ đề BẮT BUỘC dùng `mode:\"plan\"` (KHÔNG `react_readonly`, KHÔNG dừng chỉ với `doc.list`). CHỈ dùng `activeBookId` khi user không nêu môn/chủ đề khác `activeBookName`; nếu khác hoặc trống -> `doc.list(keyword=\"<chủ đề>\", include_shared=true, disambiguate=true)` (kèm `doc.searchRag` nếu tên file chưa rõ) -> `exam.generate(bookId=\"$s1.items[0].id\", bookName=\"$s1.items[0].name\", topicQuery=\"<chủ đề ngắn gọn>\", ...)`. Khi điền `topicQuery` chỉ giữ tên môn/nội dung thuần, KHÔNG gộp ngày giờ giao bài hay số lượng. Mặc định `mode:\"ui_workflow\"` (CHỈ `blueprint` khi user nói rõ chỉ xem ma trận). Chỉ sinh câu hỏi -> dừng Bước 3; CHỈ ghép `exam.export(viaUi:true, useWorkspace:true)` khi user yêu cầu rõ xuất/tải/lưu file (PDF/DOCX/QTI/bundle) hoặc \"4 bước\". Hỏi chẩn đoán (\"tại sao chỉ có X câu...\") -> `react_readonly`/`exam.list`, CẤM gọi `exam.generate`. Nếu câu gộp cả **sinh đề mới** và **giao bài có lịch cho sinh viên** (`studyGroup.manage`) mà thiếu tên Lớp học tập cụ thể (hoặc cần chờ sinh & lưu đề xong ở Bước 4 mới có `examId` để giao) -> trả `mode:\"clarify\"` hỏi rõ Lớp học tập và xác nhận sinh đề trước hay chọn đề có sẵn. Xuất đề ưu tiên `exam.export`/`exam.list`, CẤM tự bịa `examId`/`examTitle`."
+            "- Sinh đề: bám `activeBookId` nếu cùng môn, khác môn thì `doc.list` trước; giữ `topicQuery` là tên môn thuần. "
+            "Chỉ ghép `exam.export` khi user yêu cầu xuất/lưu file."
         )
-    if openapi_tools or "exam.export" in selected_names or "qgroup.group" in selected_names or "ui.openView" in selected_names:
-        rules_lines.append(
-            "- KHÔNG ép gọi OpenAPI lẻ khi yêu cầu không đúng tính năng thật: hệ thống chưa có thư mục \"Nhóm câu hỏi riêng\" trong Ngân hàng Đề, chỉ có **Lưu thành Đề thi**, **Nhóm chuyên môn Q-Group** (`qgroup.group`), hoặc **Lớp học tập sinh viên** (`studyGroup.manage`). Nếu user nhắn chung chung \"Tạo/Lưu nhóm câu hỏi riêng\", trả `mode:\"clarify\"`, CẤM tự gọi `exam.generate`."
-        )
-    if "[QUANTA_INCIDENT_RECOVERY]" in (user_message or ""):
-        rules_lines.append(
-            "- CHẨN ĐOÁN SỰ CỐ (`[QUANTA_INCIDENT_RECOVERY]`): Đọc kỹ `Lý do lỗi` / `Lý do trên DOM` và số liệu `SNAPSHOT` (`step3QuestionsCount`, `step4QuestionsCount`, `examsCount`). Khi chỉ cần tra dữ liệu giải thích nguyên nhân, chọn `mode:\"react_readonly\"` (hoặc gọi `exam.list`/`doc.list` KHÔNG bật `disambiguate:true`). CẤM quy kết nút bị khóa (`disabled`) là do gói FREE khi chưa có câu hỏi/đề thi hoặc DOM đã nêu rõ lý do khác, và không nhắc mã màn hình tiếng Anh."
-        )
+    if "qgroup.friend" in selected_names:
+        rules_lines.append("- Chỉ tìm người -> chỉ gọi `qgroup.findContacts`, CẤM tự gọi `qgroup.friend`.")
     return rules_lines
 
 
@@ -1316,11 +1299,4 @@ async def execute_v3_tool(
     if clean_in in ("qgroup.setMute", "qgroup_setMute", "qgroup.setPreference", "qgroup_setPreference", "qgroup.setPin", "qgroup_setPin") and not (args.get("action") or args.get("operation") or args.get("op")):
         args["action"] = "pin" if ("pinned" in args or "pin" in clean_in.lower()) else "mute"
     ctx = dict(context or {})
-    try:
-        from .turn_truth_guard import check_call_intent_blocks_send_message
-    except ImportError:
-        from src.quanta_v3.turn_truth_guard import check_call_intent_blocks_send_message
-    call_blk = check_call_intent_blocks_send_message(tool_name, args, user_message)
-    if call_blk is not None:
-        return call_blk
     return await execute_domain_tool(tool_name, args, ctx, user_message, generator=generator)

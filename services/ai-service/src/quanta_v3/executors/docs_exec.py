@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import asyncio
 import math
+import os
+import unicodedata
 from typing import Any, Dict, List, Optional, Tuple
 
 try:
@@ -953,6 +955,103 @@ def _doc_v3_result(
     )
 
 
+def _read_chat_upload_bytes_safe(base_dir: str, rel_or_url: str) -> Optional[Tuple[str, bytes]]:
+    clean = str(rel_or_url or "").split("?", 1)[0].strip()
+    fname = os.path.basename(clean)
+    if not fname or fname in (".", ".."):
+        return None
+    real_base = os.path.realpath(base_dir)
+    real_target = os.path.realpath(os.path.join(real_base, fname))
+    if os.path.commonpath([real_base, real_target]) != real_base or not os.path.isfile(real_target):
+        return None
+    with open(real_target, "rb") as fh:
+        return fname, fh.read()
+
+
+async def _exec_upload_from_chat(
+    args: Dict[str, Any],
+    ctx: Dict[str, Any],
+    uid: str,
+    email: str,
+    role: str,
+) -> Dict[str, Any]:
+    import httpx
+    try:
+        from ...copilot_media import CHAT_UPLOADS_DIR
+    except (ImportError, ValueError):
+        try:
+            from src.copilot_media import CHAT_UPLOADS_DIR
+        except ImportError:
+            from copilot_media import CHAT_UPLOADS_DIR
+
+    atts = list(ctx.get("_chatAttachments") or ctx.get("chatAttachments") or [])
+    if not atts:
+        return norm_result(False, error="MISSING_MEDIA_ATTACHMENT")
+    doc_att = next(
+        (
+            a for a in atts
+            if isinstance(a, dict)
+            and (a.get("url") or a.get("fileUrl") or a.get("storedName"))
+            and str(a.get("type") or "").lower() != "textbook"
+        ),
+        None,
+    )
+    if not isinstance(doc_att, dict):
+        return norm_result(False, error="MISSING_MEDIA_ATTACHMENT")
+    ref_url = str(doc_att.get("storedName") or doc_att.get("url") or doc_att.get("fileUrl") or "")
+    loaded = await asyncio.to_thread(_read_chat_upload_bytes_safe, CHAT_UPLOADS_DIR, ref_url)
+    if loaded is None:
+        return norm_result(False, error="MISSING_MEDIA_ATTACHMENT")
+    stored_name, file_bytes = loaded
+    raw_display_name = str(args.get("documentName") or args.get("name") or doc_att.get("name") or stored_name).strip()
+    nfc_name = unicodedata.normalize("NFC", raw_display_name)
+    mime = str(doc_att.get("fileType") or doc_att.get("mimeType") or "application/octet-stream").strip()
+    form_data: Dict[str, str] = {}
+    if args.get("scanLanguage"):
+        form_data["scan_language"] = str(args["scanLanguage"]).strip()
+    if args.get("parentDocumentId"):
+        form_data["parent_document_id"] = str(args["parentDocumentId"]).strip()
+    if args.get("versionNote"):
+        form_data["version_note"] = str(args["versionNote"]).strip()
+    headers = build_internal_headers(uid, email, role, ctx)
+    headers.pop("Content-Type", None)
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.post(
+                f"{document_service_url()}/upload",
+                headers=headers,
+                files={"file": (nfc_name, file_bytes, mime)},
+                data=form_data,
+            )
+    except Exception:
+        return norm_result(False, error="SERVICE_UNAVAILABLE")
+    if resp.status_code not in (200, 201, 202):
+        return norm_result(False, error=f"HTTP_{resp.status_code}")
+    try:
+        rdata = resp.json() if resp.content else {}
+    except Exception:
+        rdata = {}
+    new_doc_id = str(rdata.get("id") or rdata.get("document_id") or rdata.get("documentId") or "").strip()
+    if not new_doc_id:
+        return norm_result(False, error="UPLOAD_FROM_CHAT_FAILED")
+    delta = {
+        "action": "upload_from_chat",
+        "documentId": new_doc_id,
+        "documentName": str(rdata.get("name") or nfc_name),
+        "status": str(rdata.get("status") or "processing"),
+        "alreadyExecutedByBackend": True,
+    }
+    return _doc_v3_result(
+        new_doc_id,
+        delta["documentName"],
+        "upload_from_chat",
+        f"Tải tệp '{delta['documentName']}' từ hội thoại lên kho giáo trình",
+        delta,
+        delta,
+        extra={"document": rdata, "status": delta["status"]},
+    )
+
+
 async def exec_doc_manage(args: Dict[str, Any], ctx: Dict[str, Any], user_message: str) -> Dict[str, Any]:
     """Quản lý giáo trình hợp nhất (`doc.manage`)."""
     raw_act = str(args.get("action") or args.get("operation") or args.get("op") or "preview").strip().lower()
@@ -972,6 +1071,7 @@ async def exec_doc_manage(args: Dict[str, Any], ctx: Dict[str, Any], user_messag
         "preview", "update", "share", "share_email", "delete",
         "confirm_ocr", "cancel_ocr", "retry", "reprocess",
         "analyze_metadata", "set_default_version", "resolve_similar", "report", "appeal", "approve_hod",
+        "upload_from_chat",
     )
     if action not in valid_actions:
         return norm_result(False, error=f"UNSUPPORTED_DOC_ACTION:{raw_act}")
@@ -981,6 +1081,9 @@ async def exec_doc_manage(args: Dict[str, Any], ctx: Dict[str, Any], user_messag
     role = str(ctx.get("userRole") or ctx.get("role") or "lecturer").strip().lower()
     if action != "preview" and not email and uid in ("", "guest-copilot"):
         return norm_result(False, error="UNAUTHENTICATED")
+
+    if action == "upload_from_chat":
+        return await _exec_upload_from_chat(args, ctx, uid, email, role)
 
     doc_id = str(args.get("documentId") or args.get("document_id") or args.get("versionId") or args.get("version_id") or args.get("id") or "").strip()
     doc_name = str(args.get("documentName") or args.get("document_name") or args.get("targetName") or "").strip()
@@ -1017,10 +1120,10 @@ async def exec_doc_manage(args: Dict[str, Any], ctx: Dict[str, Any], user_messag
             scored = [s for s in scored if -s[0] > 0.0]
             scored.sort(key=lambda x: (x[0], x[1]))
             if action != "preview" and len(scored) >= 2:
-                dn_low = doc_name.strip().lower()
+                dn_low = unicodedata.normalize("NFC", doc_name.strip().lower())
                 exact = [
                     s for s in scored
-                    if str(s[2].get("name") or "").strip().lower() == dn_low or -s[0] >= 0.95
+                    if unicodedata.normalize("NFC", str(s[2].get("name") or "").strip().lower()) == dn_low or -s[0] >= 0.95
                 ]
                 if len(exact) == 1:
                     doc_meta = exact[0][2]

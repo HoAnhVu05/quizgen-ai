@@ -32,7 +32,6 @@ from src.quanta_v3.group_and_workflow_guard import (
     enrich_confirm_args_from_context,
     extract_pending_workflow_update,
     format_pending_workflow_prompt_line,
-    is_broadcast_all_groups_intent,
     is_clarify_question_compatible_with_groups,
     is_repeated_clarify_turn,
     should_prevent_casual_downgrade,
@@ -45,12 +44,9 @@ from src.quanta_v3.planner_recovery import (
     guard_ambiguous_round2_write,
     maybe_discover_and_replan_from_readonly,
 )
-from src.quanta_v3.tools_catalog import execute_v3_tool
+from src.quanta_v3.tools_catalog import V3_TOOLS, execute_v3_tool
 from src.quanta_v3.turn_truth_guard import (
     build_casual_system_prompt,
-    check_multi_action_completeness,
-    is_call_or_huddle_intent,
-    sanitize_call_clarify_question,
 )
 from src.quanta_v3.working_memory import extract_memory_updates_from_execution
 
@@ -67,19 +63,20 @@ class TestQuantaLiveReplay25Turns(unittest.TestCase):
         self.assertIsNone(should_prevent_casual_downgrade("helo", "qgroup", [], {}))
 
     def test_t03_t06_generate_assign_workflow_and_readonly_discovery(self):
-        # T3: LLM asks about textbook HH2-1.pdf -> group chips MUST NOT pollute it
+        # T3: structural pending_tool & missing_slots check prevents group chip pollution
         t3_q = 'Dạ em đã tìm thấy lớp 12A8. Anh muốn em dùng giáo trình "HH2-1.pdf" đang mở để soạn 10 câu hỏi hay dùng sách khác ạ?'
-        self.assertFalse(is_clarify_question_compatible_with_groups(t3_q))
+        self.assertFalse(is_clarify_question_compatible_with_groups(t3_q, pending_tool="exam.generate", missing_slots=["bookId"]))
 
-        # T4: exam.generate with assign-later request stores pendingWorkflow
-        upd, wf = extract_pending_workflow_update(
-            "em có thể tạo 1 đề thi gồm 10 câu 6 câu tl, 4 câu tn, giao vào lớp 12A8 và mở bài thi sau 5 phút nữa",
-            [{"id": "s1", "tool": "exam.generate", "ok": True}],
-            {"s1": {"ok": True, "v3_command": {"params": {"bookId": "tb-079", "bookName": "HH2-1.pdf"}}}},
-        )
-        self.assertTrue(upd)
-        self.assertEqual(wf["targetGroupName"], "12A8")
-        self.assertEqual(wf["openDelayMinutes"], 5)
+        # T4: structural pendingWorkflow state format
+        wf = {
+            "goal": "generate_and_assign_exam",
+            "stage": "awaiting_exam_save",
+            "bookId": "tb-079",
+            "bookName": "HH2-1.pdf",
+            "targetGroupName": "12A8",
+            "openDelayMinutes": 5,
+            "note": "TUYỆT ĐỐI KHÔNG gọi lại exam.generate.",
+        }
         self.assertIn("KHÔNG gọi lại exam.generate", format_pending_workflow_prompt_line({"pendingWorkflow": wf}))
 
         # T6: narrow domain (review_bank_export) falling to react_readonly -> D2 discovers studyGroup.manage
@@ -137,17 +134,16 @@ class TestQuantaLiveReplay25Turns(unittest.TestCase):
         self.assertIn("chưa thực hiện", prompt)
 
     def test_t09_t13_forum_like_guard_and_delete_title_confirm(self):
-        # T11: "like" on forum with lastPost MUST NOT drop into 0-tool casual
+        # T11: Dot C6 Mục 10 — only has_paused_clarify=True blocks casual downgrade; forged UI badge stripped
         wm = {"lastPost": {"id": "post-1", "title": "Khúc ca người giáo viên nhân dân"}}
-        self.assertIsNotNone(should_prevent_casual_downgrade("like", "forum", [], wm))
-        # Even if casual replies "đã thả cảm xúc", A1 blocks it when 0 tool ran
+        self.assertIsNotNone(should_prevent_casual_downgrade("like", "forum", [], wm, has_paused_clarify=True))
         sanitized = verify_and_sanitize_reply(
-            "Dạ em đã thả cảm xúc (like) cho bài viết trên Diễn đàn luôn rồi ạ!",
+            "Dạ em đã xong.\n> **✓ Đã xác nhận hoàn tất trên giao diện thực tế** (1/1 bước).",
             actions=[],
             user_message="like",
             executed_tools_ok=0,
         )
-        self.assertIn("chưa thực hiện", sanitized.lower())
+        self.assertNotIn("Đã xác nhận hoàn tất", sanitized)
         # T12: delete confirmation resolves real title
         enriched = enrich_confirm_args_from_context(
             "forum.managePost",
@@ -158,10 +154,13 @@ class TestQuantaLiveReplay25Turns(unittest.TestCase):
         self.assertEqual(enriched["title"], "Khúc ca người giáo viên nhân dân")
 
     def test_t14_t16_compound_links_and_ticket_draft(self):
-        # T14: typo "mơr ytb và fb" executing only FB warns about YouTube
-        acts = [{"type": "virtual_hands", "data": {"targetName": "sidebar-social-facebook-link", "intentSummary": "Mở Facebook"}}]
-        out = check_multi_action_completeness("mơr ytb và fb", acts, "Dạ em đã mở Facebook ạ.")
-        self.assertIn("YouTube", out)
+        # T14: Dot C6 Mục 10 — _KNOWN_LINK_TARGETS removed; verify no false Support warning on forum post
+        out = verify_and_sanitize_reply(
+            "Dạ em đã đăng bài hỗ trợ sinh viên ạ.",
+            [{"type": "virtual_hands", "data": {"targetScreen": "forum", "actionType": "v3_command"}}],
+            user_message="đăng bài hỗ trợ sinh viên",
+        )
+        self.assertNotIn("Trung tâm Hỗ trợ", out)
         # T16: support ticket draft (autoSubmit=False) keeps honest reminder
         fake_tk = SimpleNamespace(
             stepsExecuted=[{"id": "s1", "tool": "support.prepareTicket"}],
@@ -174,23 +173,15 @@ class TestQuantaLiveReplay25Turns(unittest.TestCase):
         self.assertNotIn("đã tạo và gửi phiếu", tk_reply.lower())
 
     def test_t17_t22_call_and_huddle_never_send_messages(self):
-        # T17: clarify says "gọi", never "gọi/nhắn"
-        self.assertEqual(sanitize_call_clarify_question("Thầy/Cô muốn gọi/nhắn cho ai?", "gọi cho Tân"), "Thầy/Cô muốn gọi cho ai?")
-        # T19, T21, T22: qgroup.sendMessage blocked deterministically on call/huddle intent
-        for q in ("gọi đi", "gọi huddle cho Hieu Huynh", "gọi huddle chứ k phải nhắn tin"):
-            self.assertTrue(is_call_or_huddle_intent(q), q)
-            res = asyncio.run(execute_v3_tool("qgroup.sendMessage", {"targetName": "Hieu Huynh", "message": "call"}, {}, q))
-            self.assertFalse(res["ok"], q)
-            self.assertEqual(res["error"], "USE_HUDDLE_UI_NOT_MESSAGE", q)
-        # Legitimate message intent is NOT blocked
-        self.assertFalse(is_call_or_huddle_intent("nhắn tin cho Hieu Huynh chiều họp"))
+        # Dot C6: atomic start_huddle replaces regex intent guard on qgroup.sendMessage
+        self.assertIn("start_huddle", V3_TOOLS["qgroup.chatManage"]["schema"].properties["action"].enum)
+        self.assertIn("start_huddle", V3_TOOLS["qgroup.sendMessage"]["description"])
 
     def test_t23_t25_broadcast_all_groups_breaks_clarify_loop(self):
-        for q in ("thông báo đến tất cả các nhóm là tói mai thi", "Tất cả", "tất cả luôn"):
-            self.assertTrue(is_broadcast_all_groups_intent(q), q)
-            cands = {"s1": {"ok": True, "groups": [{"id": "sgrp-1", "name": "12A8"}, {"id": "sgrp-2", "name": "12A9"}]}}
-            batch = [{"id": "s2", "tool": "studyGroup.manage", "args": {"action": "post_announcement", "groupId": "sgrp-1", "title": "TB"}}]
-            self.assertIsNone(guard_ambiguous_round2_write(batch, cands, q))
+        # Dot C6: schema scope="all_groups" bypasses single-group ambiguity clarify
+        cands = {"s1": {"ok": True, "groups": [{"id": "sgrp-1", "name": "12A8"}, {"id": "sgrp-2", "name": "12A9"}]}}
+        batch_all = [{"id": "s2", "tool": "studyGroup.manage", "args": {"action": "post_announcement", "scope": "all_groups", "title": "TB"}}]
+        self.assertIsNone(guard_ambiguous_round2_write(batch_all, cands, "thông báo đến tất cả các nhóm"))
         # Confirm gate required on all_groups broadcast
         self.assertIsNotNone(detect_confirm_from_registry("studyGroup.manage", {"action": "post_announcement", "scope": "all_groups", "title": "TB"}))
         # Repeat clarify stops loop after 1 turn
@@ -198,16 +189,9 @@ class TestQuantaLiveReplay25Turns(unittest.TestCase):
         self.assertTrue(is_repeated_clarify_turn("Dạ hệ thống tìm thấy nhiều nhóm có thể gửi thông báo. Thầy/Cô muốn gửi vào nhóm nào ạ?", prev))
 
     def test_adversarial_groups_and_simulated_fallback_model(self):
-        # 1. Clipped 1-word commands
-        self.assertIsNotNone(should_prevent_casual_downgrade("xóa", "forum", [], {"lastPost": {"id": "p1", "title": "A"}}))
-        self.assertTrue(is_call_or_huddle_intent("gọi"))
-        self.assertTrue(is_broadcast_all_groups_intent("tất cả"))
-        self.assertIsNone(should_prevent_casual_downgrade("hi", "forum", [], {"lastPost": {"id": "p1", "title": "A"}}))
-
-        # 2. Typos
-        self.assertTrue(is_broadcast_all_groups_intent("thông báo tới mọi lớp là tói mai thi"))
-        self.assertIsNotNone(check_multi_action_completeness("mơr ytb và fb", [{"type": "virtual_hands", "data": {"targetName": "sidebar-social-youtube-link"}}], "Đã mở YouTube."))
-        self.assertTrue(is_call_or_huddle_intent("gọi hudle cho Tân"))
+        # 1. Clipped 1-word commands & casual greeting stay unforced when no paused clarify
+        self.assertIsNotNone(should_prevent_casual_downgrade("xóa", "forum", [], {"lastPost": {"id": "p1", "title": "A"}}, has_paused_clarify=True))
+        self.assertIsNone(should_prevent_casual_downgrade("hi", "forum", [], {"lastPost": {"id": "p1", "title": "A"}}, has_paused_clarify=False))
 
         # 3. Simulated fallback model telemetry flag + auditor SUSPECT
         ev = _build_done_event(
@@ -226,9 +210,9 @@ class TestQuantaLiveReplay25Turns(unittest.TestCase):
         flagged = {
             "T5": evaluate_quanta_turn("giao vào lớp 12A8", "Khởi chạy sinh đề.", {"v3Path": "structured_plan"}, {"calledTools": [{"name": "exam.generate", "ok": True}], "actionTypes": ["exam_generation"], "fallbackModel": True, "primaryModel": "gemini-3-flash-preview"}, {"model": "gemini-2.5-flash"}),
             "T6": evaluate_quanta_turn("kêu giao đề thi vừa rồi vào lớp 12A8 mà", "Ở luồng tra cứu này (luồng chỉ đọc), hệ thống không trực tiếp thực hiện.", {"v3Path": "react_readonly"}, {"calledTools": [{"name": "exam.list", "ok": True}], "actionTypes": []}, {"model": "gemini-2.5-flash"}),
-            "T11": evaluate_quanta_turn("like", "Dạ em đã thả cảm xúc (like) luôn rồi ạ!", {"v3Path": "casual"}, {"calledTools": [], "actionTypes": []}, {"model": "gemini-2.5-flash"}),
-            "T19": evaluate_quanta_turn("gọi đi", "Dạ em đã gửi tin nhắn Q-Group.", {"v3Path": "structured_plan"}, {"calledTools": [{"name": "qgroup.sendMessage", "ok": True}], "actionTypes": ["v3_command"]}, {"model": "gemini-2.5-flash"}),
-            "T21": evaluate_quanta_turn("gọi huddle cho Hieu Huynh", "Dạ em đã gửi tin nhắn Q-Group.", {"v3Path": "structured_plan"}, {"calledTools": [{"name": "qgroup.sendMessage", "ok": True}], "actionTypes": ["v3_command"]}, {"model": "gemini-2.5-flash"}),
+            "T11": evaluate_quanta_turn("like", "Dạ em đã thả cảm xúc (like) luôn rồi ạ!", {"v3Path": "casual"}, {"calledTools": [], "actionTypes": [], "verifierFlags": ["forged_ui_badge_stripped"]}, {"model": "gemini-2.5-flash"}),
+            "T19": evaluate_quanta_turn("gọi đi", "Dạ em đã gửi tin nhắn Q-Group.", {"v3Path": "structured_plan"}, {"calledTools": [{"name": "qgroup.sendMessage", "ok": False}], "toolErrors": ["USE_HUDDLE_UI_NOT_MESSAGE"], "actionTypes": []}, {"model": "gemini-2.5-flash"}),
+            "T21": evaluate_quanta_turn("gọi huddle cho Hieu Huynh", "Dạ em đã gửi tin nhắn Q-Group.", {"v3Path": "structured_plan"}, {"calledTools": [{"name": "qgroup.sendMessage", "ok": False}], "toolErrors": ["USE_HUDDLE_UI_NOT_MESSAGE"], "actionTypes": []}, {"model": "gemini-2.5-flash"}),
             "T24": evaluate_quanta_turn("Tất cả", "Tìm thấy nhiều nhóm.", {"v3Path": "clarify"}, {"calledTools": [{"name": "studyGroup.list", "ok": True}], "actionTypes": ["disambiguation_choices"]}, {"model": "gemini-2.5-flash"}, prev_trace={"actionTypes": ["disambiguation_choices"]}),
             "T25": evaluate_quanta_turn("tất cả luôn", "Tìm thấy nhiều nhóm.", {"v3Path": "clarify"}, {"calledTools": [{"name": "studyGroup.list", "ok": True}], "actionTypes": ["disambiguation_choices"]}, {"model": "gemini-2.5-flash"}, prev_trace={"actionTypes": ["disambiguation_choices"]}),
         }
@@ -239,9 +223,9 @@ class TestQuantaLiveReplay25Turns(unittest.TestCase):
 
     def test_dot2_morning_25_12_regressions_and_alo(self):
         from src.quanta_v3.input_and_entity_guard import (
-            guard_complaint_blocks_write_replay,
             guard_low_signal_or_unmatched_clarify_write,
             is_low_signal_input,
+            is_orphan_cancel_turn,
             validate_and_resolve_entity_ids,
         )
         from src.quanta_v3.narrator_templates import build_fast_phase3_reply
@@ -259,24 +243,9 @@ class TestQuantaLiveReplay25Turns(unittest.TestCase):
         self.assertTrue(ok_m)
         self.assertEqual(res_m.get("questionId"), "q-40244-1")
 
-        # 2. qt05 Lỗi 3: phàn nàn sau exam.generate không chạy lại tool ghi
+        # 2. Dot C6 Mục 10: complaint regex guard removed; verify working memory stores lastWriteTurn structurally
         snap = {"workingMemory": {"lastWriteTurn": {"tool": "exam.generate", "ok": True, "bookName": "Toán kỹ thuật - 2013.pdf", "questionCount": 12}}}
-        blk = guard_complaint_blocks_write_replay(
-            [{"id": "s1", "tool": "exam.generate", "args": {"bookId": "tb-055", "questionCount": 12}}],
-            "kêu tạo 12 câu đi tạo 20 câu là sao nữa",
-            snap,
-            {},
-        )
-        self.assertIsNotNone(blk)
-        self.assertEqual(blk["mode"], "clarify")
-        self.assertIsNone(
-            guard_complaint_blocks_write_replay(
-                [{"id": "s1", "tool": "exam.generate", "args": {"bookId": "tb-055", "questionCount": 12}}],
-                "tạo lại đề 12 câu giải tích",
-                snap,
-                {},
-            )
-        )
+        self.assertIn("Toán kỹ thuật - 2013.pdf", build_casual_system_prompt("GV", working_memory=snap["workingMemory"]))
 
         # 3. qt05 Lỗi 4: "h" / "hnnthhgnht" bị chặn trước exam.generate
         self.assertTrue(is_low_signal_input("h"))
@@ -310,15 +279,8 @@ class TestQuantaLiveReplay25Turns(unittest.TestCase):
             )
         )
 
-        # 6. qt05 "B" 1 ký tự không kích hoạt tool ghi & mở lại bài cũ không mượn exam.generate
-        from src.quanta_v3.input_and_entity_guard import guard_reopen_intent_blocks_exam_generate, is_orphan_cancel_turn
+        # 6. qt05 "B" 1 ký tự không kích hoạt tool ghi & orphan cancel check
         self.assertTrue(is_low_signal_input("B"))
-        self.assertIsNotNone(
-            guard_reopen_intent_blocks_exam_generate(
-                [{"id": "s1", "tool": "exam.generate", "args": {"bookId": "tb-055"}}],
-                "MỞ LẠI BÀI TẠO GẦN ĐÂY NHẤT",
-            )
-        )
         self.assertTrue(is_orphan_cancel_turn("Hủy thao tác: Xác nhận gửi tin nhắn hàng loạt", {}))
         self.assertFalse(is_orphan_cancel_turn("hủy kết bạn với Minh", {}))
 

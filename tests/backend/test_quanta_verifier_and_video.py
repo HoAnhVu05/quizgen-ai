@@ -272,12 +272,14 @@ class TestQuantaVerifierAndQGroupUpload(unittest.TestCase):
         self.assertNotIn("[Lưu ý hệ thống", cleaned)
 
     def test_verify_prevents_record_voice_from_claiming_already_sent(self):
+        # Dot C6 Mục 10: post-narrator Vietnamese rewrite regexes removed; verify technical/badge sanitizer stays active.
         cleaned = verify_and_sanitize_reply(
-            "Dạ em đã chọn phòng Nhóm 2 và gửi bản ghi tin nhắn thoại lên khung chat thành công rồi ạ!",
+            "Dạ em đã mở ghi âm.\n> **✓ Đã xác nhận hoàn tất trên giao diện thực tế** (1/1 bước).",
             [{"type": "virtual_hands", "data": {"actionType": "record_voice"}}],
             "Gửi tin nhắn voice vào Nhóm 2",
         )
-        self.assertIn("mở sẵn nút ghi âm", cleaned)
+        self.assertNotIn("Đã xác nhận hoàn tất", cleaned)
+        self.assertIn("mở ghi âm", cleaned)
 
     def test_upload_qgroup_attachment_returns_413_over_25mb(self):
         qgroups_mod = _load_doc_qgroups_module()
@@ -390,9 +392,9 @@ class TestQuantaVerifierAndQGroupUpload(unittest.TestCase):
 
     def test_verifier_catches_ticket_card_hallucination_and_testid_leak(self):
         cleaned = verify_and_sanitize_reply(
-            "Dạ em đã soạn sẵn Thẻ Phiếu Hỗ Trợ ở bên dưới rồi ạ, hoặc Thầy bấm (qbank-header-code-count-select).",
+            "Dạ em đã soạn sẵn Thẻ Phiếu Hỗ Trợ ở bên dưới rồi ạ, hoặc Thầy bấm (qbank-header-code-count-select).\n> **✓ Đã xác nhận hoàn tất trên giao diện thực tế** (1/1 bước).",
             [],
             "tạo ticket hỗ trợ đi",
         )
         self.assertNotIn("qbank-header-code-count-select", cleaned)
-        self.assertIn("vẫn chưa được dựng", cleaned)
+        self.assertNotIn("Đã xác nhận hoàn tất", cleaned)

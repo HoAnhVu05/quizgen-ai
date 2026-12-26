@@ -1076,10 +1076,10 @@ class QuestionGenerator:
                         pass
             return 0.0
 
-        nb = _val("nhanBiet", "nhan_biet", "Nhận biết")
-        th = _val("thongHieu", "thong_hieu", "Thông hiểu")
-        vd = _val("vanDung", "van_dung", "Vận dụng")
-        pt = _val("phanTich", "phan_tich", "Phân tích")
+        nb = _val("nhanBiet", "nhan_biet", "Nhận biết", "know", "remember")
+        th = _val("thongHieu", "thong_hieu", "Thông hiểu", "understand")
+        vd = _val("vanDung", "van_dung", "Vận dụng", "apply")
+        pt = _val("phanTich", "phan_tich", "Phân tích", "analyze", "evaluate")
         total = nb + th + vd + pt
         if total <= 0:
             return None
@@ -1125,8 +1125,8 @@ class QuestionGenerator:
             return []
 
         default_ratios = (
-            self._extract_bloom_ratios(blueprint.get("defaultBloomRatio") or blueprint.get("default_bloom_ratio"))
-            or self._extract_bloom_ratios(bloom_matrix)
+            self._extract_bloom_ratios(bloom_matrix)
+            or self._extract_bloom_ratios(blueprint.get("defaultBloomRatio") or blueprint.get("default_bloom_ratio"))
             or {"nhanBiet": 0.3, "thongHieu": 0.4, "vanDung": 0.2, "phanTich": 0.1}
         )
 
@@ -1353,14 +1353,19 @@ LOẠI CÂU HỎI: TRẮC NGHIỆM ĐƠN (CHÍNH XÁC 4 LỰA CHỌN A, B, C, D 
             )
             sec_bloom_counts = self._allocate_bloom_counts(count, sec_ratios)
             bloom_parts_desc = []
-            if sec_bloom_counts["nhanBiet"] > 0:
-                bloom_parts_desc.append(f"- Nhận biết: {sec_bloom_counts['nhanBiet']} câu")
-            if sec_bloom_counts["thongHieu"] > 0:
-                bloom_parts_desc.append(f"- Thông hiểu: {sec_bloom_counts['thongHieu']} câu")
-            if sec_bloom_counts["vanDung"] > 0:
-                bloom_parts_desc.append(f"- Vận dụng: {sec_bloom_counts['vanDung']} câu")
-            if sec_bloom_counts["phanTich"] > 0:
-                bloom_parts_desc.append(f"- Phân tích: {sec_bloom_counts['phanTich']} câu")
+            zero_bloom_labels = []
+            for _bk, _bl in [
+                ("nhanBiet", "Nhận biết"),
+                ("thongHieu", "Thông hiểu"),
+                ("vanDung", "Vận dụng"),
+                ("phanTich", "Phân tích"),
+            ]:
+                if sec_bloom_counts[_bk] > 0:
+                    bloom_parts_desc.append(f"- {_bl}: {sec_bloom_counts[_bk]} câu")
+                else:
+                    zero_bloom_labels.append(_bl)
+            if zero_bloom_labels:
+                bloom_parts_desc.append(f"- TUYỆT ĐỐI KHÔNG sinh câu mức: {', '.join(zero_bloom_labels)} (0 câu).")
             sec_bloom_spec = "\n".join(bloom_parts_desc) if bloom_parts_desc else f"- Phân bổ hợp lý cho {count} câu"
 
             def _build_sec_prompt(batch_count: int, batch_bloom_spec: str, ctx_override: Optional[str] = None) -> str:
@@ -1563,6 +1568,7 @@ YÊU CẦU SỐ LƯỢNG NGHIÊM NGẶT:
             textbook_name=textbook_name,
             images_meta=all_images_meta,
             expected_total=len(all_raw_blueprint_questions),
+            bloom_matrix=bloom_matrix,
             is_blueprint=True,
             target_lang=target_lang,
             chunk_doc_map=chunk_doc_map,
@@ -2539,7 +2545,7 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
             normalized.append(item)
 
         # [SỬA LỖI LỆCH SỐ LƯỢNG CÂU HỎI]: Đảm bảo trả về CHÍNH XÁC đúng số câu hỏi yêu cầu, tuyệt đối không thừa / thiếu
-        if not is_blueprint and expected_total is not None and expected_total > 0:
+        if expected_total is not None and expected_total > 0 and (not is_blueprint or bool(bloom_matrix)):
             if bloom_matrix:
                 nb_target = bloom_matrix.get("nhanBiet", bloom_matrix.get("nhan_biet", 0))
                 th_target = bloom_matrix.get("thongHieu", bloom_matrix.get("thong_hieu", 0))

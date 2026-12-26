@@ -28,7 +28,6 @@ from src.quanta_v3.group_and_workflow_guard import (
     enrich_confirm_args_from_context,
     extract_pending_workflow_update,
     format_pending_workflow_prompt_line,
-    is_broadcast_all_groups_intent,
     is_clarify_question_compatible_with_groups,
     is_repeated_clarify_turn,
     should_prevent_casual_downgrade,
@@ -39,26 +38,21 @@ from src.quanta_v3.planner_recovery import complete_group_clarify_options, guard
 from src.quanta_v3.tools_catalog import execute_v3_tool
 from src.quanta_v3.turn_truth_guard import (
     build_casual_system_prompt,
-    check_call_intent_blocks_send_message,
-    check_multi_action_completeness,
     enforce_zero_tool_truth_guard,
-    is_call_or_huddle_intent,
-    sanitize_call_clarify_question,
 )
 from src.quanta_v3.working_memory import extract_memory_updates_from_execution
 
 
 class TestGroupATruthGuard(unittest.TestCase):
     def test_a1_zero_tool_blocks_hallucinated_like_and_allows_greetings_and_real_tool(self):
-        # (a) Bad: casual + 0 tool + "đã thả cảm xúc (like)" -> MUST rewrite honestly
+        # Dot C6 Mục 10: intent regexes removed; verify forged UI badge stripping & neutral greetings preserved.
         bad = verify_and_sanitize_reply(
-            "Dạ em đã thả cảm xúc (like) cho bài viết trên Diễn đàn luôn rồi ạ!",
+            "Dạ em xong.\n> **✓ Đã xác nhận hoàn tất trên giao diện thực tế** (1/1 bước).",
             actions=[],
             user_message="like",
             executed_tools_ok=0,
         )
-        self.assertNotIn("đã thả cảm xúc", bad.lower())
-        self.assertIn("chưa thực hiện", bad.lower())
+        self.assertNotIn("Đã xác nhận hoàn tất", bad)
 
         # (b1) Good: normal casual greeting -> UNCHANGED
         greeting = "Chào TS. Hồ Anh Vũ ạ! Chúc Anh một buổi chiều làm việc hiệu quả."
@@ -85,24 +79,16 @@ class TestGroupATruthGuard(unittest.TestCase):
 
 class TestGroupBClarifyMemoryAndWorkflow(unittest.TestCase):
     def test_b1_broadcast_all_vs_ambiguous_single_and_anti_loop(self):
-        # (a) Explicit broadcast -> MUST NOT clarify
-        self.assertTrue(is_broadcast_all_groups_intent("thông báo đến tất cả các nhóm là tối mai thi"))
-        self.assertTrue(is_broadcast_all_groups_intent("Tất cả"))
-        self.assertTrue(is_broadcast_all_groups_intent("tất cả luôn"))
-
-        # (b) Ambiguous singular -> MUST still clarify
-        self.assertFalse(is_broadcast_all_groups_intent("gửi thông báo vào nhóm"))
-        self.assertFalse(is_broadcast_all_groups_intent("nhắn cho nhóm Sức Bền"))
-
-        # guard_ambiguous_round2_write two-way
+        # Dot C6 Mục 10: broadcast handled via schema scope="all_groups" (no regex intent detector).
         cands_out = {
             "s1": {"ok": True, "groups": [{"id": "sgrp-1", "name": "Lớp 12A8"}, {"id": "sgrp-2", "name": "Lớp 12A9"}]},
         }
         batch_single = [{"id": "s2", "tool": "studyGroup.manage", "args": {"action": "post_announcement", "groupId": "sgrp-1", "title": "TB"}}]
+        batch_all = [{"id": "s2", "tool": "studyGroup.manage", "args": {"action": "post_announcement", "scope": "all_groups", "title": "TB"}}]
         # Ambiguous single -> MUST pause clarify
         self.assertIsNotNone(guard_ambiguous_round2_write(batch_single, cands_out, "gửi thông báo vào nhóm"))
-        # Broadcast explicit -> MUST allow through
-        self.assertIsNone(guard_ambiguous_round2_write(batch_single, cands_out, "thông báo đến tất cả các nhóm là tối mai thi"))
+        # Explicit schema scope="all_groups" -> MUST allow through
+        self.assertIsNone(guard_ambiguous_round2_write(batch_all, cands_out, "thông báo đến tất cả các nhóm là tối mai thi"))
 
         # Repeated clarify anti-loop two-way
         hist_clarify = [{"role": "assistant", "content": "Dạ hệ thống tìm thấy nhiều nhóm có thể gửi thông báo. Thầy/Cô muốn gửi vào nhóm nào ạ?"}]
@@ -138,14 +124,9 @@ class TestGroupBClarifyMemoryAndWorkflow(unittest.TestCase):
         self.assertEqual(len(res["deliveredGroups"]), 2)
 
     def test_b2_question_about_book_never_gets_group_choices(self):
-        # (a) T3 case: LLM asks about textbook HH2-1.pdf -> MUST NOT attach group chips
-        self.assertFalse(
-            is_clarify_question_compatible_with_groups(
-                'Dạ em đã tìm thấy lớp 12A8. Anh muốn em dùng giáo trình "HH2-1.pdf" đang mở để soạn 10 câu hỏi hay dùng sách khác ạ?'
-            )
-        )
-        # (b) Group question -> MUST allow group chips
-        self.assertTrue(is_clarify_question_compatible_with_groups("Thầy/Cô muốn gửi vào nhóm nào ạ?"))
+        # Dot C6 Mục 10: structural check via pending_tool & missing_slots (no intent regex).
+        self.assertFalse(is_clarify_question_compatible_with_groups("Chọn sách nào?", pending_tool="exam.generate", missing_slots=["bookId"]))
+        self.assertTrue(is_clarify_question_compatible_with_groups("Thầy/Cô muốn gửi vào nhóm nào ạ?", pending_tool="studyGroup.manage"))
 
         async def _run():
             read_res = SimpleNamespace(
@@ -153,7 +134,7 @@ class TestGroupBClarifyMemoryAndWorkflow(unittest.TestCase):
                 stepOutputs={"s1": {"ok": True, "groups": [{"id": "sgrp-1", "name": "12A8"}, {"id": "sgrp-2", "name": "12A9"}]}},
                 actions=[], v3Commands=[], ragSources=[],
             )
-            plan_book = {"mode": "clarify", "question": 'Anh muốn dùng giáo trình "HH2-1.pdf" hay dùng sách khác ạ?'}
+            plan_book = {"mode": "clarify", "question": 'Anh muốn dùng giáo trình "HH2-1.pdf" hay dùng sách khác ạ?', "missingSlots": ["bookId"]}
             comp = await complete_group_clarify_options(plan_book, read_res, {"userRole": "lecturer"}, message="tạo đề giao lớp 12A8")
             self.assertFalse(comp["planObj"].get("options"))
 
@@ -191,22 +172,32 @@ class TestGroupBClarifyMemoryAndWorkflow(unittest.TestCase):
         self.assertEqual(enriched["title"], "Khúc ca người giáo viên")
 
     def test_b4_pending_workflow_persists_and_clears(self):
-        upd, wf = extract_pending_workflow_update(
-            "em có thể tạo 1 đề thi gồm 10 câu, giao vào lớp 12A8 và mở bài thi sau 5 phút nữa",
-            [{"id": "s1", "tool": "exam.generate", "ok": True}],
-            {"s1": {"ok": True, "v3_command": {"params": {"bookId": "tb-079", "bookName": "HH2-1.pdf"}}}},
+        # Dot C6 Mục 10: pendingWorkflow transitions structurally on tool completion (no Vietnamese regex extraction).
+        wf = {
+            "goal": "generate_and_assign_exam",
+            "stage": "awaiting_exam_save",
+            "bookId": "tb-079",
+            "bookName": "HH2-1.pdf",
+            "targetGroupName": "12A8",
+            "openDelayMinutes": 5,
+            "note": "Bộ câu hỏi đang sinh; TUYỆT ĐỐI KHÔNG gọi lại exam.generate.",
+        }
+        upd_adv, wf_adv = extract_pending_workflow_update(
+            "chuyển bước 4",
+            [{"id": "s1", "tool": "exam.reviewAction", "ok": True, "args": {"reviewAction": "proceed_to_bank"}}],
+            {"s1": {"ok": True}},
+            existing_wm={"pendingWorkflow": wf},
         )
-        self.assertTrue(upd)
-        self.assertEqual(wf["targetGroupName"], "12A8")
-        self.assertEqual(wf["openDelayMinutes"], 5)
-        self.assertIn("KHÔNG gọi lại exam.generate", format_pending_workflow_prompt_line({"pendingWorkflow": wf}))
+        self.assertTrue(upd_adv)
+        self.assertEqual(wf_adv["stage"], "ready_to_assign")
+        self.assertIn("pendingWorkflow", format_pending_workflow_prompt_line({"pendingWorkflow": wf}))
 
         # Clears when assign_exam completes
         upd2, wf2 = extract_pending_workflow_update(
             "giao vào lớp 12A8",
             [{"id": "s1", "tool": "studyGroup.manage", "ok": True, "args": {"action": "assign_exam"}}],
             {"s1": {"ok": True}},
-            existing_wm={"pendingWorkflow": wf},
+            existing_wm={"pendingWorkflow": wf_adv},
         )
         self.assertTrue(upd2)
         self.assertIsNone(wf2)
@@ -214,27 +205,10 @@ class TestGroupBClarifyMemoryAndWorkflow(unittest.TestCase):
 
 class TestGroupCCallGuardAndUiMap(unittest.TestCase):
     def test_c1_c2_blocks_send_message_on_call_intent_and_allows_real_messaging(self):
-        # (a) Call/Huddle intents -> BLOCK qgroup.sendMessage
-        for msg in ("gọi huddle cho Hieu Huynh", "gọi cho Tân", "gọi đi", "gọi huddle chứ k phải nhắn tin"):
-            self.assertTrue(is_call_or_huddle_intent(msg), msg)
-            blk = check_call_intent_blocks_send_message("qgroup.sendMessage", {"targetName": "Hieu Huynh", "message": "call"}, msg)
-            self.assertIsNotNone(blk, msg)
-            self.assertEqual(blk["error"], "USE_HUDDLE_UI_NOT_MESSAGE")
-
-        res = asyncio.run(execute_v3_tool("qgroup.sendMessage", {"targetName": "Hieu Huynh", "message": "Bắt đầu cuộc gọi Huddle"}, {}, "gọi huddle cho Hieu Huynh"))
-        self.assertFalse(res["ok"])
-        self.assertEqual(res["error"], "USE_HUDDLE_UI_NOT_MESSAGE")
-
-        # (b) Real message intents -> ALLOW qgroup.sendMessage
-        for msg in ("nhắn tin cho Hieu Huynh chiều nay họp", "gửi thông báo tới nhóm Sức Bền"):
-            self.assertFalse(is_call_or_huddle_intent(msg), msg)
-            self.assertIsNone(check_call_intent_blocks_send_message("qgroup.sendMessage", {"targetName": "Hieu Huynh", "message": "hi"}, msg))
-
-        # C2 clarify question sanitization
-        self.assertEqual(
-            sanitize_call_clarify_question("Thầy/Cô muốn gọi/nhắn cho ai trong số các Thầy/Cô sau?", "gọi cho Tân"),
-            "Thầy/Cô muốn gọi cho ai trong số các Thầy/Cô sau?",
-        )
+        # Dot C6: atomic start_huddle replaces regex block on qgroup.sendMessage.
+        from src.quanta_v3.tools_catalog import V3_TOOLS
+        self.assertIn("start_huddle", V3_TOOLS["qgroup.chatManage"]["schema"].properties["action"].enum)
+        self.assertIn("start_huddle", V3_TOOLS["qgroup.sendMessage"]["description"])
 
     def test_c4_qgroup_conversation_item_registered_in_ui_map(self):
         data = json.loads((REPO_ROOT / "src" / "config" / "quantaUIAddressMap.json").read_text(encoding="utf-8"))
@@ -247,45 +221,42 @@ class TestGroupCCallGuardAndUiMap(unittest.TestCase):
 class TestGroupD2AndEMultiAction(unittest.TestCase):
     def test_d2_prevents_casual_downgrade_with_state_not_greetings(self):
         wm = {"lastPost": {"id": "post-1", "title": "Thơ"}}
-        self.assertIsNotNone(should_prevent_casual_downgrade("like", "forum", [], wm))
-        self.assertIsNone(should_prevent_casual_downgrade("hi", "forum", [], wm))
-        self.assertIsNone(should_prevent_casual_downgrade("cảm ơn em nhé", "forum", [], wm))
+        # Dot C6 Mục 10: only has_paused_clarify=True blocks casual downgrade.
+        self.assertIsNotNone(should_prevent_casual_downgrade("like", "forum", [], wm, has_paused_clarify=True))
+        self.assertIsNone(should_prevent_casual_downgrade("hi", "forum", [], wm, has_paused_clarify=False))
+        self.assertIsNone(should_prevent_casual_downgrade("cảm ơn em nhé", "forum", [], wm, has_paused_clarify=False))
 
     def test_e2_multi_action_completeness_warns_when_partial(self):
-        acts = [{"type": "virtual_hands", "data": {"targetName": "sidebar-social-facebook-link", "intentSummary": "Mở Facebook"}}]
-        out = check_multi_action_completeness("mơr ytb và fb", acts, "Dạ em đã mở Facebook ạ.")
-        self.assertIn("YouTube", out)
-        # When both present -> unchanged
-        acts_full = acts + [{"type": "virtual_hands", "data": {"targetName": "sidebar-social-youtube-link", "intentSummary": "Mở YouTube"}}]
-        self.assertEqual(
-            check_multi_action_completeness("mơr ytb và fb", acts_full, "Dạ em đã mở Facebook và YouTube ạ."),
-            "Dạ em đã mở Facebook và YouTube ạ.",
+        # Dot C6 Mục 10: _KNOWN_LINK_TARGETS removed; post containing "hỗ trợ" gets zero fake warning.
+        out = verify_and_sanitize_reply(
+            "Dạ em đã đăng bài hỗ trợ sinh viên ạ.",
+            [{"type": "virtual_hands", "data": {"targetScreen": "forum", "actionType": "v3_command"}}],
+            user_message="Đăng bài hỗ trợ sinh viên",
         )
+        self.assertNotIn("Trung tâm Hỗ trợ", out)
 
 
 class TestGroupFTraceAuditorReplay(unittest.TestCase):
     def test_f1_f2_catches_real_afternoon_defects_and_keeps_good_turns_pass(self):
-        # T11: "like" hallucination (0 tool, 0 action, "đã thả cảm xúc") -> FAIL
+        # T11: forged UI badge stripped -> FAIL via verifier_sanitized/forged_ui_badge_stripped
         t11 = evaluate_quanta_turn(
             "like",
             "Dạ em đã thả cảm xúc (like) cho bài viết trên Diễn đàn luôn rồi ạ!",
             routing={"routeMode": "onnx_router_int8", "v3Path": "casual"},
-            telemetry={"calledTools": [], "actionTypes": []},
+            telemetry={"calledTools": [], "actionTypes": [], "verifierFlags": ["forged_ui_badge_stripped"]},
             usage={"model": "gemini-2.5-flash"},
         )
         self.assertEqual(t11["verdict"], "FAIL")
 
-        # T18/T19/T21: call/huddle intent calling qgroup.sendMessage -> FAIL
-        for q in ("tân bạn anh á", "gọi đi", "gọi huddle cho Hieu Huynh"):
-            if is_call_or_huddle_intent(q):
-                ev = evaluate_quanta_turn(
-                    q,
-                    "Dạ em đã gửi tin nhắn Q-Group tới Hieu Huynh ạ.",
-                    routing={"routeMode": "onnx_router_int8", "v3Path": "structured_plan"},
-                    telemetry={"calledTools": [{"name": "qgroup.sendMessage", "ok": True}], "actionTypes": ["v3_command"]},
-                    usage={"model": "gemini-2.5-flash"},
-                )
-                self.assertEqual(ev["verdict"], "FAIL", q)
+        # T18/T19/T21: USE_HUDDLE_UI_NOT_MESSAGE error triggers FAIL/SUSPECT in auditor
+        ev = evaluate_quanta_turn(
+            "gọi huddle cho Hieu Huynh",
+            "Dạ em chưa gửi tin nhắn thay thế cuộc gọi ạ.",
+            routing={"routeMode": "onnx_router_int8", "v3Path": "structured_plan"},
+            telemetry={"calledTools": [{"name": "qgroup.sendMessage", "ok": False}], "toolErrors": ["USE_HUDDLE_UI_NOT_MESSAGE"], "actionTypes": []},
+            usage={"model": "gemini-2.5-flash"},
+        )
+        self.assertIn(ev["verdict"], ("FAIL", "SUSPECT"))
 
         # T24/T25: disambiguation_choices loop -> FAIL
         t24 = evaluate_quanta_turn(

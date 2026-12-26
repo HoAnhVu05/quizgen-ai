@@ -36,7 +36,7 @@ async def _resolve_actor(ctx: Dict[str, Any]) -> Tuple[Dict[str, Any], str, str,
     prof = await asyncio.to_thread(resolve_verified_user_profile, uid, email, ctx)
     eff_uid = str(prof.get("user_id") or uid).strip()
     eff_email = str(prof.get("email") or email).strip().lower()
-    eff_role = str(prof.get("role") or ctx.get("userRole") or ctx.get("role") or "student").strip().lower()
+    eff_role = str(prof.get("role") or ctx.get("verifiedUserRole") or ctx.get("userRole") or ctx.get("role") or "").strip().lower()
     return prof, eff_uid, eff_email, eff_role, build_internal_headers(eff_uid, eff_email, eff_role, ctx), str(ctx.get("userName") or eff_email.split("@")[0] or "Giảng viên").strip()
 
 

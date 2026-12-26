@@ -310,11 +310,14 @@ def evaluate_quanta_turn(
         bool(re.match(r"^\s*hủy\s+thao\s+tác\s*:", user_query or "", re.IGNORECASE))
         and "đã hủy" in (reply_text or "").lower()
     )
+    act_types_set = {str(x).strip().lower() for x in (t.get("actionTypes") or []) if x}
+    is_gate_or_clarify = bool(act_types_set & {"confirmation_required", "disambiguation_choices"})
     if (
         not called
         and not is_historical_clean_answer
         and not is_pure_time_answer
         and not is_valid_cancel_turn
+        and not is_gate_or_clarify
         and route_mode != "casual_bypass"
         and _FACTUAL_OR_ACTION_RE.search(user_query or "")
         and "giới hạn theo gói" not in (reply_text or "").lower()

@@ -2068,15 +2068,32 @@ const AppContent: React.FC = () => {
     }
   };
 
-  const handleGenerateSuccess = (newQuestions?: Question[], targetScreen?: ScreenId) => {
+  const handleGenerateSuccess = (
+    newQuestions?: Question[],
+    targetScreen?: ScreenId,
+    opts?: { append?: boolean }
+  ) => {
     if (newQuestions && newQuestions.length > 0) {
-      setQuestions(newQuestions);
+      const mergedQuestions = opts?.append
+        ? (() => {
+            const existingIds = new Set(questions.map((q) => String(q.id || '')));
+            const stamp = Date.now().toString(36);
+            const appended = newQuestions.map((q, idx) => {
+              const rawId = String(q.id || `q-${stamp}-${idx}`);
+              const uniqueId = existingIds.has(rawId) ? `${rawId}-app-${stamp}-${idx}` : rawId;
+              existingIds.add(uniqueId);
+              return uniqueId === q.id ? q : { ...q, id: uniqueId };
+            });
+            return [...questions, ...appended];
+          })()
+        : newQuestions;
+      setQuestions(mergedQuestions);
       try {
         const uid = currentUser?.id;
         const userKey = getUserQuestionStorageKey(uid);
         const pendingKey = getUserPendingQuestionStorageKey(uid);
-        localStorage.setItem(userKey, JSON.stringify(newQuestions));
-        localStorage.setItem(pendingKey, JSON.stringify(newQuestions));
+        localStorage.setItem(userKey, JSON.stringify(mergedQuestions));
+        localStorage.setItem(pendingKey, JSON.stringify(mergedQuestions));
       } catch {}
     }
     const dest = targetScreen || 'review';

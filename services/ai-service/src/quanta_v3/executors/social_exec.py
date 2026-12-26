@@ -107,6 +107,66 @@ async def exec_qgroup_find_contacts(args: Dict[str, Any], ctx: Dict[str, Any], _
 
     kind = str(args.get("kind") or "all").strip().lower()
     q = extract_search_query(args)
+    if kind == "messages":
+        t_gid_in = str(args.get("targetId") or args.get("groupId") or "").strip()
+        t_name_in = str(args.get("targetName") or args.get("groupName") or q or "").strip()
+        t_email_in = str(args.get("targetEmail") or "").strip().lower()
+        msg_lim, msg_ok = parse_bounded_int(args.get("limit"), 5, min_val=1, max_val=20)
+        if not msg_ok or msg_lim is None:
+            return norm_result(False, error="INVALID_LIMIT", extra={"hint": "Tham số limit phải là số nguyên từ 1 đến 20."})
+        role_m = str(ctx.get("userRole") or ctx.get("role") or "lecturer").strip().lower()
+        headers_m = build_internal_headers(uid, email, role_m, ctx)
+        res_m = await http_json_with_status(
+            "GET",
+            f"{document_service_url()}/qgroups",
+            headers=headers_m,
+            params={"include_messages": "true"},
+            timeout=4.0,
+        )
+        if not res_m.get("ok"):
+            return norm_result(False, error=str(res_m.get("error") or "SERVICE_UNAVAILABLE"))
+        raw_m = res_m.get("data")
+        all_groups = raw_m.get("groups") if isinstance(raw_m, dict) else (raw_m if isinstance(raw_m, list) else [])
+        if not isinstance(all_groups, list):
+            all_groups = []
+        grp, q_err, res_id = resolve_and_authorize_qgroup_target(
+            all_groups,
+            email,
+            target_id=t_gid_in,
+            target_name=t_name_in,
+            target_email=t_email_in,
+            allow_unfriended=True,
+        )
+        if q_err:
+            return norm_result(False, item_id=res_id or t_gid_in, error=q_err)
+        if not isinstance(grp, dict):
+            return norm_result(False, item_id=t_gid_in, error="QGROUP_TARGET_NOT_FOUND")
+        raw_msgs = grp.get("messages") if isinstance(grp.get("messages"), list) else []
+        recent_msgs = [
+            {
+                "id": str(m.get("id") or ""),
+                "senderName": str(m.get("senderName") or m.get("sender_name") or ""),
+                "senderEmail": str(m.get("senderEmail") or m.get("sender_email") or ""),
+                "text": str(m.get("text") or m.get("content") or "")[:400],
+                "timestamp": str(m.get("timestamp") or m.get("createdAt") or ""),
+                **({"attachment": m["attachment"]} if m.get("attachment") else {}),
+            }
+            for m in raw_msgs[-msg_lim:]
+            if isinstance(m, dict)
+        ]
+        gid_out = str(grp.get("id") or res_id or t_gid_in)
+        return norm_result(
+            True,
+            item_id=gid_out,
+            items=recent_msgs,
+            extra={
+                "groupId": gid_out,
+                "groupName": str(grp.get("name") or ""),
+                "count": len(recent_msgs),
+                "totalMessages": len(raw_msgs),
+                "messages": recent_msgs,
+            },
+        )
     if kind == "preview":
         code_or_id = str(args.get("code_or_id") or args.get("codeOrId") or args.get("groupId") or q or "").strip()
         if not code_or_id:
@@ -329,6 +389,40 @@ async def _resolve_chat_or_doc_attachments_async(
         raw_list, att_err = validate_and_ground_attachment_list(raw_list, ctx, user_message)
         if att_err:
             return [], att_err
+        enriched_raw: List[Any] = []
+        for _item in raw_list:
+            if isinstance(_item, dict) and _item.get("documentId"):
+                _did = str(_item["documentId"]).strip()
+                _dname = str(_item.get("name") or _item.get("fileName") or "").strip()
+                _ver = _item.get("versionNumber") or _item.get("version_number")
+                _lin = str(_item.get("lineageId") or _item.get("lineage_id") or "").strip()
+                if not _dname or _ver is None or not _lin:
+                    _uid = str(ctx.get("userId") or "").strip()
+                    _em = str(ctx.get("userEmail") or "").strip().lower()
+                    _rl = str(ctx.get("userRole") or ctx.get("role") or "lecturer").strip().lower()
+                    _hdr = build_internal_headers(_uid, _em, _rl, ctx)
+                    _meta = await http_get_json(f"{document_service_url()}/documents/{quote(_did, safe='')}", headers=_hdr, timeout=2.0)
+                    if isinstance(_meta, dict):
+                        _dname = _dname or str(_meta.get("name") or "")
+                        if _ver is None and (_meta.get("versionNumber") or _meta.get("version_number")):
+                            _ver = int(_meta.get("versionNumber") or _meta.get("version_number") or 1)
+                        _lin = _lin or str(_meta.get("lineageId") or _meta.get("lineage_id") or "")
+                _url = str(_item.get("fileUrl") or _item.get("url") or _item.get("attachmentUrl") or "").strip()
+                if not _url:
+                    _url = f"/api/v1/documents/documents/{quote(_did, safe='')}/download"
+                _upd = {
+                    **_item,
+                    "documentId": _did,
+                    "type": _item.get("type") or "textbook",
+                    "name": _dname or f"Giáo trình {_did}",
+                    "fileUrl": _url,
+                    **({"versionNumber": int(_ver)} if _ver is not None else {}),
+                    **({"lineageId": _lin} if _lin else {}),
+                }
+                enriched_raw.append(_upd)
+            else:
+                enriched_raw.append(_item)
+        raw_list = enriched_raw
     if not raw_list:
         doc_id = str(args.get("documentId") or "").strip()
         doc_name = str(args.get("documentName") or "").strip()
@@ -403,13 +497,6 @@ def _ground_top_level_media_fields(
 async def exec_qgroup_send_message(args: Dict[str, Any], ctx: Dict[str, Any], user_message: str) -> Dict[str, Any]:
     if await _check_qgroup_maintenance(ctx):
         return norm_result(False, error="MODULE_IN_MAINTENANCE:qgroup")
-    try:
-        from ..turn_truth_guard import check_call_intent_blocks_send_message
-    except ImportError:
-        from src.quanta_v3.turn_truth_guard import check_call_intent_blocks_send_message
-    call_blk = check_call_intent_blocks_send_message("qgroup.sendMessage", args, user_message)
-    if call_blk is not None:
-        return call_blk
 
     uid = str(ctx.get("userId") or ctx.get("user_id") or "").strip()
     email = str(ctx.get("userEmail") or "").strip().lower()
@@ -908,7 +995,33 @@ async def exec_forum_list_posts(args: Dict[str, Any], ctx: Dict[str, Any], _user
         posts, fetch_err = await fetch_social_list_with_status("/forum/posts", FORUM_POSTS_PATH, ctx)
         if fetch_err:
             return norm_result(False, error=fetch_err)
-    posts.sort(key=lambda p: str(p.get("createdAt") or p.get("timestamp") or ""), reverse=True)
+    def _forum_ts_ms(post_obj: Dict[str, Any]) -> int:
+        raw_ms = post_obj.get("createdAtMs") or post_obj.get("created_at_ms")
+        if raw_ms is not None:
+            try:
+                return int(raw_ms)
+            except (ValueError, TypeError):
+                pass
+        raw_iso = str(post_obj.get("createdAt") or post_obj.get("timestamp") or "").strip()
+        if raw_iso:
+            try:
+                from datetime import datetime as _dt
+                parsed_dt = _dt.fromisoformat(raw_iso.replace("Z", "+00:00"))
+                return int(parsed_dt.timestamp() * 1000)
+            except Exception:
+                pass
+        return 0
+
+    def _fmt_gmt7(ms_val: int, fallback: str) -> str:
+        if ms_val <= 0:
+            return fallback
+        try:
+            from datetime import datetime as _dt, timezone as _tz, timedelta as _td
+            return _dt.fromtimestamp(ms_val / 1000.0, tz=_tz(_td(hours=7))).strftime("%d/%m/%Y %H:%M")
+        except Exception:
+            return fallback
+
+    posts.sort(key=lambda p: (_forum_ts_ms(p), str(p.get("createdAt") or p.get("timestamp") or "")), reverse=True)
     q_tokens = set(tokenize(q))
     q_norm = strip_accents(q)
     out: List[Dict[str, Any]] = []
@@ -941,11 +1054,16 @@ async def exec_forum_list_posts(args: Dict[str, Any], ctx: Dict[str, Any], _user
             hay = strip_accents(f"{title} {author} {content} {comments_blob}")
             if q_norm not in hay and not q_tokens.issubset(set(tokenize(hay))):
                 continue
+        p_ms = _forum_ts_ms(p)
+        p_created = _fmt_gmt7(p_ms, str(p.get("createdAt") or p.get("timestamp") or ""))
         out.append({
             "id": p.get("id"),
             "title": title,
             "authorName": author,
             "authorEmail": p.get("authorEmail") or "",
+            "createdAt": p_created,
+            "createdAtMs": p_ms,
+            "timestamp": str(p.get("timestamp") or p_created),
             "likes": p.get("likes") or 0,
             "commentsCount": len(comments_list),
             "comments": [
@@ -1010,6 +1128,9 @@ def _extract_forum_media_body(payload: Dict[str, Any]) -> Dict[str, str]:
             or item.get("url")
             or ""
         ).strip()
+        cand_doc_id = str(item.get("documentId") or "").strip()
+        if not cand_url and cand_doc_id:
+            cand_url = f"/api/v1/documents/documents/{quote(cand_doc_id, safe='')}/download"
         cand_name = str(
             item.get("attachmentFileName")
             or item.get("fileName")
@@ -1019,6 +1140,12 @@ def _extract_forum_media_body(payload: Dict[str, Any]) -> Dict[str, str]:
         cand_size = item.get("attachmentFileSize") or item.get("fileSize") or item.get("size")
         if not cand_url or "$IMAGE_" in cand_url:
             continue
+        if cand_doc_id and "documentId" not in out:
+            out["documentId"] = cand_doc_id
+        if item.get("lineageId") and "lineageId" not in out:
+            out["lineageId"] = str(item["lineageId"]).strip()
+        if item.get("versionNumber") is not None and "versionNumber" not in out:
+            out["versionNumber"] = str(item["versionNumber"]).strip()
         if _is_raster_image_att(item, cand_url, cand_name):
             if "imageUrl" not in out:
                 out["imageUrl"] = cand_url
@@ -1112,7 +1239,7 @@ async def _try_exec_forum_backend(
             "tag": str(payload.get("tag") or (meta_obj["tags"][0] if meta_obj.get("tags") else "Thảo luận")),
             "tags": meta_obj["tags"],
             "privacy": str(payload.get("privacy") or "public"),
-            **{k: v for k, v in media.items() if k in ("imageUrl", "attachmentFileName", "attachmentFileSize", "attachmentDownloadUrl", "videoUrl")},
+            **{k: v for k, v in media.items() if k in ("imageUrl", "attachmentFileName", "attachmentFileSize", "attachmentDownloadUrl", "videoUrl", "documentId", "lineageId", "versionNumber")},
         }
         res = await http_json_with_status("POST", f"{document_service_url()}/forum/posts", headers=headers, json_body=req_body, timeout=5.0)
         if not res.get("ok"):
@@ -1146,6 +1273,9 @@ async def _try_exec_forum_backend(
             "attachmentFileName",
             "attachmentFileSize",
             "attachmentDownloadUrl",
+            "documentId",
+            "lineageId",
+            "versionNumber",
         ):
             val = payload.get(k) if payload.get(k) is not None else media.get(k)
             if val is not None:
@@ -1800,7 +1930,7 @@ async def _resolve_qgroup_id(
             allow_discoverable_study=allow_discoverable_study,
             exclude_study_channels=exclude_study_channels,
         )
-        if q_err in ("QGROUP_PERMISSION_DENIED", "QGROUP_TARGET_NOT_FOUND", "USE_STUDY_GROUP_TOOL_FOR_SGRP", "AMBIGUOUS_QGROUP_TARGET"):
+        if q_err:
             return res_id or target_id, target_name, grp, q_err
         if res_id:
             target_id = res_id
@@ -1847,7 +1977,7 @@ async def exec_qgroup_chat_manage(args: Dict[str, Any], ctx: Dict[str, Any], use
     op = "clear_messages" if raw_op == "delete_messages" else raw_op
     valid_ops = (
         "mute", "pin", "clear_messages", "mark_read", "pin_message",
-        "recall_message", "delete_message", "edit_message", "react_message", "hide_chat",
+        "recall_message", "delete_message", "edit_message", "react_message", "hide_chat", "start_huddle",
     )
     if op not in valid_ops:
         return norm_result(False, error=f"UNSUPPORTED_CHAT_MANAGE_ACTION:{raw_op}")
@@ -1883,6 +2013,26 @@ async def exec_qgroup_chat_manage(args: Dict[str, Any], ctx: Dict[str, Any], use
         return norm_result(False, error="MISSING_QGROUP_TARGET")
     if q_err:
         return norm_result(False, item_id=target_id, error=q_err)
+
+    if op == "start_huddle":
+        partner_email = str(args.get("targetEmail") or "").strip().lower()
+        params = {
+            "action": "start_huddle",
+            "targetId": target_id,
+            "groupId": target_id,
+            "targetName": target_name,
+            **({"targetEmail": partner_email} if partner_email else {}),
+            "alreadyExecutedByBackend": False,
+        }
+        return _qgroup_v3_result(
+            "qgroup.chatManage",
+            "start_huddle",
+            target_id,
+            target_name,
+            f"Mở phòng gọi Huddle với {target_name}",
+            params,
+            params,
+        )
 
     headers = build_internal_headers(uid, email, role, ctx)
     if op == "hide_chat":
@@ -2073,6 +2223,26 @@ async def exec_qgroup_group(args: Dict[str, Any], ctx: Dict[str, Any], _user_mes
         )
     if q_err:
         return norm_result(False, item_id=target_id, error=q_err)
+
+    if op == "start_huddle":
+        partner_email = str(args.get("targetEmail") or "").strip().lower()
+        params = {
+            "action": "start_huddle",
+            "targetId": target_id,
+            "groupId": target_id,
+            "targetName": target_name,
+            **({"targetEmail": partner_email} if partner_email else {}),
+            "alreadyExecutedByBackend": False,
+        }
+        return _qgroup_v3_result(
+            "qgroup.chatManage",
+            "start_huddle",
+            target_id,
+            target_name,
+            f"Mở phòng gọi Huddle với {target_name}",
+            params,
+            params,
+        )
 
     if op == "disband":
         if isinstance(grp, dict) and role != "admin":

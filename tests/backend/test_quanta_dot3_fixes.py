@@ -23,7 +23,6 @@ if AI_DIR not in sys.path:
 from src.quanta_observatory import evaluate_quanta_turn
 from src.quanta_v3.executors.support_exec import exec_ui_open_view
 from src.quanta_v3.input_and_entity_guard import (
-    guard_reopen_intent_blocks_exam_generate,
     is_low_signal_input,
     is_orphan_cancel_turn,
 )
@@ -234,19 +233,9 @@ class TestQuantaDot3Fixes(unittest.IsolatedAsyncioTestCase):
     # 3B.6: Mở lại bài cũ không mượn exam.generate & casual có ngữ cảnh lastWriteTurn
     # ------------------------------------------------------------------
     def test_3b6_reopen_blocks_exam_generate_and_casual_sees_last_write_turn(self):
-        blk = guard_reopen_intent_blocks_exam_generate(
-            [{"id": "s1", "tool": "exam.generate", "args": {"bookId": "tb-055", "questionCount": 12}}],
-            "MỞ LẠI BÀI TẠO GẦN ĐÂY NHẤT",
-        )
-        self.assertIsNotNone(blk, "Must block exam.generate for reopen intent")
-        self.assertEqual(blk.get("mode"), "clarify")
-
-        # Chiều ngược: lệnh tạo đề mới vẫn đi qua
-        ok_new = guard_reopen_intent_blocks_exam_generate(
-            [{"id": "s1", "tool": "exam.generate", "args": {"bookId": "tb-055", "questionCount": 12}}],
-            "tạo bộ đề mới 12 câu giải tích",
-        )
-        self.assertIsNone(ok_new)
+        # Dot C6 Mục 10: intent regex guard replaced by tool schema separation (`exam.list` vs `exam.generate`) + casual memory grounding
+        gen_desc = str(V3_TOOLS["exam.generate"].get("description") or "")
+        self.assertIn("exam.list", gen_desc)
 
         # Casual prompt nhúng lastWriteTurn
         prompt = build_casual_system_prompt(

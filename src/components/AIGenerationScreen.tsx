@@ -220,7 +220,7 @@ export type { GenerationHistoryRecord, BloomDistribution, DocumentItem } from '.
 
 interface AIGenerationScreenProps {
   onNavigate: (screen: ScreenId) => void;
-  onGenerateSuccess: (newQuestions?: Question[]) => void;
+  onGenerateSuccess: (newQuestions?: Question[], targetScreen?: ScreenId, opts?: { append?: boolean }) => void;
   onShowToast: (type: 'success' | 'info' | 'warning' | 'error', title: string, message: string) => void;
   currentUser?: UserProfile | null;
   subscriptionInfo?: {
@@ -1562,6 +1562,27 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
       (rawBloomIn.thongHieu || 0) +
       (rawBloomIn.vanDung || 0) +
       (rawBloomIn.phanTich || 0);
+    const shouldAppend = Boolean(overrideObj?.appendMode);
+    const effBloomRatioPct: BloomRatioPct = (() => {
+      const rIn = overrideObj?.bloomRatio;
+      if (rIn && typeof rIn === 'object') {
+        const k = Number(rIn.nhanBiet ?? rIn.know ?? 0);
+        const u = Number(rIn.thongHieu ?? rIn.understand ?? 0);
+        const a = Number(rIn.vanDung ?? rIn.apply ?? 0);
+        const z = Number(rIn.phanTich ?? rIn.analyze ?? 0);
+        if (k + u + a + z > 0) {
+          return { nhanBiet: k, thongHieu: u, vanDung: a, phanTich: z };
+        }
+      }
+      if (rawBloomSum > 0) {
+        const nb = Math.round(((rawBloomIn.nhanBiet || 0) * 100) / rawBloomSum);
+        const th = Math.round(((rawBloomIn.thongHieu || 0) * 100) / rawBloomSum);
+        const vd = Math.round(((rawBloomIn.vanDung || 0) * 100) / rawBloomSum);
+        const pt = Math.max(0, 100 - nb - th - vd);
+        return { nhanBiet: nb, thongHieu: th, vanDung: vd, phanTich: pt };
+      }
+      return defaultBloomRatio;
+    })();
     const effOverrideSpec =
       overrideObj && overrideNormCounts?.hasExplicitCount
         ? { ...overrideObj, mcqCount: overrideNormCounts.mcqCount, questionCount: overrideNormCounts.questionCount }
@@ -1572,11 +1593,11 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
       buildCustomBlueprintFromSpec(
         effOverrideSpec,
         blueprint,
-        defaultBloomRatio,
+        effBloomRatioPct,
         Number(overrideNormCounts?.hasExplicitCount ? overrideNormCounts.questionCount : rawBloomSum || 0)
       ) ||
       (!overrideNormCounts?.shouldOverrideStaleBlueprint && isCustomBlueprint
-        ? { ...blueprint, defaultBloomRatio }
+        ? { ...blueprint, defaultBloomRatio: effBloomRatioPct }
         : undefined);
     if (overrideNormCounts?.hasExplicitCount && overrideNormCounts.shouldOverrideStaleBlueprint) {
       setIsCustomBlueprint(Boolean(effBlueprint?.isCustom));
@@ -2018,7 +2039,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
             silentSync: true,
           }).catch(() => {});
         }
-        onGenerateSuccess(mappedQuestions);
+        onGenerateSuccess(mappedQuestions, undefined, shouldAppend ? { append: true } : undefined);
         onNavigate('review');
       }, 500);
     } catch (err: any) {

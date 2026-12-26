@@ -13,13 +13,13 @@
 | Công cụ | Domain & Role | CapabilitySpec | Confirm Gate (A) | Hostile Args (B) | Error Catalog (AST) | Narrator | FE Cmd & Ledger |
 |---|---|---|---|---|---|---|---|
 | `account.manage` | ✔ | ✔ | ✔ (1 enum) | ✔ (5/15) | ✔ (33 mã) | ✔ (5 action) | ✔ (account.manage) |
-| `doc.manage` | ✔ | ✔ | ✔ (3 enum) | ✔ (45/45) | ✔ (28 mã) | ✔ (15 action) | ✔ (doc.manage) |
+| `doc.manage` | ✔ | ✔ | ✔ (3 enum) | ✔ (48/48) | ✔ (30 mã) | ✔ (16 action) | ✔ (doc.manage) |
 | `exam.export` | ✔ | ✔ | ✔ (0 enum) | ✔ (3/3) | ✔ (31 mã) | ✔ (1 action) | ✔ (exam.export) |
 | `exam.generate` | ✔ | Ngoại lệ (chỉ sinh nháp) | ✔ (0 enum) | ✔ (4/6) | ✔ (31 mã) | ✔ (2 action) | ✔ (exam.generate) |
 | `exam.reviewAction` | ✔ | ✔ | ✔ (3 enum) | ✔ (30/30) | ✔ (31 mã) | ✔ (10 action) | ✔ (exam.review) |
 | `forum.managePost` | ✔ | ✔ | ✔ (2 enum) | ✔ (26/27) | ✔ (52 mã) | ✔ (9 action) | ✔ (forum.managePost) |
 | `payment.manage` | ✔ | ✔ | ✔ (0 enum) | ✔ (6/9) | ✔ (33 mã) | ✔ (3 action) | ✔ (payment.manage) |
-| `qgroup.chatManage` | ✔ | ✔ | ✔ (3 enum) | ✔ (30/30) | ✔ (52 mã) | ✔ (10 action) | ✔ (qgroup.chatManage) |
+| `qgroup.chatManage` | ✔ | ✔ | ✔ (3 enum) | ✔ (33/33) | ✔ (52 mã) | ✔ (11 action) | ✔ (qgroup.chatManage) |
 | `qgroup.friend` | ✔ | ✔ | ✔ (2 enum) | ✔ (10/12) | ✔ (52 mã) | ✔ (4 action) | ✔ (qgroup.friend) |
 | `qgroup.group` | ✔ | ✔ | ✔ (4 enum) | ✔ (30/33) | ✔ (52 mã) | ✔ (11 action) | ✔ (qgroup.group) |
 | `qgroup.sendMessage` | ✔ | ✔ | ✔ (0 enum) | ✔ (3/3) | ✔ (52 mã) | ✔ (4 action) | ✔ (qgroup.sendMessage) |
@@ -32,9 +32,9 @@
 | Công cụ | Domain & Role | CapabilitySpec (`readOnly` & `none`) | Error Catalog (AST) | Service Outage Honesty |
 |---|---|---|---|---|
 | `billing.read` | ✔ | ✔ (readOnly) | ✔ (33 mã) | ✔ (SERVICE_UNAVAILABLE) |
-| `doc.list` | ✔ | ✔ (readOnly) | ✔ (28 mã) | ✔ (SERVICE_UNAVAILABLE) |
-| `doc.readPages` | ✔ | ✔ (readOnly) | ✔ (28 mã) | ✔ (SERVICE_UNAVAILABLE) |
-| `doc.searchRag` | ✔ | ✔ (readOnly) | ✔ (28 mã) | ✔ (SERVICE_UNAVAILABLE) |
+| `doc.list` | ✔ | ✔ (readOnly) | ✔ (30 mã) | ✔ (SERVICE_UNAVAILABLE) |
+| `doc.readPages` | ✔ | ✔ (readOnly) | ✔ (30 mã) | ✔ (SERVICE_UNAVAILABLE) |
+| `doc.searchRag` | ✔ | ✔ (readOnly) | ✔ (30 mã) | ✔ (SERVICE_UNAVAILABLE) |
 | `exam.list` | ✔ | ✔ (readOnly) | ✔ (31 mã) | ✔ (SERVICE_UNAVAILABLE) |
 | `forum.listPosts` | ✔ | ✔ (readOnly) | ✔ (52 mã) | ✔ (SERVICE_UNAVAILABLE) |
 | `qgroup.findContacts` | ✔ | ✔ (readOnly) | ✔ (52 mã) | ✔ (SERVICE_UNAVAILABLE) |
@@ -53,13 +53,13 @@
 | Công cụ | Số action | Covered | Skipped | Lý do skip |
 |---|---:|---:|---:|---|
 | `account.manage` | 5 | 5 | 10 | `no_entity_id_param`: 5, `no_name_lookup_in_tool`: 5 |
-| `doc.manage` | 15 | 45 | 0 | — |
+| `doc.manage` | 16 | 48 | 0 | — |
 | `exam.export` | 1 | 3 | 0 | — |
 | `exam.generate` | 2 | 4 | 2 | `generates_draft_only`: 2 |
 | `exam.reviewAction` | 10 | 30 | 0 | — |
 | `forum.managePost` | 9 | 26 | 1 | `action_does_not_resolve_entity_name`: 1 |
 | `payment.manage` | 3 | 6 | 3 | `no_name_lookup_in_tool`: 3 |
-| `qgroup.chatManage` | 10 | 30 | 0 | — |
+| `qgroup.chatManage` | 11 | 33 | 0 | — |
 | `qgroup.friend` | 4 | 10 | 2 | `action_does_not_resolve_entity_name`: 2 |
 | `qgroup.group` | 11 | 30 | 3 | `action_does_not_resolve_entity_name`: 3 |
 | `qgroup.sendMessage` | 1 | 3 | 0 | — |

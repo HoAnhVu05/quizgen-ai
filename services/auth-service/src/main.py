@@ -2568,9 +2568,23 @@ def _require_internal_auth_caller(
     x_internal_gateway_secret: Optional[str],
     x_forwarded_host: Optional[str],
     x_user_role: Optional[str],
+    authorization: Optional[str] = None,
 ) -> None:
-    if not _is_trusted_gateway_secret(x_internal_gateway_secret):
-        raise HTTPException(status_code=403, detail="Forbidden: Invalid internal gateway secret.")
+    expected = os.getenv("INTERNAL_GATEWAY_SECRET", "").strip()
+    if expected:
+        if not _is_trusted_gateway_secret(x_internal_gateway_secret):
+            raise HTTPException(status_code=403, detail="Forbidden: Invalid internal gateway secret.")
+    else:
+        if x_forwarded_host and (x_user_role or "").strip().lower() not in ("admin", "super_admin"):
+            raise HTTPException(status_code=403, detail="Forbidden: Internal auth endpoint.")
+        raw_auth = (authorization or "").strip()
+        raw_tok = raw_auth[7:].strip() if raw_auth.lower().startswith("bearer ") else raw_auth
+        if not raw_tok:
+            raise HTTPException(status_code=403, detail="Forbidden: Missing internal gateway secret or valid bearer token.")
+        try:
+            jwt.decode(raw_tok, SECRET_KEY, algorithms=[ALGORITHM])
+        except Exception:
+            raise HTTPException(status_code=403, detail="Forbidden: Invalid internal bearer token.")
     if x_forwarded_host and (x_user_role or "").strip().lower() not in ("admin", "super_admin"):
         raise HTTPException(status_code=403, detail="Forbidden: Internal auth endpoint.")
 
@@ -2601,10 +2615,11 @@ def internal_resolve_user(
     x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
     x_forwarded_host: Optional[str] = Header(None, alias="X-Forwarded-Host"),
     x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+    authorization: Optional[str] = Header(None, alias="Authorization"),
     db: Session = Depends(get_db),
 ):
     """Tra cứu user thật trong auth.db theo user_id/email/scoped_user_id (KHÔNG tạo user ma is_invited)."""
-    _require_internal_auth_caller(x_internal_gateway_secret, x_forwarded_host, x_user_role)
+    _require_internal_auth_caller(x_internal_gateway_secret, x_forwarded_host, x_user_role, authorization)
 
     user: Optional[UserDB] = None
     for cand in (user_id, email, identifier):
@@ -2670,10 +2685,11 @@ def internal_users_directory(
     x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
     x_forwarded_host: Optional[str] = Header(None, alias="X-Forwarded-Host"),
     x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+    authorization: Optional[str] = Header(None, alias="Authorization"),
     db: Session = Depends(get_db),
 ):
     """Danh bạ giảng viên nội bộ đầy đủ trường faculty/department/university cho Q-Group & ai-service."""
-    _require_internal_auth_caller(x_internal_gateway_secret, x_forwarded_host, x_user_role)
+    _require_internal_auth_caller(x_internal_gateway_secret, x_forwarded_host, x_user_role, authorization)
     clean_q = (q or "").strip().lower()
     role_filter = (role or "").strip().lower()
 

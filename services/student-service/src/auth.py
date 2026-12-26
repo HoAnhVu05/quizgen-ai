@@ -75,18 +75,25 @@ def require_actor(
     uemail = (x_user_email or "").strip().lower()
     urole = (x_user_role or "").strip().lower()
 
-    if (uid or uemail) and _is_trusted_gateway(x_internal_gateway_secret):
-        return {
-            "user_id": uid,
-            "email": uemail,
-            "role": urole or "student",
-        }
-
     token = None
     if credentials and credentials.credentials:
         token = credentials.credentials.strip()
     elif authorization and authorization.strip():
         token = authorization[7:].strip() if authorization.lower().startswith("bearer ") else authorization.strip()
+
+    if (uid or uemail) and _is_trusted_gateway(x_internal_gateway_secret):
+        resolved_role = urole
+        if not resolved_role and token:
+            try:
+                tok_payload = decode_jwt_token(token)
+                resolved_role = str(tok_payload.get("role") or "").strip().lower()
+            except Exception:
+                resolved_role = ""
+        return {
+            "user_id": uid,
+            "email": uemail,
+            "role": resolved_role or "student",
+        }
 
     if not token:
         raise HTTPException(
