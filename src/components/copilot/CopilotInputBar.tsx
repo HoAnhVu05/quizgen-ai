@@ -38,6 +38,13 @@ export const CopilotInputBar: React.FC<CopilotInputBarProps> = ({
     prevLoadingRef.current = isLoading;
   }, [isLoading, textareaRef]);
 
+  const triggerSend = () => {
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+    }
+    onSend();
+  };
+
   return (
     <div className="p-2.5 bg-white border-t border-slate-200 space-y-2">
       {pendingAttachments.length > 0 && (
@@ -74,7 +81,7 @@ export const CopilotInputBar: React.FC<CopilotInputBarProps> = ({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          onSend();
+          triggerSend();
         }}
         className="flex items-end gap-1.5"
       >
@@ -114,7 +121,7 @@ export const CopilotInputBar: React.FC<CopilotInputBarProps> = ({
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault();
-              if (!isLoading) onSend();
+              if (!isLoading) triggerSend();
             }
           }}
           onPaste={(e) => {
