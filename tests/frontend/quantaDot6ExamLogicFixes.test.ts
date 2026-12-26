@@ -157,7 +157,7 @@ describe('questionPatchNormalizer (Đợt 6 — multi-format conversion)', () =>
     await QuantaTreeRunner.ensureMapLoaded();
     const resolved = QuantaTreeRunner.getElementDef('textbook-my-inspect-btn-doc-cap-pw-ready');
     expect(resolved).not.toBeNull();
-    expect(resolved?.zone).toBe('textbook.row_actions_menu');
+    expect(resolved?.zone).toBe('textbook.my_tab');
     expect(resolved?.selector).toBe('[data-testid="textbook-my-inspect-btn-doc-cap-pw-ready"]');
     expect(QuantaTreeRunner.getElementDef('completely-unknown-btn-999')).toBeNull();
   });

@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, CheckSquare, Clock, Database, FileWarning, Sparkles, UploadCloud } from 'lucide-react';
+import { ArrowRight, Calendar } from 'lucide-react';
 import { ScreenId, UserRole } from '../../types';
 import { DashboardActivityItem, PendingDocAlert } from './useDashboardStats';
 
@@ -13,121 +13,93 @@ interface DashboardActivityPanelProps {
   onNavigate: (screen: ScreenId) => void;
 }
 
+const WORKFLOW_STEPS: Array<{
+  step: number;
+  screen: ScreenId;
+  title: string;
+  desc: string;
+  circle: string;
+  badge: string;
+  borderHover: string;
+}> = [
+  {
+    step: 1, screen: 'upload', title: 'Nạp Giáo trình',
+    desc: 'Tải lên PDF/DOCX hoặc chọn sách chuẩn từ Thư viện dùng chung.',
+    circle: 'bg-teal-600 text-white', badge: 'bg-teal-50 text-teal-700', borderHover: 'hover:border-teal-300',
+  },
+  {
+    step: 2, screen: 'generate', title: 'Cấu hình & Sinh đề AI',
+    desc: 'Chọn chương mục, tỷ lệ Bloom hoặc Blueprint đa phần và định hướng sư phạm.',
+    circle: 'bg-blue-600 text-white', badge: 'bg-blue-50 text-blue-700', borderHover: 'hover:border-blue-300',
+  },
+  {
+    step: 3, screen: 'review', title: 'Đối soát & Duyệt câu',
+    desc: 'Kiểm tra minh chứng trang sách, chỉnh công thức LaTeX và chốt câu hỏi.',
+    circle: 'bg-amber-500 text-white', badge: 'bg-amber-50 text-amber-800', borderHover: 'hover:border-amber-300',
+  },
+  {
+    step: 4, screen: 'bank', title: 'Ngân hàng & Xuất bản',
+    desc: 'Trộn nhiều mã đề, xuất Word/PDF/OMR hoặc giao lớp học tập.',
+    circle: 'bg-purple-600 text-white', badge: 'bg-purple-50 text-purple-700', borderHover: 'hover:border-purple-300',
+  },
+];
+
 export const DashboardActivityPanel: React.FC<DashboardActivityPanelProps> = ({
   role,
   pendingReviewCount,
   approvedCount,
-  savedExamsCount,
-  pendingDocs,
   recentActivity,
   onNavigate,
 }) => {
-  const resumeItems: Array<{
-    screen: ScreenId;
-    title: string;
-    desc: string;
-    badge: string;
-    icon: React.ComponentType<{ className?: string }>;
-    tone: string;
-  }> = [
-    {
-      screen: 'review',
-      title: 'Câu hỏi chờ đối soát',
-      desc:
-        pendingReviewCount > 0
-          ? `Có ${pendingReviewCount} câu ở Bước 3 cần rà soát minh chứng trước khi xuất bản.`
-          : 'Không có câu hỏi tồn đọng ở Bước 3.',
-      badge: pendingReviewCount > 0 ? `${pendingReviewCount} câu` : 'Trống',
-      icon: CheckSquare,
-      tone: pendingReviewCount > 0 ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-slate-50 text-slate-500 border-slate-200',
-    },
-    {
-      screen: 'upload',
-      title: 'Giáo trình chờ xác nhận',
-      desc:
-        pendingDocs.length > 0
-          ? `${pendingDocs.length} tài liệu đang chờ xác nhận OCR hoặc ghép đời sách.`
-          : 'Tất cả giáo trình đã xử lý xong hoặc chưa có tệp chờ.',
-      badge: pendingDocs.length > 0 ? `${pendingDocs.length} tệp` : 'Ổn định',
-      icon: pendingDocs.length > 0 ? FileWarning : UploadCloud,
-      tone: pendingDocs.length > 0 ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-teal-50 text-[#008689] border-teal-200',
-    },
-    {
-      screen: 'bank',
-      title: 'Đề thi vừa lưu (Bước 4)',
-      desc:
-        savedExamsCount > 0 || approvedCount > 0
-          ? `${savedExamsCount || 1} đề sẵn sàng trộn mã, xuất Word/PDF/OMR hoặc giao lớp.`
-          : 'Chưa có đề thi nào được lưu vào Kho.',
-      badge: savedExamsCount > 0 || approvedCount > 0 ? `${savedExamsCount || 1} đề` : 'Trống',
-      icon: Database,
-      tone: 'bg-teal-50 text-[#008689] border-teal-200',
-    },
-    {
-      screen: 'generate',
-      title: 'Tiếp tục sinh đề AI',
-      desc: 'Cấu hình chương, ma trận Bloom và định hướng sư phạm tại Bước 2.',
-      badge: 'Bước 2',
-      icon: Sparkles,
-      tone: 'bg-slate-50 text-slate-700 border-slate-200',
-    },
-  ];
-
   return (
     <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm flex flex-col justify-between">
       <div>
         <div className="flex items-center gap-2.5 mb-4">
-          <div className="w-8 h-8 rounded-xl bg-teal-50 text-[#008689] flex items-center justify-center shrink-0">
-            <Clock className="w-4 h-4" />
+          <div className="w-8 h-8 rounded-xl bg-[#cbf0ee] text-[#008689] flex items-center justify-center shrink-0">
+            <Calendar className="w-4 h-4" />
           </div>
           <div>
-            <h3 className="text-sm sm:text-base font-bold text-slate-900">
+            <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
               {role === 'lecturer'
-                ? 'Cần xử lý ngay & Tiếp tục phiên'
+                ? 'Quy trình Biên soạn Đề thi (4 bước)'
                 : role === 'head_of_department'
                 ? 'Tác vụ thẩm định bộ môn'
                 : 'Tác vụ khảo thí nhanh'}
             </h3>
             <p className="text-xs text-slate-500">
               {role === 'lecturer'
-                ? 'Nhảy thẳng tới công việc còn dở mà không cần tìm lại trong menu'
+                ? 'Đi nhanh từng bước từ nạp tài liệu tới xuất đề thi chuẩn A4'
                 : 'Lối tắt tới không gian duyệt và ngân hàng câu hỏi'}
             </p>
           </div>
         </div>
 
         {role === 'lecturer' ? (
-          <div className="space-y-2.5">
-            {resumeItems.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.screen}
-                  type="button"
-                  data-testid={`dashboard-workflow-step-btn-${item.screen}`}
-                  onClick={() => onNavigate(item.screen)}
-                  className="w-full group text-left p-3 rounded-xl border border-slate-200 hover:border-[#008689]/50 hover:bg-teal-50/30 transition-all flex items-center justify-between gap-3 cursor-pointer"
-                >
-                  <div className="flex items-start gap-3 min-w-0">
-                    <div className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${item.tone}`}>
-                      <Icon className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-bold text-slate-900 group-hover:text-[#008689] transition-colors">
-                          {item.title}
-                        </span>
-                        <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600">
-                          {item.badge}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-500 mt-0.5 line-clamp-2">{item.desc}</p>
-                    </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            {WORKFLOW_STEPS.map((item) => (
+              <button
+                key={item.screen}
+                type="button"
+                data-testid={`dashboard-workflow-step-btn-${item.screen}`}
+                onClick={() => onNavigate(item.screen)}
+                className={`group text-left p-3.5 rounded-2xl border border-slate-200 ${item.borderHover} hover:shadow-sm bg-white transition-all flex flex-col justify-between space-y-2 cursor-pointer`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold ${item.circle}`}>
+                    {item.step}
+                  </span>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${item.badge}`}>
+                    Bước {item.step}
+                  </span>
+                </div>
+                <div>
+                  <div className="text-xs font-bold text-slate-900 group-hover:text-[#008689] transition-colors">
+                    {item.title}
                   </div>
-                  <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-[#008689] group-hover:translate-x-0.5 transition-all shrink-0" />
-                </button>
-              );
-            })}
+                  <p className="text-[11px] text-slate-500 mt-1 line-clamp-2 leading-relaxed">{item.desc}</p>
+                </div>
+              </button>
+            ))}
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -139,9 +111,7 @@ export const DashboardActivityPanel: React.FC<DashboardActivityPanelProps> = ({
             >
               <div>
                 <h4 className="text-sm font-bold text-slate-900 group-hover:text-[#008689]">Không gian duyệt đề</h4>
-                <p className="text-xs text-slate-500 mt-1">
-                  {pendingReviewCount} câu hỏi đang chờ đối soát học thuật.
-                </p>
+                <p className="text-xs text-slate-500 mt-1">{pendingReviewCount} câu hỏi đang chờ đối soát học thuật.</p>
               </div>
               <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#008689]">
                 Mở ngay <ArrowRight className="w-3.5 h-3.5" />
@@ -174,17 +144,15 @@ export const DashboardActivityPanel: React.FC<DashboardActivityPanelProps> = ({
         ) : (
           <div className="space-y-2">
             {recentActivity.slice(0, 3).map((item) => (
-              <div
-                key={item.id}
-                className="flex items-center justify-between gap-2 text-xs py-1.5 border-b border-slate-100 last:border-0"
-              >
-                <div className="truncate">
+              <div key={item.id} className="flex items-center justify-between gap-2 text-xs py-1.5 border-b border-slate-100 last:border-0">
+                <div className="truncate min-w-0">
                   <span className="font-semibold text-slate-800">{item.action}: </span>
                   <span className="text-slate-600">{item.subject}</span>
                 </div>
-                <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded font-medium shrink-0">
-                  {item.status}
-                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-[11px] text-slate-400 font-mono">{item.time}</span>
+                  <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded font-medium">{item.status}</span>
+                </div>
               </div>
             ))}
           </div>

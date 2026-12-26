@@ -6,11 +6,13 @@ const BLOOM_LEVELS = [
   { key: 'nhanBiet' as const, label: 'Mức 1: Nhận biết', short: 'Nhận biết (%)', accent: 'accent-sky-600', badge: 'bg-sky-50 text-sky-800 border-sky-200' },
   { key: 'thongHieu' as const, label: 'Mức 2: Thông hiểu', short: 'Thông hiểu (%)', accent: 'accent-teal-600', badge: 'bg-teal-50 text-[#006d70] border-teal-200' },
   { key: 'vanDung' as const, label: 'Mức 3: Vận dụng', short: 'Vận dụng (%)', accent: 'accent-amber-600', badge: 'bg-amber-50 text-amber-800 border-amber-200' },
-  { key: 'phanTich' as const, label: 'Mức 4: Phân tích', short: 'Phân tích (%)', accent: 'accent-slate-600', badge: 'bg-slate-100 text-slate-800 border-slate-200' },
+  { key: 'phanTich' as const, label: 'Mức 4: Phân tích', short: 'Phân tích (%)', accent: 'accent-indigo-600', badge: 'bg-indigo-50 text-indigo-800 border-indigo-200' },
 ];
 
 interface BloomRatioEditorProps {
   mode: 'single' | 'blueprint';
+  inputMode?: 'slider' | 'percent';
+  onInputModeChange?: (mode: 'slider' | 'percent') => void;
   bloomDistribution: BloomDistribution;
   onBloomDistributionChange: (dist: BloomDistribution) => void;
   totalQuestions: number;
@@ -24,6 +26,8 @@ interface BloomRatioEditorProps {
 
 export const BloomRatioEditor: React.FC<BloomRatioEditorProps> = ({
   mode,
+  inputMode: controlledInputMode,
+  onInputModeChange,
   bloomDistribution,
   onBloomDistributionChange,
   totalQuestions,
@@ -35,7 +39,13 @@ export const BloomRatioEditor: React.FC<BloomRatioEditorProps> = ({
   aggregateTotal = 0,
 }) => {
   const isBp = mode === 'blueprint';
-  const [inputMode, setInputMode] = useState<'slider' | 'percent'>('slider');
+  const [internalInputMode, setInternalInputMode] = useState<'slider' | 'percent'>('slider');
+  const inputMode = controlledInputMode ?? internalInputMode;
+  const setInputMode = (next: 'slider' | 'percent' | ((prev: 'slider' | 'percent') => 'slider' | 'percent')) => {
+    const val = typeof next === 'function' ? next(inputMode) : next;
+    if (onInputModeChange) onInputModeChange(val);
+    else setInternalInputMode(val);
+  };
   const [singlePercentRatio, setSinglePercentRatio] = useState<BloomRatioPct>({ nhanBiet: 40, thongHieu: 40, vanDung: 20, phanTich: 0 });
   const [singleTotalTarget, setSingleTotalTarget] = useState<number>(totalQuestions || 20);
   const [sliderCounts, setSliderCounts] = useState<BloomDistribution>({
@@ -72,7 +82,18 @@ export const BloomRatioEditor: React.FC<BloomRatioEditorProps> = ({
       return;
     }
     if (aggregateCounts) setSliderCounts({ ...aggregateCounts });
-  }, [isBp, blueprintTotal, defaultBloomRatio.nhanBiet, defaultBloomRatio.thongHieu, defaultBloomRatio.vanDung, defaultBloomRatio.phanTich]);
+  }, [
+    isBp,
+    blueprintTotal,
+    defaultBloomRatio.nhanBiet,
+    defaultBloomRatio.thongHieu,
+    defaultBloomRatio.vanDung,
+    defaultBloomRatio.phanTich,
+    aggregateCounts?.nhanBiet,
+    aggregateCounts?.thongHieu,
+    aggregateCounts?.vanDung,
+    aggregateCounts?.phanTich,
+  ]);
 
   const applySinglePercentToCounts = (targetTotal: number, pcts: BloomRatioPct) => {
     const safeTotal = Math.max(1, Math.min(80, Number.isFinite(targetTotal) ? Math.round(targetTotal) : 20));
@@ -179,7 +200,7 @@ export const BloomRatioEditor: React.FC<BloomRatioEditorProps> = ({
                       if (isBp) applyCountsToDefaultRatio({ ...sliderCounts, [key]: val });
                       else onBloomDistributionChange({ ...bloomDistribution, [key]: val });
                     }}
-                    className={`w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer ${accent}`}
+                    className={`w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer ${accent}`}
                   />
                 </div>
               );
@@ -239,14 +260,16 @@ export const BloomRatioEditor: React.FC<BloomRatioEditorProps> = ({
         </div>
       )}
 
-      <div className="text-xs text-slate-600 flex items-center justify-between gap-2 flex-wrap">
-        <span>{isBp ? `Tổng hợp Bloom toàn đề (${aggregateTotal} câu):` : `Quy đổi thực tế (${totalQuestions} câu):`}</span>
-        <span className="font-mono font-bold text-[#008689]">
-          {isBp && aggregateCounts && aggregatePercentages
-            ? `NB ${aggregateCounts.nhanBiet} (${aggregatePercentages.nhanBiet}%) · TH ${aggregateCounts.thongHieu} (${aggregatePercentages.thongHieu}%) · VD ${aggregateCounts.vanDung} (${aggregatePercentages.vanDung}%) · PT ${aggregateCounts.phanTich} (${aggregatePercentages.phanTich}%)`
-            : `NB ${bloomDistribution.nhanBiet} · TH ${bloomDistribution.thongHieu} · VD ${bloomDistribution.vanDung} · PT ${bloomDistribution.phanTich}`}
-        </span>
-      </div>
+      {(isBp || inputMode === 'percent') && (
+        <div className="text-xs text-slate-600 flex items-center justify-between gap-2 flex-wrap">
+          <span>{isBp ? `Tổng hợp Bloom toàn đề (${aggregateTotal} câu):` : `Quy đổi thực tế (${totalQuestions} câu):`}</span>
+          <span className="font-mono font-bold text-[#008689]">
+            {isBp && aggregateCounts && aggregatePercentages
+              ? `NB ${aggregateCounts.nhanBiet} (${aggregatePercentages.nhanBiet}%) · TH ${aggregateCounts.thongHieu} (${aggregatePercentages.thongHieu}%) · VD ${aggregateCounts.vanDung} (${aggregatePercentages.vanDung}%) · PT ${aggregateCounts.phanTich} (${aggregatePercentages.phanTich}%)`
+              : `NB ${bloomDistribution.nhanBiet} · TH ${bloomDistribution.thongHieu} · VD ${bloomDistribution.vanDung} · PT ${bloomDistribution.phanTich}`}
+          </span>
+        </div>
+      )}
 
       {!isBp && totalQuestions > 40 && (
         <div className="p-2.5 rounded-xl bg-teal-50/70 border border-teal-200 text-xs text-teal-900">

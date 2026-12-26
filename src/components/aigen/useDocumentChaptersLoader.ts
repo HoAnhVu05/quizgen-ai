@@ -199,10 +199,12 @@ export function useDocumentChaptersLoader({
     }
     selectedBooks.forEach((bId) => {
       if (chaptersByDocument[bId]?.length) return;
-      void fetchChaptersForBook(apiBase, bId).then((resolvedList) => {
+      void fetchChaptersForBook(apiBase, bId).then(({ chapters: resolvedList, isFallback }) => {
         setChaptersByDocument((prev) => {
           const next = { ...prev, [bId]: resolvedList };
-          try { sessionStorage.setItem(chaptersCacheKey, JSON.stringify(next)); } catch {}
+          if (!isFallback) {
+            try { sessionStorage.setItem(chaptersCacheKey, JSON.stringify(next)); } catch {}
+          }
           return next;
         });
         setSelectedChapters((prev) => {

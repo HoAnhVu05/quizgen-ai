@@ -33,7 +33,7 @@ export const ExamBlueprintCard: React.FC<{
   };
 
   return (
-    <div className="my-3 p-3.5 bg-teal-50/60 border border-teal-200 rounded-2xl shadow-sm text-slate-800 space-y-2.5">
+    <div className="my-3 p-3.5 bg-gradient-to-br from-teal-50/80 via-emerald-50/40 to-cyan-50/70 border border-teal-200 rounded-2xl shadow-sm text-slate-800 space-y-2.5">
       <div className="flex items-center justify-between pb-2 border-b border-teal-200/70">
         <div className="flex items-center gap-2">
           <div className="w-7 h-7 rounded-lg bg-[#008689] text-white flex items-center justify-center shrink-0">
@@ -66,16 +66,16 @@ export const ExamBlueprintCard: React.FC<{
               <span>{data.questionCount} câu</span>
             </div>
             <div className="h-2 rounded-full bg-slate-200 flex overflow-hidden">
-              <div style={{ width: `${ratio.know || 25}%` }} className="bg-sky-500" />
-              <div style={{ width: `${ratio.understand || 25}%` }} className="bg-[#008689]" />
-              <div style={{ width: `${ratio.apply || 25}%` }} className="bg-amber-500" />
-              <div style={{ width: `${ratio.analyze || 25}%` }} className="bg-slate-600" />
+              <div style={{ width: `${ratio.know || 25}%` }} className="bg-sky-400" title={`Nhận biết: ${ratio.know || 25}%`} />
+              <div style={{ width: `${ratio.understand || 25}%` }} className="bg-emerald-400" title={`Thông hiểu: ${ratio.understand || 25}%`} />
+              <div style={{ width: `${ratio.apply || 25}%` }} className="bg-amber-400" title={`Vận dụng: ${ratio.apply || 25}%`} />
+              <div style={{ width: `${ratio.analyze || 25}%` }} className="bg-rose-400" title={`Phân tích / VDC: ${ratio.analyze || 25}%`} />
             </div>
-            <div className="flex justify-between text-xs text-slate-600 pt-0.5 flex-wrap gap-1">
-              <span>NB: {ratio.know || 25}%</span>
-              <span>TH: {ratio.understand || 25}%</span>
-              <span>VD: {ratio.apply || 25}%</span>
-              <span>PT: {ratio.analyze || 25}%</span>
+            <div className="flex justify-between text-[10px] text-slate-600 pt-0.5 flex-wrap gap-1">
+              <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-sky-400" />NB: {ratio.know || 25}%</span>
+              <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-400" />TH: {ratio.understand || 25}%</span>
+              <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-400" />VD: {ratio.apply || 25}%</span>
+              <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-rose-400" />VDC: {ratio.analyze || 25}%</span>
             </div>
           </div>
         </div>
@@ -90,7 +90,7 @@ export const ExamBlueprintCard: React.FC<{
               className="flex-1 h-9 px-3 bg-[#008689] hover:bg-[#006d70] text-white font-bold text-xs rounded-xl shadow-sm transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <Sparkles className="w-3.5 h-3.5" />
-              <span>{isProcessing ? 'Đang chuẩn bị...' : 'Sinh đề ngay'}</span>
+              <span>{isProcessing ? 'Đang chuẩn bị...' : 'Xác Nhận & Bắt Đầu Sinh Đề Ngay'}</span>
             </button>
             <button
               type="button"
@@ -101,7 +101,7 @@ export const ExamBlueprintCard: React.FC<{
               }`}
             >
               {isApplied ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> : <Sliders className="w-3.5 h-3.5 text-slate-500" />}
-              <span>{isApplied ? 'Đã nạp' : 'Tự chỉnh'}</span>
+              <span>{isApplied ? 'Đã nạp vào Bước 2' : 'Tự chỉnh'}</span>
             </button>
           </div>
         ) : (

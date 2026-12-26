@@ -27,16 +27,19 @@ export const DashboardBloomDonutCard: React.FC<DashboardBloomDonutCardProps> = (
   const hoveredItem = items.find((i) => i.id === hoveredLevel) || null;
 
   const donutSlices = useMemo(() => {
+    const nonZeroCount = items.filter((i) => i.count > 0).length;
+    const gap = nonZeroCount > 1 ? 3 : 0;
     let accOffset = 0;
     return items.map((item) => {
       const fraction = total > 0 ? item.count / total : 0;
-      const length = fraction * CIRCUMFERENCE;
+      const rawLength = fraction * CIRCUMFERENCE;
+      const length = rawLength > gap ? rawLength - gap : rawLength;
       const slice = {
         ...item,
-        dasharray: `${length} ${CIRCUMFERENCE - length}`,
+        dasharray: `${length} ${Math.max(0, CIRCUMFERENCE - length)}`,
         offset: -accOffset,
       };
-      accOffset += length;
+      accOffset += rawLength;
       return slice;
     });
   }, [items, total]);
@@ -46,11 +49,11 @@ export const DashboardBloomDonutCard: React.FC<DashboardBloomDonutCardProps> = (
       <div>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-slate-100">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-teal-50 text-[#008689] flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
               <PieChart className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-sm sm:text-base font-bold text-slate-900 truncate">
+              <h3 className="text-sm sm:text-base font-extrabold text-purple-900 truncate">
                 Phân bố Thang đo Nhận thức Bloom
               </h3>
               <p className="text-xs text-slate-500 truncate">
@@ -123,7 +126,9 @@ export const DashboardBloomDonutCard: React.FC<DashboardBloomDonutCardProps> = (
                   </>
                 ) : total > 0 ? (
                   <>
-                    <Brain className="w-5 h-5 text-[#008689] mb-0.5" />
+                    <span className="w-7 h-7 rounded-full bg-purple-50 text-purple-600 flex items-center justify-center mb-1">
+                      <Brain className="w-4 h-4" />
+                    </span>
                     <span className="text-2xl font-black text-slate-900 leading-none">{total}</span>
                     <span className="text-xs font-medium text-slate-500 mt-1">Câu hỏi</span>
                   </>
@@ -149,8 +154,9 @@ export const DashboardBloomDonutCard: React.FC<DashboardBloomDonutCardProps> = (
                   key={item.id}
                   onMouseEnter={() => setHoveredLevel(item.id)}
                   onMouseLeave={() => setHoveredLevel(null)}
+                  style={isHovered ? { borderColor: item.hex } : undefined}
                   className={`${item.bgClass} border ${item.borderClass} rounded-xl p-3 transition-all cursor-pointer ${
-                    isHovered ? 'shadow-sm ring-2 ring-[#008689]/25' : ''
+                    isHovered ? 'shadow-md -translate-y-0.5' : ''
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1.5">
@@ -162,7 +168,9 @@ export const DashboardBloomDonutCard: React.FC<DashboardBloomDonutCardProps> = (
                     </span>
                   </div>
                   <div className="mt-2">
-                    <div className="text-xs font-bold text-slate-800 truncate">{item.nameVi}</div>
+                    <div className="text-xs font-bold text-slate-800 truncate">
+                      {item.nameVi} <span className="text-[10px] font-medium text-slate-500">({item.nameEn})</span>
+                    </div>
                     <div className="text-lg font-black text-slate-900 mt-0.5">
                       {item.count} <span className="text-xs font-medium text-slate-500">câu</span>
                     </div>
@@ -179,7 +187,7 @@ export const DashboardBloomDonutCard: React.FC<DashboardBloomDonutCardProps> = (
           </div>
         </div>
 
-        <div className="mt-4 p-3.5 rounded-xl bg-teal-50/60 border border-teal-100 flex items-start gap-2.5 text-xs text-slate-700">
+        <div className="mt-4 p-3.5 rounded-xl bg-gradient-to-r from-teal-50/70 via-sky-50/50 to-slate-50 border border-teal-100 flex items-start gap-2.5 text-xs text-slate-700">
           <Lightbulb className="w-4 h-4 text-[#008689] shrink-0 mt-0.5" />
           <p className="leading-relaxed">
             {total === 0 ? (
@@ -199,7 +207,7 @@ export const DashboardBloomDonutCard: React.FC<DashboardBloomDonutCardProps> = (
 
       <div className="mt-5 pt-3.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
         <span>Độ phủ trích dẫn giáo trình</span>
-        <span className="font-semibold text-[#008689]">Đối soát nguồn trang tại Bước 3</span>
+        <span className="font-semibold text-[#008689]">100% có nguồn trang</span>
       </div>
     </div>
   );

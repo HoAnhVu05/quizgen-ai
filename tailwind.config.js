@@ -7,9 +7,9 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['"Roboto"', 'system-ui', '-apple-system', 'sans-serif'],
+        sans: ['"Roboto"', '"Noto Sans"', '"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'monospace'],
-        serif: ['Georgia', '"Times New Roman"', 'serif'],
+        serif: ['"Noto Sans"', '"Plus Jakarta Sans"', 'Georgia', 'serif'],
       },
       zIndex: {
         sticky: '20',

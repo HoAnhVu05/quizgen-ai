@@ -18,6 +18,7 @@ import { useInlineQuestionEdit } from './useInlineQuestionEdit';
 import { PaperPreviewToolbar } from './PaperPreviewToolbar';
 import { PaperA4Header } from './PaperA4Header';
 import { InlineQuestionEditorCard } from './InlineQuestionEditorCard';
+import { QuestionItemPrefixBanners } from './QuestionItemPrefixBanners';
 import { QuestionPaperItemView } from './QuestionPaperItemView';
 import { OmrAndQuickKeySidebar } from './OmrAndQuickKeySidebar';
 import { MultiCodePrintMount } from './MultiCodePrintMount';
@@ -159,29 +160,36 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                   const isFirstOfSection = Boolean(normalizedSecTitle) && (!prevQ || normalizeSectionHeaderForExam(prevQ.sectionTitle, showMixedPartsBanner, effectiveLang) !== normalizedSecTitle || isPartIStart || isPartIIStart);
                   const isFirstOfPassage = Boolean(q.passageData && (!prevQ || prevQ.passageData?.id !== q.passageData.id));
 
-                  if (edit.editingQId === q.id) {
-                    return <InlineQuestionEditorCard key={`${activeExamCode}-${q.id}`} q={q} displayIndex={index} subjectName={subjectName} edit={edit} onImageClick={onImageClick} />;
-                  }
                   return (
-                    <QuestionPaperItemView
-                      key={`${activeExamCode}-${q.id}`} q={q} index={index} displayNum={displayNum} qMode={qMode} isWrittenQ={qMode === 'WRITTEN'}
-                      isEn={isEn} activeExamCode={activeExamCode} examStandard={examStandard} exportPartScope={exportPartScope}
-                      universityName={universityName} facultyName={facultyName} displayPaperTitle={displayPaperTitle} subjectName={subjectName} examDuration={examDuration}
-                      customPaperConfig={customPaperConfig} isPartIStart={isPartIStart} isPartIIStart={isPartIIStart}
-                      part1DisplayText={customPaperConfig?.part1Title?.trim() || defaultPart1Text}
-                      part2DisplayText={customPaperConfig?.part2Title?.trim() || defaultPart2Text}
-                      editingPartBanner={editingPartBanner} draftPartBannerText={draftPartBannerText}
-                      setEditingPartBanner={setEditingPartBanner} setDraftPartBannerText={setDraftPartBannerText}
-                      onQuickPaperConfigChange={onQuickPaperConfigChange} isFirstOfSection={isFirstOfSection}
-                      normalizedSecTitle={normalizedSecTitle} editingSectionKey={editingSectionKey} draftSectionTitle={draftSectionTitle}
-                      setEditingSectionKey={setEditingSectionKey} setDraftSectionTitle={setDraftSectionTitle}
-                      onRenameSectionTitle={onRenameSectionTitle} onOpenStructureModal={onOpenStructureModal}
-                      isFirstOfPassage={isFirstOfPassage} brokenImage={Boolean(brokenImageIds[q.id])}
-                      onImageError={() => setBrokenImageIds((prev) => ({ ...prev, [q.id]: true }))}
-                      onImageClick={onImageClick} onStartEdit={() => edit.handleStartEdit(q)}
-                      onQuickEditQuestion={onQuickEditQuestion} onDeleteQuestion={onDeleteQuestion}
-                      pendingDeleteQId={pendingDeleteQId} setPendingDeleteQId={setPendingDeleteQId}
-                    />
+                    <React.Fragment key={`${activeExamCode}-${q.id}`}>
+                      <QuestionItemPrefixBanners
+                        q={q} index={index} isEn={isEn} activeExamCode={activeExamCode}
+                        exportPartScope={exportPartScope} universityName={universityName} facultyName={facultyName}
+                        displayPaperTitle={displayPaperTitle} subjectName={subjectName} examDuration={examDuration}
+                        customPaperConfig={customPaperConfig} isPartIStart={isPartIStart} isPartIIStart={isPartIIStart}
+                        part1DisplayText={customPaperConfig?.part1Title?.trim() || defaultPart1Text}
+                        part2DisplayText={customPaperConfig?.part2Title?.trim() || defaultPart2Text}
+                        editingPartBanner={editingPartBanner} draftPartBannerText={draftPartBannerText}
+                        setEditingPartBanner={setEditingPartBanner} setDraftPartBannerText={setDraftPartBannerText}
+                        onQuickPaperConfigChange={onQuickPaperConfigChange} isFirstOfSection={isFirstOfSection}
+                        normalizedSecTitle={normalizedSecTitle} editingSectionKey={editingSectionKey}
+                        draftSectionTitle={draftSectionTitle} setEditingSectionKey={setEditingSectionKey}
+                        setDraftSectionTitle={setDraftSectionTitle} onRenameSectionTitle={onRenameSectionTitle}
+                        onOpenStructureModal={onOpenStructureModal} isFirstOfPassage={isFirstOfPassage}
+                      />
+                      {edit.editingQId === q.id ? (
+                        <InlineQuestionEditorCard q={q} displayIndex={index} subjectName={subjectName} edit={edit} onImageClick={onImageClick} />
+                      ) : (
+                        <QuestionPaperItemView
+                          q={q} index={index} displayNum={displayNum} qMode={qMode} isWrittenQ={qMode === 'WRITTEN'}
+                          isEn={isEn} brokenImage={Boolean(brokenImageIds[q.id])} customPaperConfig={customPaperConfig}
+                          onImageError={() => setBrokenImageIds((prev) => ({ ...prev, [q.id]: true }))}
+                          onImageClick={onImageClick} onStartEdit={() => edit.handleStartEdit(q)}
+                          onQuickEditQuestion={onQuickEditQuestion} onDeleteQuestion={onDeleteQuestion}
+                          pendingDeleteQId={pendingDeleteQId} setPendingDeleteQId={setPendingDeleteQId}
+                        />
+                      )}
+                    </React.Fragment>
                   );
                 })}
               </div>

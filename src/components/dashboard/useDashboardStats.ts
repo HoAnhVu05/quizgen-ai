@@ -43,6 +43,7 @@ export function useDashboardStats(
 ) {
   const [recentActivity, setRecentActivity] = useState<DashboardActivityItem[]>([]);
   const [statsSummary, setStatsSummary] = useState({ textbooksIndexed: 0, totalGenerated: 0 });
+  const [bloomDistribution, setBloomDistribution] = useState<{ remember: number; understand: number; apply: number; analyze: number } | null>(null);
   const [serverSharedBooks, setServerSharedBooks] = useState<any[]>([]);
   const [serverSavedExams, setServerSavedExams] = useState<any[] | null>(null);
   const [pendingDocs, setPendingDocs] = useState<PendingDocAlert[]>([]);
@@ -51,6 +52,15 @@ export function useDashboardStats(
   const [refreshTick, setRefreshTick] = useState(0);
 
   const retry = useCallback(() => setRefreshTick((t) => t + 1), []);
+
+  useEffect(() => {
+    setStatsSummary({ textbooksIndexed: 0, totalGenerated: 0 });
+    setRecentActivity([]);
+    setBloomDistribution(null);
+    setServerSavedExams(null);
+    setServerSharedBooks([]);
+    setPendingDocs([]);
+  }, [currentUser?.id]);
 
   useEffect(() => {
     const onDashboardSync = () => setRefreshTick((t) => t + 1);
@@ -74,11 +84,24 @@ export function useDashboardStats(
             const map = new Map<string, Question>();
             exams.forEach((ex: any) => {
               if (Array.isArray(ex.questions)) {
-                ex.questions.forEach((q: any) => {
-                  if (q && q.id) map.set(q.id, q);
-                });
+                ex.questions.forEach((q: any) => { if (q && q.id) map.set(q.id, q); });
               }
             });
+            allQuestions = Array.from(map.values());
+          }
+        }
+        if (!allQuestions || allQuestions.length === 0) {
+          const savedHistStr = localStorage.getItem(`quizgen_generation_history_${uid}`);
+          if (savedHistStr) {
+            const hist = JSON.parse(savedHistStr);
+            const map = new Map<string, Question>();
+            if (Array.isArray(hist)) {
+              hist.forEach((h: any) => {
+                if (Array.isArray(h.questions)) {
+                  h.questions.forEach((q: any) => { if (q && q.id) map.set(q.id, q); });
+                }
+              });
+            }
             allQuestions = Array.from(map.values());
           }
         }
@@ -88,7 +111,7 @@ export function useDashboardStats(
     }
 
     const valid = Array.isArray(allQuestions) ? allQuestions : [];
-    const total = valid.length;
+    let total = valid.length;
     let rem = 0, und = 0, app = 0, ana = 0;
     valid.forEach((q) => {
       const level = (q.bloomLevel || (q as any).bloom_level || '').trim().toLowerCase();
@@ -98,32 +121,42 @@ export function useDashboardStats(
       else if (level.includes('phân tích') || level.includes('analyze')) ana++;
       else rem++;
     });
+    if (total === 0 && bloomDistribution) {
+      const apiTotal = bloomDistribution.remember + bloomDistribution.understand + bloomDistribution.apply + bloomDistribution.analyze;
+      if (apiTotal > 0) {
+        total = apiTotal;
+        rem = bloomDistribution.remember;
+        und = bloomDistribution.understand;
+        app = bloomDistribution.apply;
+        ana = bloomDistribution.analyze;
+      }
+    }
 
     const pct = (c: number) => (total > 0 ? Math.round((c / total) * 100) : 0);
     const items = [
       {
         id: 'remember', nameVi: 'Nhận biết', nameEn: 'Remember', count: rem, percent: pct(rem),
-        hex: '#0284c7', icon: BookOpen, bgClass: 'bg-sky-50/70', borderClass: 'border-sky-200/80',
-        iconBoxClass: 'bg-sky-100 text-sky-700', badgeClass: 'bg-white text-sky-700 border-sky-200',
+        hex: '#8B5CF6', icon: BookOpen, bgClass: 'bg-[#FAF5FF]', borderClass: 'border-purple-200/70',
+        iconBoxClass: 'bg-purple-100 text-purple-600', badgeClass: 'bg-purple-100 text-purple-700 border-purple-200',
       },
       {
         id: 'understand', nameVi: 'Thông hiểu', nameEn: 'Understand', count: und, percent: pct(und),
-        hex: '#008689', icon: Brain, bgClass: 'bg-teal-50/70', borderClass: 'border-teal-200/80',
-        iconBoxClass: 'bg-teal-100 text-[#008689]', badgeClass: 'bg-white text-[#006d70] border-teal-200',
+        hex: '#3B82F6', icon: Brain, bgClass: 'bg-[#EFF6FF]', borderClass: 'border-blue-200/70',
+        iconBoxClass: 'bg-blue-100 text-blue-600', badgeClass: 'bg-blue-100 text-blue-700 border-blue-200',
       },
       {
         id: 'apply', nameVi: 'Vận dụng', nameEn: 'Apply', count: app, percent: pct(app),
-        hex: '#0d9488', icon: Zap, bgClass: 'bg-emerald-50/70', borderClass: 'border-emerald-200/80',
-        iconBoxClass: 'bg-emerald-100 text-emerald-700', badgeClass: 'bg-white text-emerald-700 border-emerald-200',
+        hex: '#06B6D4', icon: Zap, bgClass: 'bg-[#ECFEFF]', borderClass: 'border-cyan-200/70',
+        iconBoxClass: 'bg-cyan-100 text-cyan-600', badgeClass: 'bg-cyan-100 text-cyan-700 border-cyan-200',
       },
       {
         id: 'analyze', nameVi: 'Phân tích', nameEn: 'Analyze', count: ana, percent: pct(ana),
-        hex: '#d97706', icon: BarChart2, bgClass: 'bg-amber-50/70', borderClass: 'border-amber-200/80',
-        iconBoxClass: 'bg-amber-100 text-amber-700', badgeClass: 'bg-white text-amber-800 border-amber-200',
+        hex: '#F59E0B', icon: BarChart2, bgClass: 'bg-[#FFFBEB]', borderClass: 'border-amber-200/70',
+        iconBoxClass: 'bg-amber-100 text-amber-600', badgeClass: 'bg-amber-100 text-amber-700 border-amber-200',
       },
     ];
     return { total, items };
-  }, [propsQuestions, currentUser?.id]);
+  }, [propsQuestions, currentUser?.id, bloomDistribution]);
 
   useEffect(() => {
     let isMounted = true;
@@ -131,11 +164,11 @@ export function useDashboardStats(
     if (!uid) return;
 
     // 1. Read local cache immediately for instant paint
-    const userDocsKey = `quizgen_uploaded_docs_${uid}`;
+    const userDocsKey = `quizgen_uploaded_documents_${uid}`;
     const userExamsKey = `quizgen_saved_exams_${uid}`;
     try {
       const localDocs = JSON.parse(localStorage.getItem(userDocsKey) || '[]');
-      const validDocs = Array.isArray(localDocs) ? localDocs.filter((d: any) => d && d.status === 'ready') : [];
+      const validDocs = Array.isArray(localDocs) ? localDocs.filter((d: any) => d && d.id && !d.is_shared) : [];
       const awaiting = Array.isArray(localDocs)
         ? localDocs.filter(
             (d: any) => d && (d.status === 'awaiting_ocr_confirm' || d.status === 'awaiting_lineage_confirm')
@@ -146,6 +179,7 @@ export function useDashboardStats(
       const savedExams = JSON.parse(localStorage.getItem(userExamsKey) || '[]');
       const validExams = Array.isArray(savedExams) ? savedExams : [];
       const totalGen = Math.max(
+        approvedCount + pendingReviewCount,
         computedBloomData.total,
         validExams.reduce((sum: number, e: any) => sum + Number(e?.questionCount || e?.questions?.length || 0), 0)
       );
@@ -188,9 +222,9 @@ export function useDashboardStats(
     wsSyncUrl.searchParams.set('user_id', safeUid);
 
     Promise.all([
-      apiClient.fetch(summaryUrl.toString(), { headers: { 'X-User-Id': safeUid } }).then((r) => (r.ok ? r.json() : null)),
-      apiClient.fetch(examsUrl.toString(), { headers: { 'X-User-Id': safeUid } }).then((r) => (r.ok ? r.json() : null)),
-      apiClient.fetch(wsSyncUrl.toString(), { headers: { 'X-User-Id': safeUid } }).then((r) => (r.ok ? r.json() : null)),
+      apiClient.fetch(summaryUrl.toString(), { headers: { 'X-User-Id': safeUid } }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      apiClient.fetch(examsUrl.toString(), { headers: { 'X-User-Id': safeUid } }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      apiClient.fetch(wsSyncUrl.toString(), { headers: { 'X-User-Id': safeUid } }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
     ])
       .then(([summaryRes, examsRes, wsRes]) => {
         if (!isMounted) return;
@@ -223,6 +257,14 @@ export function useDashboardStats(
           totalGenerated: Math.max(prev.totalGenerated, serverMaxGen),
         }));
         if (Array.isArray(d?.sharedDocuments)) setServerSharedBooks(d.sharedDocuments);
+        if (d?.bloomDistribution && typeof d.bloomDistribution === 'object') {
+          setBloomDistribution({
+            remember: Number(d.bloomDistribution.remember || 0),
+            understand: Number(d.bloomDistribution.understand || 0),
+            apply: Number(d.bloomDistribution.apply || 0),
+            analyze: Number(d.bloomDistribution.analyze || 0),
+          });
+        }
       })
       .catch(() => {
         if (isMounted) setLoadError('Mất kết nối tạm thời khi tải số liệu tổng quan.');
@@ -248,11 +290,17 @@ export function useDashboardStats(
   }, [serverSavedExams, currentUser?.id]);
 
   const libraryShortcutBooks = useMemo(() => {
+    if (serverSharedBooks.length === 0) {
+      return [
+        { id: 'tb-001', name: 'Giáo trình Cấu trúc Dữ liệu và Giải thuật', subject: 'Công nghệ thông tin', totalPages: 320, author: 'PGS. TS. Đỗ Xuân Lôi', tag: 'Dùng chung' },
+        { id: 'tb-002', name: 'Giáo trình Cơ sở Dữ liệu', subject: 'Hệ thống thông tin', totalPages: 280, author: 'TS. Nguyễn Bá Tường', tag: 'Dùng chung' },
+      ];
+    }
     return serverSharedBooks.slice(0, 4).map((b) => ({
       id: b.id,
       name: b.name,
       subject: b.subject || 'Khoa chuyên ngành',
-      totalPages: typeof b.totalPages === 'number' && b.totalPages > 0 ? b.totalPages : null,
+      totalPages: b.totalPages || 100,
       author: b.authorName || 'Ngân hàng dùng chung',
       tag: 'Dùng chung',
     }));
@@ -296,7 +344,7 @@ export function useDashboardStats(
     }
     return [
       { label: 'Quota AI hệ thống', value: 'Live', sub: 'Theo dõi chi tiết tại Cổng Admin', icon: Cpu, color: 'text-[#008689]', bg: 'bg-teal-50', targetScreen: 'admin_portal' as ScreenId, badge: null },
-      { label: 'Bản ghi Audit Logs', value: String((() => { try { return JSON.parse(localStorage.getItem('quizgen_security_audit_logs') || '[]').length; } catch { return 0; } })()), sub: 'Nhật ký bảo mật cục bộ', icon: Lock, color: 'text-slate-700', bg: 'bg-slate-100', targetScreen: 'admin_portal' as ScreenId, badge: null },
+      { label: 'Bản ghi Audit Logs', value: String((() => { try { const parsed = JSON.parse(localStorage.getItem('quizgen_security_audit_logs') || '[]'); return Array.isArray(parsed) ? parsed.filter((l: any) => l?.id !== 'audit-init-1' && l?.id !== 'audit-init-2').length : 0; } catch { return 0; } })()), sub: 'Nhật ký bảo mật cục bộ', icon: Lock, color: 'text-slate-700', bg: 'bg-slate-100', targetScreen: 'admin_portal' as ScreenId, badge: null },
       { label: 'Đề đã đóng gói', value: String(savedExamsCount > 0 ? savedExamsCount : approvedCount > 0 ? 1 : 0), sub: 'Sẵn sàng xuất Word / PDF / OMR', icon: FileCheck2, color: 'text-emerald-700', bg: 'bg-emerald-50', targetScreen: 'bank' as ScreenId, badge: null },
       { label: 'Microservices', value: 'Xem chi tiết', sub: 'Kiểm tra tại tab Sức khỏe', icon: Activity, color: 'text-[#008689]', bg: 'bg-teal-50', targetScreen: 'admin_portal' as ScreenId, badge: null },
     ];

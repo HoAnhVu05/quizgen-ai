@@ -26,12 +26,41 @@ export function usePublicProfileActions({
   const [inspectedHasSentRequest, setInspectedHasSentRequest] = useState(false);
   const [pendingUnfriendTarget, setPendingUnfriendTarget] = useState<{ email: string; name: string } | null>(null);
   const [isConfirmingUnfriend, setIsConfirmingUnfriend] = useState(false);
+  const [profileInitialTab, setProfileInitialTab] = useState<'profile' | 'academic' | 'security' | undefined>(undefined);
+  const [pricingInitialSpec, setPricingInitialSpec] = useState<{ planCode?: string; voucherCode?: string }>({});
 
   // Global quanta:* modal/profile/payment events
   useEffect(() => {
-    const closeAll = () => { setIsPricingModalOpen(false); setActivePaymentOrder(null); setIsProfileModalOpen(false); setInspectedProfileUser(null); };
-    const openProf = () => { setIsPricingModalOpen(false); setIsProfileModalOpen(true); };
-    const openPrice = () => { setIsProfileModalOpen(false); setIsPricingModalOpen(true); };
+    const closeAll = () => {
+      setIsPricingModalOpen(false);
+      setActivePaymentOrder(null);
+      setIsProfileModalOpen(false);
+      setInspectedProfileUser(null);
+      setProfileInitialTab(undefined);
+      setPricingInitialSpec({});
+    };
+    const openProf = (e: Event) => {
+      const tab = (e as CustomEvent)?.detail?.tab;
+      if (tab === 'profile' || tab === 'academic' || tab === 'security') setProfileInitialTab(tab);
+      setIsPricingModalOpen(false);
+      setIsProfileModalOpen(true);
+    };
+    const extractPricingSpec = (detail: any): { planCode?: string; voucherCode?: string } => {
+      if (!detail || typeof detail !== 'object') return {};
+      const planCode = typeof detail.planCode === 'string' && detail.planCode.trim() ? detail.planCode.trim().toUpperCase() : undefined;
+      const rawV = typeof detail.voucherCode === 'string' && detail.voucherCode.trim()
+        ? detail.voucherCode.trim()
+        : typeof detail.voucher?.code === 'string' && detail.voucher.code.trim()
+        ? detail.voucher.code.trim()
+        : '';
+      return { ...(planCode ? { planCode } : {}), ...(rawV ? { voucherCode: rawV.toUpperCase() } : {}) };
+    };
+    const openPrice = (e: Event) => {
+      const spec = extractPricingSpec((e as CustomEvent)?.detail);
+      if (spec.planCode || spec.voucherCode) setPricingInitialSpec(spec);
+      setIsProfileModalOpen(false);
+      setIsPricingModalOpen(true);
+    };
     const onProfSync = (e: Event) => {
       const detail = (e as CustomEvent)?.detail;
       if (!detail?.updatedProfile || typeof detail.updatedProfile !== 'object') return;
@@ -52,7 +81,12 @@ export function usePublicProfileActions({
       });
     };
     const onOpenQr = (e: Event) => { const d = (e as CustomEvent)?.detail; if (d?.order) { setIsPricingModalOpen(false); setActivePaymentOrder(d.order); } };
-    const onPaySync = (e: Event) => { if ((e as CustomEvent)?.detail?.refreshSubscription && currentUser?.id) void fetchSubscription(currentUser.id); };
+    const onPaySync = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      const spec = extractPricingSpec(detail);
+      if (spec.planCode || spec.voucherCode) setPricingInitialSpec(spec);
+      if (detail?.refreshSubscription && currentUser?.id) void fetchSubscription(currentUser.id);
+    };
 
     window.addEventListener('quanta:close-global-modals', closeAll);
     window.addEventListener('quanta:open-profile', openProf);
@@ -206,6 +240,7 @@ export function usePublicProfileActions({
   return {
     inspectedProfileUser, setInspectedProfileUser, inspectedIsFriend, inspectedHasSentRequest,
     pendingUnfriendTarget, setPendingUnfriendTarget, isConfirmingUnfriend,
+    profileInitialTab, setProfileInitialTab, pricingInitialSpec, setPricingInitialSpec,
     handleStartDirectChat, handleSendFriendRequest, handleCancelFriendRequest, handleConfirmUnfriend,
   };
 }

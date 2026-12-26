@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { ChevronDown, Sparkles } from 'lucide-react';
+import React from 'react';
+import { Sparkles } from 'lucide-react';
 import { BloomRatioPct, ExamBlueprint } from '../../types/examBlueprint';
 import { BloomDistribution, DocumentItem } from './aigenTypes';
 import { PreflightStats, PromptGuidanceSection } from './PromptGuidanceSection';
@@ -43,7 +43,6 @@ export const GenerationSummarySidebar: React.FC<GenerationSummarySidebarProps> =
   onDomainChange,
   preflightStats,
 }) => {
-  const [showGuidance, setShowGuidance] = useState(false);
   const isDisabled = isGenerating || effectiveTotalQuestions === 0 || selectedChaptersCount === 0 || !selectedBook;
 
   return (
@@ -70,7 +69,7 @@ export const GenerationSummarySidebar: React.FC<GenerationSummarySidebarProps> =
           </div>
           <div className="flex justify-between text-slate-600 pt-1.5 border-t border-slate-100">
             <span>Chế độ:</span>
-            <span className="font-semibold text-[#008689]">
+            <span className={`font-semibold ${isCustomBlueprint ? 'text-purple-700' : 'text-[#008689]'}`}>
               {isCustomBlueprint ? `Blueprint (${blueprint?.sections?.length || 1} phần)` : 'Trắc nghiệm đơn Bloom'}
             </span>
           </div>
@@ -81,7 +80,7 @@ export const GenerationSummarySidebar: React.FC<GenerationSummarySidebarProps> =
             <div style={{ width: `${(activeBarCounts.nhanBiet / effectiveTotalQuestions) * 100}%` }} className="bg-sky-500" />
             <div style={{ width: `${(activeBarCounts.thongHieu / effectiveTotalQuestions) * 100}%` }} className="bg-[#008689]" />
             <div style={{ width: `${(activeBarCounts.vanDung / effectiveTotalQuestions) * 100}%` }} className="bg-amber-500" />
-            <div style={{ width: `${(activeBarCounts.phanTich / effectiveTotalQuestions) * 100}%` }} className="bg-slate-600" />
+            <div style={{ width: `${(activeBarCounts.phanTich / effectiveTotalQuestions) * 100}%` }} className="bg-indigo-500" />
           </div>
         )}
 
@@ -113,31 +112,14 @@ export const GenerationSummarySidebar: React.FC<GenerationSummarySidebarProps> =
           </div>
         )}
 
-        {/* Progressive Disclosure Block 3: Collapsed by default */}
-        <div className="border border-slate-200 rounded-xl overflow-hidden">
-          <button
-            type="button"
-            data-testid="aigen-config-guidance-toggle-btn"
-            aria-expanded={showGuidance}
-            onClick={() => setShowGuidance((p) => !p)}
-            className="w-full h-9 px-3 bg-slate-50 hover:bg-slate-100 flex items-center justify-between gap-2 text-xs font-bold text-slate-800 cursor-pointer"
-          >
-            <span>3. Định hướng sư phạm {pedagogicalPrompt.trim() ? '• đã nhập' : '(tùy chọn)'}</span>
-            <ChevronDown className={`w-4 h-4 text-slate-500 transition-transform ${showGuidance ? 'rotate-180' : ''}`} />
-          </button>
-          {showGuidance && (
-            <div className="p-3 bg-white border-t border-slate-200">
-              <PromptGuidanceSection
-                value={pedagogicalPrompt}
-                onChange={onPedagogicalPromptChange}
-                domain={domain}
-                onDomainChange={onDomainChange}
-                preflightStats={preflightStats}
-                requestedTotalQuestions={effectiveTotalQuestions}
-              />
-            </div>
-          )}
-        </div>
+        <PromptGuidanceSection
+          value={pedagogicalPrompt}
+          onChange={onPedagogicalPromptChange}
+          domain={domain}
+          onDomainChange={onDomainChange}
+          preflightStats={preflightStats}
+          requestedTotalQuestions={effectiveTotalQuestions}
+        />
 
         <button
           type="button"
@@ -145,36 +127,14 @@ export const GenerationSummarySidebar: React.FC<GenerationSummarySidebarProps> =
           data-action="generate-exam"
           onClick={onStartGenerate}
           disabled={isDisabled}
-          className={`w-full h-10 text-xs font-bold rounded-xl flex items-center justify-center space-x-2 transition-colors ${
+          className={`w-full py-2.5 text-xs font-bold rounded-xl flex items-center justify-center space-x-2 transition-colors ${
             isDisabled
-              ? 'bg-slate-100 text-slate-500 cursor-not-allowed'
-              : 'bg-[#008689] hover:bg-[#006d70] text-white shadow-sm cursor-pointer'
+              ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
+              : 'bg-blue-600 hover:bg-blue-700 text-white shadow-sm cursor-pointer'
           }`}
         >
           <Sparkles className="w-4 h-4" />
           <span>{isGenerating ? 'Đang sinh câu hỏi...' : `Sinh ${effectiveTotalQuestions} câu hỏi AI (Bước 2)`}</span>
-        </button>
-      </div>
-
-      {/* Sticky Bottom Action Bar for < xl viewports */}
-      <div className="xl:hidden fixed bottom-0 left-0 right-0 z-sticky bg-white/95 backdrop-blur-sm border-t border-slate-200 px-4 py-2.5 flex items-center justify-between gap-3 shadow-lg">
-        <div className="min-w-0 text-xs">
-          <div className="font-bold text-slate-900 truncate">{effectiveTotalQuestions} câu · {selectedChaptersCount} chương</div>
-          <div className="text-slate-600 truncate">{selectedDocument?.name || 'Chưa chọn giáo trình'}</div>
-        </div>
-        <button
-          type="button"
-          data-testid="aigen-sticky-generate-btn"
-          onClick={onStartGenerate}
-          disabled={isDisabled}
-          className={`h-9 px-4 shrink-0 text-xs font-bold rounded-xl inline-flex items-center gap-1.5 transition-colors ${
-            isDisabled
-              ? 'bg-slate-100 text-slate-500 cursor-not-allowed'
-              : 'bg-[#008689] hover:bg-[#006d70] text-white shadow-sm cursor-pointer'
-          }`}
-        >
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>{isGenerating ? 'Đang sinh...' : 'Sinh đề AI'}</span>
         </button>
       </div>
     </div>

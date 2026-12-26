@@ -219,13 +219,9 @@ export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
                   <button
                     type="button"
                     data-testid={`copilot-msg-copy-btn-${m.id}`}
-                    onClick={() => onCopy(m.id, m.content)}
+                    onClick={(e) => { e.currentTarget.blur(); onCopy(m.id, m.content); }}
                     title={isUser ? 'Sao chép tin nhắn' : 'Sao chép câu trả lời'}
-                    className={`absolute top-2 right-2 p-1 rounded transition-opacity cursor-pointer focus-visible:opacity-100 ${
-                      !isUser && mIdx === lastAssistantIdx
-                        ? 'opacity-75 hover:opacity-100'
-                        : 'opacity-75 sm:opacity-0 sm:group-hover/msg:opacity-100 sm:group-hover:opacity-100'
-                    } ${
+                    className={`absolute top-2 right-2 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-1 rounded transition-opacity cursor-pointer ${
                       isUser
                         ? 'bg-white/15 hover:bg-white/25 text-white'
                         : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
@@ -274,7 +270,7 @@ export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
                         className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-slate-200/80 bg-white/90 text-slate-500 hover:text-[#008689] hover:border-[#008689]/40 hover:bg-[#e0f7fa]/60 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                           mIdx === messages.length - 1 && !isLoading
                             ? 'opacity-90 pointer-events-auto'
-                            : 'opacity-80 sm:opacity-0 sm:pointer-events-none sm:group-hover/msg:opacity-100 sm:group-hover/msg:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto'
+                            : 'opacity-0 pointer-events-none group-hover/msg:opacity-100 group-hover/msg:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto'
                         }`}
                       >
                         <RotateCcw className="w-2.5 h-2.5" />
@@ -285,9 +281,9 @@ export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
                   {!isUser && m.traceId && m.id !== streamingBotMsgId && (
                     <span
                       className={`inline-flex items-center gap-1 transition-opacity duration-150 ${
-                        feedbackHeldIds[m.id] || mIdx === lastAssistantIdx
-                          ? 'opacity-90 pointer-events-auto'
-                          : 'opacity-80 sm:opacity-0 sm:pointer-events-none sm:group-hover/msg:opacity-100 sm:group-hover/msg:pointer-events-auto'
+                        feedbackHeldIds[m.id]
+                          ? 'opacity-100 pointer-events-auto'
+                          : 'opacity-0 pointer-events-none group-hover/msg:opacity-100 group-hover/msg:pointer-events-auto'
                       }`}
                     >
                       <CopilotFeedbackControls

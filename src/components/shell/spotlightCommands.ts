@@ -69,8 +69,8 @@ export function buildSystemCommands(opts: {
       keywords: ['sinh đề', 'tạo câu hỏi', 'bloom', 'ma trận', 'giữa kỳ', 'cuối kỳ', 'ai', 'tạo đề'],
       screenId: 'generate',
       icon: Sparkles,
-      iconBg: 'bg-teal-50',
-      iconColor: 'text-[#008689]',
+      iconBg: 'bg-blue-50',
+      iconColor: 'text-blue-600',
     },
     {
       id: 'nav-review',
@@ -82,8 +82,8 @@ export function buildSystemCommands(opts: {
       keywords: ['đối soát', 'biên tập', 'sửa đề', 'trích dẫn', 'duyệt', 'review'],
       screenId: 'review',
       icon: CheckSquare,
-      iconBg: 'bg-teal-50',
-      iconColor: 'text-[#008689]',
+      iconBg: 'bg-amber-50',
+      iconColor: 'text-amber-600',
     },
     {
       id: 'nav-bank',
@@ -95,8 +95,8 @@ export function buildSystemCommands(opts: {
       keywords: ['xuất đề', 'đóng gói', 'trộn đề', 'ngân hàng đề', 'word', 'pdf', 'omr', 'qti', 'lms', 'in đề'],
       screenId: 'bank',
       icon: Database,
-      iconBg: 'bg-teal-50',
-      iconColor: 'text-[#008689]',
+      iconBg: 'bg-purple-50',
+      iconColor: 'text-purple-600',
     },
     {
       id: 'nav-dashboard',
@@ -119,8 +119,8 @@ export function buildSystemCommands(opts: {
       keywords: ['hội nhóm', 'nhóm', 'qgroup', 'q-group', 'chat', 'nhắn tin', 'kết bạn', 'huddle'],
       screenId: 'qgroup',
       icon: Users,
-      iconBg: 'bg-slate-100',
-      iconColor: 'text-slate-700',
+      iconBg: 'bg-purple-50',
+      iconColor: 'text-purple-600',
     },
     {
       id: 'nav-forum',
@@ -131,8 +131,8 @@ export function buildSystemCommands(opts: {
       keywords: ['diễn đàn', 'forum', 'bài viết', 'bình luận', 'thảo luận', 'chia sẻ'],
       screenId: 'forum',
       icon: MessageSquare,
-      iconBg: 'bg-slate-100',
-      iconColor: 'text-slate-700',
+      iconBg: 'bg-indigo-50',
+      iconColor: 'text-indigo-600',
     },
     {
       id: 'nav-pricing',
@@ -172,7 +172,7 @@ export function getHeaderScreenMeta(
       return { label: 'Nhóm Học tập & Phòng Thi thử', shortLabel: 'Nhóm học tập', icon: Users, iconStyle: 'bg-teal-50 text-[#008689] border-teal-200' };
     }
     if (effective === 'history') {
-      return { label: 'Lịch sử Làm bài, Điểm số & Câu sai', shortLabel: 'Lịch sử & Điểm', icon: BookOpen, iconStyle: 'bg-teal-50 text-[#008689] border-teal-200' };
+      return { label: 'Lịch sử Làm bài, Điểm số & Câu sai', shortLabel: 'Lịch sử & Điểm', icon: BookOpen, iconStyle: 'bg-indigo-50 text-indigo-600 border-indigo-200' };
     }
     if (effective === 'support') {
       return { label: 'Trung tâm Hỗ trợ Học sinh / Sinh viên', shortLabel: 'Hỗ trợ', icon: LifeBuoy, iconStyle: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
@@ -186,17 +186,17 @@ export function getHeaderScreenMeta(
     case 'dashboard':
       return { label: 'Bảng điều khiển Biên soạn Học thuật', shortLabel: 'Tổng quan Học thuật', icon: LayoutDashboard, iconStyle: 'bg-slate-100 text-slate-700 border-slate-200' };
     case 'forum':
-      return { label: 'Diễn đàn Học thuật & Trao đổi', shortLabel: 'Diễn đàn', icon: MessageSquare, iconStyle: 'bg-teal-50 text-[#008689] border-teal-200' };
+      return { label: 'Diễn đàn Học thuật & Trao đổi', shortLabel: 'Diễn đàn', icon: MessageSquare, iconStyle: 'bg-indigo-50 text-indigo-600 border-indigo-200' };
     case 'qgroup':
-      return { label: 'Hội nhóm Chuyên môn Q-Group', shortLabel: 'Hội nhóm Q-Group', icon: Users, iconStyle: 'bg-teal-50 text-[#008689] border-teal-200' };
+      return { label: 'Hội nhóm Chuyên môn Q-Group', shortLabel: 'Hội nhóm Q-Group', icon: Users, iconStyle: 'bg-purple-50 text-purple-600 border-purple-200' };
     case 'upload':
       return { label: 'Bước 1/4: Kho Giáo trình & Tài liệu Môn học', shortLabel: 'Bước 1: Nạp Giáo trình', icon: UploadCloud, iconStyle: 'bg-teal-50 text-[#008689] border-teal-200' };
     case 'generate':
-      return { label: 'Bước 2/4: Sinh Câu hỏi AI theo Ma trận Bloom', shortLabel: 'Bước 2: Sinh Đề AI', icon: Sparkles, iconStyle: 'bg-teal-50 text-[#008689] border-teal-200' };
+      return { label: 'Bước 2/4: Sinh Câu hỏi AI theo Ma trận Bloom', shortLabel: 'Bước 2: Sinh Đề AI', icon: Sparkles, iconStyle: 'bg-blue-50 text-blue-600 border-blue-200' };
     case 'review':
-      return { label: 'Bước 3/4: Đối soát Trích dẫn & Biên tập Đề', shortLabel: 'Bước 3: Đối soát Đề', icon: CheckSquare, iconStyle: 'bg-teal-50 text-[#008689] border-teal-200' };
+      return { label: 'Bước 3/4: Đối soát Trích dẫn & Biên tập Đề', shortLabel: 'Bước 3: Đối soát Đề', icon: CheckSquare, iconStyle: 'bg-amber-50 text-amber-600 border-amber-200' };
     case 'bank':
-      return { label: 'Bước 4/4: Đóng gói, Trộn Mã & Xuất Bản Đề Thi', shortLabel: 'Bước 4: Xuất Đề Thi', icon: Database, iconStyle: 'bg-teal-50 text-[#008689] border-teal-200' };
+      return { label: 'Bước 4/4: Đóng gói, Trộn Mã & Xuất Bản Đề Thi', shortLabel: 'Bước 4: Xuất Đề Thi', icon: Database, iconStyle: 'bg-purple-50 text-purple-600 border-purple-200' };
     case 'support':
       return { label: 'Trung tâm Hỗ trợ Kỹ thuật', shortLabel: 'Hỗ trợ', icon: LifeBuoy, iconStyle: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
     default:

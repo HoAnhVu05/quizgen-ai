@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { BloomRatioPct, ExamBlueprint } from '../../types/examBlueprint';
 import { useQuantaAction } from '../../hooks/useQuantaAction';
 import { BloomDistribution, DocumentItem } from './aigenTypes';
@@ -43,6 +43,9 @@ interface UseAIGenQuantaBridgeParams {
 }
 
 export function useAIGenQuantaBridge(p: UseAIGenQuantaBridgeParams) {
+  const onStartGenerateRef = useRef(p.onStartGenerate);
+  onStartGenerateRef.current = p.onStartGenerate;
+
   useEffect(() => {
     const handleApplyBlueprint = (e: any) => {
       const bp = e.detail;
@@ -73,6 +76,10 @@ export function useAIGenQuantaBridge(p: UseAIGenQuantaBridgeParams) {
           matchedDocId = bp.documentId;
           matchedDocName = bp.documentName || '';
           p.setSelectedBook(bp.documentId);
+          try {
+            localStorage.setItem('quizgen_selected_book_id', bp.documentId);
+            if (bp.documentName) localStorage.setItem('quizgen_selected_book_name', bp.documentName);
+          } catch {}
         }
       }
 
@@ -144,7 +151,7 @@ export function useAIGenQuantaBridge(p: UseAIGenQuantaBridgeParams) {
 
   useQuantaAction(
     'TRIGGER_GENERATE',
-    (payload) => void p.onStartGenerate(payload),
+    (payload) => void onStartGenerateRef.current(payload),
     [p.selectedChapters, p.totalQuestions, p.selectedBook, p.selectedBooks, p.selectedDocument, p.bloomDistribution, p.pedagogicalPrompt, p.isCustomBlueprint, p.blueprint, p.chaptersByDocument]
   );
 }

@@ -36,7 +36,7 @@ export const OmrAndQuickKeySidebar: React.FC<OmrAndQuickKeySidebarProps> = ({
           <h3 className="text-sm font-bold text-slate-800">Phiếu Tô Trắc Nghiệm OMR</h3>
           <p className="text-xs text-slate-500">Đính kèm tự động khi xuất PDF — Mã đề {activeExamCode}</p>
         </div>
-        <span className="text-xs font-bold px-2 py-0.5 rounded bg-[#e6f4f4] text-[#006d70]">Chuẩn máy chấm</span>
+        <span className="text-xs font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">Chuẩn máy chấm</span>
       </div>
 
       <DynamicOmrPreview

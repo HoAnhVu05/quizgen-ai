@@ -103,7 +103,7 @@ export const SectionLayoutSettingsTab: React.FC<SectionLayoutSettingsTabProps> =
             data-testid="qbank-struct-equal-10pts-btn"
             type="button"
             onClick={onDistribute10Points}
-            className="h-9 px-3 rounded-lg bg-[#008689] hover:bg-[#006d70] text-white font-bold cursor-pointer"
+            className="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
           >
             Chia đều thang 10
           </button>

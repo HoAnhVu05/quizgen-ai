@@ -28,14 +28,14 @@ export const DocxExportCard: React.FC<{ data: ExportDocxActionData }> = ({ data 
   };
 
   return (
-    <div className="my-3 p-3.5 bg-teal-50/60 border border-teal-200 rounded-2xl shadow-sm text-slate-800 space-y-2.5">
+    <div className="my-3 p-3.5 bg-gradient-to-br from-emerald-50 to-teal-50/70 border border-emerald-200 rounded-2xl shadow-sm text-slate-800 space-y-2.5">
       <div className="flex items-center gap-2">
-        <div className="w-7 h-7 rounded-lg bg-[#008689] text-white flex items-center justify-center shrink-0">
+        <div className="w-7 h-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
           <Download className="w-4 h-4" />
         </div>
         <div>
           <h4 className="text-xs font-bold text-slate-900">{title}</h4>
-          <p className="text-xs text-[#006d70]">{subtitleLabel}</p>
+          <p className="text-[11px] text-emerald-800">{subtitleLabel}</p>
         </div>
       </div>
       <div className="grid grid-cols-2 gap-2">
@@ -44,7 +44,7 @@ export const DocxExportCard: React.FC<{ data: ExportDocxActionData }> = ({ data 
           data-testid="markdown-export-download-btn"
           onClick={() => void handleDownload()}
           disabled={isDownloading}
-          className="h-9 px-3 bg-[#008689] hover:bg-[#006d70] text-white font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+          className="py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
         >
           <Download className="w-3.5 h-3.5" />
           <span>{isDownloading ? 'Đang tải...' : `Tải ${fileLabel}`}</span>
@@ -53,7 +53,7 @@ export const DocxExportCard: React.FC<{ data: ExportDocxActionData }> = ({ data 
           type="button"
           data-testid="markdown-export-print-btn"
           onClick={() => quickPrintQuestions(title, questions)}
-          className="h-9 px-3 bg-white hover:bg-slate-50 border border-teal-200 text-[#008689] font-semibold text-xs rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
+          className="py-2 px-3 bg-white hover:bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold text-xs rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
         >
           <Printer className="w-3.5 h-3.5" />
           <span>In nhanh</span>
@@ -85,15 +85,15 @@ export const QuickNavCard: React.FC<{
         type="button"
         data-testid="markdown-quicknav-btn"
         onClick={() => onNavigate?.(data.targetScreen)}
-        className="w-full h-10 group px-3 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-xl flex items-center justify-between text-xs transition-colors shadow-sm cursor-pointer"
+        className="w-full py-2.5 group px-3 bg-gradient-to-r from-teal-50 to-cyan-50 hover:from-teal-100 hover:to-cyan-100 border border-teal-200 rounded-xl flex items-center justify-between text-xs transition-all shadow-sm cursor-pointer"
       >
         <span className="flex items-center gap-2 min-w-0">
-          <span className="w-6 h-6 rounded-lg bg-[#008689] text-white flex items-center justify-center shrink-0">
-            <Compass className="w-3.5 h-3.5" />
+          <span className="w-5 h-5 rounded-md bg-[#008689] text-white flex items-center justify-center shrink-0">
+            <Compass className="w-3 h-3" />
           </span>
           <span className="font-semibold text-slate-800 truncate">{label}</span>
         </span>
-        <ArrowRight className="w-3.5 h-3.5 text-[#008689] group-hover:translate-x-0.5 transition-transform shrink-0" />
+        <ArrowRight className="w-3.5 h-3.5 text-[#008689] group-hover:translate-x-1 transition-transform shrink-0" />
       </button>
     </div>
   );

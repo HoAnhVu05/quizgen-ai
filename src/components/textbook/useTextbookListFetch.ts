@@ -176,7 +176,7 @@ export function useTextbookListFetch({
         break;
       }
     }
-  }, [textbooks, openSimilarConfirmModal, setOcrConfirmBook, seenOcrConfirmIdsRef, seenSimilarConfirmIdsRef]);
+  }, [textbooks, openSimilarConfirmModal, setOcrConfirmBook]);
 
   useEffect(() => {
     if (!hasPendingDocs) {
@@ -213,7 +213,7 @@ export function useTextbookListFetch({
     };
     timerId = setTimeout(() => void runPoll(), 4000);
     return () => { cancelled = true; if (timerId) clearTimeout(timerId); };
-  }, [hasPendingDocs, fetchDocuments, fetchUploadGuardStatus, patchBookAcrossLists, openSimilarConfirmModal, setOcrConfirmBook, seenOcrConfirmIdsRef, seenSimilarConfirmIdsRef, pendingPollCountRef]);
+  }, [hasPendingDocs, fetchDocuments, fetchUploadGuardStatus, patchBookAcrossLists]);
 
   useEffect(() => {
     const onTextbookSync = (e: Event) => {

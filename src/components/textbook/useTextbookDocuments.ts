@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useCallback, useState, useRef } from 'react';
 import { TextbookFile, ScreenId, UserSubscriptionInfo, UserProfile } from '../../types';
 import { useTextbookListFetch } from './useTextbookListFetch';
 import { useTextbookUploadQueue } from './useTextbookUploadQueue';
@@ -43,10 +43,7 @@ export function useTextbookDocuments({
   const seenSimilarConfirmIdsRef = useRef<Set<string>>(new Set());
   const setTextbooksBridgeRef = useRef<React.Dispatch<React.SetStateAction<TextbookFile[]>>>(() => {});
   const fetchDocsBridgeRef = useRef<(silent?: boolean) => Promise<void>>(async () => {});
-  const fetchGuardBridgeRef = useRef<() => Promise<void>>(async () => {});
   const patchBookBridgeRef = useRef<(docId: string, patch: Partial<TextbookFile>) => void>(() => {});
-  const textbooksRefBridge = useRef<TextbookFile[]>([]);
-  const libraryTextbooksRefBridge = useRef<TextbookFile[]>([]);
   const openSimilarBridgeRef = useRef<
     (
       pendingDocId: string,
@@ -57,13 +54,27 @@ export function useTextbookDocuments({
   >(() => {});
   const setOcrConfirmBridgeRef = useRef<React.Dispatch<React.SetStateAction<TextbookFile | null>>>(() => {});
 
+  const fetchDocumentsBridge = useCallback((silent?: boolean) => fetchDocsBridgeRef.current(silent), []);
+  const setTextbooksBridge = useCallback((u: React.SetStateAction<TextbookFile[]>) => setTextbooksBridgeRef.current(u), []);
+  const patchBookBridge = useCallback((id: string, p: Partial<TextbookFile>) => patchBookBridgeRef.current(id, p), []);
+  const openSimilarConfirmModalBridge = useCallback(
+    (
+      pendingDocId: string,
+      pendingName: string,
+      simMeta: NonNullable<TextbookFile['similarMeta']>,
+      fallbackBook: TextbookFile
+    ) => openSimilarBridgeRef.current(pendingDocId, pendingName, simMeta, fallbackBook),
+    []
+  );
+  const setOcrConfirmBookBridge = useCallback((v: React.SetStateAction<TextbookFile | null>) => setOcrConfirmBridgeRef.current(v), []);
+
   const sharing = useTextbookSharingAndChunks({
     currentUser,
     onNavigate,
     onShowToast,
-    fetchDocuments: (s) => fetchDocsBridgeRef.current(s),
-    setTextbooks: (u) => setTextbooksBridgeRef.current(u),
-    patchBookAcrossLists: (id, p) => patchBookBridgeRef.current(id, p),
+    fetchDocuments: fetchDocumentsBridge,
+    setTextbooks: setTextbooksBridge,
+    patchBookAcrossLists: patchBookBridge,
     setLineageRefreshTick,
     pendingPollCountRef,
   });
@@ -76,8 +87,8 @@ export function useTextbookDocuments({
     setInspectingBook: sharing.setInspectingBook,
     setPreviewDocumentFile: sharing.setPreviewDocumentFile,
     handleViewOriginalDocument: sharing.handleViewOriginalDocument,
-    openSimilarConfirmModal: (id, name, meta, fb) => openSimilarBridgeRef.current(id, name, meta, fb),
-    setOcrConfirmBook: (v) => setOcrConfirmBridgeRef.current(v),
+    openSimilarConfirmModal: openSimilarConfirmModalBridge,
+    setOcrConfirmBook: setOcrConfirmBookBridge,
     pendingPollCountRef,
     seenOcrConfirmIdsRef,
     seenSimilarConfirmIdsRef,
@@ -85,10 +96,7 @@ export function useTextbookDocuments({
 
   setTextbooksBridgeRef.current = listState.setTextbooks;
   fetchDocsBridgeRef.current = listState.fetchDocuments;
-  fetchGuardBridgeRef.current = listState.fetchUploadGuardStatus;
   patchBookBridgeRef.current = listState.patchBookAcrossLists;
-  textbooksRefBridge.current = listState.textbooks;
-  libraryTextbooksRefBridge.current = listState.libraryTextbooks;
 
   const moderation = useTextbookModerationActions({
     currentUser,

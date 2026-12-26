@@ -10009,6 +10009,22 @@
       "suite": "public_profile_unfriend_ok",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
+    },
+    "qbank-header-save-assign-menu-btn": {
+      "status": "PASS",
+      "action": "click",
+      "observed": "pipeline:clicked|{\"ok\": true, \"ariaExpanded\": \"true\", \"ariaHasPopup\": \"menu\", \"role\": \"menu\", \"items\": 2}",
+      "suite": "kt1_exam_bank_menus",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
+    "qbank-header-export-menu-btn": {
+      "status": "PASS",
+      "action": "click",
+      "observed": "pipeline:clicked|{\"ok\": true, \"ariaExpanded\": \"true\", \"ariaHasPopup\": \"menu\", \"role\": \"menu\", \"items\": 5}",
+      "suite": "kt1_exam_bank_menus",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
     }
   },
   "cleanupOk": true,

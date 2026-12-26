@@ -1,11 +1,10 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   ArrowDown,
   ArrowUp,
   BookOpen,
   CheckCircle2,
   CheckSquare,
-  ChevronDown,
   FileText,
   GitFork,
   Hash,
@@ -70,7 +69,6 @@ export const BlueprintSectionRow: React.FC<BlueprintSectionRowProps> = ({
   onUpdate,
   onClearPreset,
 }) => {
-  const [showAdvanced, setShowAdvanced] = useState(Boolean(sec.bloomDistribution));
   const typeMeta = QUESTION_TYPES_CATALOG.find((c) => c.type === sec.questionType);
   const supportedModes = getSupportedModesForType(sec.questionType);
   const currentMode = resolveSectionAnswerMode(sec, examStandard);
@@ -230,7 +228,13 @@ export const BlueprintSectionRow: React.FC<BlueprintSectionRowProps> = ({
                   });
                 }}
                 className={`h-9 px-2.5 rounded-lg border font-semibold transition-colors ${supportedModes.length === 1 ? 'cursor-default' : 'cursor-pointer'} ${
-                  isM ? 'bg-teal-50 text-[#006d70] border-[#008689]' : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
+                  isM
+                    ? mOpt === 'WRITTEN'
+                      ? 'bg-amber-100 text-amber-900 border-amber-300 shadow-sm'
+                      : mOpt === 'OMR_2025'
+                      ? 'bg-emerald-100 text-emerald-900 border-emerald-300 shadow-sm'
+                      : 'bg-teal-50 text-[#006d70] border-[#008689] shadow-sm'
+                    : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
                 }`}
               >
                 {mOpt === 'MCQ_OMR' ? 'OMR (A–D)' : mOpt === 'OMR_2025' ? 'OMR 2025' : 'Tự luận / Giấy'}
@@ -241,86 +245,71 @@ export const BlueprintSectionRow: React.FC<BlueprintSectionRowProps> = ({
         <span className={`px-2 py-0.5 rounded-full border text-xs font-bold ${modeMeta.badgeClass}`}>{modeMeta.shortLabel}</span>
       </div>
 
-      {/* Accordion for advanced options (instruction, cloze, per-section Bloom) */}
-      <div className="border-t border-slate-100 pt-2">
-        <button
-          type="button"
-          data-testid={`aigen-blueprint-sec-advanced-toggle-${sec.id}-btn`}
-          aria-expanded={showAdvanced}
-          onClick={() => setShowAdvanced((p) => !p)}
-          className="h-9 px-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-[#008689] hover:bg-teal-50 inline-flex items-center gap-1.5 cursor-pointer"
-        >
-          <span>Tùy chọn nâng cao (Lời dặn &amp; Bloom riêng)</span>
-          <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showAdvanced ? 'rotate-180' : ''}`} />
-        </button>
-
-        {showAdvanced && (
-          <div className="mt-2 space-y-2.5 pl-1">
-            {typeMeta && <p className="text-xs text-slate-600"><strong>Gợi ý:</strong> {typeMeta.shortDesc}</p>}
-            {sec.questionType === 'GROUP_PASSAGE' && (
-              <button
-                data-testid={`aigen-blueprint-cloze-toggle-${sec.id}-btn`}
-                type="button"
-                onClick={() => onUpdate({ clozeMode: !sec.clozeMode })}
-                className={`h-9 px-3 rounded-xl border text-xs font-semibold cursor-pointer ${
-                  sec.clozeMode ? 'bg-teal-50 text-[#006d70] border-[#008689]' : 'bg-slate-50 text-slate-700 border-slate-200'
-                }`}
-              >
-                {sec.clozeMode ? '✓ Chế độ Đục lỗ Cloze (1)..(N)' : 'Chế độ: Đọc hiểu (Bấm đổi Cloze)'}
-              </button>
-            )}
-            <input
-              data-testid={`aigen-blueprint-sec-instruction-${sec.id}-input`}
-              type="text"
-              value={sec.instruction}
-              onChange={(e) => onUpdate({ instruction: e.target.value })}
-              className="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs text-slate-700 focus:outline-none focus:border-[#008689] bg-slate-50/50"
-              placeholder="Lời dặn thí sinh..."
-            />
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <span className="text-xs font-semibold text-slate-600">Độ khó Bloom phần này:</span>
-              <button
-                data-testid={`aigen-blueprint-sec-bloom-toggle-${sec.id}-btn`}
-                type="button"
-                onClick={() => onUpdate({ bloomDistribution: sec.bloomDistribution ? undefined : { ...activeDefaultRatio } })}
-                className={`h-9 px-3 rounded-xl border text-xs font-semibold cursor-pointer ${
-                  sec.bloomDistribution ? 'bg-teal-50 text-[#008689] border-[#008689]' : 'bg-slate-50 text-slate-700 border-slate-200'
-                }`}
-              >
-                {sec.bloomDistribution ? 'Đang dùng Bloom riêng (Về mặc định)' : `Kế thừa mặc định (${activeDefaultRatio.nhanBiet}/${activeDefaultRatio.thongHieu}/${activeDefaultRatio.vanDung}/${activeDefaultRatio.phanTich}%)`}
-              </button>
-            </div>
-            {sec.bloomDistribution && (() => {
-              const sb = sec.bloomDistribution as BloomRatioPct;
-              const sum = (Number(sb.nhanBiet) || 0) + (Number(sb.thongHieu) || 0) + (Number(sb.vanDung) || 0) + (Number(sb.phanTich) || 0);
-              return (
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 items-end bg-teal-50/40 border border-teal-100 rounded-xl p-2.5 text-xs">
-                  {([
-                    { k: 'nhanBiet' as const, label: 'Nhận biết %' },
-                    { k: 'thongHieu' as const, label: 'Thông hiểu %' },
-                    { k: 'vanDung' as const, label: 'Vận dụng %' },
-                    { k: 'phanTich' as const, label: 'Phân tích %' },
-                  ]).map(({ k, label }) => (
-                    <div key={k}>
-                      <label className="block text-xs font-semibold text-slate-600 mb-1">{label}</label>
-                      <input
-                        data-testid={`aigen-blueprint-sec-bloom-${sec.id}-${k.toLowerCase()}-input`}
-                        type="number"
-                        min={0}
-                        max={100}
-                        step={5}
-                        value={Number(sb[k] ?? 0)}
-                        onChange={(e) => onUpdate({ bloomDistribution: { ...sb, [k]: Math.max(0, Math.min(100, Number(e.target.value) || 0)) } })}
-                        className="w-full h-9 px-2 rounded-lg border border-slate-300 bg-white text-xs font-mono font-bold text-slate-800 focus:outline-none focus:border-[#008689]"
-                      />
-                    </div>
-                  ))}
-                  <span className={`font-mono font-bold text-right ${sum === 100 ? 'text-emerald-700' : 'text-amber-700'}`}>Tổng: {sum}%</span>
-                </div>
-              );
-            })()}
-          </div>
+      <div className="border-t border-slate-100 pt-2.5 space-y-2.5">
+        {typeMeta && <p className="text-xs text-slate-600"><strong>Gợi ý:</strong> {typeMeta.shortDesc}</p>}
+        {sec.questionType === 'GROUP_PASSAGE' && (
+          <button
+            data-testid={`aigen-blueprint-cloze-toggle-${sec.id}-btn`}
+            type="button"
+            onClick={() => onUpdate({ clozeMode: !sec.clozeMode })}
+            className={`h-9 px-3 rounded-xl border text-xs font-semibold cursor-pointer ${
+              sec.clozeMode ? 'bg-purple-100 text-purple-800 border-purple-300' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-purple-50'
+            }`}
+            title="Bật chế độ Đục lỗ Cloze (1)..(N) để giữ nguyên thứ tự câu khi trộn mã đề"
+          >
+            {sec.clozeMode ? '✓ Chế độ Đục lỗ Cloze (1)..(N)' : 'Chế độ: Đọc hiểu (Bấm đổi Cloze)'}
+          </button>
         )}
+        <input
+          data-testid={`aigen-blueprint-sec-instruction-${sec.id}-input`}
+          type="text"
+          value={sec.instruction}
+          onChange={(e) => onUpdate({ instruction: e.target.value })}
+          className="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs text-slate-700 focus:outline-none focus:border-[#008689] bg-slate-50/50"
+          placeholder="Lời dặn thí sinh..."
+        />
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <span className="text-xs font-semibold text-slate-600">Độ khó Bloom phần này:</span>
+          <button
+            data-testid={`aigen-blueprint-sec-bloom-toggle-${sec.id}-btn`}
+            type="button"
+            onClick={() => onUpdate({ bloomDistribution: sec.bloomDistribution ? undefined : { ...activeDefaultRatio } })}
+            className={`h-9 px-3 rounded-xl border text-xs font-semibold cursor-pointer ${
+              sec.bloomDistribution ? 'bg-teal-50 text-[#008689] border-teal-300' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+            }`}
+          >
+            {sec.bloomDistribution ? 'Đang dùng Bloom riêng (Về mặc định)' : `Kế thừa mặc định (${activeDefaultRatio.nhanBiet}/${activeDefaultRatio.thongHieu}/${activeDefaultRatio.vanDung}/${activeDefaultRatio.phanTich}%)`}
+          </button>
+        </div>
+        {sec.bloomDistribution && (() => {
+          const sb = sec.bloomDistribution as BloomRatioPct;
+          const sum = (Number(sb.nhanBiet) || 0) + (Number(sb.thongHieu) || 0) + (Number(sb.vanDung) || 0) + (Number(sb.phanTich) || 0);
+          return (
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 items-end bg-teal-50/40 border border-teal-100 rounded-xl p-2.5 text-[11px]">
+              {([
+                { k: 'nhanBiet' as const, label: 'Nhận biết %' },
+                { k: 'thongHieu' as const, label: 'Thông hiểu %' },
+                { k: 'vanDung' as const, label: 'Vận dụng %' },
+                { k: 'phanTich' as const, label: 'Phân tích %' },
+              ]).map(({ k, label }) => (
+                <div key={k}>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">{label}</label>
+                  <input
+                    data-testid={`aigen-blueprint-sec-bloom-${sec.id}-${k.toLowerCase()}-input`}
+                    type="number"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={Number(sb[k] ?? 0)}
+                    onChange={(e) => onUpdate({ bloomDistribution: { ...sb, [k]: Math.max(0, Math.min(100, Number(e.target.value) || 0)) } })}
+                    className="w-full h-9 px-2 rounded-lg border border-slate-300 bg-white text-xs font-mono font-bold text-slate-800 focus:outline-none focus:border-[#008689]"
+                  />
+                </div>
+              ))}
+              <span className={`font-mono font-bold text-right ${sum === 100 ? 'text-emerald-700' : 'text-amber-700'}`}>Tổng: {sum}%</span>
+            </div>
+          );
+        })()}
       </div>
     </div>
   );

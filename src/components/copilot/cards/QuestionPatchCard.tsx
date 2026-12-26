@@ -23,18 +23,18 @@ export const QuestionPatchCard: React.FC<{
   };
 
   return (
-    <div className="my-3 p-3.5 bg-teal-50/50 border border-teal-200 rounded-2xl shadow-sm text-slate-800 space-y-2.5">
-      <div className="flex items-center justify-between pb-2 border-b border-teal-200/70 gap-2">
+    <div className="my-3 p-3.5 bg-gradient-to-br from-emerald-50 via-teal-50/40 to-cyan-50/60 border border-emerald-300/80 rounded-2xl shadow-sm text-slate-800 space-y-2.5">
+      <div className="flex items-center justify-between pb-2 border-b border-emerald-200/70 gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="w-7 h-7 rounded-lg bg-[#008689] text-white flex items-center justify-center shrink-0">
+          <div className="w-7 h-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
             <Wand2 className="w-4 h-4" />
           </div>
           <div className="min-w-0">
             <h4 className="text-xs font-bold text-slate-900">Đề Xuất Tinh Chỉnh Câu Hỏi</h4>
-            <span className="text-xs text-[#006d70]">Cập nhật trực tiếp vào Bước 3</span>
+            <span className="text-[11px] text-emerald-700">Quanta Butler điều phối sửa trực tiếp</span>
           </div>
         </div>
-        <span className="px-2 py-0.5 bg-white text-[#006d70] border border-teal-200 rounded-full text-xs font-mono font-bold truncate max-w-[120px]">
+        <span className="px-2 py-0.5 bg-white text-emerald-800 border border-emerald-200 rounded-full text-[10px] font-mono font-bold truncate max-w-[120px]">
           {data.questionId || 'Active'}
         </span>
       </div>
@@ -56,8 +56,8 @@ export const QuestionPatchCard: React.FC<{
           {patch.correctAnswerId && (
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold text-slate-500">Đáp án đúng:</span>
-              <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold rounded-md">
-                {patch.correctAnswerId}
+              <span className="px-2 py-0.5 bg-emerald-500 text-white font-bold rounded-md">
+                Phương án {patch.correctAnswerId}
               </span>
             </div>
           )}
@@ -83,10 +83,10 @@ export const QuestionPatchCard: React.FC<{
             data-testid="markdown-patch-apply-btn"
             onClick={() => void handleApply()}
             disabled={isApplying}
-            className="w-full h-9 px-3 bg-[#008689] hover:bg-[#006d70] text-white font-bold text-xs rounded-xl shadow-sm transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-sm transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <CheckCheck className="w-4 h-4" />
-            <span>{isApplying ? 'Đang cập nhật...' : 'Áp Dụng Thay Đổi'}</span>
+            <span>{isApplying ? 'Đang cập nhật...' : 'Xác Nhận Áp Dụng Thay Đổi (1-Chạm)'}</span>
           </button>
         ) : (
           <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-900 flex items-center justify-between text-xs font-semibold">

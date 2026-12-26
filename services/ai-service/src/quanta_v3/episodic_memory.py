@@ -458,7 +458,7 @@ def record_verified_episode(
     import hashlib
 
     trace_id = str(trace_data.get("traceId") or trace_data.get("id") or "").strip()
-    q_digest = hashlib.sha1(q.encode("utf-8")).hexdigest()[:12]
+    q_digest = hashlib.sha1(q.encode("utf-8"), usedforsecurity=False).hexdigest()[:12]
     ep_id = str(trace_data.get("id") or (f"ep-{trace_id}" if trace_id else f"ep-{q_digest}")).strip()
     note = str(correction_note or trace_data.get("diagnosisNote") or trace_data.get("diagnosis_note") or "").strip()
     called_list = list(trace_data.get("calledTools") or trace_data.get("called_tools") or [])

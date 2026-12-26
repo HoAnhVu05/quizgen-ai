@@ -39,6 +39,7 @@ interface UserProfileModalProps {
     title: string,
     message: string
   ) => void;
+  initialTab?: 'profile' | 'academic' | 'security';
 }
 
 const ACADEMIC_TITLES = [
@@ -64,6 +65,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   currentUser,
   onUpdateProfile,
   onShowToast,
+  initialTab,
 }) => {
   const isStudent = currentUser?.role === 'student';
   const titleOptions = isStudent ? STUDENT_TITLES : ACADEMIC_TITLES;
@@ -162,6 +164,12 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
     window.addEventListener('quanta:replay-reset', onReplayReset);
     return () => window.removeEventListener('quanta:replay-reset', onReplayReset);
   }, [currentUser, syncDraftsFromUser]);
+
+  useEffect(() => {
+    if (isOpen && (initialTab === 'profile' || initialTab === 'academic' || initialTab === 'security')) {
+      setActiveTab(initialTab);
+    }
+  }, [isOpen, initialTab]);
 
   useEffect(() => {
     const onOpenProfile = (e: Event) => {

@@ -20,8 +20,8 @@ export const AIGenHeaderBar: React.FC<AIGenHeaderBarProps> = ({
   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 pb-3 sm:pb-4 border-b border-slate-200">
     <div>
       <div className="flex items-center gap-2 mb-1.5">
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-xs font-bold uppercase tracking-wider bg-teal-50 text-[#008689] border border-teal-200">
-          <Sparkles className="w-3.5 h-3.5" />
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200 shadow-sm">
+          <Sparkles className="w-3.5 h-3.5 text-blue-600" />
           Bước 2/4 • Sinh Câu Hỏi AI (Bloom)
         </span>
       </div>
@@ -39,9 +39,9 @@ export const AIGenHeaderBar: React.FC<AIGenHeaderBarProps> = ({
           type="button"
           data-testid="aigen-header-tab-generate-btn"
           onClick={() => onTabChange('generate')}
-          className={`h-9 flex items-center gap-1.5 px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
             activeMainTab === 'generate'
-              ? 'bg-[#008689] text-white shadow-sm'
+              ? 'bg-blue-600 text-white shadow-sm'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
@@ -53,9 +53,9 @@ export const AIGenHeaderBar: React.FC<AIGenHeaderBarProps> = ({
           type="button"
           data-testid="aigen-header-tab-history-btn"
           onClick={() => onTabChange('history')}
-          className={`h-9 flex items-center gap-1.5 px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
             activeMainTab === 'history'
-              ? 'bg-[#008689] text-white shadow-sm'
+              ? 'bg-blue-600 text-white shadow-sm'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
@@ -63,9 +63,7 @@ export const AIGenHeaderBar: React.FC<AIGenHeaderBarProps> = ({
           <span>Lịch sử sinh câu hỏi</span>
           {historyCount > 0 && (
             <span
-              className={`ml-0.5 px-1.5 py-0.5 rounded-full text-xs font-bold ${
-                activeMainTab === 'history' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
-              }`}
+              className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-800 text-white"
             >
               {historyCount}
             </span>

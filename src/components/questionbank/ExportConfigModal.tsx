@@ -34,29 +34,33 @@ interface ExportConfigModalProps {
   onConfirm: (config: ExportConfirmConfig) => void;
 }
 
-const ACTION_META: Record<ExportActionType, { title: string; subtitle: string; confirmLabel: string; icon: React.ReactNode }> = {
+const ACTION_META: Record<ExportActionType, { title: string; subtitle: string; confirmLabel: string; accent: string; icon: React.ReactNode }> = {
   docx: {
     title: 'Tải Đề Thi Microsoft Word (.docx)',
     subtitle: 'Đầy đủ công thức toán OMML thật, hình ảnh, bài đọc và bố cục giống 100% bản xem trước.',
     confirmLabel: 'Tải File Word',
+    accent: 'bg-[#008689] hover:bg-[#007073]',
     icon: <Download className="w-4 h-4" />,
   },
   pdf: {
     title: 'Tải Đề Thi PDF Vector & Phiếu OMR',
     subtitle: 'Xuất PDF sắc nét chuẩn A4 giống từng pixel bản xem trước, hỗ trợ gộp nhiều mã đề hoặc tách ZIP.',
     confirmLabel: 'Tải File PDF',
+    accent: 'bg-emerald-600 hover:bg-emerald-700',
     icon: <FileSpreadsheet className="w-4 h-4" />,
   },
   qti: {
     title: 'Xuất Gói LMS Chuẩn IMS QTI 2.1 (.zip)',
     subtitle: 'Tương thích Canvas LMS, Moodle, Blackboard; giữ nguyên cấu trúc Phần I / II và đính kèm hình ảnh.',
     confirmLabel: 'Xuất Gói QTI 2.1',
+    accent: 'bg-purple-600 hover:bg-purple-700',
     icon: <Archive className="w-4 h-4" />,
   },
   print: {
     title: 'In Trực Tiếp Tờ Đề A4',
     subtitle: 'Chọn 1 hoặc nhiều mã đề để in cùng lúc, tùy chọn in kèm bảng đáp án & lời giải.',
     confirmLabel: 'Mở Cửa Sổ In',
+    accent: 'bg-slate-900 hover:bg-slate-800',
     icon: <Printer className="w-4 h-4" />,
   },
 };
@@ -113,13 +117,13 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
       isOpen={isOpen && Boolean(initialAction)}
       onClose={onClose}
       dataTestId="qbank-export-modal"
-      zIndexClass="z-modal"
+      zIndexClass="z-[135]"
       title={meta.title}
       panelClassName="w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden max-h-[92vh] flex flex-col"
     >
       <div className="px-5 py-4 border-b border-slate-100 bg-slate-50/80 flex items-start justify-between gap-3">
         <div className="flex items-start gap-3">
-          <div className="w-9 h-9 rounded-xl bg-[#008689] text-white flex items-center justify-center shrink-0">{meta.icon}</div>
+          <div className={`w-9 h-9 rounded-xl ${meta.accent} text-white flex items-center justify-center shrink-0`}>{meta.icon}</div>
           <div>
             <h3 className="text-sm font-bold text-slate-900">{meta.title}</h3>
             <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">{meta.subtitle}</p>
@@ -229,9 +233,14 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
         {/* 2b. Phạm vi Trắc nghiệm vs Tự luận */}
         {omrCount > 0 && writtenCount > 0 && (
           <div className="p-3 rounded-xl bg-teal-50/50 border border-teal-200/80 space-y-2">
-            <span className="font-bold text-slate-800 text-xs block">
-              Phạm vi &amp; quy cách phát giấy khi {action === 'print' ? 'in' : 'xuất file'}:
-            </span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-bold text-slate-800 text-[11px]">
+                Phạm vi &amp; quy cách phát giấy khi {action === 'print' ? 'in' : 'xuất file'}:
+              </span>
+              <span className="text-[10px] text-[#006d70] font-semibold">
+                Hỗ trợ xuất cả 2 phần ra 2 tờ riêng biệt
+              </span>
+            </div>
             <div className="grid grid-cols-2 gap-1.5">
               <button
                 type="button"
@@ -241,7 +250,8 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
                   partScope === 'all' ? 'bg-white border-[#008689] text-[#006d70] shadow-sm ring-1 ring-[#008689]' : 'bg-white/70 border-slate-200 text-slate-600 hover:bg-white'
                 }`}
               >
-                <div className="text-xs font-bold">Chung 1 tờ ({omrCount + writtenCount})</div>
+                <div className="text-[11px] font-bold">Chung 1 tờ ({omrCount + writtenCount} câu)</div>
+                <div className="text-[10px] text-slate-500 mt-0.5">In liền mạch Phần I rồi tới Phần II</div>
               </button>
               <button
                 type="button"
@@ -251,14 +261,15 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
                   partScope === 'separate_sheets' ? 'bg-teal-50 border-[#008689] text-[#006d70] shadow-sm ring-1 ring-[#008689]' : 'bg-white/70 border-slate-200 text-slate-600 hover:bg-white'
                 }`}
               >
-                <div className="text-xs font-bold">Tách 2 tờ riêng</div>
+                <div className="text-[11px] font-bold">Tách 2 tờ riêng (I &amp; II)</div>
+                <div className="text-[10px] text-slate-500 mt-0.5">Đủ cả 2 phần, mỗi phần 1 tờ + khung đề riêng</div>
               </button>
               <button
                 type="button"
                 data-testid="qbank-export-modal-scope-omr-btn"
                 onClick={() => { setPartScope('omr'); setIncludeOmrSheet(defaultIncludeOmr && hasOmrQuestions); }}
-                className={`h-9 px-2.5 rounded-lg border text-xs font-bold cursor-pointer ${
-                  partScope === 'omr' ? 'bg-white border-[#008689] text-[#006d70] ring-1 ring-[#008689]' : 'bg-white/70 border-slate-200 text-slate-600 hover:bg-white'
+                className={`h-9 px-2.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                  partScope === 'omr' ? 'bg-white border-blue-600 text-blue-700 ring-1 ring-blue-600' : 'bg-white/70 border-slate-200 text-slate-600 hover:bg-white'
                 }`}
               >
                 Chỉ Trắc nghiệm ({omrCount})
@@ -267,8 +278,8 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
                 type="button"
                 data-testid="qbank-export-modal-scope-written-btn"
                 onClick={() => { setPartScope('written'); setIncludeOmrSheet(false); }}
-                className={`h-9 px-2.5 rounded-lg border text-xs font-bold cursor-pointer ${
-                  partScope === 'written' ? 'bg-white border-[#008689] text-[#006d70] ring-1 ring-[#008689]' : 'bg-white/70 border-slate-200 text-slate-600 hover:bg-white'
+                className={`h-9 px-2.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                  partScope === 'written' ? 'bg-white border-amber-600 text-amber-800 ring-1 ring-amber-600' : 'bg-white/70 border-slate-200 text-slate-600 hover:bg-white'
                 }`}
               >
                 Chỉ Tự luận ({writtenCount})
@@ -343,13 +354,10 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
         <Button variant="secondary" size="md" data-testid="qbank-export-modal-cancel-btn" onClick={onClose}>
           Hủy
         </Button>
-        <Button
-          variant="primary"
-          size="md"
+        <button
+          type="button"
           data-testid="qbank-export-modal-confirm-btn"
           disabled={isExporting || selectedCodes.length === 0}
-          isLoading={isExporting}
-          leftIcon={<Check className="w-3.5 h-3.5" />}
           onClick={() =>
             onConfirm({
               action,
@@ -362,9 +370,11 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
               partScope,
             })
           }
+          className={`h-9 px-4 rounded-xl text-white text-xs font-bold shadow-sm inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer ${meta.accent}`}
         >
-          {isExporting ? 'Đang xử lý...' : `${meta.confirmLabel} (${selectedCodes.length} mã)`}
-        </Button>
+          <Check className="w-3.5 h-3.5" />
+          <span>{isExporting ? 'Đang xử lý...' : `${meta.confirmLabel} (${selectedCodes.length} mã)`}</span>
+        </button>
       </div>
     </AccessibleModal>
   );

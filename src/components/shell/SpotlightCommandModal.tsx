@@ -43,7 +43,7 @@ export const SpotlightCommandModal: React.FC<SpotlightCommandModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       ariaLabel="Tìm kiếm nhanh chức năng hệ thống"
-      zIndexClass="z-critical"
+      zIndexClass="z-[270]"
       overlayClassName="items-start pt-16 sm:pt-24 bg-slate-900/55"
       panelClassName="max-w-2xl w-full bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[75vh]"
     >
@@ -141,8 +141,15 @@ export const SpotlightCommandModal: React.FC<SpotlightCommandModalProps> = ({
                     <p className="text-xs text-slate-500 truncate mt-0.5">{cmd.description}</p>
                   </div>
                 </div>
-                <div className={`p-1.5 rounded-xl shrink-0 ${isSelected ? 'bg-[#008689] text-white' : 'text-slate-300'}`}>
-                  <CornerDownLeft className="w-3.5 h-3.5" />
+                <div className="flex items-center gap-2 shrink-0">
+                  {cmd.categoryLabel && (
+                    <span className="hidden sm:inline-block px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 font-mono text-[10px]">
+                      {cmd.categoryLabel}
+                    </span>
+                  )}
+                  <div className={`p-1.5 rounded-xl shrink-0 ${isSelected ? 'bg-teal-600 text-white' : 'text-slate-300'}`}>
+                    <CornerDownLeft className="w-3.5 h-3.5" />
+                  </div>
                 </div>
               </div>
             );
@@ -153,9 +160,12 @@ export const SpotlightCommandModal: React.FC<SpotlightCommandModalProps> = ({
       <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
         <span>QuizGen AI Spotlight • {commands.length} kết quả</span>
         <span className="flex items-center gap-1.5">
+          <span>Dùng</span>
           <kbd className="px-1.5 py-0.5 bg-white border border-slate-200 rounded font-mono text-xs">↑</kbd>
           <kbd className="px-1.5 py-0.5 bg-white border border-slate-200 rounded font-mono text-xs">↓</kbd>
+          <span>để chọn,</span>
           <kbd className="px-1.5 py-0.5 bg-white border border-slate-200 rounded font-mono text-xs">Enter</kbd>
+          <span>để mở</span>
         </span>
       </div>
     </AccessibleModal>,

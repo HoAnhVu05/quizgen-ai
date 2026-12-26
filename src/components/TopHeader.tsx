@@ -105,8 +105,8 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           : undefined
       }
       className={`sticky top-0 ${
-        showAdminHeader ? 'h-[68px]' : 'h-14'
-      } bg-white border-b border-slate-200 px-3 sm:px-5 flex items-center justify-between z-sticky shrink-0 select-none gap-2 sm:gap-3 shadow-sm w-full max-w-full overflow-x-hidden`}
+        showAdminHeader ? 'h-[72px]' : 'h-16'
+      } bg-white border-b border-[#E5EDF5] px-2.5 sm:px-5 lg:px-6 flex items-center justify-between z-30 shrink-0 select-none gap-2 sm:gap-3 shadow-sm w-full max-w-full overflow-x-hidden`}
     >
       <div className="flex items-center space-x-2 sm:space-x-3 min-w-0 shrink">
         {onToggleMobileMenu && (
@@ -120,26 +120,26 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           >
             <Menu className="w-5 h-5" />
             {Boolean(unreadQGroupCount && unreadQGroupCount > 0 && currentScreen !== 'qgroup') && (
-              <span className="absolute top-1 right-1 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white" />
+              <span className="absolute top-1 right-1 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white animate-pulse" />
             )}
           </button>
         )}
         <div
-          className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border ${
-            showAdminHeader ? 'bg-teal-50 text-[#008689] border-teal-200' : screenMeta.iconStyle
+          className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center shrink-0 border ${
+            showAdminHeader ? 'bg-[#E4F7F7] text-[#008F95] border-[#B2E5E7]' : screenMeta.iconStyle
           }`}
         >
           <ScreenIcon className="w-4 h-4" />
         </div>
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h2 className="text-xs sm:text-sm font-bold truncate leading-snug text-slate-900">
+            <h2 className={`text-xs sm:text-sm font-bold truncate leading-snug ${showAdminHeader ? 'text-[#142B45]' : 'text-slate-800'}`}>
               <span className="hidden xl:inline">{screenMeta.label}</span>
               <span className="xl:hidden">{screenMeta.shortLabel}</span>
             </h2>
             {activeThemeId !== 'default' && (
               <span
-                className="hidden xl:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border shrink-0"
+                className="hidden xl:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0"
                 style={{
                   backgroundColor: `${currentTheme.colors.primary}15`,
                   borderColor: `${currentTheme.colors.primary}40`,
@@ -151,7 +151,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             )}
           </div>
           {showAdminHeader && (
-            <p className="text-xs text-slate-500 hidden lg:block leading-none mt-0.5">
+            <p className="text-[11px] text-[#91A2B8] hidden lg:block leading-none mt-0.5">
               QuizGen AI — Admin Portal
             </p>
           )}
@@ -164,7 +164,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             type="button"
             data-testid="topheader-search-desktop-btn"
             onClick={() => setIsSearchOpen(true)}
-            className="hidden xl:flex items-center gap-2 pl-3 pr-2 h-8 rounded-xl bg-slate-100 hover:bg-slate-200/70 border border-slate-200 text-xs text-slate-600 transition-colors cursor-pointer w-52 2xl:w-64 justify-between"
+            className="hidden xl:flex items-center gap-2 pl-3 pr-2 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200/70 border border-slate-200 text-xs text-slate-600 transition-colors cursor-pointer w-52 2xl:w-64 justify-between"
             title="Tìm kiếm chức năng hệ thống (Ctrl + K)"
           >
             <span className="flex items-center gap-2 min-w-0">

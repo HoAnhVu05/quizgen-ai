@@ -64,13 +64,22 @@ export const roleLabelOf = (role: UserRole): string =>
 export function consumeStartupUrlParams(normalizeAscii: (raw: string, maxLen: number) => string): { kind: 'study' | 'qgroup'; code: string } | null {
   try {
     const url = new URL(window.location.href);
+    let mutated = false;
+    const openStudy = (url.searchParams.get('openStudyGroup') || '').trim();
+    if (openStudy) {
+      sessionStorage.setItem('quizgen_pending_study_group_id', openStudy);
+      url.searchParams.delete('openStudyGroup');
+      url.searchParams.delete('openAssignment');
+      mutated = true;
+    }
     const rawDoc = url.searchParams.get('openDoc');
     if (rawDoc) {
       const clean = normalizeAscii(rawDoc.trim(), 128);
       if (clean) sessionStorage.setItem('quizgen_pending_open_doc_id', clean);
       url.searchParams.delete('openDoc');
-      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+      mutated = true;
     }
+    if (mutated) window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
     const joinStudy = url.searchParams.get('joinStudyGroup');
     const joinQ = url.searchParams.get('joinGroup');
     if (joinStudy || joinQ) {
@@ -78,4 +87,46 @@ export function consumeStartupUrlParams(normalizeAscii: (raw: string, maxLen: nu
     }
   } catch {}
   return null;
+}
+
+export function syncUpdatedProfileToLocalCaches(updatedUser: UserProfile, serializedUser: string): void {
+  try {
+    let localMatchesEmail = false;
+    const existingLocalRaw = localStorage.getItem('quizgen_user');
+    if (existingLocalRaw) {
+      const existingLocal = JSON.parse(existingLocalRaw);
+      localMatchesEmail = String(existingLocal?.email || '').trim().toLowerCase() === String(updatedUser.email || '').trim().toLowerCase();
+    }
+    if (localMatchesEmail || (localStorage.getItem('quizgen_remember_me') === 'true' && sessionStorage.getItem('quizgen_remember_me') !== 'false')) {
+      localStorage.setItem('quizgen_user', serializedUser);
+    }
+    if (!updatedUser.email) return;
+    const rawProfiles = localStorage.getItem('quizgen_google_profiles') || '{}';
+    const parsedProfiles = JSON.parse(rawProfiles);
+    const profiles = parsedProfiles && typeof parsedProfiles === 'object' && !Array.isArray(parsedProfiles) ? parsedProfiles : {};
+    const emailKey = sanitizeProfileText(updatedUser.email.toLowerCase(), 160);
+    if (!emailKey) return;
+    profiles[emailKey] = {
+      fullName: updatedUser.fullName, academicTitle: updatedUser.academicTitle || '', staffId: updatedUser.staffId || '',
+      academicPosition: updatedUser.academicPosition || '', department: updatedUser.department || '', faculty: updatedUser.faculty || '',
+      university: updatedUser.university || '', phoneNumber: updatedUser.phoneNumber || '', officeRoom: updatedUser.officeRoom || '',
+      primarySubjects: updatedUser.primarySubjects || '', researchInterests: updatedUser.researchInterests || '',
+      bio: updatedUser.bio || '', avatarUrl: updatedUser.avatarUrl || '',
+    };
+    localStorage.setItem('quizgen_google_profiles', JSON.stringify(profiles));
+  } catch {}
+}
+
+export function buildProfileChangeParts(prev: UserProfile, next: UserProfile, isAvatarChanged: boolean): string[] {
+  const parts: string[] = [];
+  if (next.fullName !== prev.fullName || (next.academicTitle || '') !== (prev.academicTitle || '')) {
+    parts.push(`họ tên (${next.academicTitle ? next.academicTitle + ' ' : ''}${next.fullName})`);
+  }
+  if ((next.staffId || '') !== (prev.staffId || '')) parts.push('mã giảng viên');
+  if ((next.phoneNumber || '') !== (prev.phoneNumber || '')) parts.push('số điện thoại');
+  if ((next.officeRoom || '') !== (prev.officeRoom || '')) parts.push('phòng làm việc');
+  if ((next.faculty || '') !== (prev.faculty || '') || (next.department || '') !== (prev.department || '')) parts.push('khoa / bộ môn');
+  if ((next.primarySubjects || '') !== (prev.primarySubjects || '') || (next.researchInterests || '') !== (prev.researchInterests || '') || (next.bio || '') !== (prev.bio || '')) parts.push('thông tin giảng dạy & nghiên cứu');
+  if (isAvatarChanged) parts.push(next.avatarUrl ? 'ảnh đại diện' : 'ảnh mặc định');
+  return parts;
 }

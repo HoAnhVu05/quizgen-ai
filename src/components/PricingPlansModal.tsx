@@ -31,6 +31,8 @@ interface PricingPlansModalProps {
   isMaintenanceMode?: boolean;
   onSelectOrder: (order: OrderData) => void;
   onShowToast: (type: 'success' | 'info' | 'warning' | 'error', title: string, message: string) => void;
+  initialPlanCode?: string;
+  initialVoucherCode?: string;
 }
 
 export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
@@ -40,7 +42,9 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
   subscriptionInfo,
   isMaintenanceMode = false,
   onSelectOrder,
-  onShowToast
+  onShowToast,
+  initialPlanCode,
+  initialVoucherCode,
 }) => {
   const [plans, setPlans] = useState<Array<SubscriptionPlan & { max_upload_mb?: number; upload_burst_2m?: number; upload_hourly?: number }>>([]);
   const [isCreatingOrder, setIsCreatingOrder] = useState<boolean>(false);
@@ -59,9 +63,11 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setVoucherError(null);
+      if (initialPlanCode && initialPlanCode.trim()) setSelectedPlanCode(initialPlanCode.trim().toUpperCase());
+      if (initialVoucherCode && initialVoucherCode.trim()) setVoucherInput(initialVoucherCode.trim().toUpperCase());
       void loadPlans();
     }
-  }, [isOpen]);
+  }, [isOpen, initialPlanCode, initialVoucherCode]);
 
   useEffect(() => {
     const handleQuantaPricingEvent = (e: Event) => {

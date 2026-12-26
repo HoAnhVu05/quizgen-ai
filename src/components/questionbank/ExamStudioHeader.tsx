@@ -13,7 +13,6 @@ import {
   Save,
   ScanLine,
   Send,
-  Settings2,
 } from 'lucide-react';
 import { SavedExamItem } from './types';
 import { Button } from '../common/Button';
@@ -54,12 +53,6 @@ interface ExamStudioHeaderProps {
 
 export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = (props) => {
   const {
-    universityName,
-    subjectName,
-    examTitle,
-    onExamTitleChange,
-    availableCodes,
-    examDuration,
     savedExams,
     onOpenExamHistory,
     targetQuestionsCount,
@@ -74,10 +67,10 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = (props) => {
     onViewModeChange,
     availableCodesCount,
     filteredQuestionsCount,
+    examDuration,
   } = props;
 
   const [durationInput, setDurationInput] = useState<string>(String(examDuration || 60));
-  const [isMetaOpen, setIsMetaOpen] = useState(false);
   const [openMenu, setOpenMenu] = useState<'save' | 'export' | null>(null);
   const menuHostRef = useRef<HTMLDivElement>(null);
 
@@ -94,7 +87,6 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = (props) => {
     const onEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setOpenMenu(null);
-        setIsMetaOpen(false);
       }
     };
     document.addEventListener('mousedown', onOutside);
@@ -105,47 +97,26 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = (props) => {
     };
   }, []);
 
-  const shortUniv = (universityName || 'Trường').replace(/^TRƯỜNG\s+/i, '').slice(0, 18);
-  const metaSummary = `${shortUniv} · ${subjectName || 'Môn học'} · ${examDuration} phút · ${availableCodes.length} mã đề`;
-
   return (
     <div
       data-testid="qbank-studio-header"
-      className="bg-white rounded-2xl border border-slate-200 px-4 py-3 shadow-sm no-print"
+      className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-4 no-print"
     >
-      {/* Document Studio 1-row Header: Title + Metadata Pill | 3 Clean Hierarchical Buttons */}
+      {/* Top Row: Step 4 Studio Title + KEPT 3-Button Action Cluster with A11y */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5 min-w-0 flex-1">
-          <input
-            type="text"
-            aria-label="Tiêu đề đề thi"
-            data-testid="qbank-header-inline-title-input"
-            value={examTitle}
-            onChange={(e) => onExamTitleChange(e.target.value)}
-            placeholder="ĐỀ THI KẾT THÚC HỌC PHẦN"
-            className="min-w-[200px] max-w-md flex-1 h-9 px-2.5 -ml-2.5 rounded-xl bg-transparent hover:bg-slate-50 focus:bg-white border border-transparent focus:border-[#008689] text-sm font-bold text-slate-900 outline-none truncate"
-          />
-
-          <button
-            type="button"
-            data-testid="qbank-header-metadata-popover-btn"
-            onClick={() => setIsMetaOpen((v) => !v)}
-            className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-full border text-xs font-medium transition-colors cursor-pointer shrink-0 ${
-              isMetaOpen
-                ? 'bg-teal-50 border-[#008689] text-[#006d70]'
-                : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-600'
-            }`}
-            title="Chỉnh sửa trường, khoa, môn, thời lượng và tên các mã đề"
-          >
-            <Settings2 className="w-3.5 h-3.5 text-[#008689] shrink-0" />
-            <span className="truncate max-w-[260px]">{metaSummary}</span>
-            <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isMetaOpen ? 'rotate-180' : ''}`} />
-          </button>
+        <div className="space-y-1 min-w-0">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold uppercase tracking-wider bg-purple-50 text-purple-700 border border-purple-200 shadow-sm">
+            <FileSpreadsheet className="w-3.5 h-3.5 text-purple-600" />
+            <span>Bước 4/4 • Ngân Hàng &amp; Xuất Bản Đề Thi</span>
+          </div>
+          <h2 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight truncate">
+            {props.examTitle || 'ĐỀ THI KẾT THÚC HỌC PHẦN'}
+          </h2>
         </div>
 
-        {/* EXACTLY 3 Clean Hierarchical Buttons (No Rainbow!) */}
+        {/* KEPT from Wave 1: EXACTLY 3 Clean Hierarchical Buttons with A11y */}
         <div ref={menuHostRef} className="flex flex-wrap items-center gap-2 shrink-0">
-          {/* 1. Secondary: Kho Đề */}
+          {/* 1. Secondary: Kho Đề Đã Sinh */}
           <Button
             variant="secondary"
             size="md"
@@ -153,7 +124,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = (props) => {
             onClick={onOpenExamHistory}
             leftIcon={<FolderOpen className="w-4 h-4 text-slate-600" />}
           >
-            Kho Đề{savedExams.length > 0 ? ` (${savedExams.length})` : ''}
+            Kho Đề Đã Sinh{savedExams.length > 0 ? ` (${savedExams.length})` : ''}
           </Button>
 
           {/* 2. Secondary Dropdown: Lưu / Giao lớp */}
@@ -163,6 +134,8 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = (props) => {
                 variant="secondary"
                 size="md"
                 data-testid="qbank-header-save-assign-menu-btn"
+                aria-expanded={openMenu === 'save'}
+                aria-haspopup="menu"
                 disabled={isSavingExam}
                 isLoading={isSavingExam}
                 onClick={() => setOpenMenu((m) => (m === 'save' ? null : 'save'))}
@@ -174,11 +147,14 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = (props) => {
               {openMenu === 'save' && (
                 <div
                   data-testid="qbank-save-assign-menu"
+                  role="menu"
+                  aria-label="Lưu và giao đề thi"
                   className="absolute right-0 mt-1.5 w-52 rounded-xl bg-white border border-slate-200 shadow-lg p-1.5 z-popover space-y-0.5"
                 >
                   {onSaveExam && (
                     <button
                       data-testid="qbank-header-save-exam-btn"
+                      role="menuitem"
                       type="button"
                       disabled={isSavingExam || targetQuestionsCount === 0}
                       onClick={() => {
@@ -194,6 +170,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = (props) => {
                   {onAssignToGroup && (
                     <button
                       data-testid="qbank-header-assign-group-btn"
+                      role="menuitem"
                       type="button"
                       disabled={isSavingExam || targetQuestionsCount === 0}
                       onClick={() => {
@@ -217,6 +194,8 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = (props) => {
               variant="primary"
               size="md"
               data-testid="qbank-header-export-menu-btn"
+              aria-expanded={openMenu === 'export'}
+              aria-haspopup="menu"
               disabled={isExporting !== null}
               isLoading={isExporting !== null}
               onClick={() => setOpenMenu((m) => (m === 'export' ? null : 'export'))}
@@ -228,10 +207,13 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = (props) => {
             {openMenu === 'export' && (
               <div
                 data-testid="qbank-export-menu"
+                role="menu"
+                aria-label="Xuất bản và in đề thi"
                 className="absolute right-0 mt-1.5 w-60 rounded-xl bg-white border border-slate-200 shadow-lg p-1.5 z-popover space-y-0.5"
               >
                 <button
                   data-testid="qbank-header-export-docx-btn"
+                  role="menuitem"
                   type="button"
                   disabled={isExporting !== null || targetQuestionsCount === 0}
                   onClick={() => {
@@ -245,6 +227,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = (props) => {
                 </button>
                 <button
                   data-testid="qbank-header-export-pdf-btn"
+                  role="menuitem"
                   type="button"
                   disabled={isExporting !== null || targetQuestionsCount === 0}
                   onClick={() => {
@@ -259,6 +242,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = (props) => {
                 {onExportOmr && (
                   <button
                     data-testid="qbank-header-export-omr-btn"
+                    role="menuitem"
                     type="button"
                     disabled={isExporting !== null || targetQuestionsCount === 0}
                     onClick={() => {
@@ -271,9 +255,10 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = (props) => {
                     <span>Tải Phiếu tô OMR</span>
                   </button>
                 )}
-                <div className="my-1 border-t border-slate-100" />
+                <div className="my-1 border-t border-slate-100" role="separator" />
                 <button
                   data-testid="qbank-header-download-key-btn"
+                  role="menuitem"
                   type="button"
                   disabled={targetQuestionsCount === 0}
                   onClick={() => {
@@ -287,6 +272,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = (props) => {
                 </button>
                 <button
                   data-testid="qbank-header-export-qti-btn"
+                  role="menuitem"
                   type="button"
                   disabled={isExporting !== null || targetQuestionsCount === 0}
                   title={targetQuestionsCount === 0 ? 'Chưa có câu hỏi để xuất gói LMS' : undefined}
@@ -305,10 +291,8 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = (props) => {
         </div>
       </div>
 
-      {/* Expandable Metadata Popover Panel (preserves all C7 unified duration + code controls) */}
+      {/* Inline Metadata Panel (always visible per KT-1 II.9) */}
       <ExamMetadataPopover
-        isOpen={isMetaOpen}
-        onClose={() => setIsMetaOpen(false)}
         universityName={props.universityName}
         onUniversityNameChange={props.onUniversityNameChange}
         facultyName={props.facultyName}
@@ -329,14 +313,18 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = (props) => {
         onReshuffleCodes={props.onReshuffleCodes}
       />
 
-      {/* 4 View Tabs */}
-      <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center bg-slate-100 p-1 rounded-xl border border-slate-200 max-w-full gap-0.5">
+      {/* Chế độ hiển thị & đối soát: 4 View Tabs */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-1">
+        <span className="text-xs text-slate-500 font-medium">
+          Chế độ hiển thị &amp; đối soát:
+        </span>
+
+        <div className="flex flex-wrap items-center bg-slate-100 p-1 rounded-xl border border-slate-200 max-w-full">
           {[
-            { id: 'preview_paper', label: 'Tờ Đề A4 & OMR', icon: Eye },
-            { id: 'answer_key', label: `Đáp Án (${availableCodesCount} Mã)`, icon: KeyRound },
-            { id: 'question_list', label: `Câu Hỏi (${filteredQuestionsCount})`, icon: ListChecks },
-            { id: 'analytics', label: 'Ma Trận Bloom', icon: BarChart3 },
+            { id: 'preview_paper', label: 'Xem Tờ Đề Thi A4 & OMR', icon: Eye },
+            { id: 'answer_key', label: `Bảng Đáp Án (${availableCodesCount} Mã Đề)`, icon: KeyRound },
+            { id: 'question_list', label: `Kho Câu Hỏi (${filteredQuestionsCount})`, icon: ListChecks },
+            { id: 'analytics', label: 'Ma Trận & Chuẩn Bloom', icon: BarChart3 },
           ].map((tab) => {
             const Icon = tab.icon;
             const isAct = viewMode === tab.id;
@@ -346,21 +334,18 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = (props) => {
                 key={tab.id}
                 type="button"
                 onClick={() => onViewModeChange(tab.id as typeof viewMode)}
-                className={`flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   isAct
-                    ? 'bg-white text-[#006d70] shadow-sm'
+                    ? 'bg-white text-purple-700 shadow-sm'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <Icon className={`w-3.5 h-3.5 ${isAct ? 'text-[#008689]' : 'text-slate-500'}`} />
+                <Icon className={`w-3.5 h-3.5 ${isAct ? 'text-purple-600' : 'text-slate-500'}`} />
                 <span>{tab.label}</span>
               </button>
             );
           })}
         </div>
-        <span className="text-xs text-slate-500 hidden sm:inline">
-          Tổng câu trong đề: <strong className="text-slate-800">{targetQuestionsCount}</strong>
-        </span>
       </div>
     </div>
   );

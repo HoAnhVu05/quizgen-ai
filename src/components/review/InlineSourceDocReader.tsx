@@ -31,11 +31,7 @@ export const InlineSourceDocReader: React.FC<InlineSourceDocReaderProps> = ({
   onToggleFullscreen,
 }) => {
   const isPdf = useMemo(() => (docName || '').toLowerCase().endsWith('.pdf'), [docName]);
-  const [readerTab, setReaderTab] = useState<'pdf' | 'text'>(() => {
-    if (!isPdf) return 'text';
-    if (typeof window !== 'undefined' && window.innerWidth < 768) return 'text';
-    return 'pdf';
-  });
+  const [readerTab, setReaderTab] = useState<'pdf' | 'text'>(() => (isPdf ? 'pdf' : 'text'));
   const [pageInput, setPageInput] = useState<string>(String(initialPage || 1));
   const [activePdfPage, setActivePdfPage] = useState<number>(initialPage || 1);
   const [pageJumpNonce, setPageJumpNonce] = useState<number>(0);
@@ -255,24 +251,6 @@ export const InlineSourceDocReader: React.FC<InlineSourceDocReaderProps> = ({
             {isFullscreen ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
             <span>{isFullscreen ? 'Thu nhỏ (Esc)' : 'Toàn màn hình'}</span>
           </button>
-          {isPdf && (
-            <button
-              data-testid="review-reader-open-newtab-btn"
-              type="button"
-              onClick={() => {
-                if (pdfBlobUrl) {
-                  window.open(`${pdfBlobUrl}#page=${activePdfPage}`, '_blank', 'noopener,noreferrer');
-                } else {
-                  onOpenFullModal();
-                }
-              }}
-              className="px-2.5 py-1 rounded-lg border border-teal-200 bg-teal-50 hover:bg-teal-100 text-xs font-semibold text-[#006d70] cursor-pointer inline-flex items-center gap-1 transition-colors"
-              title="Mở tệp PDF gốc trong tab mới để đọc trên điện thoại hoặc màn hình riêng"
-            >
-              <FileText className="w-3 h-3" />
-              <span>Mở tab mới</span>
-            </button>
-          )}
         </div>
       </div>
 

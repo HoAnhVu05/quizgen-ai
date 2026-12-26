@@ -68,7 +68,7 @@ export const SupportTicketCard: React.FC<{
 
   return (
     <div
-      className="my-3 p-3.5 bg-slate-50 border border-slate-200 rounded-2xl shadow-sm text-slate-800 space-y-2.5"
+      className="my-3 p-3.5 bg-gradient-to-br from-amber-50 to-orange-50 border border-amber-200/90 rounded-2xl shadow-sm text-slate-800 space-y-2.5"
       onPaste={(e) => {
         if (e.clipboardData.files?.length) {
           e.preventDefault();
@@ -76,39 +76,39 @@ export const SupportTicketCard: React.FC<{
         }
       }}
     >
-      <div className="flex items-center justify-between pb-2 border-b border-slate-200/80">
+      <div className="flex items-center justify-between pb-2 border-b border-amber-200/70">
         <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-amber-100 text-amber-800 border border-amber-200 flex items-center justify-center shrink-0">
+          <div className="w-7 h-7 rounded-lg bg-amber-500 text-white flex items-center justify-center shrink-0">
             <LifeBuoy className="w-4 h-4" />
           </div>
           <div>
             <h4 className="text-xs font-bold text-slate-900 tracking-tight">Phiếu Hỗ Trợ Kỹ Thuật &amp; Đối Soát</h4>
-            <span className="text-xs text-slate-600">Quanta lập phiếu ưu tiên</span>
+            <span className="text-[11px] text-amber-800">Quanta Butler lập phiếu ưu tiên</span>
           </div>
         </div>
-        <span className="px-2 py-0.5 bg-teal-50 text-[#008689] border border-teal-200 rounded-full text-xs font-bold">
+        <span className="px-2 py-0.5 bg-amber-200/70 text-amber-900 rounded-full text-[10px] font-bold">
           {data.category === 'payment' ? 'Thanh toán' : 'Sự cố'}
         </span>
       </div>
 
       <div className="space-y-2 text-xs">
         {!isSent ? (
-          <div className="bg-white p-2.5 rounded-xl border border-slate-200 space-y-2">
+          <div className="bg-white p-2.5 rounded-xl border border-amber-200/70 space-y-2">
             <input
               data-testid="markdown-ticket-title-input"
               type="text"
               value={editableTitle}
               onChange={(e) => setEditableTitle(e.target.value)}
               placeholder="Tiêu đề sự cố / yêu cầu..."
-              className="w-full h-9 px-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-900 focus:outline-none focus:border-[#008689]"
+              className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-900 focus:outline-none focus:border-amber-500"
             />
             <textarea
               data-testid="markdown-ticket-desc-input"
-              rows={3}
+              rows={4}
               value={editableDesc}
               onChange={(e) => setEditableDesc(e.target.value)}
               placeholder="Mô tả chi tiết lỗi hoặc nội dung cần hỗ trợ..."
-              className="w-full min-h-[88px] p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs leading-relaxed text-slate-700 focus:outline-none focus:border-[#008689] break-words whitespace-pre-wrap resize-y"
+              className="w-full min-h-[110px] p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs leading-relaxed text-slate-700 focus:outline-none focus:border-amber-500 break-words whitespace-pre-wrap resize-y"
             />
             <input
               data-testid="markdown-ticket-note-input"
@@ -116,7 +116,7 @@ export const SupportTicketCard: React.FC<{
               placeholder="Mã giao dịch / ghi chú thêm (không bắt buộc)..."
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              className="w-full h-9 px-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs placeholder:text-slate-500 focus:outline-none focus:border-[#008689] text-slate-800"
+              className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs placeholder:text-slate-400 focus:outline-none focus:border-amber-500 text-slate-800"
             />
             <div>
               <input
@@ -136,6 +136,7 @@ export const SupportTicketCard: React.FC<{
                   {previews.map((item, idx) => (
                     <div key={item.id} className="relative rounded-lg overflow-hidden border border-slate-200 aspect-video">
                       <img src={item.url} alt={item.name} className="w-full h-full object-cover" />
+                      <span className="absolute bottom-0.5 left-0.5 px-1 py-0.5 bg-black/60 text-white text-[9px] rounded">{item.size}</span>
                       <button
                         type="button"
                         data-testid={`markdown-ticket-remove-file-btn-${idx}`}
@@ -153,9 +154,9 @@ export const SupportTicketCard: React.FC<{
                 type="button"
                 data-testid="markdown-ticket-attach-btn"
                 onClick={() => fileInputRef.current?.click()}
-                className="w-full h-9 px-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-dashed border-slate-300 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                className="w-full py-1.5 px-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-dashed border-amber-300 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <Paperclip className="w-3.5 h-3.5 text-[#008689]" />
+                <Paperclip className="w-3.5 h-3.5 text-amber-600" />
                 <span>{previews.length > 0 ? `Đã chọn ${previews.length} ảnh (Thêm)` : 'Đính kèm ảnh lỗi / biên lai (Ctrl+V)'}</span>
               </button>
             </div>
@@ -166,7 +167,7 @@ export const SupportTicketCard: React.FC<{
                 data-testid="markdown-ticket-submit-btn"
                 onClick={() => void handleSend()}
                 disabled={isSubmitting || (!editableTitle.trim() && !editableDesc.trim())}
-                className="flex-1 h-9 px-3 bg-[#008689] hover:bg-[#006d70] text-white font-bold text-xs rounded-xl shadow-sm transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
+                className="flex-1 py-2 px-3 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-xl shadow-sm transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>{isSubmitting ? 'Đang gửi...' : 'Gửi Ticket Đến Ban Quản Trị'}</span>
@@ -175,9 +176,9 @@ export const SupportTicketCard: React.FC<{
                 href={SUPPORT_CONFIG.zaloUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="h-9 px-3 bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 rounded-xl text-xs font-bold flex items-center gap-1 shrink-0"
+                className="py-2 px-3 bg-white hover:bg-amber-50 border border-amber-200 text-amber-900 rounded-xl text-xs font-bold flex items-center gap-1 shrink-0"
               >
-                <PhoneCall className="w-3.5 h-3.5 text-[#008689]" />
+                <PhoneCall className="w-3.5 h-3.5 text-amber-600" />
                 <span>Zalo</span>
               </a>
             </div>
@@ -269,9 +270,9 @@ export const SupportTicketCard: React.FC<{
               type="button"
               data-testid="markdown-ticket-add-attach-btn"
               onClick={() => fileInputRef.current?.click()}
-              className="w-full h-9 px-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-dashed border-slate-300 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+              className="w-full py-1.5 px-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-dashed border-amber-300 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <Paperclip className="w-3.5 h-3.5 text-[#008689]" />
+              <Paperclip className="w-3.5 h-3.5 text-amber-600" />
               <span>{previews.length > 0 ? `Đã chọn ${previews.length} ảnh (Thêm)` : 'Chọn ảnh / biên lai (Ctrl+V)'}</span>
             </button>
             <button
@@ -279,7 +280,7 @@ export const SupportTicketCard: React.FC<{
               data-testid="markdown-ticket-update-btn"
               onClick={() => void handleSend()}
               disabled={isSubmitting || (files.length === 0 && !note.trim())}
-              className="w-full h-9 px-3 bg-[#008689] hover:bg-[#006d70] text-white font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
+              className="w-full py-2 px-3 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
             >
               {isSubmitting ? 'Đang cập nhật...' : 'Cập nhật bổ sung vào Phiếu'}
             </button>

@@ -14,7 +14,7 @@ export const BlueprintSummaryCard: React.FC<BlueprintSummaryCardProps> = ({
   blueprintTotal,
   onOpenBlueprintModal,
 }) => (
-  <div className="p-3.5 rounded-xl bg-teal-50/40 border border-teal-200 space-y-2.5">
+  <div className="p-3.5 rounded-xl bg-purple-50/40 border border-purple-200 space-y-2.5">
     <div className="flex items-center justify-between gap-2 flex-wrap">
       <div>
         <div className="text-xs font-bold text-slate-900">
@@ -29,7 +29,7 @@ export const BlueprintSummaryCard: React.FC<BlueprintSummaryCardProps> = ({
           data-testid="aigen-config-blueprint-btn"
           type="button"
           onClick={onOpenBlueprintModal}
-          className="h-9 px-3 rounded-xl bg-[#008689] hover:bg-[#006d70] text-white text-xs font-bold shadow-sm transition-colors flex items-center gap-1.5 cursor-pointer"
+          className="h-9 px-3 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-sm transition-colors flex items-center gap-1.5 cursor-pointer"
         >
           <Sparkles className="w-3.5 h-3.5" />
           <span>Chỉnh cấu trúc đề</span>
@@ -46,7 +46,7 @@ export const BlueprintSummaryCard: React.FC<BlueprintSummaryCardProps> = ({
         return (
           <div
             key={sec.id || sIdx}
-            className="px-3 py-2 rounded-lg bg-white border border-teal-100 flex items-center justify-between gap-2 text-xs"
+            className="px-3 py-2 rounded-lg bg-white border border-purple-100 flex items-center justify-between gap-2 text-xs"
           >
             <div className="min-w-0">
               <div className="font-bold text-slate-800 truncate">{sec.title}</div>
@@ -56,13 +56,13 @@ export const BlueprintSummaryCard: React.FC<BlueprintSummaryCardProps> = ({
                   {modeMeta.badgeLabel}
                 </span>
                 {hasOverride && (
-                  <span className="px-1.5 py-0.5 rounded bg-teal-50 text-[#008689] border border-teal-200 font-semibold text-xs">
+                  <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200 font-semibold text-xs">
                     Bloom riêng: {(sec.bloomDistribution as any).nhanBiet}/{(sec.bloomDistribution as any).thongHieu}/{(sec.bloomDistribution as any).vanDung}/{(sec.bloomDistribution as any).phanTich}%
                   </span>
                 )}
               </div>
             </div>
-            <div className="text-right shrink-0 font-mono text-xs font-bold text-[#006d70]">
+            <div className="text-right shrink-0 font-mono text-xs font-bold text-purple-700">
               {sec.totalQuestions} câu • {(sec.totalQuestions * sec.scorePerQuestion).toFixed(2)}đ
             </div>
           </div>

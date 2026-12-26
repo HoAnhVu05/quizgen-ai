@@ -6,11 +6,13 @@ import { runCommand } from '../services/quantaCommandRegistry';
 import { clearUserAvatarSync, saveUserAvatarSync } from '../utils/avatarHelper';
 import { sendOfflinePresence } from './usePresenceHeartbeat';
 import {
+  buildProfileChangeParts,
   getInitialAuthSession,
   INACTIVITY_TIMEOUT_MS,
   roleLabelOf,
   sanitizeAvatarUri,
   sanitizeProfileText,
+  syncUpdatedProfileToLocalCaches,
 } from './authSessionHelpers';
 
 export { getInitialAuthSession };
@@ -200,15 +202,36 @@ export function useAuthSession({
         const serverName = data.full_name || data.fullName || latestUser.fullName;
         const serverTitle = data.academic_title ?? data.academicTitle ?? latestUser.academicTitle ?? '';
         if (serverTier !== (latestUser.planTier || 'FREE').toUpperCase() || serverRole !== latestUser.role || serverAv !== (latestUser.avatarUrl || '') || serverName !== latestUser.fullName || serverTitle !== (latestUser.academicTitle || '')) {
+          const prevTier = (latestUser.planTier || 'FREE').toUpperCase();
           const updated: UserProfile = { ...latestUser, role: serverRole, roleLabel: roleLabelOf(serverRole), planTier: serverTier, avatarUrl: serverAv, fullName: serverName, academicTitle: serverTitle };
           currentUserRef.current = updated; setCurrentUser(updated); persistUser(updated);
+          if (updated.email && serverAv !== (latestUser.avatarUrl || '')) {
+            if (serverAv) saveUserAvatarSync(updated.email, serverAv); else clearUserAvatarSync(updated.email);
+          }
           if (serverRole !== latestUser.role) {
             if (serverRole === 'student') { setStudentTab('overview'); setCurrentScreen('dashboard'); }
             else if (serverRole === 'admin') setCurrentScreen('admin_portal');
             else if (currentScreenRef.current === 'admin_portal') setCurrentScreen('dashboard');
             onShowToast('info', 'Thay đổi phân quyền', `Vai trò của bạn đã được chuyển sang: ${updated.roleLabel}.`);
           }
-          if (serverTier !== (latestUser.planTier || 'FREE').toUpperCase()) void fetchSubscription(updated.id);
+          const notifiedKey = `quizgen_notified_tier_${updated.id}`;
+          if (serverTier !== prevTier) {
+            void fetchSubscription(updated.id);
+            const lastNotified = (localStorage.getItem(notifiedKey) || '').toUpperCase();
+            if (lastNotified !== serverTier) {
+              localStorage.setItem(notifiedKey, serverTier);
+              if (serverTier === 'FREE' && prevTier !== 'FREE') {
+                onShowToast('warning', 'Thu hồi gói dịch vụ', 'Gói dịch vụ của bạn đã được điều chỉnh về Gói Trải Nghiệm (Free).');
+              } else if (serverTier !== 'FREE' && lastNotified !== '') {
+                onShowToast('success', 'Cập nhật gói dịch vụ', `Tài khoản của bạn đã được nâng cấp lên gói: ${serverTier}.`);
+              }
+            }
+          } else if (!localStorage.getItem(notifiedKey)) {
+            localStorage.setItem(notifiedKey, serverTier);
+          }
+        } else {
+          const notifiedKey = `quizgen_notified_tier_${latestUser.id}`;
+          if (!localStorage.getItem(notifiedKey)) localStorage.setItem(notifiedKey, serverTier);
         }
       } catch {}
     };
@@ -241,6 +264,26 @@ export function useAuthSession({
       unbindExpired();
     };
   }, [forceLockOut, onShowToast, onOpenPricing, onTokenQuotaExceeded]);
+
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== 'quizgen_role_sync' || !e.newValue) return;
+      try {
+        const s = JSON.parse(e.newValue);
+        const cur = currentUserRef.current;
+        if (!cur || (s.userId !== cur.id && (!s.email || s.email.toLowerCase() !== cur.email.toLowerCase()))) return;
+        const newRole = s.newRole as UserRole;
+        const updated: UserProfile = { ...cur, role: newRole, roleLabel: roleLabelOf(newRole) };
+        currentUserRef.current = updated; setCurrentUser(updated);
+        localStorage.setItem('quizgen_user', JSON.stringify(updated));
+        if (newRole === 'student') { setStudentTab('overview'); setCurrentScreen('dashboard'); onShowToast('info', 'Thay đổi phân quyền', 'Tài khoản của bạn đã được chuyển sang trang Học sinh / Sinh viên.'); }
+        else if (newRole !== 'admin' && currentScreenRef.current === 'admin_portal') { setCurrentScreen('dashboard'); onShowToast('info', 'Thay đổi phân quyền', `Vai trò của bạn đã được cập nhật thành: ${updated.roleLabel}.`); }
+        else if (newRole === 'admin' && currentScreenRef.current !== 'admin_portal') { setCurrentScreen('admin_portal'); onShowToast('info', 'Cấp quyền Quản trị viên', 'Tài khoản của bạn đã được nâng lên Quản trị viên (Admin).'); }
+      } catch {}
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [onShowToast, setCurrentScreen, setStudentTab]);
 
   useEffect(() => {
     if (isAuthenticated && currentUser && currentUser.role !== 'admin' && currentScreen === 'admin_portal') setCurrentScreen('dashboard');
@@ -324,7 +367,9 @@ export function useAuthSession({
       bio: updates.bio !== undefined ? sanitizeProfileText(updates.bio, 500) : currentUser.bio,
       avatarUrl: nextAvatar,
     };
+    const isAvatarChanged = nextAvatar !== sanitizeAvatarUri(currentUser.avatarUrl);
     setCurrentUser(updatedUser); persistUser(updatedUser);
+    syncUpdatedProfileToLocalCaches(updatedUser, serializeSafeStorageObject(updatedUser as unknown as Record<string, unknown>));
     if (updatedUser.email) {
       if (nextAvatar) saveUserAvatarSync(updatedUser.email, nextAvatar); else clearUserAvatarSync(updatedUser.email);
       try {
@@ -343,7 +388,12 @@ export function useAuthSession({
         }
       } catch {}
     }
-    onShowToast('success', 'Đã cập nhật hồ sơ', 'Thông tin hồ sơ đã được đồng bộ an toàn.');
+    const changedParts = buildProfileChangeParts(currentUser, updatedUser, isAvatarChanged);
+    onShowToast(
+      'success',
+      isAvatarChanged ? 'Đã cập nhật ảnh đại diện & hồ sơ' : 'Đã cập nhật hồ sơ',
+      changedParts.length > 0 ? `Đã lưu đồng bộ: ${changedParts.join(', ')}.` : 'Thông tin hồ sơ giảng viên đã được đồng bộ an toàn.'
+    );
   };
 
   const handleRoleSwitch = (newRole: UserRole) => {

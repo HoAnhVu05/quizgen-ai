@@ -4,7 +4,6 @@ import apiClient, { API_BASE } from '../../services/apiClient';
 import { runCommand } from '../../services/quantaCommandRegistry';
 import { TextbookFile } from '../../types';
 import { downloadFileSafely } from '../../utils/fileDownloadHelper';
-import { AccessibleModal } from '../common/AccessibleModal';
 import { BookLineageVersionCard, BookVersionNode } from './BookLineageVersionCard';
 
 export type { BookVersionNode };
@@ -233,14 +232,15 @@ export const BookLineageModal: React.FC<BookLineageModalProps> = ({
   };
 
   return (
-    <AccessibleModal
-      isOpen={Boolean(book)}
-      onClose={onClose}
-      title="Đời Sách & Các Phiên Bản Độc Lập"
-      zIndexClass="z-50"
-      dataTestId="textbook-lineage-modal"
-      panelClassName="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-2xl w-full max-h-[86vh] flex flex-col overflow-hidden"
+    <div
+      data-testid="textbook-lineage-modal"
+      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4"
+      onClick={onClose}
     >
+      <div
+        className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-2xl w-full max-h-[86vh] flex flex-col overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
       <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-9 h-9 rounded-xl bg-teal-50 text-[#008689] flex items-center justify-center shrink-0">
@@ -333,7 +333,7 @@ export const BookLineageModal: React.FC<BookLineageModalProps> = ({
                 data-testid="textbook-lineage-upload-btn"
                 disabled={uploadingNew}
                 onClick={() => fileRef.current?.click()}
-                className="shrink-0 h-9 px-3.5 rounded-xl bg-[#008689] hover:bg-[#006d70] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-60"
+                className="shrink-0 h-9 px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-60"
               >
                 {uploadingNew ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
                 <span>Nạp bản mới v{nextVersionNumber}</span>
@@ -342,6 +342,7 @@ export const BookLineageModal: React.FC<BookLineageModalProps> = ({
           </div>
         )}
       </div>
-    </AccessibleModal>
+      </div>
+    </div>
   );
 };

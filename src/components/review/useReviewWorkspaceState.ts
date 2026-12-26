@@ -68,7 +68,8 @@ export function useReviewWorkspaceState({
   const activeQuestion =
     filteredQuestions.find((q) => q.id === selectedId) ||
     filteredQuestions[0] ||
-    undefined;
+    questions.find((q) => q.id === selectedId) ||
+    questions[0];
 
   useEffect(() => {
     const cid = activeQuestion?.sourceChunkId?.trim();
@@ -166,7 +167,8 @@ export function useReviewWorkspaceState({
     const isLastPending = status === 'approved' && activeQuestion.status === 'pending' && questions.filter((q) => q.id !== activeQuestion.id && q.status === 'pending').length === 0;
     onUpdateQuestion({ ...activeQuestion, status });
     if (isLastPending) {
-      onShowToast('success', 'Hoàn tất kiểm duyệt câu cuối cùng', 'Toàn bộ câu hỏi đã được chốt. Nhấn "Duyệt nhanh & Sang Bước 4" khi sẵn sàng xuất đề.');
+      onShowToast('success', 'Hoàn tất kiểm duyệt câu cuối cùng', 'Toàn bộ câu hỏi đã được chốt. Đang chuyển sang Bước 4 để xuất đề.');
+      onNavigate('bank');
       return;
     }
     if (status === 'approved') onShowToast('success', 'Đã chốt câu hỏi vào Ngân hàng Đề', `Câu hỏi thuộc "${activeQuestion.chapter}" đã sẵn sàng để đóng gói đề thi.`);
@@ -178,7 +180,7 @@ export function useReviewWorkspaceState({
       const nextPending = filteredQuestions.find((q) => q.id !== activeQuestion.id && q.status === 'pending');
       if (nextPending) setSelectedId(nextPending.id);
     }
-  }, [activeQuestion, filteredQuestions, questions, onUpdateQuestion, onShowToast]);
+  }, [activeQuestion, filteredQuestions, questions, onUpdateQuestion, onShowToast, onNavigate]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {

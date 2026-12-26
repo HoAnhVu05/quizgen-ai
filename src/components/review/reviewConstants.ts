@@ -58,9 +58,10 @@ export interface GenAuditState {
 export function getReviewStatusBadgeMeta(status: QuestionStatus) {
   switch (status) {
     case 'approved':
-      return { label: 'Đã chốt', className: 'bg-teal-50 text-[#006d70] border-teal-200', kind: 'approved' as const };
+    case 'locked_for_exam':
+      return { label: 'Đã chốt vào Đề thi', className: 'bg-emerald-50 text-emerald-700 border-emerald-200', kind: 'approved' as const };
     case 'rejected':
-      return { label: 'Đã loại', className: 'bg-rose-50 text-rose-700 border-rose-200', kind: 'rejected' as const };
+      return { label: 'Đã loại bỏ', className: 'bg-rose-50 text-rose-700 border-rose-200', kind: 'rejected' as const };
     default:
       return { label: 'Chờ kiểm tra', className: 'bg-amber-50 text-amber-800 border-amber-200', kind: 'pending' as const };
   }

@@ -406,6 +406,64 @@
 }
 
 /* Unified Print Stylesheet - Only print exam paper, hide all UI chrome */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 15mm 15mm 15mm 15mm;
+  }
+
+  html, body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+  }
+
+  body:not(.quizgen-printing-exam) * {
+    visibility: hidden !important;
+  }
+
+  body:not(.quizgen-printing-exam) #printable-exam-paper,
+  body:not(.quizgen-printing-exam) #printable-exam-paper * {
+    visibility: visible !important;
+  }
+
+  body:not(.quizgen-printing-exam) #printable-exam-paper {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+  }
+
+  .no-print,
+  .no-print * {
+    display: none !important;
+    visibility: hidden !important;
+  }
+
+  .exam-question-item {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .exam-question-item.exam-question-flow {
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+  }
+
+  .exam-q-stem {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    break-after: avoid !important;
+    page-break-after: avoid !important;
+  }
+}
 /* ====================================================================
  * KATEX HIGH-DEFINITION MATH & PHYSICS RENDERING STYLES
  * ==================================================================== */

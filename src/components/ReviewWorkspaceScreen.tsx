@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { BookOpen, CheckSquare, FileCheck, Layers, Sparkles, Zap } from 'lucide-react';
 import { Question, ScreenId, UserProfile } from '../types';
 import apiClient from '../services/apiClient';
@@ -53,8 +53,10 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
     onShowToast,
   });
 
-  isEditingRef.current = edit.isEditing;
-  setIsEditingProxyRef.current = edit.setIsEditing;
+  useEffect(() => {
+    isEditingRef.current = edit.isEditing;
+    setIsEditingProxyRef.current = edit.setIsEditing;
+  }, [edit.isEditing, edit.setIsEditing]);
 
   useQuantaStateObserver('step3_review', () => ({
     totalQuestions: questions.length,
@@ -90,11 +92,11 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
     return (
       <div className="flex-1 overflow-y-auto p-6 flex items-center justify-center">
         <div className="bg-white rounded-2xl border border-slate-200 p-8 sm:p-10 text-center shadow-sm max-w-lg w-full space-y-5">
-          <div className="w-14 h-14 rounded-2xl bg-teal-50 border border-teal-200 text-[#008689] flex items-center justify-center mx-auto shadow-sm">
+          <div className="w-14 h-14 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mx-auto shadow-sm">
             <CheckSquare className="w-7 h-7" />
           </div>
           <div className="space-y-2">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-teal-50 text-[#006d70] border border-teal-200">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
               Bước 3/4 • Đối soát &amp; Biên tập Đề
             </div>
             <h3 className="text-base sm:text-lg font-bold text-slate-900">Chưa có câu hỏi nào trong phiên làm việc</h3>
@@ -153,17 +155,16 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
       <div
         className={
           ws.isFullscreenSplit
-            ? 'fixed inset-0 z-modal w-screen h-screen bg-slate-100 p-2.5 sm:p-3 grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch overflow-hidden'
+            ? 'fixed inset-0 z-[48] w-screen h-screen bg-slate-100 p-2.5 sm:p-3 grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch overflow-hidden'
             : 'grid grid-cols-1 lg:grid-cols-12 gap-5 items-start'
         }
       >
         <ReviewQuestionListPane
           filteredQuestions={ws.filteredQuestions}
-          totalQuestionsCount={questions.length}
           activeQuestionId={ws.activeQuestion?.id}
-          isHidden={ws.isFullscreenSplit || ws.isDocSplitExpanded}
+          isFullscreenSplit={ws.isFullscreenSplit}
+          isDocSplitExpanded={ws.isDocSplitExpanded}
           onSelectQuestion={ws.setSelectedId}
-          onResetFilters={ws.resetFilters}
         />
 
         {ws.activeQuestion && (

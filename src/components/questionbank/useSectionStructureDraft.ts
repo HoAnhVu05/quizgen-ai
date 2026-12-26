@@ -6,19 +6,19 @@ import {
   resolveQuestionAnswerMode,
 } from '../../utils/examPartitionUtils';
 import {
+  computeExamPointsSummary,
   convertQuestionType,
   createBlankQuestion,
   getAvailableAnswerModesForType,
 } from '../../utils/questionConversionUtils';
 
+export { computeExamPointsSummary };
+
 function getDefaultSectionTitle(q: Question, std: ExamStandardMode): string {
   const mode = resolveQuestionAnswerMode(q, std);
-  if (q.questionType === 'ESSAY') return 'PHẦN TỰ LUẬN';
-  if (q.questionType === 'TRUE_FALSE_GROUP') return 'PHẦN TRẮC NGHIỆM ĐÚNG/SAI';
-  if (q.questionType === 'SHORT_ANSWER') return mode === 'OMR_2025' ? 'PHẦN TRẢ LỜI NGẮN (OMR)' : 'PHẦN TRẢ LỜI NGẮN';
-  if (q.questionType === 'MATCHING') return 'PHẦN GHÉP ĐÔI';
-  if (q.questionType === 'GROUP_PASSAGE') return 'PHẦN ĐỌC HIỂU';
-  return 'PHẦN TRẮC NGHIỆM KHÁCH QUAN';
+  if (mode === 'WRITTEN') return 'CÂU HỎI TỰ LUẬN & LÀM TRÊN GIẤY';
+  if (mode === 'OMR_2025') return 'CÂU HỎI CHUẨN BỘ GD&ĐT 2025';
+  return 'CÂU HỎI TRẮC NGHIỆM KHÁCH QUAN';
 }
 
 export interface SectionGroup {
@@ -28,38 +28,19 @@ export interface SectionGroup {
 }
 
 export function distribute10Points<T extends { points?: number }>(items: T[]): T[] {
-  if (!Array.isArray(items) || items.length === 0) return [];
+  if (!Array.isArray(items) || items.length === 0) return items;
   if (items.length === 1) return [{ ...items[0], points: 10 }];
   const base = Math.round((10 / items.length) * 100) / 100;
   const last = Math.round((10 - base * (items.length - 1)) * 100) / 100;
   return items.map((q, idx) => ({
     ...q,
-    points: idx === items.length - 1 ? last : base,
+    points: idx === items.length - 1 ? Math.max(0.01, last) : base,
   }));
 }
 
 export function getSectionGroupKey(q: Question): string {
   const t = (q.sectionTitle || '').trim();
-  if (t) return t;
-  return `__AUTO_${q.questionType || 'SINGLE_CHOICE'}`;
-}
-
-export function computeExamPointsSummary(questions: Question[]): {
-  totalPoints: number;
-  hasExplicitPoints: boolean;
-} {
-  let sum = 0;
-  let explicit = false;
-  for (const q of questions) {
-    if (typeof q.points === 'number' && Number.isFinite(q.points) && q.points > 0) {
-      sum += q.points;
-      explicit = true;
-    }
-  }
-  return {
-    totalPoints: Math.round(sum * 100) / 100,
-    hasExplicitPoints: explicit,
-  };
+  return t || '__EMPTY_SECTION__';
 }
 
 interface UseSectionStructureDraftParams {

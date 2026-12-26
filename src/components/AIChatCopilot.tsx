@@ -16,8 +16,6 @@ import { ModuleMaintenanceNotice } from './common/ModuleMaintenanceNotice';
 
 export type { ChatAttachment } from './copilot/types';
 
-const DOCKED_STORAGE_KEY = 'quizgen_copilot_docked';
-
 export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
   currentScreen,
   currentUser,
@@ -35,13 +33,6 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
     () => typeof document !== 'undefined' && document.body.dataset.sebExamActive === 'true'
   );
   const [isWide, setIsWide] = useState(false);
-  const [isDocked, setIsDocked] = useState<boolean>(() => {
-    try {
-      return typeof window !== 'undefined' && localStorage.getItem(DOCKED_STORAGE_KEY) === 'true';
-    } catch {
-      return false;
-    }
-  });
   const [dodgeSide, setDodgeSide] = useState<'left' | 'right' | null>(null);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [showMemoryPanel, setShowMemoryPanel] = useState(false);
@@ -74,25 +65,6 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
       (panelRef.current as HTMLDivElement & { inert: boolean }).inert = !isOpen;
     }
   }, [isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented) {
-        setIsOpen(false);
-      }
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [isOpen]);
-
-  const handleToggleDocked = useCallback(() => {
-    setIsDocked((prev) => {
-      const next = !prev;
-      try { localStorage.setItem(DOCKED_STORAGE_KEY, String(next)); } catch {}
-      return next;
-    });
-  }, []);
 
   useEffect(() => {
     const onDodgePanel = () => {
@@ -202,14 +174,6 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
     return () => window.removeEventListener('quizgen:seb-exam-state', onSebState);
   }, []);
 
-  const panelPositionClasses = isDocked
-    ? effectiveSide === 'left'
-      ? 'sm:w-[420px] sm:top-0 sm:bottom-0 sm:left-0 sm:right-auto sm:h-screen sm:max-h-screen sm:rounded-none sm:border-r sm:border-l-0 origin-left'
-      : 'sm:w-[420px] sm:top-0 sm:bottom-0 sm:right-0 sm:left-auto sm:h-screen sm:max-h-screen sm:rounded-none sm:border-l sm:border-r-0 origin-right'
-    : `sm:bottom-6 h-[540px] max-h-[82vh] sm:max-h-[85vh] ${isWide ? 'sm:w-[540px]' : 'sm:w-96'} ${
-        effectiveSide === 'left' ? 'sm:left-6 sm:right-auto origin-bottom-left' : 'sm:right-6 sm:left-auto origin-bottom-right'
-      }`;
-
   return (
     <>
       {!sebExamActive && (
@@ -241,18 +205,19 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
           if (chatContainerRef.current) chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
           messagesEndRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
         }}
-        className={`fixed z-[260] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] inset-x-3 bottom-3 sm:inset-x-auto ${panelPositionClasses} ${
-          isOpen
-            ? 'scale-100 opacity-100 pointer-events-auto translate-y-0'
-            : isDocked
-              ? 'opacity-0 pointer-events-none sm:translate-x-full translate-y-4 sm:translate-y-0'
-              : 'scale-0 opacity-0 pointer-events-none translate-y-4'
+        className={`fixed z-[260] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] inset-x-3 bottom-3 sm:inset-x-auto sm:bottom-6 ${
+          isWide ? 'sm:w-[540px]' : 'sm:w-96'
+        } ${
+          effectiveSide === 'left'
+            ? 'sm:left-6 sm:right-auto origin-bottom-left'
+            : 'sm:right-6 sm:left-auto origin-bottom-right'
+        } h-[540px] max-h-[82vh] sm:max-h-[85vh] ${
+          isOpen ? 'scale-100 opacity-100 pointer-events-auto translate-y-0' : 'scale-0 opacity-0 pointer-events-none translate-y-4'
         }`}
       >
         <CopilotHeader
           screenLabel={screenLabel}
           isWide={isWide}
-          isDocked={isDocked}
           showMemoryPanel={showMemoryPanel}
           academicMemory={chat.academicMemory}
           isDraggingFile={isDraggingFile}
@@ -263,15 +228,7 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
             if (next) void chat.loadAcademicMemory();
           }}
           onResetMemory={() => void chat.handleResetAcademicMemory()}
-          onToggleWide={() => {
-            if (isDocked) {
-              handleToggleDocked();
-              setIsWide(true);
-            } else {
-              setIsWide((prev) => !prev);
-            }
-          }}
-          onToggleDocked={handleToggleDocked}
+          onToggleWide={() => setIsWide((prev) => !prev)}
           onClearHistory={() => void chat.handleClearHistory()}
           onClose={() => setIsOpen(false)}
           onDismissQuestion={(id) => setDismissedQuestionId(id)}

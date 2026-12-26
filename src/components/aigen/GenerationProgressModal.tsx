@@ -31,8 +31,8 @@ export const GenerationProgressModal: React.FC<GenerationProgressModalProps> = (
   );
 
   return (
-    <div data-testid="aigen-progress-modal" className="fixed inset-0 z-modal flex items-center justify-center backdrop-blur-sm bg-slate-900/50 p-4">
-      <div className="relative bg-white rounded-3xl p-7 sm:p-9 max-w-md w-full border border-slate-200 shadow-2xl overflow-hidden">
+    <div data-testid="aigen-progress-modal" className="fixed inset-0 z-50 flex items-center justify-center backdrop-blur-sm bg-slate-900/50 p-4">
+      <div className="relative bg-white rounded-3xl p-8 sm:p-10 max-w-md w-full border border-slate-200 shadow-2xl overflow-hidden">
         <div className="absolute top-0 left-0 right-0 h-1 shimmer-bar" />
 
         {generationError ? (
@@ -55,7 +55,7 @@ export const GenerationProgressModal: React.FC<GenerationProgressModalProps> = (
                 type="button"
                 data-testid="aigen-progress-retry-btn"
                 onClick={onRetry}
-                className="w-full h-10 rounded-xl font-bold text-xs text-white bg-[#008689] hover:bg-[#006d70] transition-colors flex items-center justify-center gap-2 shadow-sm cursor-pointer"
+                className="w-full py-2.5 rounded-xl font-bold text-xs text-white bg-gradient-to-r from-[#008689] to-[#1d999d] hover:brightness-105 transition-all flex items-center justify-center gap-2 shadow-md shadow-[#008689]/25 cursor-pointer"
               >
                 <RefreshCw className="w-4 h-4" />
                 Thử lại gọi mô hình AI
@@ -66,11 +66,8 @@ export const GenerationProgressModal: React.FC<GenerationProgressModalProps> = (
                   type="button"
                   data-testid="aigen-progress-fallback-btn"
                   onClick={onUseFallback}
-                  className="w-full h-10 px-3 rounded-xl font-bold text-xs text-amber-900 bg-amber-50 hover:bg-amber-100 transition-colors flex items-center justify-center gap-2 border border-amber-300 cursor-pointer"
+                  className="w-full py-2.5 px-3 rounded-xl font-semibold text-xs text-amber-800 bg-amber-50 hover:bg-amber-100 transition-colors flex items-center justify-center gap-2 border border-amber-200 cursor-pointer"
                 >
-                  <span className="px-1.5 py-0.5 rounded bg-rose-600 text-white text-xs font-extrabold leading-none">
-                    Dữ liệu Demo
-                  </span>
                   <span>Dùng bộ câu hỏi mẫu dự phòng</span>
                 </button>
               )}
@@ -138,6 +135,22 @@ export const GenerationProgressModal: React.FC<GenerationProgressModalProps> = (
                     >
                       {label}
                     </span>
+                    {isActive && (
+                      <div className="flex space-x-1 shrink-0">
+                        <span
+                          className="w-1.5 h-1.5 rounded-full bg-[#008689] animate-bounce"
+                          style={{ animationDelay: '0ms' }}
+                        />
+                        <span
+                          className="w-1.5 h-1.5 rounded-full bg-[#008689] animate-bounce"
+                          style={{ animationDelay: '150ms' }}
+                        />
+                        <span
+                          className="w-1.5 h-1.5 rounded-full bg-[#008689] animate-bounce"
+                          style={{ animationDelay: '300ms' }}
+                        />
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -145,15 +158,20 @@ export const GenerationProgressModal: React.FC<GenerationProgressModalProps> = (
 
             <div className="mt-5 w-full bg-slate-200 h-2 rounded-full overflow-hidden">
               <div
-                className="bg-[#008689] h-full rounded-full transition-all duration-500"
+                className="bg-gradient-to-r from-[#008689] to-[#1d999d] h-full rounded-full transition-all duration-500"
                 style={{ width: `${generationProgress}%` }}
               />
             </div>
 
-            <div className="flex items-center justify-between text-xs font-mono mt-2 text-slate-600">
-              <span className="truncate max-w-[240px]">{generationStep}</span>
+            <div className="flex items-center justify-between text-[11px] font-mono mt-2 text-slate-500">
+              <span className="truncate max-w-[200px]">{generationStep}</span>
               <span className="text-[#008689] font-bold shrink-0">{generationProgress}%</span>
             </div>
+
+            <p className="text-center text-[10px] text-teal-600/80 font-medium mt-3 flex items-center justify-center gap-1.5">
+              <Sparkles className="w-3 h-3 text-teal-600" />
+              Mô hình Quanta AI · Xử lý liên tục không ngắt quãng
+            </p>
 
             {onCancel && (
               <div className="mt-5 flex justify-center">

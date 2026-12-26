@@ -112,13 +112,13 @@ export const ThemeLuckyMoneyModal: React.FC<{
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm select-none">
+    <div className="fixed inset-0 z-[270] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm select-none">
       <div className="w-full max-w-sm rounded-3xl bg-gradient-to-b from-[#B82025] to-[#8F171C] border-2 border-[#E7B947] p-6 text-center text-white shadow-2xl relative overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         <button
           type="button"
           data-testid="theme-luckymoney-close-btn"
           onClick={onClose}
-          className="absolute top-3.5 right-3.5 text-white/80 hover:text-white p-1 rounded-full hover:bg-white/15 text-xs font-bold"
+          className="absolute top-3.5 right-3.5 text-white/80 hover:text-white p-1 rounded-full hover:bg-white/10 text-xs font-bold"
           title="Đóng lời chúc"
         >
           ✕
@@ -129,7 +129,7 @@ export const ThemeLuckyMoneyModal: React.FC<{
         </div>
 
         <span className="text-[11px] font-extrabold uppercase tracking-widest text-[#E7B947] bg-[#B82025]/80 px-3 py-1 rounded-full border border-[#E7B947]/40">
-          Khai Xuân Như Ý
+          Xuân Đinh Mùi 2027
         </span>
 
         <h3 className="text-xl font-black text-amber-100 mt-2.5">

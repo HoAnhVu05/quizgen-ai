@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Layers } from 'lucide-react';
 import {
   BloomRatioPct,
@@ -104,13 +104,15 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
   onResetBlueprint,
   onOpenBlueprintModal,
 }) => {
+  const [singleBloomInputMode, setSingleBloomInputMode] = useState<'slider' | 'percent'>('slider');
+  const [blueprintBloomInputMode, setBlueprintBloomInputMode] = useState<'slider' | 'percent'>('slider');
   const blueprintTotal = (blueprint?.sections || []).reduce((a, s) => a + (s.totalQuestions || 0), 0);
   const effectiveTotalQuestions = isCustomBlueprint && blueprintTotal > 0 ? blueprintTotal : totalQuestions;
   const aggregateBlueprintBloom = computeAggregateBlueprintBloom(blueprint?.sections || [], defaultBloomRatio);
   const activeBarCounts = isCustomBlueprint ? aggregateBlueprintBloom.counts : bloomDistribution;
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 pb-16 xl:pb-0">
+    <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
       <div className="xl:col-span-2 space-y-5">
         <ChapterSelectorCard
           selectedBook={selectedBook}
@@ -178,12 +180,12 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                 }}
                 className={`px-3 py-2.5 rounded-lg text-xs font-bold transition-colors text-left cursor-pointer ${
                   isCustomBlueprint
-                    ? 'bg-white text-[#008689] shadow-sm border border-[#008689]/30'
+                    ? 'bg-white text-purple-700 shadow-sm border border-purple-200'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 <div className="flex items-center gap-1.5">
-                  <Layers className="w-3.5 h-3.5 text-[#008689]" />
+                  <Layers className="w-3.5 h-3.5 text-purple-600" />
                   <span>Đề Đa phần (Blueprint 7 dạng)</span>
                 </div>
                 <div className="text-xs font-normal text-slate-500 mt-0.5">
@@ -196,6 +198,8 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
           {!isCustomBlueprint ? (
             <BloomRatioEditor
               mode="single"
+              inputMode={singleBloomInputMode}
+              onInputModeChange={setSingleBloomInputMode}
               bloomDistribution={bloomDistribution}
               onBloomDistributionChange={onBloomDistributionChange}
               totalQuestions={totalQuestions}
@@ -210,6 +214,8 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
               {onDefaultBloomRatioChange && (
                 <BloomRatioEditor
                   mode="blueprint"
+                  inputMode={blueprintBloomInputMode}
+                  onInputModeChange={setBlueprintBloomInputMode}
                   bloomDistribution={bloomDistribution}
                   onBloomDistributionChange={onBloomDistributionChange}
                   totalQuestions={totalQuestions}

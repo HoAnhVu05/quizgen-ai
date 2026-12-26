@@ -3,7 +3,7 @@ import { AlertTriangle } from 'lucide-react';
 import { Sidebar } from './components/Sidebar';
 import { TopHeader } from './components/TopHeader';
 import { AppScreenRouter, LazyHuddleCallModal } from './components/shell/AppScreenRouter';
-import { LockedAccountModal } from './components/shell/LockedAccountModal';
+import { LockedAccountModal } from './shell/LockedAccountModal';
 import { ToastContainer } from './components/ToastContainer';
 import { OrderData, ScreenId, ToastMessage } from './types';
 import type { InviteLinkTarget } from './components/qgroup/GroupInviteLinkModal';
@@ -127,18 +127,45 @@ const AppContent: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (auth.isAuthenticated) {
-      try { if (sessionStorage.getItem('quizgen_pending_open_doc_id')) setCurrentScreen('upload'); } catch {}
-    }
-  }, [auth.isAuthenticated]);
+    if (!auth.isAuthenticated) return;
+    try {
+      if (sessionStorage.getItem('quizgen_pending_open_doc_id')) setCurrentScreen('upload');
+      if (auth.currentUser?.role === 'student') {
+        const pendingGid = (sessionStorage.getItem('quizgen_pending_study_group_id') || '').trim();
+        if (pendingGid) {
+          setCurrentScreen('dashboard');
+          setStudentTab('groups');
+          window.setTimeout(() => {
+            window.dispatchEvent(new CustomEvent('quizgen:student-open-study-group', { detail: { groupId: pendingGid } }));
+          }, 80);
+        }
+      }
+    } catch {}
+  }, [auth.isAuthenticated, auth.currentUser?.role]);
 
-  useEffect(() => { try { sessionStorage.setItem('quizgen_active_screen', currentScreen); localStorage.setItem('quizgen_active_screen', currentScreen); } catch {} }, [currentScreen]);
+  useEffect(() => {
+    if ((currentScreen as string) === 'study_groups') { setCurrentScreen('qgroup'); return; }
+    try { sessionStorage.setItem('quizgen_active_screen', currentScreen); localStorage.setItem('quizgen_active_screen', currentScreen); } catch {}
+    if (auth.currentUser?.id) void auth.fetchSubscription(auth.currentUser.id);
+  }, [currentScreen, auth.currentUser?.id, auth.fetchSubscription]);
   useEffect(() => { try { sessionStorage.setItem('quizgen_admin_tab', adminTab); } catch {} }, [adminTab]);
 
   const luckyMoneyStorageKey = `quizgen_lucky_money_seen_${themeLastUpdated || '2027'}`;
   const [isLuckyMoneyOpen, setIsLuckyMoneyOpen] = useState(() => {
     try { return localStorage.getItem(luckyMoneyStorageKey) !== 'true'; } catch { return false; }
   });
+  const prevThemeForLuckyRef = useRef(activeThemeId);
+  useEffect(() => {
+    const prev = prevThemeForLuckyRef.current;
+    prevThemeForLuckyRef.current = activeThemeId;
+    if (activeThemeId !== 'spring') return;
+    if (prev !== 'spring') {
+      try { localStorage.removeItem('quizgen_lucky_money_seen_2027'); localStorage.removeItem(luckyMoneyStorageKey); } catch {}
+      setIsLuckyMoneyOpen(true);
+      return;
+    }
+    try { setIsLuckyMoneyOpen(localStorage.getItem(luckyMoneyStorageKey) !== 'true'); } catch {}
+  }, [activeThemeId, luckyMoneyStorageKey]);
 
   const pendingCount = ws.questions.filter((q) => q.status === 'pending' || q.status === 'submitted_to_hod').length;
   const approvedCount = ws.questions.filter((q) => q.status === 'approved' || q.status === 'locked_for_exam').length;
@@ -166,7 +193,7 @@ const AppContent: React.FC = () => {
   }
 
   return (
-    <div className="flex h-screen h-[100dvh] max-h-[100dvh] w-full max-w-full overflow-hidden fixed inset-0 bg-[#f7f9fb] text-slate-800 font-sans relative">
+    <div className="flex h-screen h-[100dvh] max-h-[100dvh] w-full max-w-full overflow-hidden fixed inset-0 bg-[#f7f9fb] text-slate-800 font-sans relative select-none">
       <ThemeParticleOverlay themeId={activeThemeId} particleType={currentTheme.particleType} showParticles={showParticles} onToggleParticles={toggleParticles} />
       <ToastContainer toasts={toasts} onDismiss={handleDismissToast} />
       <LockedAccountModal lockedAlert={auth.lockedAlert} onDismiss={() => auth.setLockedAlert(null)} />
@@ -212,7 +239,7 @@ const AppContent: React.FC = () => {
 
       {isProfileModalOpen && (
         <React.Suspense fallback={null}>
-          <UserProfileModal isOpen={isProfileModalOpen} onClose={() => setIsProfileModalOpen(false)} currentUser={auth.currentUser} onUpdateProfile={auth.handleUpdateUserProfile} onShowToast={handleShowToast} />
+          <UserProfileModal isOpen={isProfileModalOpen} initialTab={profile.profileInitialTab} onClose={() => { setIsProfileModalOpen(false); profile.setProfileInitialTab(undefined); }} currentUser={auth.currentUser} onUpdateProfile={auth.handleUpdateUserProfile} onShowToast={handleShowToast} />
         </React.Suspense>
       )}
 
@@ -242,7 +269,7 @@ const AppContent: React.FC = () => {
         {systemConfig.peak_exam_mode && (
           <div className="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs font-bold text-amber-800 flex items-center justify-center gap-2 shrink-0">
             <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-            <span>Chế độ Giờ Cao Điểm Khảo Thí đang kích hoạt — Ưu tiên AI Sinh đề &amp; Xuất bản Đề thi.</span>
+            <span>Chế độ Giờ Cao Điểm Khảo Thí (Peak Exam Mode) đang kích hoạt — Hệ thống ưu tiên tối đa tài nguyên cho AI Sinh đề &amp; Xuất bản Đề thi.</span>
           </div>
         )}
 
@@ -268,7 +295,7 @@ const AppContent: React.FC = () => {
         <TokenQuotaExceededModal info={tokenQuotaExceededInfo} onClose={() => setTokenQuotaExceededInfo(null)} onUpgrade={() => setIsPricingModalOpen(true)} />
         {isPricingModalOpen && (
           <React.Suspense fallback={null}>
-            <PricingPlansModal isOpen={isPricingModalOpen} onClose={() => setIsPricingModalOpen(false)} currentUser={auth.currentUser} subscriptionInfo={auth.subscriptionInfo} isMaintenanceMode={systemConfig.feature_flags.payments_enabled === false && auth.currentUser?.role !== 'admin'} onSelectOrder={setActivePaymentOrder} onShowToast={handleShowToast} />
+            <PricingPlansModal isOpen={isPricingModalOpen} initialPlanCode={profile.pricingInitialSpec.planCode} initialVoucherCode={profile.pricingInitialSpec.voucherCode} onClose={() => { setIsPricingModalOpen(false); profile.setPricingInitialSpec({}); }} currentUser={auth.currentUser} subscriptionInfo={auth.subscriptionInfo} isMaintenanceMode={systemConfig.feature_flags.payments_enabled === false && auth.currentUser?.role !== 'admin'} onSelectOrder={setActivePaymentOrder} onShowToast={handleShowToast} />
           </React.Suspense>
         )}
         {activePaymentOrder && (
@@ -312,7 +339,7 @@ const AppContent: React.FC = () => {
       )}
 
       {profile.pendingUnfriendTarget && (
-        <div data-testid="public-profile-unfriend-confirm-modal" className="fixed inset-0 z-critical flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+        <div data-testid="public-profile-unfriend-confirm-modal" className="fixed inset-0 z-[265] flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-sm w-full p-5 space-y-4">
             <h3 className="text-sm font-extrabold text-slate-900">Xác nhận hủy kết nối</h3>
             <p className="text-xs text-slate-600 leading-relaxed">Thầy/Cô có chắc chắn muốn hủy kết bạn với <strong>{profile.pendingUnfriendTarget.name}</strong>?</p>

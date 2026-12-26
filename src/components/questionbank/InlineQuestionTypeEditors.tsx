@@ -107,6 +107,12 @@ export const InlineQuestionTypeEditors: React.FC<InlineQuestionTypeEditorsProps>
         <div className="space-y-1">
           <label className="text-xs font-bold text-slate-700">Bài giải mẫu / Hướng dẫn chấm:</label>
           <textarea data-testid={`qbank-preview-edit-essay-sample-${q.id}-textarea`} rows={3} value={p.editSampleAnswer} onFocus={() => p.setActiveFocusField('sampleAnswer')} onChange={(e) => p.setEditSampleAnswer(e.target.value)} className="w-full p-2 text-xs border border-slate-300 rounded bg-white" />
+          {(p.editSampleAnswer.includes('$') || p.editSampleAnswer.includes('\\')) && (
+            <div className="px-2.5 py-1.5 rounded bg-slate-50 border border-slate-200 text-xs text-slate-700 flex items-start gap-1.5">
+              <span className="text-[10px] font-mono uppercase text-slate-500 font-semibold shrink-0">KaTeX:</span>
+              <div className="flex-1 overflow-x-auto"><MathRenderer content={p.editSampleAnswer} inline /></div>
+            </div>
+          )}
         </div>
         <div className="space-y-1.5 p-2.5 rounded-lg bg-slate-50 border border-slate-200">
           <div className="flex items-center justify-between">

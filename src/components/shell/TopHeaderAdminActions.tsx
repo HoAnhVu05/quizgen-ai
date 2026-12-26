@@ -25,12 +25,12 @@ export const TopHeaderAdminActions: React.FC<TopHeaderAdminActionsProps> = ({
         onNavigate?.('admin_portal');
         onAdminTabChange?.('secret_command');
       }}
-      className="flex items-center gap-1.5 h-8 px-2.5 rounded-full bg-zinc-900 hover:bg-zinc-800 text-zinc-100 border border-zinc-800 text-xs font-semibold shadow-sm transition-colors cursor-pointer"
+      className="flex items-center gap-1.5 py-1.5 px-2.5 rounded-full bg-zinc-900 hover:bg-zinc-800 text-zinc-100 border border-zinc-800 text-[11px] font-semibold shadow-sm transition-colors cursor-pointer"
       title="Mở giao diện chat trực tiếp với Antigravity Agent"
     >
       <Sparkles className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
       <span className="hidden sm:inline">Agent</span>
-      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
     </button>
 
     <button
@@ -40,10 +40,10 @@ export const TopHeaderAdminActions: React.FC<TopHeaderAdminActionsProps> = ({
         onNavigate?.('admin_portal');
         onAdminTabChange?.('tokens');
       }}
-      className="flex items-center gap-1.5 h-8 px-2.5 rounded-full bg-teal-50 hover:bg-teal-100 text-[#006d70] border border-teal-200 text-xs font-semibold shadow-sm transition-colors cursor-pointer"
+      className="flex items-center gap-1.5 py-1.5 px-2.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/90 text-[11px] font-semibold shadow-sm transition-colors cursor-pointer"
       title="Quản lý Token AI & định mức theo gói toàn hệ thống"
     >
-      <Cpu className="w-3.5 h-3.5 text-[#008689] shrink-0" />
+      <Cpu className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
       <span className="hidden sm:inline">Token hệ thống</span>
       <span className="sm:hidden">Token</span>
     </button>
@@ -55,11 +55,12 @@ export const TopHeaderAdminActions: React.FC<TopHeaderAdminActionsProps> = ({
         onNavigate?.('admin_portal');
         onAdminTabChange?.('services');
       }}
-      className="flex items-center gap-1.5 h-8 px-2.5 rounded-full bg-[#008689] hover:bg-[#006d70] text-white text-xs font-semibold shadow-sm transition-colors cursor-pointer"
+      className="flex items-center gap-1.5 py-1.5 px-2.5 rounded-full bg-[#008689] hover:bg-[#006d70] text-white text-[11px] font-semibold shadow-sm transition-colors cursor-pointer"
       title="Kiểm tra trạng thái sức khỏe các dịch vụ hệ thống"
     >
       <Activity className="w-3.5 h-3.5 text-white shrink-0" />
       <span className="hidden sm:inline">Sức khỏe</span>
+      <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-pulse shrink-0" />
     </button>
 
     <button
@@ -69,7 +70,7 @@ export const TopHeaderAdminActions: React.FC<TopHeaderAdminActionsProps> = ({
         onNavigate?.('admin_portal');
         onAdminTabChange?.('themes');
       }}
-      className="flex items-center gap-1.5 h-8 px-2.5 rounded-full bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold shadow-sm transition-colors cursor-pointer"
+      className="flex items-center gap-1.5 py-1.5 px-2.5 rounded-full bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-semibold shadow-sm transition-colors cursor-pointer"
       title={`Hiệu ứng & Giao diện hiện tại: ${themeName} — Nhấn để thay đổi`}
     >
       <Palette className="w-3.5 h-3.5 text-[#008689] shrink-0" />
@@ -81,7 +82,7 @@ export const TopHeaderAdminActions: React.FC<TopHeaderAdminActionsProps> = ({
         type="button"
         data-testid="topheader-admin-portal-back-btn"
         onClick={() => onNavigate('admin_portal')}
-        className="hidden sm:inline-flex items-center h-8 px-2.5 rounded-full text-xs font-semibold bg-slate-800 text-white hover:bg-slate-900 transition-colors whitespace-nowrap shadow-sm cursor-pointer"
+        className="hidden sm:inline-flex items-center py-1.5 px-2.5 rounded-full text-[11px] font-semibold bg-slate-800 text-white hover:bg-slate-900 transition-colors whitespace-nowrap shadow-sm cursor-pointer"
         title="Quay lại Cổng Quản trị Admin"
       >
         Cổng Admin
@@ -94,7 +95,7 @@ export const TopHeaderAdminActions: React.FC<TopHeaderAdminActionsProps> = ({
       type="button"
       data-testid="topheader-admin-profile-btn"
       onClick={onOpenProfileModal}
-      className="w-8 h-8 rounded-full bg-white border border-slate-200 hover:border-[#008689] hover:bg-teal-50/40 text-slate-600 hover:text-[#008689] transition-colors shadow-sm flex items-center justify-center cursor-pointer shrink-0"
+      className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white border border-slate-200 hover:border-[#008689] hover:bg-teal-50/40 text-slate-600 hover:text-[#008689] transition-colors shadow-sm flex items-center justify-center cursor-pointer shrink-0"
       title="Hồ sơ tài khoản Quản trị viên"
       aria-label="Hồ sơ tài khoản Quản trị viên"
     >

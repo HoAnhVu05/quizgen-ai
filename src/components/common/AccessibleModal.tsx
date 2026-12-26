@@ -22,6 +22,8 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(', ');
 
+const openModalStack: string[] = [];
+
 export const AccessibleModal: React.FC<AccessibleModalProps> = ({
   isOpen,
   onClose,
@@ -34,17 +36,25 @@ export const AccessibleModal: React.FC<AccessibleModalProps> = ({
   dataTestId,
   children,
 }) => {
+  const modalId = useId();
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!isOpen) return;
+    openModalStack.push(modalId);
     previousFocusRef.current = document.activeElement as HTMLElement | null;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
     const focusTimer = window.setTimeout(() => {
+      if (openModalStack[openModalStack.length - 1] !== modalId) return;
       const panel = panelRef.current;
       if (!panel) return;
       const focusable = panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
@@ -56,9 +66,10 @@ export const AccessibleModal: React.FC<AccessibleModalProps> = ({
     }, 10);
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (openModalStack[openModalStack.length - 1] !== modalId) return;
       if (e.key === 'Escape' && !disableDismiss) {
         e.stopPropagation();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (e.key !== 'Tab') return;
@@ -81,12 +92,16 @@ export const AccessibleModal: React.FC<AccessibleModalProps> = ({
 
     window.addEventListener('keydown', onKeyDown);
     return () => {
+      const idx = openModalStack.lastIndexOf(modalId);
+      if (idx >= 0) openModalStack.splice(idx, 1);
       window.clearTimeout(focusTimer);
       window.removeEventListener('keydown', onKeyDown);
-      document.body.style.overflow = prevOverflow;
+      if (openModalStack.length === 0) {
+        document.body.style.overflow = prevOverflow;
+      }
       previousFocusRef.current?.focus?.();
     };
-  }, [isOpen, onClose, disableDismiss]);
+  }, [isOpen, disableDismiss, modalId]);
 
   if (!isOpen) return null;
 

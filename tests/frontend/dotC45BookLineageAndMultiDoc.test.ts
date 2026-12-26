@@ -546,11 +546,11 @@ describe('Đợt C4.5 — Book Lineage, Multi-Doc UX & Copilot Feedback', () => 
     expect(uploadScreen.indexOf('<BookLineageModal')).toBeLessThan(uploadScreen.indexOf('<DeleteTextbookModal'));
     expect(uploadScreen.indexOf('<BookLineageModal')).toBeLessThan(uploadScreen.indexOf('<TextbookOcrConfirmModal'));
 
-    expect(read('src/components/textbook/BookLineageModal.tsx')).toContain('zIndexClass="z-50"');
+    expect(read('src/components/textbook/BookLineageModal.tsx')).toContain('fixed inset-0 z-50');
     expect(read('src/components/textbook/ShareEmailModal.tsx')).toContain('fixed inset-0 z-[65]');
     expect(read('src/components/textbook/InspectChunksModal.tsx')).toContain('fixed inset-0 z-[65]');
     expect(read('src/components/textbook/InspectChunksModal.tsx')).toContain('fixed inset-0 z-[75]');
-    expect(read('src/components/textbook/SmartDeduplicationModal.tsx')).toContain('zIndexClass="z-[65]"');
+    expect(read('src/components/textbook/SmartDeduplicationModal.tsx')).toContain('fixed inset-0 z-[65]');
     expect(read('src/components/textbook/TextbookOcrConfirmModal.tsx')).toContain('fixed inset-0 z-[65]');
     expect(read('src/components/textbook/DeleteTextbookModal.tsx')).toContain('fixed inset-0 z-[70]');
 

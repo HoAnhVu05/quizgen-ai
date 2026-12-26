@@ -94,6 +94,8 @@ export async function resolveSinglePersistedDocument(apiBase: string, candId: st
     if (!dJson?.id) return null;
     return {
       ...mapDoc(dJson, Boolean(dJson.isShared ?? dJson.is_shared)),
+      totalPages: Number(dJson.totalPages ?? dJson.total_pages ?? 0),
+      chaptersCount: Number(dJson.chaptersCount ?? dJson.chapters_count ?? 0),
       versionCount: Math.max(2, Number(dJson.versionCount ?? dJson.version_count ?? 2)),
       isActiveVersion: Boolean(dJson.isActiveVersion ?? dJson.is_active_version ?? false),
     };
@@ -136,17 +138,20 @@ export async function fetchPreflightStatsForBooks(
   };
 }
 
-export async function fetchChaptersForBook(apiBase: string, bookId: string): Promise<string[]> {
+export async function fetchChaptersForBook(
+  apiBase: string,
+  bookId: string
+): Promise<{ chapters: string[]; isFallback: boolean }> {
   try {
     let res = await apiClient.fetch(`${apiBase}/documents/documents/${bookId}`);
     if (!res.ok) res = await apiClient.fetch(`${apiBase}/documents/${bookId}`);
-    if (!res.ok) return ['Toàn bộ nội dung tài liệu'];
+    if (!res.ok) return { chapters: ['Toàn bộ nội dung tài liệu'], isFallback: true };
     const detail = await res.json();
     const rawChapters = Array.isArray(detail?.chapters) ? detail.chapters.filter(Boolean) : [];
     return rawChapters.length > 0
-      ? rawChapters.map((c: string) => normalizeVietnameseLegacyFont(c))
-      : ['Toàn bộ nội dung tài liệu'];
+      ? { chapters: rawChapters.map((c: string) => normalizeVietnameseLegacyFont(c)), isFallback: false }
+      : { chapters: ['Toàn bộ nội dung tài liệu'], isFallback: false };
   } catch {
-    return ['Toàn bộ nội dung tài liệu'];
+    return { chapters: ['Toàn bộ nội dung tài liệu'], isFallback: true };
   }
 }

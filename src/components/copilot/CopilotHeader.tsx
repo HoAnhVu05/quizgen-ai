@@ -3,8 +3,6 @@ import {
   Sparkles,
   Brain,
   Columns2,
-  PanelRight,
-  PictureInPicture2,
   SquarePen,
   SlidersHorizontal,
   X,
@@ -42,7 +40,6 @@ const RobotArmIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3
 interface CopilotHeaderProps {
   screenLabel: string;
   isWide: boolean;
-  isDocked?: boolean;
   showMemoryPanel: boolean;
   academicMemory: any;
   isDraggingFile: boolean;
@@ -50,7 +47,6 @@ interface CopilotHeaderProps {
   onToggleMemoryPanel: () => void;
   onResetMemory: () => void;
   onToggleWide: () => void;
-  onToggleDocked?: () => void;
   onClearHistory: () => void;
   onClose: () => void;
   onDismissQuestion: (id: string) => void;
@@ -59,7 +55,6 @@ interface CopilotHeaderProps {
 export const CopilotHeader: React.FC<CopilotHeaderProps> = ({
   screenLabel,
   isWide,
-  isDocked = false,
   showMemoryPanel,
   academicMemory,
   isDraggingFile,
@@ -67,7 +62,6 @@ export const CopilotHeader: React.FC<CopilotHeaderProps> = ({
   onToggleMemoryPanel,
   onResetMemory,
   onToggleWide,
-  onToggleDocked,
   onClearHistory,
   onClose,
   onDismissQuestion,
@@ -153,32 +147,17 @@ export const CopilotHeader: React.FC<CopilotHeaderProps> = ({
           <button
             type="button"
             data-testid="copilot-header-clear-btn"
-            onClick={onClearHistory}
+            onClick={(e) => { e.currentTarget.blur(); onClearHistory(); }}
             title="Bắt đầu cuộc trò chuyện mới"
             aria-label="Bắt đầu cuộc trò chuyện mới"
             className="p-1.5 rounded-lg hover:bg-white/10 text-white/85 hover:text-white transition-colors cursor-pointer"
           >
             <SquarePen className="w-3.5 h-3.5" />
           </button>
-          {onToggleDocked && (
-            <button
-              type="button"
-              data-testid="copilot-dock-toggle-btn"
-              onClick={onToggleDocked}
-              title={isDocked ? 'Chuyển sang cửa sổ nổi' : 'Ghim thành thanh bên'}
-              aria-label={isDocked ? 'Chuyển sang cửa sổ nổi' : 'Ghim thành thanh bên'}
-              aria-pressed={isDocked}
-              className={`hidden sm:inline-flex p-1.5 rounded-lg transition-colors cursor-pointer ${
-                isDocked ? 'bg-white/20 text-white' : 'hover:bg-white/10 text-white/85 hover:text-white'
-              }`}
-            >
-              {isDocked ? <PictureInPicture2 className="w-3.5 h-3.5" /> : <PanelRight className="w-3.5 h-3.5" />}
-            </button>
-          )}
           <button
             type="button"
             data-testid="copilot-header-wide-btn"
-            onClick={onToggleWide}
+            onClick={(e) => { e.currentTarget.blur(); onToggleWide(); }}
             title={isWide ? 'Thu gọn chiều ngang' : 'Mở rộng chiều ngang'}
             aria-label={isWide ? 'Thu gọn chiều ngang' : 'Mở rộng chiều ngang'}
             className="hidden sm:inline-flex p-1.5 rounded-lg hover:bg-white/10 text-white/85 hover:text-white transition-colors cursor-pointer"
@@ -189,7 +168,7 @@ export const CopilotHeader: React.FC<CopilotHeaderProps> = ({
             <button
               type="button"
               data-testid="copilot-header-options-btn"
-              onClick={() => setIsOptionsOpen((prev) => !prev)}
+              onClick={(e) => { e.currentTarget.blur(); setIsOptionsOpen((prev) => !prev); }}
               title="Tùy chọn Quanta"
               aria-label="Tùy chọn Quanta"
               aria-expanded={isOptionsOpen}
@@ -281,7 +260,7 @@ export const CopilotHeader: React.FC<CopilotHeaderProps> = ({
           <button
             type="button"
             data-testid="copilot-header-close-btn"
-            onClick={onClose}
+            onClick={(e) => { e.currentTarget.blur(); onClose(); }}
             title="Đóng cửa sổ"
             aria-label="Đóng cửa sổ"
             className="p-1.5 rounded-lg hover:bg-white/10 text-white/85 hover:text-white transition-colors cursor-pointer"

@@ -69,7 +69,7 @@ describe('Dot C7 — Pre-main polish & Diagram Studio re-edit', () => {
     }
   });
 
-  it('B: ExamStudioHeader + ExamMetadataPopover use responsive 2xl grid, unified duration input/select wrapper, and 3 clean studio buttons', () => {
+  it('B: ExamStudioHeader + ExamMetadataPopover use responsive 2xl grid, unified duration input/select wrapper, inline metadata, and 3 clean studio buttons', () => {
     const headerSrc = readRepoFile('src/components/questionbank/ExamStudioHeader.tsx');
     const metaSrc = readRepoFile('src/components/questionbank/ExamMetadataPopover.tsx');
     expect(metaSrc).toContain('2xl:grid-cols-[1.1fr_1fr_1fr_1.15fr_1.35fr_1.45fr]');
@@ -77,9 +77,14 @@ describe('Dot C7 — Pre-main polish & Diagram Studio re-edit', () => {
     expect(metaSrc).toContain('data-testid="qbank-header-duration-select"');
     expect(metaSrc).toContain('w-[68px] shrink-0');
     expect(metaSrc).toContain('border-l border-slate-200');
+    expect(metaSrc).not.toContain('qbank-metadata-popover-close-btn');
     expect(headerSrc).toContain('data-testid="qbank-header-saved-exams-btn"');
+    expect(headerSrc).toContain('Kho Đề Đã Sinh');
     expect(headerSrc).toContain('data-testid="qbank-header-save-assign-menu-btn"');
+    expect(headerSrc).toContain('Lưu / Giao lớp');
     expect(headerSrc).toContain('data-testid="qbank-header-export-menu-btn"');
+    expect(headerSrc).toContain('Xuất bản &amp; In đề');
+    expect(headerSrc).not.toContain('qbank-header-metadata-popover-btn');
   });
 
   it('C: Package C P0 fixes are wired cleanly across Review, Forum, Auth, Support, Admin, Student/SEB, Toast & App', () => {

@@ -83,7 +83,7 @@ export const TextbookUploadBanner: React.FC<TextbookUploadBannerProps> = ({
         >
           <AlertTriangle
             className={`w-4 h-4 shrink-0 mt-0.5 ${
-              uploadGuardStatus.isCooldownActive ? 'text-rose-600' : 'text-amber-700'
+              uploadGuardStatus.isCooldownActive ? 'text-rose-600' : 'text-amber-600'
             }`}
           />
           <div className="space-y-0.5">
@@ -92,7 +92,7 @@ export const TextbookUploadBanner: React.FC<TextbookUploadBannerProps> = ({
                 ? `Quyền tải tệp mới đang tạm khóa (${Math.max(1, Math.ceil((uploadGuardStatus.cooldownRemainingSeconds || 60) / 60))} phút)`
                 : 'Cảnh báo quy chuẩn tải tài liệu'}
             </p>
-            <p className="text-xs leading-relaxed opacity-90">
+            <p className="text-[11px] leading-relaxed opacity-90">
               Hệ thống ghi nhận {uploadGuardStatus.unresolvedViolations24h} tài liệu chưa đạt quy chuẩn trong 24h qua (Điểm vi phạm: {uploadGuardStatus.strikePoints24h}).
               Nếu bộ lọc nhận diện nhầm, Thầy/Cô có thể bấm <strong>Khiếu nại</strong> ngay ở tài liệu bên dưới để Quản trị viên kiểm tra lại mà không cần tải lại tệp.
             </p>
@@ -104,12 +104,12 @@ export const TextbookUploadBanner: React.FC<TextbookUploadBannerProps> = ({
         <div className="rounded-2xl p-5 border-2 border-dashed border-[#008689] bg-white shadow-sm space-y-4">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center space-x-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-teal-50 border border-teal-200 text-[#008689] flex items-center justify-center animate-pulse shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-[#e0f7fa] text-[#008689] flex items-center justify-center animate-pulse shrink-0">
                 <Sparkles className="w-5 h-5" />
               </div>
               <div className="min-w-0">
                 <h4 className="text-xs font-bold text-slate-900 truncate">{uploadProgressState.fileName}</h4>
-                <p className="text-xs text-slate-600 font-mono">
+                <p className="text-[11px] text-slate-500 font-mono">
                   {uploadProgressState.fileSize} • {uploadProgressState.stage}
                 </p>
               </div>
@@ -123,7 +123,7 @@ export const TextbookUploadBanner: React.FC<TextbookUploadBannerProps> = ({
                   type="button"
                   data-testid="textbook-upload-abort-btn"
                   onClick={onAbortUpload}
-                  className="h-9 px-3 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                  className="px-2.5 py-1 text-[11px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1.5"
                   title="Ngắt quá trình tải tệp lên máy chủ"
                 >
                   <XCircle className="w-3.5 h-3.5" />
@@ -170,47 +170,47 @@ export const TextbookUploadBanner: React.FC<TextbookUploadBannerProps> = ({
             }}
             className={`rounded-2xl py-6 px-5 text-center transition-all cursor-pointer border-2 border-dashed ${
               isDragging
-                ? 'border-[#008689] bg-teal-50/70'
+                ? 'border-[#008689] bg-[#e0f7fa]/50'
                 : activeDocsCount >= effectiveMaxDocs && effectiveMaxDocs < 999999
                 ? 'bg-rose-50/30 border-rose-200 hover:border-rose-400'
                 : 'bg-white border-slate-300 hover:border-[#008689]'
             }`}
           >
             <div className="flex flex-col items-center gap-2.5">
-              <div className="w-11 h-11 rounded-xl bg-teal-50 border border-teal-100 text-[#008689] flex items-center justify-center">
+              <div className="w-11 h-11 rounded-xl bg-[#e0f7fa] text-[#008689] flex items-center justify-center">
                 <UploadCloud className="w-5 h-5" />
               </div>
               <div className="space-y-1.5">
                 <p className="text-xs font-bold text-slate-800">
                   Kéo thả một hoặc nhiều tệp giáo trình vào đây, hoặc bấm để chọn tệp
                 </p>
-                <div className="flex flex-wrap items-center justify-center gap-1.5 text-xs text-slate-600">
-                  <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold font-mono text-xs">.PDF</span>
-                  <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold font-mono text-xs">.DOCX</span>
-                  <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold font-mono text-xs">.TXT</span>
+                <div className="flex flex-wrap items-center justify-center gap-1.5 text-[11px] text-slate-500">
+                  <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold font-mono text-[10px]">.PDF</span>
+                  <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold font-mono text-[10px]">.DOCX</span>
+                  <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold font-mono text-[10px]">.TXT</span>
                   <span className="text-slate-300">•</span>
                   <span>Tối đa {maxUploadMb}MB/tệp</span>
                   <span className="text-slate-300">•</span>
-                  <span>Nạp hàng loạt &amp; bảo mật riêng tư</span>
+                  <span>Nạp hàng loạt &amp; bảo mật riêng tư 100%</span>
                 </div>
               </div>
             </div>
           </div>
 
           <div className="bg-white border border-slate-200/80 rounded-xl px-3.5 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs text-slate-600">
+            <div className="flex items-center gap-2 text-[11px] text-slate-600">
               <button
                 type="button"
                 data-testid="textbook-my-rules-toggle-btn"
                 onClick={() => setShowUploadRules((prev) => !prev)}
-                className="h-9 px-2 inline-flex items-center gap-1.5 font-semibold text-slate-700 hover:text-[#008689] rounded-lg transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 font-semibold text-slate-700 hover:text-[#008689] rounded-lg transition-colors cursor-pointer"
               >
                 <Info className="w-4 h-4 text-[#008689]" />
                 <span>Quy chuẩn học liệu &amp; 8 ngôn ngữ hỗ trợ</span>
                 <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showUploadRules ? 'rotate-180' : ''}`} />
               </button>
-              <span className="hidden md:inline text-slate-500">
-                • Chỉ nạp giáo trình, slide, đề thi
+              <span className="hidden md:inline text-slate-400">
+                • Chỉ nạp giáo trình, slide, đề thi (chặn manga/18+)
               </span>
             </div>
 
@@ -219,7 +219,7 @@ export const TextbookUploadBanner: React.FC<TextbookUploadBannerProps> = ({
                 <Languages className="w-4 h-4 text-[#008689] shrink-0" />
                 <label
                   htmlFor="textbook-my-scan-lang-select-id"
-                  className="text-xs font-semibold text-slate-600 whitespace-nowrap"
+                  className="text-[11px] font-semibold text-slate-600 whitespace-nowrap"
                 >
                   Ngôn ngữ PDF Scan:
                 </label>
@@ -228,7 +228,7 @@ export const TextbookUploadBanner: React.FC<TextbookUploadBannerProps> = ({
                   data-testid="textbook-my-scan-lang-select"
                   value={scanLanguage}
                   onChange={(e) => setScanLanguage(e.target.value)}
-                  className="h-9 bg-slate-50 border border-slate-200 rounded-xl px-2.5 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#008689] cursor-pointer"
+                  className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 text-[11px] font-bold text-slate-800 focus:outline-none focus:border-[#008689] cursor-pointer"
                 >
                   {SCAN_LANGUAGE_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -241,12 +241,12 @@ export const TextbookUploadBanner: React.FC<TextbookUploadBannerProps> = ({
           </div>
 
           {showUploadRules && (
-            <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-xs text-slate-600 space-y-1.5 leading-relaxed">
+            <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-[11px] text-slate-600 space-y-1.5 leading-relaxed">
               <p>
                 <strong className="text-slate-800">Định dạng &amp; 8 ngôn ngữ:</strong> Hỗ trợ <code>.pdf</code>, <code>.docx</code>, <code>.txt</code> bằng <strong>Việt, Anh, Trung, Nhật, Hàn, Nga, Đức, Pháp</strong>. Nếu bạn có tệp <code>.doc</code> cũ, vui lòng mở bằng Word và chọn <em>Save As → .docx</em> trước khi tải lên.
               </p>
               <p>
-                <strong className="text-slate-800">Quy chuẩn học liệu:</strong> Chỉ nạp giáo trình, slide bài giảng, đề cương, đề thi hoặc tài liệu tham khảo (không tải truyện tranh/manga, nội dung 18+, ngôn từ tục tĩu hay tệp khóa mật khẩu). Tài liệu scan mờ hoặc chứa nhiều công thức toán khó có thể giảm độ chính xác.
+                <strong className="text-slate-800">Quy chuẩn học liệu:</strong> Chỉ nạp giáo trình, slide bài giảng, đề cương, đề thi hoặc tài liệu tham khảo (không tải truyện tranh/manga, nội dung 18+, ngôn từ tục tĩu hay tệp khóa mật khẩu). Tài liệu scan mờ hoặc chứa nhiều công thức toán khó có thể giảm độ chính xác; cố tình tải sai quy chuẩn nhiều lần sẽ bị hệ thống cảnh báo hoặc tạm khóa tải tệp.
               </p>
             </div>
           )}
