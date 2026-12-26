@@ -529,6 +529,8 @@ const AppContent: React.FC = () => {
   } | null>(null);
   const [inspectedIsFriend, setInspectedIsFriend] = useState(false);
   const [inspectedHasSentRequest, setInspectedHasSentRequest] = useState(false);
+  const [pendingUnfriendTarget, setPendingUnfriendTarget] = useState<{ email: string; name: string } | null>(null);
+  const [isConfirmingUnfriend, setIsConfirmingUnfriend] = useState(false);
 
   useEffect(() => {
     const handleOpenProfileEvent = (e: CustomEvent<any>) => {
@@ -2739,7 +2741,7 @@ const AppContent: React.FC = () => {
 
         {/* Screen Content Viewport */}
         <div className="flex-1 flex flex-col overflow-hidden relative">
-          <ErrorBoundary>
+          <ErrorBoundary key={`${currentScreen}-${studentTab}-${adminTab}`}>
             {currentUser?.role === 'student' ? (
               <StudentPortalScreen
                 currentUser={currentUser}
@@ -3051,56 +3053,9 @@ const AppContent: React.FC = () => {
               handleShowToast('error', 'Lỗi', 'Không thể gửi lời mời kết bạn lúc này.');
             }
           }}
-          onUnfriend={async (targetEmail, targetName) => {
+          onUnfriend={(targetEmail, targetName) => {
             const displayName = targetName || targetEmail;
-            if (!window.confirm(`Bạn có chắc chắn muốn hủy kết bạn với "${displayName}"?`)) {
-              return;
-            }
-            try {
-              const myEmail = (currentUser?.email || '').toLowerCase().trim();
-              const cleanTarget = targetEmail.trim().toLowerCase();
-              if (currentUser?.role === 'student') {
-                await apiClient.fetch(`${API_BASE}/student/social/friends/${encodeURIComponent(cleanTarget)}`, {
-                  method: 'DELETE',
-                });
-                setInspectedIsFriend(false);
-                window.dispatchEvent(new CustomEvent('quanta:study-groups-sync', { detail: { action: 'unfriend' } }));
-                handleShowToast('success', 'Đã hủy kết bạn', `Đã hủy kết nối với ${displayName}.`);
-                return;
-              }
-              const cmdRes = await runCommand('qgroup.membership', {
-                action: 'unfriend',
-                targetEmail: cleanTarget,
-                targetName,
-                skipVisual: true,
-                skipNavigate: true,
-                silentSync: true,
-              });
-              if (!cmdRes.ok) {
-                handleShowToast('error', 'Lỗi', cmdRes.error || 'Không thể hủy kết bạn lúc này.');
-                return;
-              }
-              const raw = localStorage.getItem(`quizgen_qgroups_${myEmail}`) || localStorage.getItem('quizgen_qgroups');
-              if (raw) {
-                const list = JSON.parse(raw);
-                const next = list.map((g: any) => {
-                  if (!g.isDirect && g.type !== 'direct') return g;
-                  const members = (g.members || []).map((m: any) => String(m).toLowerCase().trim());
-                  const owner = (g.ownerEmail || '').toLowerCase().trim();
-                  const partner = (g.directPartnerEmail || '').toLowerCase().trim();
-                  const isThisPair =
-                    (owner === cleanTarget || partner === cleanTarget || members.includes(cleanTarget)) &&
-                    (owner === myEmail || partner === myEmail || members.includes(myEmail));
-                  return isThisPair ? { ...g, isUnfriended: true } : g;
-                });
-                localStorage.setItem(`quizgen_qgroups_${myEmail}`, JSON.stringify(next));
-                localStorage.setItem('quizgen_qgroups', JSON.stringify(next));
-              }
-              setInspectedIsFriend(false);
-              handleShowToast('success', 'Đã hủy kết bạn', `Đã hủy kết nối đồng nghiệp với ${displayName}.`);
-            } catch {
-              handleShowToast('error', 'Lỗi', 'Không thể hủy kết bạn lúc này.');
-            }
+            setPendingUnfriendTarget({ email: targetEmail.trim().toLowerCase(), name: displayName });
           }}
           onCancelFriendRequest={async (targetEmail) => {
             try {
@@ -3177,8 +3132,99 @@ const AppContent: React.FC = () => {
         onShowToast={handleShowToast}
       />
 
+      {pendingUnfriendTarget && (
+        <div
+          data-testid="public-profile-unfriend-confirm-modal"
+          className="fixed inset-0 z-[265] flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4"
+        >
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-sm w-full p-5 space-y-4">
+            <h3 className="text-sm font-extrabold text-slate-900">Xác nhận hủy kết nối</h3>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Thầy/Cô có chắc chắn muốn hủy kết bạn với <strong>{pendingUnfriendTarget.name}</strong>?
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                data-testid="public-profile-unfriend-confirm-cancel-btn"
+                disabled={isConfirmingUnfriend}
+                onClick={() => setPendingUnfriendTarget(null)}
+                className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                Giữ kết nối
+              </button>
+              <button
+                type="button"
+                data-testid="public-profile-unfriend-confirm-ok-btn"
+                disabled={isConfirmingUnfriend}
+                onClick={async () => {
+                  const target = pendingUnfriendTarget;
+                  if (!target) return;
+                  setIsConfirmingUnfriend(true);
+                  try {
+                    const myEmail = (currentUser?.email || '').toLowerCase().trim();
+                    const cleanTarget = target.email.trim().toLowerCase();
+                    if (currentUser?.role === 'student') {
+                      const res = await apiClient.fetch(`${API_BASE}/student/social/friends/${encodeURIComponent(cleanTarget)}`, {
+                        method: 'DELETE',
+                      });
+                      if (!res.ok) {
+                        handleShowToast('error', 'Lỗi', 'Không thể hủy kết bạn lúc này.');
+                        return;
+                      }
+                      setInspectedIsFriend(false);
+                      setPendingUnfriendTarget(null);
+                      window.dispatchEvent(new CustomEvent('quanta:study-groups-sync', { detail: { action: 'unfriend' } }));
+                      handleShowToast('success', 'Đã hủy kết bạn', `Đã hủy kết nối với ${target.name}.`);
+                      return;
+                    }
+                    const cmdRes = await runCommand('qgroup.membership', {
+                      action: 'unfriend',
+                      targetEmail: cleanTarget,
+                      targetName: target.name,
+                      skipVisual: true,
+                      skipNavigate: true,
+                      silentSync: true,
+                    });
+                    if (!cmdRes.ok) {
+                      handleShowToast('error', 'Lỗi', cmdRes.error || 'Không thể hủy kết bạn lúc này.');
+                      return;
+                    }
+                    const raw = localStorage.getItem(`quizgen_qgroups_${myEmail}`) || localStorage.getItem('quizgen_qgroups');
+                    if (raw) {
+                      const list = JSON.parse(raw);
+                      const next = list.map((g: any) => {
+                        if (!g.isDirect && g.type !== 'direct') return g;
+                        const members = (g.members || []).map((m: any) => String(m).toLowerCase().trim());
+                        const owner = (g.ownerEmail || '').toLowerCase().trim();
+                        const partner = (g.directPartnerEmail || '').toLowerCase().trim();
+                        const isThisPair =
+                          (owner === cleanTarget || partner === cleanTarget || members.includes(cleanTarget)) &&
+                          (owner === myEmail || partner === myEmail || members.includes(myEmail));
+                        return isThisPair ? { ...g, isUnfriended: true } : g;
+                      });
+                      localStorage.setItem(`quizgen_qgroups_${myEmail}`, JSON.stringify(next));
+                      localStorage.setItem('quizgen_qgroups', JSON.stringify(next));
+                    }
+                    setInspectedIsFriend(false);
+                    setPendingUnfriendTarget(null);
+                    handleShowToast('success', 'Đã hủy kết bạn', `Đã hủy kết nối đồng nghiệp với ${target.name}.`);
+                  } catch {
+                    handleShowToast('error', 'Lỗi', 'Không thể hủy kết bạn lúc này.');
+                  } finally {
+                    setIsConfirmingUnfriend(false);
+                  }
+                }}
+                className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                {isConfirmingUnfriend ? 'Đang xử lý...' : 'Xác nhận hủy kết bạn'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Quanta Bàn tay ảo: UI Action Dispatcher Bridge */}
-      <ErrorBoundary>
+      <ErrorBoundary key={currentScreen}>
         <QuantaUIBridge
           currentScreen={currentScreen}
           setCurrentScreen={setCurrentScreen}

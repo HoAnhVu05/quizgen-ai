@@ -9,7 +9,7 @@ interface ToastContainerProps {
 
 export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismiss }) => {
   return (
-    <div className="fixed bottom-5 left-5 z-[260] flex flex-col space-y-2 pointer-events-none">
+    <div className="fixed bottom-5 right-5 z-[260] flex flex-col space-y-2 pointer-events-none">
       {toasts.map((toast) => {
         let bg = 'bg-white text-slate-800 border-slate-200 shadow-lg';
         let icon = <Info className="w-4 h-4 text-[#008689] shrink-0" />;

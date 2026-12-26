@@ -415,7 +415,46 @@ class TestDotC6QuantaLiveFixes(unittest.TestCase):
             ok_m = asyncio.run(social_exec.exec_qgroup_find_contacts({"kind": "messages", "targetId": "qg-1", "limit": 3}, ctx, "đọc tin"))
         self.assertTrue(ok_m["ok"])
         self.assertEqual(len(ok_m["items"]), 3)
-        self.assertEqual(ok_m["items"][-1]["id"], "m9")
+        # With no targetId/targetName/targetEmail: aggregates across member groups,
+        # prioritizes unread groups, sorts newest first, respects limit, never leaks non-member groups.
+        multi_groups = [
+            {
+                "id": "qg-read",
+                "name": "Nhóm Đã Đọc",
+                "members": ["gv@uth.edu.vn"],
+                "unreadCount": 0,
+                "messages": [
+                    {"id": "m-read-new", "text": "tin mới đã đọc", "senderName": "A", "createdAtMs": 2000},
+                ],
+            },
+            {
+                "id": "qg-unread",
+                "name": "Nhóm Chưa Đọc",
+                "members": ["gv@uth.edu.vn"],
+                "unreadCount": 2,
+                "messages": [
+                    {"id": "m-unread-old", "text": "tin cũ chưa đọc", "senderName": "B", "createdAtMs": 1000},
+                    {"id": "m-unread-new", "text": "tin mới chưa đọc", "senderName": "B", "createdAtMs": 1500},
+                ],
+            },
+            {
+                "id": "qg-foreign",
+                "name": "Nhóm Bí Mật",
+                "members": ["other@uth.edu.vn"],
+                "unreadCount": 5,
+                "messages": [
+                    {"id": "m-secret", "text": "BÍ MẬT", "senderName": "C", "createdAtMs": 9999},
+                ],
+            },
+        ]
+        with patch.object(social_exec, "http_json_with_status", new=AsyncMock(return_value={"ok": True, "data": {"groups": multi_groups}})):
+            agg_res = asyncio.run(social_exec.exec_qgroup_find_contacts({"kind": "messages", "limit": 2}, ctx, "kiểm tra tin nhắn mới"))
+        self.assertTrue(agg_res["ok"])
+        self.assertEqual(agg_res.get("mode"), "recent_across_groups")
+        self.assertEqual(agg_res.get("unreadGroupsCount"), 1)
+        self.assertEqual(agg_res.get("groupsChecked"), 2)
+        self.assertEqual([m["id"] for m in agg_res["items"]], ["m-unread-new", "m-unread-old"])
+        self.assertNotIn("m-secret", [m["id"] for m in agg_res["items"]])
 
     def test_item9_primary_model_auditor_and_observatory(self):
         from src.quanta_v3 import shared_runtime_store

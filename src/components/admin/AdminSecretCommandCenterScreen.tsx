@@ -1385,7 +1385,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
 
       {pendingDeleteSession && (
         <div
-          className="fixed inset-0 z-[130] flex items-center justify-center bg-black/75 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-[260] flex items-center justify-center bg-black/75 backdrop-blur-xs p-4"
           data-testid="admin-secret-delete-modal"
         >
           <div className="bg-zinc-900 border border-zinc-800 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">

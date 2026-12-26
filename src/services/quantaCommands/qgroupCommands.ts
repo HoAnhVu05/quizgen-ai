@@ -993,14 +993,19 @@ export function registerQGroupCommands(register: RegisterFn, run: RunFn): void {
         targetGroupName: targetName || undefined,
         targetName: targetName || undefined,
       });
-      if (!selRes.ok) return selRes;
+      let openedViaEventFallback = false;
+      if (!selRes.ok) {
+        if (!targetGroupId) return selRes;
+        window.dispatchEvent(new CustomEvent('quizgen:open-group', { detail: { groupId: targetGroupId } }));
+        openedViaEventFallback = true;
+      }
       const waitRes = await run('ui.interact', {
         targetScreen: 'qgroup',
         actionType: 'wait_for',
         selector: '[data-testid="qgroup-header-huddle-btn"]',
-        timeoutMs: 3000,
+        timeoutMs: 3500,
       });
-      if (!waitRes.ok) return waitRes;
+      if (!waitRes.ok) return selRes.ok ? waitRes : selRes;
       const clickRes = await run('ui.interact', {
         targetScreen: 'qgroup',
         actionType: 'click',
@@ -1011,7 +1016,7 @@ export function registerQGroupCommands(register: RegisterFn, run: RunFn): void {
       return {
         ok: true,
         status: 'huddle_started',
-        data: { targetGroupId, targetName },
+        data: { targetGroupId, targetName, ...(openedViaEventFallback ? { openedViaEventFallback: true } : {}) },
       };
     }
     if (rawAct === 'mute' || rawAct === 'unmute' || rawAct === 'set_mute') {

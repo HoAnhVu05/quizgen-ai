@@ -152,6 +152,12 @@ export interface PaymentOverviewData {
   };
   plans: PlanItem[];
   orders: OrderItem[];
+  settlement_bank?: {
+    bank_code?: string;
+    bank_name?: string;
+    account_number?: string;
+    account_name?: string;
+  } | null;
 }
 
 export interface RevenueBreakdownData {

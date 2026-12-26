@@ -624,6 +624,14 @@
       "openTriggerId": null,
       "openCheckSelector": "[data-testid=\"public-profile-close-btn\"]"
     },
+    "public_profile.unfriend_confirm_modal": {
+      "screen": "*",
+      "parentZone": "public_profile.modal",
+      "label": "Hộp thoại xác nhận hủy kết nối đồng nghiệp",
+      "containerSelector": "[data-testid=\"public-profile-unfriend-confirm-modal\"]",
+      "openTriggerId": "public-profile-unfriend-btn",
+      "openCheckSelector": "[data-testid=\"public-profile-unfriend-confirm-modal\"]"
+    },
     "qbank.analytics": {
       "screen": "bank",
       "parentZone": "qbank.main",
@@ -9634,6 +9642,27 @@
       "type": "button",
       "selector": "[data-testid=\"public-profile-unfriend-btn\"]",
       "file": "src/components/PublicProfileModal.tsx"
+    },
+    "public-profile-unfriend-confirm-cancel-btn": {
+      "zone": "public_profile.unfriend_confirm_modal",
+      "label": "Nút giữ kết nối trong hộp thoại xác nhận hủy kết bạn",
+      "type": "button",
+      "selector": "[data-testid=\"public-profile-unfriend-confirm-cancel-btn\"]",
+      "file": "src/App.tsx"
+    },
+    "public-profile-unfriend-confirm-modal": {
+      "zone": "public_profile.unfriend_confirm_modal",
+      "label": "Hộp thoại xác nhận hủy kết bạn đồng nghiệp",
+      "type": "heading",
+      "selector": "[data-testid=\"public-profile-unfriend-confirm-modal\"]",
+      "file": "src/App.tsx"
+    },
+    "public-profile-unfriend-confirm-ok-btn": {
+      "zone": "public_profile.unfriend_confirm_modal",
+      "label": "Nút xác nhận hủy kết bạn đồng nghiệp",
+      "type": "button",
+      "selector": "[data-testid=\"public-profile-unfriend-confirm-ok-btn\"]",
+      "file": "src/App.tsx"
     },
     "qbank-analytics-empty-view": {
       "zone": "qbank.analytics",

@@ -129,6 +129,83 @@ async def exec_qgroup_find_contacts(args: Dict[str, Any], ctx: Dict[str, Any], _
         all_groups = raw_m.get("groups") if isinstance(raw_m, dict) else (raw_m if isinstance(raw_m, list) else [])
         if not isinstance(all_groups, list):
             all_groups = []
+        if not t_gid_in and not t_name_in and not t_email_in:
+            clean_me = (email or "").strip().lower()
+            member_groups: List[Dict[str, Any]] = []
+            for g in all_groups:
+                if not isinstance(g, dict):
+                    continue
+                owner = str(g.get("ownerEmail") or "").strip().lower()
+                partner = str(g.get("directPartnerEmail") or "").strip().lower()
+                members = [str(m).strip().lower() for m in (g.get("members") or []) if m]
+                if not clean_me or clean_me in members or owner == clean_me or partner == clean_me:
+                    member_groups.append(g)
+
+            def _msg_sort_ts(msg: Dict[str, Any]) -> float:
+                raw_ms = msg.get("createdAtMs") or msg.get("timestampMs")
+                if isinstance(raw_ms, (int, float)):
+                    return float(raw_ms)
+                raw_ts = str(msg.get("timestamp") or msg.get("createdAt") or "").strip()
+                if raw_ts.isdigit():
+                    return float(raw_ts)
+                if raw_ts:
+                    try:
+                        from datetime import datetime as _dt
+                        iso = raw_ts.replace("Z", "+00:00")
+                        return _dt.fromisoformat(iso).timestamp() * 1000.0
+                    except ValueError:
+                        return 0.0
+                return 0.0
+
+            candidates: List[tuple[int, float, int, Dict[str, Any]]] = []
+            unread_groups_count = 0
+            seq_idx = 0
+            for g in member_groups:
+                raw_unread = g.get("unreadCount") if g.get("unreadCount") is not None else g.get("unread_count")
+                try:
+                    unread_cnt = max(0, int(raw_unread or 0))
+                except (TypeError, ValueError):
+                    unread_cnt = 0
+                if unread_cnt > 0:
+                    unread_groups_count += 1
+                g_msgs = g.get("messages") if isinstance(g.get("messages"), list) else []
+                if not g_msgs:
+                    continue
+                gid_i = str(g.get("id") or "")
+                gname_i = str(g.get("name") or g.get("directPartnerName") or "")
+                is_dir_i = bool(g.get("isDirect") or g.get("type") == "direct")
+                take_per_group = g_msgs[-min(msg_lim, 3):]
+                for m in take_per_group:
+                    if not isinstance(m, dict):
+                        continue
+                    item_m = {
+                        "groupId": gid_i,
+                        "groupName": gname_i,
+                        "isDirect": is_dir_i,
+                        "unreadCount": unread_cnt,
+                        "id": str(m.get("id") or ""),
+                        "senderName": str(m.get("senderName") or m.get("sender_name") or ""),
+                        "senderEmail": str(m.get("senderEmail") or m.get("sender_email") or ""),
+                        "text": str(m.get("text") or m.get("content") or "")[:400],
+                        "timestamp": str(m.get("timestamp") or m.get("createdAt") or ""),
+                        **({"attachment": m["attachment"]} if m.get("attachment") else {}),
+                    }
+                    candidates.append((1 if unread_cnt > 0 else 0, _msg_sort_ts(m), seq_idx, item_m))
+                    seq_idx += 1
+
+            candidates.sort(key=lambda x: (x[0], x[1], x[2]), reverse=True)
+            aggregated_msgs = [c[3] for c in candidates[:msg_lim]]
+            return norm_result(
+                True,
+                items=aggregated_msgs,
+                extra={
+                    "mode": "recent_across_groups",
+                    "count": len(aggregated_msgs),
+                    "unreadGroupsCount": unread_groups_count,
+                    "groupsChecked": len(member_groups),
+                    "messages": aggregated_msgs,
+                },
+            )
         grp, q_err, res_id = resolve_and_authorize_qgroup_target(
             all_groups,
             email,

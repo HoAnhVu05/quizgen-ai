@@ -507,7 +507,8 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
       onShowToast('success', 'Đã xóa', 'Chủ đề đã được gỡ bỏ khỏi Diễn đàn.');
     } catch (err) {
       console.warn('Lỗi xóa bài trên server:', err);
-      onShowToast('success', 'Đã xóa', 'Chủ đề đã được gỡ bỏ khỏi Diễn đàn.');
+      savePosts(previousPosts);
+      onShowToast('error', 'Xóa bài viết thất bại', 'Không thể xóa bài viết lúc này. Vui lòng thử lại.');
     }
   };
 

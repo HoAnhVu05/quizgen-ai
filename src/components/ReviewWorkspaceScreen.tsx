@@ -1168,7 +1168,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold uppercase tracking-wider bg-amber-50 text-amber-800 border border-amber-200 shadow-2xs">
               <CheckSquare className="w-3.5 h-3.5 text-amber-600" />
-              Bước 3/4 • Đối Soát Minh Chứng & Biên Tập Đề (Amber)
+              Bước 3/4 • Đối Soát Minh Chứng & Biên Tập Đề
             </span>
             <span className="text-xs text-slate-500 font-semibold bg-slate-100 px-2 py-0.5 rounded-md hidden md:inline-block">
               Đối chiếu song song giáo trình gốc

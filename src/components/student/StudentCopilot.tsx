@@ -18,7 +18,10 @@ interface StudentAiMsg {
   timestamp?: string;
 }
 
-export const StudentCopilot: React.FC<{ currentUser: UserProfile }> = ({ currentUser }) => {
+export const StudentCopilot: React.FC<{ currentUser: UserProfile; currentScreen?: string }> = ({
+  currentUser,
+  currentScreen,
+}) => {
   const { quantaLogoUrl, quantaLogoSize, currentTheme } = useTheme();
   const [isOpen, setIsOpen] = useState(false);
   const [sebExamActive, setSebExamActive] = useState(
@@ -32,6 +35,7 @@ export const StudentCopilot: React.FC<{ currentUser: UserProfile }> = ({ current
 
   const { fabElementRef, snapSide, isCurrentlyDragging, fabStyle, handlePointerDown } = useDraggableFab({
     onOpenChat: () => setIsOpen(true),
+    currentScreen,
   });
 
   useEffect(() => {

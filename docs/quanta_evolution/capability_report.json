@@ -132,8 +132,8 @@
     "type": "PASS",
     "set_value": "PASS"
   },
-  "verifiedElementsCount": 1231,
-  "pipelineVerifiedCount": 1231,
+  "verifiedElementsCount": 1234,
+  "pipelineVerifiedCount": 1234,
   "pipelineBeFeCount": 0,
   "pipelineGuardedCount": 0,
   "observeCount": 0,
@@ -9983,6 +9983,30 @@
       "action": "click",
       "observed": "pipeline:clicked|inspect_modal_visible_above_lineage",
       "suite": "exam_upload",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
+    "public-profile-unfriend-confirm-modal": {
+      "status": "PASS",
+      "action": "wait_for",
+      "observed": "pipeline:ready|ok",
+      "suite": "public_profile_unfriend_modal",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
+    "public-profile-unfriend-confirm-cancel-btn": {
+      "status": "PASS",
+      "action": "click",
+      "observed": "pipeline:clicked|unfriend_cancelled_kept_friend",
+      "suite": "public_profile_unfriend_cancel",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
+    "public-profile-unfriend-confirm-ok-btn": {
+      "status": "PASS",
+      "action": "click",
+      "observed": "pipeline:clicked|unfriend_confirmed",
+      "suite": "public_profile_unfriend_ok",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     }

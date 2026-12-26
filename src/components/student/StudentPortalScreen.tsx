@@ -294,7 +294,7 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
         />
         {assignmentPopupEl}
 
-      <StudentCopilot currentUser={currentUser} />
+      <StudentCopilot currentUser={currentUser} currentScreen={activeTab === 'groups' ? 'qgroup' : activeTab} />
       </div>
     );
   }
@@ -733,7 +733,7 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
 
       {assignmentPopupEl}
 
-      <StudentCopilot currentUser={currentUser} />
+      <StudentCopilot currentUser={currentUser} currentScreen={activeTab === 'groups' ? 'qgroup' : activeTab} />
     </div>
   );
 };
