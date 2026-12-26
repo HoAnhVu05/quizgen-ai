@@ -526,7 +526,7 @@ async def _reconcile_book_against_topic_async(
                             if (
                                 (raw_rel is not None and float(raw_rel) >= 78.0)
                                 or (raw_score is not None and float(raw_score) >= 0.78)
-                                or lex_score >= 40.0
+                                or (lex_score >= 65.0 and raw_rel is not None and float(raw_rel) >= 74.0)
                             ):
                                 content_match = True
                                 break

@@ -9,10 +9,8 @@ import os
 import sys
 import types
 import unittest
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
-
-from docx import Document
-from PIL import Image
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 AI_SVC_ROOT = os.path.join(REPO_ROOT, "services", "ai-service")
@@ -20,6 +18,74 @@ EXAM_SVC_ROOT = os.path.join(REPO_ROOT, "services", "exam-service")
 
 if AI_SVC_ROOT not in sys.path:
     sys.path.insert(0, AI_SVC_ROOT)
+
+
+def _has_real_pkg(mod_name: str) -> bool:
+    try:
+        return importlib.util.find_spec(mod_name) is not None
+    except Exception:
+        return False
+
+
+def _stub_optional_deps_for_slim_ci() -> None:
+    if not _has_real_pkg("google.genai"):
+        genai_types_mod = types.ModuleType("google.genai.types")
+        genai_types_mod.Type = SimpleNamespace(
+            STRING="STRING", INTEGER="INTEGER", NUMBER="NUMBER",
+            BOOLEAN="BOOLEAN", OBJECT="OBJECT", ARRAY="ARRAY",
+        )
+        for cls_name in ("Schema", "FunctionDeclaration", "Tool", "Content", "Part", "FunctionResponse"):
+            setattr(genai_types_mod, cls_name, lambda **kw: SimpleNamespace(**kw))
+        new_genai_mod = types.ModuleType("google.genai")
+        new_genai_mod.types = genai_types_mod
+        sys.modules.setdefault("google.genai.types", genai_types_mod)
+        sys.modules.setdefault("google.genai", new_genai_mod)
+        google_pkg = sys.modules.setdefault("google", types.ModuleType("google"))
+        google_pkg.genai = new_genai_mod
+    if not _has_real_pkg("google.generativeai"):
+        protos_ns = SimpleNamespace(
+            Type=SimpleNamespace(
+                STRING="STRING", INTEGER="INTEGER", NUMBER="NUMBER",
+                BOOLEAN="BOOLEAN", OBJECT="OBJECT", ARRAY="ARRAY",
+            ),
+            Schema=lambda **kw: SimpleNamespace(**kw),
+            FunctionDeclaration=lambda **kw: SimpleNamespace(**kw),
+            Tool=lambda **kw: SimpleNamespace(**kw),
+        )
+        genai_client = types.ModuleType("google.generativeai.client")
+        genai_types = types.ModuleType("google.generativeai.types")
+        genai_mod = types.ModuleType("google.generativeai")
+        genai_mod.configure = lambda **k: None
+        genai_mod.GenerativeModel = MagicMock()
+        genai_mod.types = MagicMock()
+        genai_mod.protos = protos_ns
+        genai_mod.client = genai_client
+        sys.modules.setdefault("google.generativeai.client", genai_client)
+        sys.modules.setdefault("google.generativeai.types", genai_types)
+        sys.modules.setdefault("google.generativeai", genai_mod)
+        google_pkg = sys.modules.setdefault("google", types.ModuleType("google"))
+        google_pkg.generativeai = genai_mod
+    if not _has_real_pkg("dotenv"):
+        dotenv_mod = types.ModuleType("dotenv")
+        dotenv_mod.load_dotenv = lambda *a, **k: False
+        sys.modules.setdefault("dotenv", dotenv_mod)
+    if not _has_real_pkg("httpx"):
+        httpx_mod = types.ModuleType("httpx")
+        httpx_mod.AsyncClient = MagicMock()
+        httpx_mod.Client = MagicMock()
+        sys.modules.setdefault("httpx", httpx_mod)
+
+
+_stub_optional_deps_for_slim_ci()
+
+try:
+    from docx import Document  # type: ignore
+    from PIL import Image  # type: ignore
+    _HAS_DOCX_PIL = True
+except ImportError:
+    Document = None  # type: ignore
+    Image = None  # type: ignore
+    _HAS_DOCX_PIL = False
 
 
 def _load_word_exporter():
@@ -89,6 +155,7 @@ class TestKT15BackendFixes(unittest.TestCase):
         self.assertIn(("mute", True), seen_calls)
         self.assertIn(("start_huddle", False), seen_calls)
 
+    @unittest.skipUnless(_HAS_DOCX_PIL, "python-docx/Pillow not installed in slim CI")
     def test_02_word_exporter_reencodes_images_to_png_and_falls_back(self):
         WordExamExporter = _load_word_exporter()
         # Create valid JPEG with EXIF/mode variations -> must re-encode to clean PNG
@@ -173,6 +240,28 @@ class TestKT15BackendFixes(unittest.TestCase):
             )
             self.assertFalse(res_miss.get("ok"))
             self.assertEqual(res_miss.get("error"), "NO_BOOK_MATCHING_TOPIC")
+
+        # Off-topic syllable overlap (relevanceScore=70.17, lexicalScore=40.0) -> MUST be rejected
+        with patch.object(exam_exec, "_fetch_accessible_docs_http", new=AsyncMock(return_value=docs)), \
+             patch.object(exam_exec, "http_get_json", new=AsyncMock(return_value={"chapters": [{"title": "Chương 1: Sự ra đời"}]})), \
+             patch.object(exam_exec, "http_post_json", side_effect=[
+                 {"chunkMatches": []},  # all_words miss
+                 {"chunkMatches": []},  # any_token miss
+                 {"citationCards": [{"documentId": "tb-hcm", "relevanceScore": 70.17, "lexicalScore": 40.0}]},
+             ]):
+            res_off_topic = asyncio.run(
+                exam_exec._reconcile_book_against_topic_async(
+                    "tb-hcm",
+                    "Lịch sử Đảng CSVN.pdf",
+                    "hoa hoc huu co ankan",
+                    "u-1",
+                    "lec@uth.edu.vn",
+                    ctx,
+                    raw_topic_query="Hóa học hữu cơ ankan",
+                )
+            )
+            self.assertFalse(res_off_topic.get("ok"))
+            self.assertEqual(res_off_topic.get("error"), "NO_BOOK_MATCHING_TOPIC")
 
     def test_05_incident_recovery_forbids_blaming_token_when_not_exhausted(self):
         from src.quanta_v3 import react_readonly
