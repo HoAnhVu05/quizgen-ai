@@ -1,9 +1,21 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import {
-  AlertTriangle, ArrowRight, CheckCircle2, Download, Eye, GitBranch,
-  Globe, Loader2, Lock, MoreHorizontal, RefreshCw, Share2, Star, Trash2, XCircle,
+  ArrowRight,
+  Download,
+  Eye,
+  FileScan,
+  FileText,
+  GitBranch,
+  Globe,
+  Lock,
+  Mail,
+  RotateCcw,
+  Star,
+  StopCircle,
+  Trash2,
 } from 'lucide-react';
 import { OcrPreflightMeta, SimilarMatchMeta, TextbookFile } from '../../types';
+import { TextbookStatusCell } from './TextbookStatusCell';
 
 export interface BookVersionNode {
   id: string;
@@ -17,8 +29,13 @@ export interface BookVersionNode {
   stage?: string;
   statusDetail?: string;
   errorMessage?: string | null;
+  moderationReason?: string | null;
+  adminReviewNote?: string | null;
   ocrMeta?: OcrPreflightMeta | null;
   similarMeta?: SimilarMatchMeta | null;
+  workerStatus?: TextbookFile['workerStatus'];
+  workerProgress?: number;
+  workerCompletedAt?: string | null;
   lineageId: string;
   versionNumber: number;
   isActiveVersion: boolean;
@@ -37,6 +54,7 @@ export interface BookLineageVersionCardProps {
   canSetDefault: boolean;
   busyId: string | null;
   onPreview: (ver: BookVersionNode) => void;
+  onInspectChunks?: (ver: BookVersionNode) => void;
   onDownload: (ver: BookVersionNode) => void;
   onUse: (ver: BookVersionNode) => void;
   onSetDefault: (ver: BookVersionNode) => void;
@@ -49,11 +67,16 @@ export interface BookLineageVersionCardProps {
   onResolveSimilar?: (ver: BookVersionNode) => void;
 }
 
+/**
+ * Một hàng <tr> trong bảng 5 cột của BookLineageModal — đồng bộ 1-1 với MyTextbooksTab
+ * nhưng thao tác riêng cho từng phiên bản (không dùng menu ••• ẩn).
+ */
 export const BookLineageVersionCard: React.FC<BookLineageVersionCardProps> = ({
   ver,
   canSetDefault,
   busyId,
   onPreview,
+  onInspectChunks,
   onDownload,
   onUse,
   onSetDefault,
@@ -65,324 +88,261 @@ export const BookLineageVersionCard: React.FC<BookLineageVersionCardProps> = ({
   onConfirmOcr,
   onResolveSimilar,
 }) => {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onDocClick = (ev: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(ev.target as Node)) {
-        setMenuOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', onDocClick);
-    const renderDeleteBtn = (withIcon = false) =>
-    onRequestDelete ? (
-      <button
-        type="button"
-        data-testid={`textbook-lineage-delete-btn-${ver.id}`}
-        onClick={() => onRequestDelete(ver)}
-        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-rose-600 hover:bg-rose-50 text-[11px] font-semibold cursor-pointer"
-      >
-        {withIcon && <Trash2 className="w-3.5 h-3.5" />}
-        <span>Xóa</span>
-      </button>
-    ) : null;
-
-  return () => document.removeEventListener('mousedown', onDocClick);
-  }, [menuOpen]);
-
   const isProcessing = ACTIVE_PROCESSING_STATUSES.has(String(ver.status || '').toLowerCase());
   const isReady = ver.status === 'ready';
   const isPublic = Boolean(ver.isShared) && String(ver.sharingScope || 'private').toLowerCase() !== 'private';
   const isBusy = busyId === ver.id;
-  const pct = Math.max(0, Math.min(100, Number(ver.progress || 0)));
-
-  const renderDeleteBtn = (withIcon = false) =>
-    onRequestDelete ? (
-      <button
-        type="button"
-        data-testid={`textbook-lineage-delete-btn-${ver.id}`}
-        onClick={() => onRequestDelete(ver)}
-        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-rose-600 hover:bg-rose-50 text-[11px] font-semibold cursor-pointer"
-      >
-        {withIcon && <Trash2 className="w-3.5 h-3.5" />}
-        <span>Xóa</span>
-      </button>
-    ) : null;
 
   return (
-    <div
+    <tr
       data-testid={`textbook-lineage-node-${ver.id}`}
       data-doc-id={ver.id}
-      className={`relative rounded-2xl border p-4 transition-all ${
-        ver.isActiveVersion
-          ? 'bg-teal-50/35 border-[#008689]/40 shadow-2xs'
-          : 'bg-white border-slate-200 hover:border-slate-300'
+      className={`transition-colors ${
+        ver.isActiveVersion ? 'bg-teal-50/35 hover:bg-teal-50/60' : 'hover:bg-slate-50/80'
       }`}
     >
-      <span
-        className={`absolute -left-[19px] top-5 w-3.5 h-3.5 rounded-full border-2 border-white shadow-2xs ${
-          ver.isActiveVersion ? 'bg-[#008689]' : isProcessing ? 'bg-amber-400' : 'bg-slate-300'
-        }`}
-      />
-
-      <div className="space-y-2.5">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="space-y-1 min-w-0 flex-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-slate-900 text-white font-mono">
+      {/* Cột 1: Tài liệu */}
+      <td className="py-3 px-4">
+        <div className="flex items-start gap-2.5 min-w-[200px]">
+          <FileText className="w-4 h-4 text-[#008689] shrink-0 mt-0.5" />
+          <div className="min-w-0 space-y-0.5">
+            <div className="font-semibold text-slate-900 flex items-center gap-1.5 flex-wrap">
+              <span className="truncate max-w-[220px]" title={ver.name}>
+                {ver.name}
+              </span>
+              <span className="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-slate-900 text-white font-mono">
                 v{ver.versionNumber}
               </span>
-              {ver.isActiveVersion && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-50 text-[#008689] border border-teal-200">
-                  <Star className="w-3 h-3 fill-[#008689] text-[#008689]" />
+              {ver.isActiveVersion ? (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-teal-50 text-[#008689] border border-teal-200">
+                  <Star className="w-2.5 h-2.5 fill-[#008689] text-[#008689]" />
                   <span>Mặc định</span>
                 </span>
+              ) : (
+                canSetDefault &&
+                isReady && (
+                  <button
+                    type="button"
+                    data-testid={`textbook-lineage-set-default-btn-${ver.id}`}
+                    data-doc-id={ver.id}
+                    disabled={isBusy}
+                    onClick={() => onSetDefault(ver)}
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 hover:bg-teal-50 text-slate-600 hover:text-[#008689] border border-slate-200 hover:border-teal-200 transition-colors cursor-pointer disabled:opacity-50"
+                    title="Đặt phiên bản này làm bản đại diện mặc định của Đời sách"
+                  >
+                    <span>Đặt mặc định</span>
+                  </button>
+                )
               )}
-              {ver.status === 'awaiting_ocr_confirm' && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                  <AlertTriangle className="w-3 h-3" />
-                  <span>Chờ xác nhận OCR</span>
-                </span>
-              )}
-              {ver.status === 'awaiting_lineage_confirm' && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                  <GitBranch className="w-3 h-3" />
-                  <span>Chờ xác nhận trùng lặp</span>
-                </span>
-              )}
-              {(ver.status === 'error' || ver.status === 'cancelled') && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                  <XCircle className="w-3 h-3" />
-                  <span>{ver.status === 'cancelled' ? 'Đã hủy' : 'Lỗi xử lý'}</span>
-                </span>
-              )}
-              <span className="text-xs font-bold text-slate-900 truncate">{ver.name}</span>
             </div>
-            <p className="text-[11px] text-slate-500">
-              {ver.totalPages} trang · {ver.chaptersCount} chương · {ver.size} · {ver.uploadedAt}
-            </p>
+            <div className="text-[10px] text-slate-400 font-mono">
+              {ver.size} • Tải lên: {ver.uploadedAt}
+            </div>
             {ver.versionNote && (
-              <p className="text-[11px] text-slate-600">Ghi chú: {ver.versionNote}</p>
+              <p className="text-[10px] text-slate-500 leading-snug line-clamp-1" title={ver.versionNote}>
+                Ghi chú: {ver.versionNote}
+              </p>
             )}
           </div>
         </div>
+      </td>
 
-        {/* Live processing progress bar inside lineage modal */}
-        {isProcessing && (
-          <div className="space-y-1.5 pt-1">
-            <div className="flex items-center justify-between gap-2 text-[11px]">
-              <span className="inline-flex items-center gap-1.5 text-[#008689] font-semibold">
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                <span>{ver.stage || ver.statusDetail || 'Đang xử lý bóc tách nội dung...'}</span>
-              </span>
-              <span className="font-mono font-bold text-slate-700">{pct}%</span>
-            </div>
-            <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
-              <div
-                className="h-full bg-[#008689] transition-all duration-300"
-                style={{ width: `${Math.max(4, pct)}%` }}
-              />
-            </div>
-            {canSetDefault && onCancelProcessing && (
-              <div className="flex justify-end">
+      {/* Cột 2: Quy mô */}
+      <td className="py-3 px-3 text-slate-600 font-mono text-[11px] whitespace-nowrap">
+        {ver.totalPages} trang · {ver.chaptersCount} chương
+      </td>
+
+      {/* Cột 3: Quyền riêng tư (tác động riêng phiên bản này) */}
+      <td className="py-3 px-3 whitespace-nowrap">
+        {!isReady ? (
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-slate-100 text-slate-500 border border-slate-200">
+            <Lock className="w-3 h-3" />
+            <span>Riêng tư (Chờ xử lý)</span>
+          </span>
+        ) : canSetDefault && onToggleShareVersion ? (
+          <button
+            type="button"
+            data-testid={`textbook-lineage-share-toggle-${ver.id}`}
+            data-doc-id={ver.id}
+            disabled={isBusy}
+            onClick={() => onToggleShareVersion(ver)}
+            title={
+              isPublic
+                ? 'Bản này đang chia sẻ lên Thư viện. Bấm để chuyển riêng bản này về Riêng tư.'
+                : 'Bản này đang Riêng tư. Bấm để chia sẻ riêng bản này lên Thư viện.'
+            }
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer disabled:opacity-50 ${
+              isPublic
+                ? 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100'
+                : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
+            }`}
+          >
+            {isPublic ? (
+              <>
+                <Globe className="w-3 h-3 text-blue-600" />
+                <span>Đã chia sẻ Thư viện</span>
+              </>
+            ) : (
+              <>
+                <Lock className="w-3 h-3 text-slate-500" />
+                <span>Riêng tư</span>
+              </>
+            )}
+          </button>
+        ) : (
+          <span
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-semibold border ${
+              isPublic
+                ? 'bg-blue-50 text-blue-700 border-blue-200'
+                : 'bg-slate-100 text-slate-500 border-slate-200'
+            }`}
+          >
+            {isPublic ? <Globe className="w-3 h-3 text-blue-600" /> : <Lock className="w-3 h-3 text-slate-500" />}
+            <span>{isPublic ? 'Đã chia sẻ Thư viện' : 'Riêng tư'}</span>
+          </span>
+        )}
+      </td>
+
+      {/* Cột 4: Trạng thái & Tiến độ (dùng chung TextbookStatusCell) */}
+      <td className="py-3 px-3 min-w-[175px]">
+        <TextbookStatusCell item={ver} />
+      </td>
+
+      {/* Cột 5: Thao tác trực tiếp, không giấu menu ••• */}
+      <td className="py-3 px-4 text-right whitespace-nowrap">
+        <div className="inline-flex items-center justify-end gap-0.5">
+          {isProcessing && canSetDefault && onCancelProcessing && (
+            <button
+              type="button"
+              data-testid={`textbook-lineage-cancel-btn-${ver.id}`}
+              data-doc-id={ver.id}
+              disabled={isBusy}
+              onClick={() => onCancelProcessing(ver)}
+              className="px-2 py-1 text-[11px] font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1 disabled:opacity-50"
+              title="Dừng ngay tiến trình xử lý phiên bản này"
+            >
+              <StopCircle className="w-3.5 h-3.5" />
+              <span>Dừng quét</span>
+            </button>
+          )}
+          {ver.status === 'awaiting_ocr_confirm' && canSetDefault && onConfirmOcr && (
+            <button
+              type="button"
+              data-testid={`textbook-lineage-ocr-confirm-btn-${ver.id}`}
+              data-doc-id={ver.id}
+              onClick={() => onConfirmOcr(ver)}
+              className="px-2 py-1 text-[11px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1"
+              title="Xem ước lượng OCR và xác nhận quét phiên bản này"
+            >
+              <FileScan className="w-3.5 h-3.5" />
+              <span>Xác nhận OCR</span>
+            </button>
+          )}
+          {ver.status === 'awaiting_lineage_confirm' && canSetDefault && onResolveSimilar && (
+            <button
+              type="button"
+              data-testid={`textbook-lineage-resolve-similar-btn-${ver.id}`}
+              data-doc-id={ver.id}
+              onClick={() => onResolveSimilar(ver)}
+              className="px-2 py-1 text-[11px] font-bold bg-amber-500 hover:bg-amber-600 text-white rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1"
+              title="Xác nhận trùng lặp nội dung / ghép Đời sách"
+            >
+              <GitBranch className="w-3.5 h-3.5" />
+              <span>Xác nhận trùng lặp</span>
+            </button>
+          )}
+          {(ver.status === 'cancelled' || ver.status === 'error') && canSetDefault && onRetryProcessing && (
+            <button
+              type="button"
+              data-testid={`textbook-lineage-retry-btn-${ver.id}`}
+              data-doc-id={ver.id}
+              disabled={isBusy}
+              onClick={() => onRetryProcessing(ver)}
+              className="px-2 py-1 text-[11px] font-bold bg-teal-50 hover:bg-teal-100 text-[#008689] border border-teal-200 rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1 disabled:opacity-50"
+              title="Chạy quét lại phiên bản này từ tệp gốc trên máy chủ"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Quét lại</span>
+            </button>
+          )}
+          {isReady && (
+            <>
+              {onOpenShareModal && (
                 <button
                   type="button"
-                  data-testid={`textbook-lineage-cancel-btn-${ver.id}`}
-                  disabled={isBusy}
-                  onClick={() => onCancelProcessing(ver)}
-                  className="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer disabled:opacity-50"
+                  data-testid={`textbook-lineage-share-modal-btn-${ver.id}`}
+                  data-doc-id={ver.id}
+                  onClick={() => onOpenShareModal(ver)}
+                  className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer inline-flex items-center"
+                  title="Chia sẻ đa kênh phiên bản này (Email, Q-Group, Diễn đàn)"
+                  aria-label="Chia sẻ đa kênh phiên bản này"
                 >
-                  Dừng quét
+                  <Mail className="w-3.5 h-3.5" />
                 </button>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Non-ready actionable states */}
-        {ver.status === 'awaiting_ocr_confirm' && canSetDefault && (
-          <div className="flex items-center justify-end gap-2 pt-1">
-            {onConfirmOcr && (
-              <button type="button" data-testid={`textbook-lineage-ocr-confirm-btn-${ver.id}`} onClick={() => onConfirmOcr(ver)} className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold cursor-pointer">
-                Xác nhận OCR
-              </button>
-            )}
-            {renderDeleteBtn()}
-          </div>
-        )}
-
-        {ver.status === 'awaiting_lineage_confirm' && canSetDefault && (
-          <div className="flex items-center justify-end gap-2 pt-1">
-            {onResolveSimilar && (
-              <button type="button" data-testid={`textbook-lineage-resolve-similar-btn-${ver.id}`} onClick={() => onResolveSimilar(ver)} className="px-3 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006d70] text-white text-[11px] font-bold cursor-pointer">
-                Xác nhận trùng lặp
-              </button>
-            )}
-            {renderDeleteBtn()}
-          </div>
-        )}
-
-        {(ver.status === 'error' || ver.status === 'cancelled') && (
-          <div className="space-y-1.5 pt-1">
-            {ver.errorMessage && (
-              <p className="text-[11px] text-rose-700 bg-rose-50/70 border border-rose-100 rounded-lg px-2.5 py-1.5">{ver.errorMessage}</p>
-            )}
-            {canSetDefault && (
-              <div className="flex items-center justify-end gap-2">
-                {onRetryProcessing && (
-                  <button type="button" data-testid={`textbook-lineage-retry-btn-${ver.id}`} disabled={isBusy} onClick={() => onRetryProcessing(ver)} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50">
-                    <RefreshCw className="w-3 h-3" />
-                    <span>Quét lại</span>
-                  </button>
-                )}
-                {renderDeleteBtn(true)}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Single-row clean actions for Ready versions */}
-        {isReady && (
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
-            <div>
-              {canSetDefault && onToggleShareVersion ? (
-                <button
-                  type="button"
-                  data-testid={`textbook-lineage-share-toggle-${ver.id}`}
-                  disabled={isBusy}
-                  onClick={() => onToggleShareVersion(ver)}
-                  title={isPublic ? 'Bản này đang chia sẻ lên Thư viện. Bấm để chuyển riêng tư chỉ bản này.' : 'Bản này đang Riêng tư. Bấm để chia sẻ riêng bản này lên Thư viện.'}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer disabled:opacity-50 ${
-                    isPublic
-                      ? 'bg-teal-50 text-[#008689] border-teal-200 hover:bg-teal-100'
-                      : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  {isPublic ? <Globe className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
-                  <span>{isPublic ? 'Thư viện' : 'Riêng tư'}</span>
-                </button>
-              ) : (
-                <span className={`inline-flex items-center gap-1 text-[11px] font-medium ${isPublic ? 'text-[#008689]' : 'text-slate-400'}`}>
-                  {isPublic ? <Globe className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
-                  <span>{isPublic ? 'Thư viện' : 'Riêng tư'}</span>
-                </span>
               )}
-            </div>
-
-            <div className="flex items-center gap-1">
+              {onInspectChunks && (
+                <button
+                  type="button"
+                  data-testid={`textbook-lineage-inspect-btn-${ver.id}`}
+                  data-doc-id={ver.id}
+                  onClick={() => onInspectChunks(ver)}
+                  className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer inline-flex items-center"
+                  title="Xem trích đoạn RAG đã bóc tách của phiên bản này"
+                  aria-label="Xem trích đoạn RAG đã bóc tách"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                </button>
+              )}
               <button
                 type="button"
                 data-testid={`textbook-lineage-preview-btn-${ver.id}`}
+                data-doc-id={ver.id}
                 onClick={() => onPreview(ver)}
-                title="Xem tệp gốc"
-                aria-label="Xem tệp gốc"
-                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
+                className="px-2 py-1 text-[11px] font-semibold text-slate-600 hover:text-[#008689] hover:bg-teal-50 rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1"
+                title="Xem file giáo trình gốc (PDF/Word) của phiên bản này"
               >
-                <Eye className="w-4 h-4" />
+                <FileText className="w-3.5 h-3.5" />
+                <span>File gốc</span>
               </button>
-
               <button
                 type="button"
                 data-testid={`textbook-lineage-download-btn-${ver.id}`}
+                data-doc-id={ver.id}
                 onClick={() => onDownload(ver)}
+                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer inline-flex items-center"
                 title="Tải xuống phiên bản này"
                 aria-label="Tải xuống phiên bản này"
-                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
               >
-                <Download className="w-4 h-4" />
+                <Download className="w-3.5 h-3.5" />
               </button>
-
               <button
                 type="button"
                 data-testid={`textbook-lineage-use-btn-${ver.id}`}
+                data-doc-id={ver.id}
                 onClick={() => onUse(ver)}
-                className="ml-1 px-3 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006b6e] text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                className="px-2 py-1 text-[11px] font-bold text-[#008689] hover:bg-[#e0f7fa] rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1"
+                title="Dùng đúng phiên bản này sang Bước 2 sinh đề thi"
               >
-                <span>Sinh đề</span>
+                <span>Sinh Đề</span>
                 <ArrowRight className="w-3 h-3" />
               </button>
-
-              <div className="relative" ref={menuRef}>
-                <button
-                  type="button"
-                  data-testid={`textbook-lineage-more-btn-${ver.id}`}
-                  aria-label="Tùy chọn phiên bản"
-                  title="Thêm tùy chọn"
-                  onClick={() => setMenuOpen((o) => !o)}
-                  className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
-                >
-                  <MoreHorizontal className="w-4 h-4" />
-                </button>
-
-                {menuOpen && (
-                  <div
-                    role="menu"
-                    className="absolute right-0 mt-1.5 w-60 rounded-xl bg-white border border-slate-200 shadow-xl py-1.5 z-30"
-                  >
-                    {canSetDefault && !ver.isActiveVersion && (
-                      <button
-                        type="button"
-                        data-testid={`textbook-lineage-set-default-btn-${ver.id}`}
-                        disabled={isBusy}
-                        onClick={() => {
-                          setMenuOpen(false);
-                          onSetDefault(ver);
-                        }}
-                        className="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-start gap-2 cursor-pointer disabled:opacity-50"
-                      >
-                        {isBusy ? (
-                          <Loader2 className="w-3.5 h-3.5 mt-0.5 animate-spin text-[#008689] shrink-0" />
-                        ) : (
-                          <CheckCircle2 className="w-3.5 h-3.5 mt-0.5 text-[#008689] shrink-0" />
-                        )}
-                        <span className="flex flex-col">
-                          <span className="text-[11px] font-bold text-slate-800">Đặt làm bản mặc định</span>
-                          <span className="text-[10px] text-slate-400">Hiển thị làm bản đại diện trên kho &amp; thư viện</span>
-                        </span>
-                      </button>
-                    )}
-
-                    {onOpenShareModal && (
-                      <button
-                        type="button"
-                        data-testid={`textbook-lineage-share-modal-btn-${ver.id}`}
-                        onClick={() => {
-                          setMenuOpen(false);
-                          onOpenShareModal(ver);
-                        }}
-                        className="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center gap-2 text-[11px] font-semibold text-slate-700 cursor-pointer"
-                      >
-                        <Share2 className="w-3.5 h-3.5 text-slate-500" />
-                        <span>Chia sẻ bản này...</span>
-                      </button>
-                    )}
-
-                    {canSetDefault && onRequestDelete && (
-                      <>
-                        <div className="my-1 border-t border-slate-100" />
-                        <button
-                          type="button"
-                          data-testid={`textbook-lineage-delete-btn-${ver.id}`}
-                          onClick={() => {
-                            setMenuOpen(false);
-                            onRequestDelete(ver);
-                          }}
-                          className="w-full text-left px-3 py-2 hover:bg-rose-50 flex items-center gap-2 text-[11px] font-semibold text-rose-600 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>Xóa phiên bản này</span>
-                        </button>
-                      </>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
+            </>
+          )}
+          {canSetDefault && onRequestDelete && (
+            <button
+              type="button"
+              data-testid={`textbook-lineage-delete-btn-${ver.id}`}
+              data-doc-id={ver.id}
+              onClick={() => onRequestDelete(ver)}
+              className="p-1.5 text-slate-300 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer inline-flex items-center"
+              title="Xóa riêng phiên bản này"
+              aria-label="Xóa riêng phiên bản này"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </td>
+    </tr>
   );
 };

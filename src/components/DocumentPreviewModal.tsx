@@ -114,12 +114,12 @@ const ImageLightboxView: React.FC<{
       data-testid="docpreview-image-modal"
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/90 backdrop-blur-md animate-fadeIn select-none"
+      className="fixed inset-0 z-[65] flex items-center justify-center p-2 sm:p-4 bg-black/90 backdrop-blur-md animate-fadeIn select-none"
       onClick={handleSafeClose}
     >
       {/* Mobile-Safe Fixed Top Header */}
       <div
-        className="fixed top-0 left-0 right-0 z-50 px-3 py-3 sm:px-6 bg-gradient-to-b from-black/90 via-black/60 to-transparent flex items-center justify-between"
+        className="fixed top-0 left-0 right-0 z-[66] px-3 py-3 sm:px-6 bg-gradient-to-b from-black/90 via-black/60 to-transparent flex items-center justify-between"
         onClick={(e) => e.stopPropagation()}
       >
         <button
@@ -215,7 +215,7 @@ const ImageLightboxView: React.FC<{
 
       {/* Floating Bottom Download Pill */}
       <div
-        className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 sm:gap-4 bg-slate-900/90 text-white px-4 py-2 rounded-full text-xs shadow-2xl backdrop-blur-md border border-white/15"
+        className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[66] flex items-center gap-2 sm:gap-4 bg-slate-900/90 text-white px-4 py-2 rounded-full text-xs shadow-2xl backdrop-blur-md border border-white/15"
         onClick={(e) => e.stopPropagation()}
       >
         <span className="font-medium truncate max-w-[120px] sm:max-w-sm">{fileName}</span>
@@ -512,7 +512,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
         data-testid="docpreview-excel-modal"
         role="dialog"
         aria-modal="true"
-        className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 bg-black/60 backdrop-blur-sm animate-fade-in select-none"
+        className="fixed inset-0 z-[65] flex items-center justify-center p-2 sm:p-4 md:p-6 bg-black/60 backdrop-blur-sm animate-fade-in select-none"
         onClick={handleSafeClose}
       >
         <div
@@ -770,7 +770,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
         data-testid="docpreview-pdf-modal"
         role="dialog"
         aria-modal="true"
-        className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/60 backdrop-blur-sm animate-fade-in select-none"
+        className="fixed inset-0 z-[65] flex items-center justify-center p-3 sm:p-6 bg-black/60 backdrop-blur-sm animate-fade-in select-none"
         onClick={handleSafeClose}
       >
         <div
@@ -889,7 +889,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
         data-testid="docpreview-office-modal"
         role="dialog"
         aria-modal="true"
-        className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/60 backdrop-blur-sm animate-fade-in select-none"
+        className="fixed inset-0 z-[65] flex items-center justify-center p-3 sm:p-6 bg-black/60 backdrop-blur-sm animate-fade-in select-none"
         onClick={handleSafeClose}
       >
         <div
@@ -965,7 +965,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
       data-testid="docpreview-quicklook-modal"
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-xs animate-fade-in select-none"
+      className="fixed inset-0 z-[65] flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-xs animate-fade-in select-none"
       onClick={handleSafeClose}
     >
       <div

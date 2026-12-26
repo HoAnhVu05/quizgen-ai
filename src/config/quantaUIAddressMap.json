@@ -15200,19 +15200,26 @@
       "selector": "[data-testid=\"textbook-lineage-note-input\"]",
       "file": "src/components/textbook/BookLineageModal.tsx"
     },
+    "textbook-lineage-inspect-item-btn": {
+      "zone": "textbook.lineage_modal",
+      "label": "Nút xem trích đoạn RAG đã bóc tách của một phiên bản trong đời sách",
+      "type": "button",
+      "selector": "button[data-testid^=\"textbook-lineage-inspect-btn-\"]",
+      "file": "src/components/textbook/BookLineageVersionCard.tsx"
+    },
     "textbook-lineage-preview-item-btn": {
       "zone": "textbook.lineage_modal",
       "label": "Nút xem trước tệp gốc của một phiên bản trong đời sách",
       "type": "button",
       "selector": "button[data-testid^=\"textbook-lineage-preview-btn-\"]",
-      "file": "src/components/textbook/BookLineageModal.tsx"
+      "file": "src/components/textbook/BookLineageVersionCard.tsx"
     },
     "textbook-lineage-download-item-btn": {
       "zone": "textbook.lineage_modal",
       "label": "Nút tải xuống tệp của một phiên bản trong đời sách",
       "type": "button",
       "selector": "button[data-testid^=\"textbook-lineage-download-btn-\"]",
-      "file": "src/components/textbook/BookLineageModal.tsx"
+      "file": "src/components/textbook/BookLineageVersionCard.tsx"
     },
     "textbook-lineage-delete-item-btn": {
       "zone": "textbook.lineage_modal",
@@ -15220,14 +15227,14 @@
       "type": "button",
       "aiCallable": false,
       "selector": "button[data-testid^=\"textbook-lineage-delete-btn-\"]",
-      "file": "src/components/textbook/BookLineageModal.tsx"
+      "file": "src/components/textbook/BookLineageVersionCard.tsx"
     },
     "textbook-lineage-set-default-item-btn": {
       "zone": "textbook.lineage_modal",
       "label": "Nút đặt phiên bản này làm bản mặc định của đời sách (chỉ chủ sở hữu)",
       "type": "button",
       "selector": "button[data-testid^=\"textbook-lineage-set-default-btn-\"]",
-      "file": "src/components/textbook/BookLineageModal.tsx",
+      "file": "src/components/textbook/BookLineageVersionCard.tsx",
       "aiCallable": false
     },
     "textbook-lineage-upload-btn": {
@@ -15250,7 +15257,7 @@
       "label": "Nút chọn sử dụng trực tiếp phiên bản giáo trình này để sinh đề",
       "type": "button",
       "selector": "button[data-testid^=\"textbook-lineage-use-btn-\"]",
-      "file": "src/components/textbook/BookLineageModal.tsx"
+      "file": "src/components/textbook/BookLineageVersionCard.tsx"
     },
     "textbook-main-screen": {
       "zone": "textbook.main",

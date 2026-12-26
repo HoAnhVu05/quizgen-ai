@@ -16,6 +16,7 @@ export interface BookLineageModalProps {
   onClose: () => void;
   onUseBook: (book: TextbookFile) => void;
   onViewOriginalDocument: (book: TextbookFile) => void;
+  onInspectChunks?: (book: TextbookFile) => void;
   onUploadNewVersion: (files: File[], opts: { parentDocumentId: string; versionNote: string }) => Promise<void>;
   onRefreshDocuments: () => Promise<void>;
   onRequestDeleteVersion?: (book: TextbookFile) => void;
@@ -31,6 +32,7 @@ export const BookLineageModal: React.FC<BookLineageModalProps> = ({
   onClose,
   onUseBook,
   onViewOriginalDocument,
+  onInspectChunks,
   onUploadNewVersion,
   onRefreshDocuments,
   onRequestDeleteVersion,
@@ -247,7 +249,7 @@ export const BookLineageModal: React.FC<BookLineageModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden"
+        className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-5xl w-full max-h-[88vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
@@ -283,34 +285,48 @@ export const BookLineageModal: React.FC<BookLineageModalProps> = ({
           {loading ? (
             <div className="py-10 flex items-center justify-center gap-2 text-xs text-slate-500">
               <Loader2 className="w-4 h-4 animate-spin text-[#008689]" />
-              <span>Đang tải dòng thời gian các phiên bản...</span>
+              <span>Đang tải danh sách các phiên bản...</span>
             </div>
           ) : (
-            <div className="relative pl-6 space-y-3.5 before:content-[''] before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-teal-100">
-              {versions.map((ver) => (
-                <BookLineageVersionCard
-                  key={ver.id}
-                  ver={ver}
-                  canSetDefault={canSetDefault}
-                  busyId={busyId}
-                  onPreview={(v) => onViewOriginalDocument(toTextbookPayload(v))}
-                  onDownload={(v) => {
-                    void downloadFileSafely(v.name, `${API_BASE}/documents/documents/${v.id}/download`, onShowToast);
-                  }}
-                  onUse={(v) => {
-                    onUseBook(toTextbookPayload(v));
-                    onClose();
-                  }}
-                  onSetDefault={(v) => void handleSetDefault(v)}
-                  onToggleShareVersion={(v) => void handleToggleShareVersion(v)}
-                  onOpenShareModal={onShareVersion ? (v) => onShareVersion(toTextbookPayload(v)) : undefined}
-                  onRequestDelete={onRequestDeleteVersion ? (v) => onRequestDeleteVersion(toTextbookPayload(v)) : undefined}
-                  onCancelProcessing={(v) => void handleCancelVersion(v)}
-                  onRetryProcessing={(v) => void handleRetryVersion(v)}
-                  onConfirmOcr={onConfirmOcrVersion ? (v) => onConfirmOcrVersion(toTextbookPayload(v)) : undefined}
-                  onResolveSimilar={onResolveSimilarVersion ? (v) => onResolveSimilarVersion(toTextbookPayload(v)) : undefined}
-                />
-              ))}
+            <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold text-[11px]">
+                    <th className="py-2.5 px-4">Tài liệu</th>
+                    <th className="py-2.5 px-3">Quy mô</th>
+                    <th className="py-2.5 px-3">Quyền riêng tư</th>
+                    <th className="py-2.5 px-3">Trạng thái</th>
+                    <th className="py-2.5 px-4 text-right">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-slate-700">
+                  {versions.map((ver) => (
+                    <BookLineageVersionCard
+                      key={ver.id}
+                      ver={ver}
+                      canSetDefault={canSetDefault}
+                      busyId={busyId}
+                      onPreview={(v) => onViewOriginalDocument(toTextbookPayload(v))}
+                      onInspectChunks={onInspectChunks ? (v) => onInspectChunks(toTextbookPayload(v)) : undefined}
+                      onDownload={(v) => {
+                        void downloadFileSafely(v.name, `${API_BASE}/documents/documents/${v.id}/download`, onShowToast);
+                      }}
+                      onUse={(v) => {
+                        onUseBook(toTextbookPayload(v));
+                        onClose();
+                      }}
+                      onSetDefault={(v) => void handleSetDefault(v)}
+                      onToggleShareVersion={(v) => void handleToggleShareVersion(v)}
+                      onOpenShareModal={onShareVersion ? (v) => onShareVersion(toTextbookPayload(v)) : undefined}
+                      onRequestDelete={onRequestDeleteVersion ? (v) => onRequestDeleteVersion(toTextbookPayload(v)) : undefined}
+                      onCancelProcessing={(v) => void handleCancelVersion(v)}
+                      onRetryProcessing={(v) => void handleRetryVersion(v)}
+                      onConfirmOcr={onConfirmOcrVersion ? (v) => onConfirmOcrVersion(toTextbookPayload(v)) : undefined}
+                      onResolveSimilar={onResolveSimilarVersion ? (v) => onResolveSimilarVersion(toTextbookPayload(v)) : undefined}
+                    />
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
 

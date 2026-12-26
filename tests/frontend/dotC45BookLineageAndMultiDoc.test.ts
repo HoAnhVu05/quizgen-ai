@@ -1,4 +1,6 @@
 import React from 'react';
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
 import { createRoot, Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -122,7 +124,8 @@ describe('Đợt C4.5 — Book Lineage, Multi-Doc UX & Copilot Feedback', () => 
     expect(txt).toContain('Chứa 100% bản cũ · Tổng thể 69%');
   });
 
-  it('2. BookLineageModal: hiển thị tiến trình riêng cho bản extracting & công tắc chia sẻ từng đời', async () => {
+  it('2. BookLineageModal: render bảng 5 cột giống MyTextbooksTab, đủ nút ngang (không menu •••), chia sẻ riêng từng đời & TextbookStatusCell', async () => {
+    const onInspectChunks = vi.fn();
     mockFetch.mockImplementation(async (url: string, init?: any) => {
       if (url.endsWith('/versions')) {
         return {
@@ -151,11 +154,26 @@ describe('Đợt C4.5 — Book Lineage, Multi-Doc UX & Copilot Feedback', () => 
                 size: '3.4 MB',
                 totalPages: 29,
                 chaptersCount: 6,
+                status: 'ready',
+                progress: 100,
+                lineageId: 'lin-hh2',
+                versionNumber: 2,
+                isActiveVersion: false,
+                isShared: true,
+                sharingScope: 'department',
+                uploadedAt: '26/12/2026',
+              },
+              {
+                id: 'doc-v3',
+                name: 'HH2-3.pdf',
+                size: '3.8 MB',
+                totalPages: 32,
+                chaptersCount: 7,
                 status: 'extracting',
                 progress: 55,
                 stage: 'Đang nhận dạng OCR trang 16/29',
                 lineageId: 'lin-hh2',
-                versionNumber: 2,
+                versionNumber: 3,
                 isActiveVersion: false,
                 isShared: false,
                 sharingScope: 'private',
@@ -178,6 +196,8 @@ describe('Đợt C4.5 — Book Lineage, Multi-Doc UX & Copilot Feedback', () => 
           onClose: vi.fn(),
           onUseBook: vi.fn(),
           onViewOriginalDocument: vi.fn(),
+          onInspectChunks,
+          onShareVersion: vi.fn(),
           onUploadNewVersion: vi.fn(),
           onRefreshDocuments: vi.fn(),
           onRequestDeleteVersion: vi.fn(),
@@ -187,9 +207,33 @@ describe('Đợt C4.5 — Book Lineage, Multi-Doc UX & Copilot Feedback', () => 
     });
     await flushPromises();
 
+    // 5-column table header matching MyTextbooksTab
+    const headers = Array.from(container.querySelectorAll('table thead th')).map((th) => th.textContent?.trim());
+    expect(headers).toEqual(['Tài liệu', 'Quy mô', 'Quyền riêng tư', 'Trạng thái', 'Thao tác']);
+
+    // TextbookStatusCell live progress for extracting version
     expect(container.textContent).toContain('Đang nhận dạng OCR trang 16/29');
     expect(container.textContent).toContain('55%');
-    expect(getByTestId('textbook-lineage-more-btn-doc-v1')).toBeTruthy();
+
+    // Per-version privacy labels (v1 private, v2 shared)
+    expect(getByTestId('textbook-lineage-share-toggle-doc-v1').textContent).toContain('Riêng tư');
+    expect(getByTestId('textbook-lineage-share-toggle-doc-v2').textContent).toContain('Đã chia sẻ Thư viện');
+
+    // No hidden ••• menu button; direct horizontal action buttons visible
+    expect(container.querySelector('[data-testid^="textbook-lineage-more-btn-"]')).toBeNull();
+    expect(getByTestId('textbook-lineage-share-modal-btn-doc-v1')).toBeTruthy();
+    expect(getByTestId('textbook-lineage-inspect-btn-doc-v1')).toBeTruthy();
+    expect(getByTestId('textbook-lineage-preview-btn-doc-v1')).toBeTruthy();
+    expect(getByTestId('textbook-lineage-download-btn-doc-v1')).toBeTruthy();
+    expect(getByTestId('textbook-lineage-use-btn-doc-v1')).toBeTruthy();
+    expect(getByTestId('textbook-lineage-delete-btn-doc-v1')).toBeTruthy();
+    expect(getByTestId('textbook-lineage-set-default-btn-doc-v2')).toBeTruthy();
+    expect(container.querySelector('[data-testid="textbook-lineage-set-default-btn-doc-v1"]')).toBeNull();
+
+    await act(async () => {
+      getByTestId('textbook-lineage-inspect-btn-doc-v2').click();
+    });
+    expect(onInspectChunks).toHaveBeenCalledWith(expect.objectContaining({ id: 'doc-v2', versionNumber: 2 }));
 
     await act(async () => {
       getByTestId('textbook-lineage-share-toggle-doc-v1').click();
@@ -453,5 +497,30 @@ describe('Đợt C4.5 — Book Lineage, Multi-Doc UX & Copilot Feedback', () => 
     });
     expect(identicalMsg).toContain('~98%');
     expect(identicalMsg).not.toContain('100.0%');
+  });
+
+  it('8. Modal z-index hierarchy (C5b): toàn bộ modal con mở từ Đời sách nổi trên BookLineageModal (z-[65] > z-50)', () => {
+    const read = (p: string) => readFileSync(resolve(process.cwd(), p), 'utf8');
+    const uploadScreen = read('src/components/TextbookUploadScreen.tsx');
+    expect(uploadScreen.indexOf('<BookLineageModal')).toBeGreaterThan(-1);
+    expect(uploadScreen.indexOf('<BookLineageModal')).toBeLessThan(uploadScreen.indexOf('<ShareEmailModal'));
+    expect(uploadScreen.indexOf('<BookLineageModal')).toBeLessThan(uploadScreen.indexOf('<InspectChunksModal'));
+    expect(uploadScreen.indexOf('<BookLineageModal')).toBeLessThan(uploadScreen.indexOf('<DocumentPreviewModal'));
+    expect(uploadScreen.indexOf('<BookLineageModal')).toBeLessThan(uploadScreen.indexOf('<SmartDeduplicationModal'));
+    expect(uploadScreen.indexOf('<BookLineageModal')).toBeLessThan(uploadScreen.indexOf('<DeleteTextbookModal'));
+    expect(uploadScreen.indexOf('<BookLineageModal')).toBeLessThan(uploadScreen.indexOf('<TextbookOcrConfirmModal'));
+
+    expect(read('src/components/textbook/BookLineageModal.tsx')).toContain('fixed inset-0 z-50');
+    expect(read('src/components/textbook/ShareEmailModal.tsx')).toContain('fixed inset-0 z-[65]');
+    expect(read('src/components/textbook/InspectChunksModal.tsx')).toContain('fixed inset-0 z-[65]');
+    expect(read('src/components/textbook/InspectChunksModal.tsx')).toContain('fixed inset-0 z-[75]');
+    expect(read('src/components/textbook/SmartDeduplicationModal.tsx')).toContain('fixed inset-0 z-[65]');
+    expect(read('src/components/textbook/TextbookOcrConfirmModal.tsx')).toContain('fixed inset-0 z-[65]');
+    expect(read('src/components/textbook/DeleteTextbookModal.tsx')).toContain('fixed inset-0 z-[70]');
+
+    const previewSrc = read('src/components/DocumentPreviewModal.tsx');
+    expect(previewSrc).not.toContain('fixed inset-0 z-50');
+    expect(previewSrc).toContain('fixed inset-0 z-[65]');
+    expect(previewSrc).toContain('z-[66]');
   });
 });
