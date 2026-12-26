@@ -6,14 +6,10 @@ import {
   FileText,
   Globe,
   Lock,
-  CheckCircle2,
-  Cpu,
   Clock,
-  AlertCircle,
   AlertTriangle,
   ShieldAlert,
   Languages,
-  MessageSquareWarning,
   Mail,
   Eye,
   ArrowRight,
@@ -30,7 +26,7 @@ import { TextbookFile } from '../../types';
 import { normalizeValidUniversity } from './universityUtils';
 import { TextbookAppealModal } from './TextbookAppealModal';
 import { UploadGuardStatus } from './useTextbookDocuments';
-import { WorkerStatusBadge } from './WorkerStatusBadge';
+import { TextbookStatusCell } from './TextbookStatusCell';
 
 export interface UploadProgressState {
   fileName: string;
@@ -571,178 +567,7 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                   </td>
 
                   <td className="py-3.5 px-5 min-w-[180px]">
-                    {book.status === 'uploading' && (
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between text-[10px]">
-                          <span className="text-sky-700 font-bold flex items-center gap-1">
-                            <UploadCloud className="w-3 h-3 animate-pulse text-sky-600" />
-                            Đang tải lên máy chủ...
-                          </span>
-                          <span className="font-mono text-sky-700 font-bold">{book.progress || 10}%</span>
-                        </div>
-                        <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
-                          <div
-                            className="bg-sky-500 h-1.5 rounded-full transition-all duration-300"
-                            style={{ width: `${Math.min(100, Math.max(5, book.progress || 10))}%` }}
-                          />
-                        </div>
-                      </div>
-                    )}
-                    {book.status === 'screening' && (
-                      <div className="space-y-1">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                          <Cpu className="w-3 h-3 animate-spin" />
-                          Đang kiểm duyệt quy chuẩn...
-                        </span>
-                      </div>
-                    )}
-                    {book.status === 'awaiting_lineage_confirm' && (
-                      <div className="space-y-1">
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-300">
-                          <AlertTriangle className="w-3 h-3 text-amber-600" />
-                          Trùng lặp ~{(book.similarMeta?.similarityPct || 0).toFixed(1)}%
-                        </span>
-                        <p className="text-[10px] text-amber-700 leading-tight max-w-[230px]">
-                          Chờ xác nhận ghép Đời sách hoặc lưu độc lập.
-                        </p>
-                      </div>
-                    )}
-                    {book.status === 'awaiting_ocr_confirm' && (
-                      <div className="space-y-1">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-300">
-                          <FileScan className="w-3 h-3 text-amber-600" />
-                          Chờ xác nhận quét OCR
-                        </span>
-                        <p className="text-[11px] text-amber-700 leading-tight max-w-[230px]">
-                          Cần OCR {book.ocrMeta?.ocrNeededPages || book.totalPages || '?'} trang •{' '}
-                          {book.ocrMeta?.estimatedLabelVi || 'bấm Xác nhận OCR để xem ước lượng'}
-                        </p>
-                      </div>
-                    )}
-                    {book.status === 'cancelled' && (
-                      <div className="space-y-1">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-300">
-                          <XCircle className="w-3 h-3 text-slate-500" />
-                          Đã hủy quét
-                        </span>
-                        {book.errorMessage && (
-                          <p className="text-[11px] text-slate-500 leading-tight max-w-[220px]">
-                            {book.errorMessage}
-                          </p>
-                        )}
-                      </div>
-                    )}
-                    {book.status === 'ready' && (
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                            Sẵn sàng sinh đề
-                          </span>
-                          <WorkerStatusBadge
-                            workerStatus={book.workerStatus}
-                            workerProgress={book.workerProgress}
-                            workerCompletedAt={book.workerCompletedAt}
-                            compact
-                          />
-                        </div>
-                        {book.ocrMeta?.ocrWarning && (
-                          <p
-                            className="text-[10px] text-amber-700 leading-tight max-w-[220px]"
-                            title="Tài liệu đã qua nhận diện chữ OCR, hãy kiểm tra lại công thức toán học và bảng biểu khi sinh đề."
-                          >
-                            Đã OCR {book.ocrMeta.completedOcrPages ?? book.ocrMeta.ocrNeededPages ?? 0}/
-                            {book.ocrMeta.totalPages || book.totalPages || 0} trang
-                          </p>
-                        )}
-                        {((book.ocrMeta?.parseWarnings?.length ?? 0) > 0 || (book.ocrMeta?.unsupportedMathTypeCount || 0) > 0) && (
-                          <p
-                            className="text-[10px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5 leading-tight max-w-[240px]"
-                            title={book.ocrMeta?.parseWarnings?.join(' • ') || ''}
-                          >
-                            {book.ocrMeta?.parseWarnings?.[0] ||
-                              `Bỏ qua ${book.ocrMeta?.unsupportedMathTypeCount} công thức MathType cũ (.wmf/.emf) không dịch được`}
-                          </p>
-                        )}
-                      </div>
-                    )}
-                    {book.status === 'embedding' && (
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between text-[10px]">
-                          <span className="text-[#008689] font-bold flex items-center gap-1">
-                            <Cpu className="w-3 h-3 animate-spin" />
-                            Đang lập chỉ mục vector...
-                          </span>
-                          <span className="font-mono text-[#008689] font-bold">{book.progress}%</span>
-                        </div>
-                        <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
-                          <div
-                            className="bg-gradient-to-r from-teal-500 to-cyan-500 h-1.5 rounded-full transition-all duration-300"
-                            style={{ width: `${Math.min(100, Math.max(5, book.progress))}%` }}
-                          />
-                        </div>
-                      </div>
-                    )}
-                    {book.status === 'extracting' && (
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between text-[10px]">
-                          <span className="text-amber-700 font-bold flex items-center gap-1">
-                            <Clock className="w-3 h-3 animate-spin text-amber-600" />
-                            Đang bóc tách văn bản...
-                          </span>
-                          <span className="font-mono text-amber-700 font-bold">{book.progress || 25}%</span>
-                        </div>
-                        <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
-                          <div
-                            className="bg-amber-500 h-1.5 rounded-full transition-all duration-300"
-                            style={{ width: `${Math.min(100, Math.max(5, book.progress || 25))}%` }}
-                          />
-                        </div>
-                      </div>
-                    )}
-                    {(book.status === 'error' || book.status === 'quarantined' || book.status === 'appealing' || book.status === 'rejected_final') && (
-                      <div className="space-y-1">
-                        {book.status === 'quarantined' ? (
-                          <span
-                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-300"
-                            title={book.moderationReason || book.errorMessage}
-                          >
-                            <ShieldAlert className="w-3 h-3 text-amber-600" />
-                            Đã chặn (Chưa đạt chuẩn)
-                          </span>
-                        ) : book.status === 'appealing' ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-50 text-purple-800 border border-purple-200">
-                            <MessageSquareWarning className="w-3 h-3 text-purple-600" />
-                            Đang chờ Admin duyệt
-                          </span>
-                        ) : book.status === 'rejected_final' ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-300">
-                            <AlertCircle className="w-3 h-3 text-slate-500" />
-                            Từ chối vĩnh viễn
-                          </span>
-                        ) : (
-                          <span
-                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200"
-                            title={book.errorMessage || 'Quá trình bóc tách tài liệu gặp sự cố'}
-                          >
-                            <AlertCircle className="w-3 h-3 text-rose-600" />
-                            Lỗi xử lý
-                          </span>
-                        )}
-                        {(book.adminReviewNote || book.moderationReason || book.errorMessage) && (
-                          <p
-                            className={`text-[10px] max-w-[230px] leading-snug line-clamp-2 ${
-                              book.status === 'appealing' ? 'text-purple-700' : 'text-rose-600'
-                            }`}
-                            title={book.adminReviewNote || book.moderationReason || book.errorMessage}
-                          >
-                            {book.status === 'rejected_final' && book.adminReviewNote
-                              ? `Admin: ${book.adminReviewNote}`
-                              : book.moderationReason || book.errorMessage}
-                          </p>
-                        )}
-                      </div>
-                    )}
+                    <TextbookStatusCell item={book} />
                   </td>
 
                   <td className="py-3.5 px-5 text-right space-x-1 whitespace-nowrap">

@@ -405,7 +405,7 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
     <div
       data-testid="textbook-share-email-modal"
       data-doc-id={selectedBook.id}
-      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-[65] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div

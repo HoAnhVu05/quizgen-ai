@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-26T06:31:25.957370Z",
+  "generatedAt": "2026-12-26T07:28:40.843747Z",
   "runner": "scripts/run_quanta_capability_runner.py --merge-shards",
   "shards": [
     {
@@ -132,8 +132,8 @@
     "type": "PASS",
     "set_value": "PASS"
   },
-  "verifiedElementsCount": 1230,
-  "pipelineVerifiedCount": 1230,
+  "verifiedElementsCount": 1231,
+  "pipelineVerifiedCount": 1231,
   "pipelineBeFeCount": 0,
   "pipelineGuardedCount": 0,
   "observeCount": 0,
@@ -9975,6 +9975,14 @@
       "action": "click",
       "observed": "pipeline:clicked|dropdown_opened_showing_v1",
       "suite": "exam_generate_p2",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
+    "textbook-lineage-inspect-item-btn": {
+      "status": "PASS",
+      "action": "click",
+      "observed": "pipeline:clicked|inspect_modal_visible_above_lineage",
+      "suite": "exam_upload",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     }
