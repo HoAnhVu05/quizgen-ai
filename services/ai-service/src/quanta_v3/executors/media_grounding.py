@@ -110,6 +110,40 @@ def validate_or_ground_media_url(
     return None, "MISSING_MEDIA_ATTACHMENT"
 
 
+def validate_and_ground_attachment_list(
+    raw_list: List[Any],
+    ctx: Optional[Dict[str, Any]],
+    user_message: str = "",
+) -> Tuple[List[Any], Optional[str]]:
+    """
+    Xác thực và ground mọi URL bên trong danh sách `attachment` / `attachments`.
+    Nếu bất kỳ phần tử nào chứa URL bịa ngoài mà không thể ground sang `ctx["_chatAttachments"]`,
+    trả về `([], "MISSING_MEDIA_ATTACHMENT")`.
+    """
+    url_keys = ("url", "fileUrl", "imageUrl", "attachmentUrl", "attachmentDownloadUrl", "downloadUrl")
+    out: List[Any] = []
+    for item in raw_list:
+        if not isinstance(item, dict):
+            out.append(item)
+            continue
+        item_copy = dict(item)
+        item_is_raster = is_raster_media_att(item_copy)
+        for key in url_keys:
+            raw_val = item_copy.get(key)
+            if raw_val is None or not str(raw_val).strip():
+                continue
+            prefer_image = (key == "imageUrl") or item_is_raster
+            g_url, g_err = validate_or_ground_media_url(raw_val, ctx, user_message, prefer_image=prefer_image)
+            if g_err:
+                return [], g_err
+            if g_url:
+                item_copy[key] = g_url
+            else:
+                item_copy.pop(key, None)
+        out.append(item_copy)
+    return out, None
+
+
 def user_requests_media_post(user_message: str) -> bool:
     msg = str(user_message or "").strip()
     if not msg:

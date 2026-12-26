@@ -313,12 +313,22 @@ def _resolve_chat_or_doc_attachments(args: Dict[str, Any], ctx: Dict[str, Any]) 
     return _finalize_attachments_list(raw_list)
 
 
-async def _resolve_chat_or_doc_attachments_async(args: Dict[str, Any], ctx: Dict[str, Any]) -> List[Dict[str, Any]]:
+async def _resolve_chat_or_doc_attachments_async(
+    args: Dict[str, Any],
+    ctx: Dict[str, Any],
+    user_message: str = "",
+) -> Tuple[List[Dict[str, Any]], Optional[str]]:
+    from .media_grounding import validate_and_ground_attachment_list
+
     raw_list: List[Any] = []
     if isinstance(args.get("attachments"), list):
         raw_list.extend(args["attachments"])
     if isinstance(args.get("attachment"), dict):
         raw_list.append(args["attachment"])
+    if raw_list:
+        raw_list, att_err = validate_and_ground_attachment_list(raw_list, ctx, user_message)
+        if att_err:
+            return [], att_err
     if not raw_list:
         doc_id = str(args.get("documentId") or "").strip()
         doc_name = str(args.get("documentName") or "").strip()
@@ -368,7 +378,26 @@ async def _resolve_chat_or_doc_attachments_async(args: Dict[str, Any], ctx: Dict
             raw_list.extend(ctx["_chatAttachments"])
         elif isinstance(ctx.get("chatAttachments"), list) and ctx["chatAttachments"]:
             raw_list.extend(ctx["chatAttachments"])
-    return _finalize_attachments_list(raw_list)
+    return _finalize_attachments_list(raw_list), None
+
+
+def _ground_top_level_media_fields(
+    target: Dict[str, Any],
+    ctx: Dict[str, Any],
+    user_message: str,
+) -> Optional[str]:
+    from .media_grounding import validate_or_ground_media_url
+
+    for key, prefer_img in (("imageUrl", True), ("attachmentUrl", False), ("attachmentDownloadUrl", False)):
+        if target.get(key):
+            g_url, g_err = validate_or_ground_media_url(target.get(key), ctx, user_message, prefer_image=prefer_img)
+            if g_err:
+                return g_err
+            if g_url:
+                target[key] = g_url
+            else:
+                target.pop(key, None)
+    return None
 
 
 async def exec_qgroup_send_message(args: Dict[str, Any], ctx: Dict[str, Any], user_message: str) -> Dict[str, Any]:
@@ -393,6 +422,17 @@ async def exec_qgroup_send_message(args: Dict[str, Any], ctx: Dict[str, Any], us
     headers = build_internal_headers(v_uid, v_email, role, ctx)
     scope = str(args.get("scope") or "single").strip().lower()
     msg_text = str(args.get("message") or args.get("content") or args.get("text") or "").strip()
+
+    raw_media_probe: Dict[str, Any] = {k: v for k, v in args.items() if v is not None}
+    top_err = _ground_top_level_media_fields(raw_media_probe, ctx, user_message)
+    if top_err:
+        return norm_result(False, error=top_err)
+    has_explicit_att_arg = isinstance(args.get("attachments"), list) or isinstance(args.get("attachment"), dict)
+    pre_resolved_atts: Optional[List[Dict[str, Any]]] = None
+    if has_explicit_att_arg:
+        pre_resolved_atts, pre_att_err = await _resolve_chat_or_doc_attachments_async(args, ctx, user_message)
+        if pre_att_err:
+            return norm_result(False, error=pre_att_err)
 
     has_explicit_target = bool(
         str(args.get("targetId") or args.get("groupId") or args.get("targetName") or args.get("targetEmail") or "").strip()
@@ -568,9 +608,14 @@ async def exec_qgroup_send_message(args: Dict[str, Any], ctx: Dict[str, Any], us
     ex_id = str(args.get("examId") or "").strip()
     ex_title = str(args.get("examTitle") or "").strip()
     is_exam = bool(ex_id or ex_title)
-    resolved_atts = await _resolve_chat_or_doc_attachments_async(args, ctx)
+    if pre_resolved_atts is not None:
+        resolved_atts = pre_resolved_atts
+    else:
+        resolved_atts, att_err = await _resolve_chat_or_doc_attachments_async(args, ctx, user_message)
+        if att_err:
+            return norm_result(False, error=att_err)
 
-    payload: Dict[str, Any] = {k: v for k, v in args.items() if v is not None}
+    payload: Dict[str, Any] = dict(raw_media_probe)
     if resolved_atts:
         payload["attachments"] = resolved_atts
         payload["attachment"] = resolved_atts[0]
@@ -1335,10 +1380,18 @@ async def exec_forum_manage_post(args: Dict[str, Any], ctx: Dict[str, Any], user
 
     payload = {k: v for k, v in args.items() if k != "operation" and v is not None}
     if op in ("create", "edit", "comment"):
-        forum_atts = await _resolve_chat_or_doc_attachments_async(args, ctx)
+        forum_atts, forum_att_err = await _resolve_chat_or_doc_attachments_async(args, ctx, user_message)
+        if forum_att_err:
+            return norm_result(False, error=forum_att_err)
         if forum_atts:
             payload["attachments"] = forum_atts
             payload["attachment"] = forum_atts[0]
+        else:
+            payload.pop("attachments", None)
+            payload.pop("attachment", None)
+        top_forum_err = _ground_top_level_media_fields(payload, ctx, user_message)
+        if top_forum_err:
+            return norm_result(False, error=top_forum_err)
     if comment_id:
         payload["commentId"] = comment_id
     for tk in ("title", "content"):
@@ -1364,24 +1417,7 @@ async def exec_forum_manage_post(args: Dict[str, Any], ctx: Dict[str, Any], user
             return norm_result(False, error="MISSING_COMMENT_CONTENT")
         payload["content"] = cmt_txt
     elif op == "create":
-        from .media_grounding import validate_or_ground_media_url, user_requests_media_post
-        if payload.get("imageUrl"):
-            g_img, g_err = validate_or_ground_media_url(payload.get("imageUrl"), ctx, user_message, prefer_image=True)
-            if g_err:
-                return norm_result(False, error=g_err)
-            if g_img:
-                payload["imageUrl"] = g_img
-            else:
-                payload.pop("imageUrl", None)
-        for uk in ("attachmentUrl", "attachmentDownloadUrl"):
-            if payload.get(uk):
-                g_att, g_err = validate_or_ground_media_url(payload.get(uk), ctx, user_message, prefer_image=False)
-                if g_err:
-                    return norm_result(False, error=g_err)
-                if g_att:
-                    payload[uk] = g_att
-                else:
-                    payload.pop(uk, None)
+        from .media_grounding import user_requests_media_post
         media_check = _extract_forum_media_body(payload)
         if user_requests_media_post(user_message) and not media_check.get("imageUrl") and not media_check.get("attachmentDownloadUrl"):
             return norm_result(False, error="MISSING_MEDIA_ATTACHMENT")

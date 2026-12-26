@@ -87,14 +87,14 @@ export const CopilotFeedbackControls: React.FC<CopilotFeedbackControlsProps> = (
         onClick={(e) => triggerClick('up', e)}
         className={`relative p-1 rounded-md bg-transparent border-0 transition-colors cursor-pointer ${
           activeVote === 'up'
-            ? 'text-slate-700'
-            : 'text-slate-400 hover:text-slate-600'
+            ? 'text-slate-500'
+            : 'text-slate-400 hover:text-slate-500'
         } ${burstKind === 'up' ? 'copilot-thumb-pop' : ''}`}
         title={activeVote === 'up' ? 'Bấm lần nữa để thu hồi đánh giá hữu ích' : 'Câu trả lời hữu ích'}
         aria-label={activeVote === 'up' ? 'Thu hồi đánh giá hữu ích' : 'Đánh giá hữu ích'}
         aria-pressed={activeVote === 'up'}
       >
-        <ThumbsUp className={`w-3 h-3 ${activeVote === 'up' ? 'fill-current' : ''}`} />
+        <ThumbsUp className={`w-3.5 h-3.5 ${activeVote === 'up' ? 'fill-slate-300/70 stroke-[1.9]' : 'stroke-[1.75]'}`} />
         {burstKind === 'up' && (
           <span aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center">
             {CONFETTI_ANGLES.map((deg, idx) => {
@@ -127,14 +127,14 @@ export const CopilotFeedbackControls: React.FC<CopilotFeedbackControlsProps> = (
         onClick={(e) => triggerClick('down', e)}
         className={`relative p-1 rounded-md bg-transparent border-0 transition-colors cursor-pointer ${
           activeVote === 'down'
-            ? 'text-slate-700'
-            : 'text-slate-400 hover:text-slate-600'
+            ? 'text-slate-500'
+            : 'text-slate-400 hover:text-slate-500'
         } ${burstKind === 'down' ? 'copilot-thumb-sad' : ''}`}
         title={activeVote === 'down' ? 'Bấm lần nữa để thu hồi đánh giá' : 'Chưa hài lòng — báo Quanta cải thiện'}
         aria-label={activeVote === 'down' ? 'Thu hồi đánh giá chưa hài lòng' : 'Đánh giá chưa hài lòng'}
         aria-pressed={activeVote === 'down'}
       >
-        <ThumbsDown className={`w-3 h-3 ${activeVote === 'down' ? 'fill-current' : ''}`} />
+        <ThumbsDown className={`w-3.5 h-3.5 ${activeVote === 'down' ? 'fill-slate-300/70 stroke-[1.9]' : 'stroke-[1.75]'}`} />
         {burstKind === 'down' && (
           <span aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center">
             <span className="copilot-sad-drop" style={{ left: '35%' }} />

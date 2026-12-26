@@ -65,7 +65,8 @@ describe('Đợt C4 — Quanta Copilot UI, Multimodal, Unfriended DM & C3 Hotfix
       )
     );
     expect(html).toContain('copilot-msg-thumbs-up-btn-bot-1');
-    expect(html).toContain('text-slate-700');
+    expect(html).toContain('text-slate-500');
+    expect(html).toContain('fill-slate-300/70');
     expect(html).not.toContain('bg-emerald-500');
     expect(html).not.toContain('text-emerald-600');
   });
