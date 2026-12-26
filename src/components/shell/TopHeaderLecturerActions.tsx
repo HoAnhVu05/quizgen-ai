@@ -68,7 +68,7 @@ export const TopHeaderLecturerActions: React.FC<TopHeaderLecturerActionsProps> =
         type="button"
         data-testid="topheader-support-btn"
         onClick={() => onNavigate?.('support')}
-        className={`group flex items-center gap-1.5 py-1.5 px-2.5 rounded-xl border text-xs font-semibold transition-all hover:scale-[1.02] shadow-sm cursor-pointer ${
+        className={`group flex items-center gap-1.5 py-1.5 px-2.5 rounded-xl border text-[11px] font-semibold transition-all hover:scale-[1.02] active:scale-[0.98] shadow-sm cursor-pointer ${
           currentScreen === 'support'
             ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
             : SEASON_SUPPORT_CLS[activeThemeId] || 'border-slate-200 bg-white hover:border-emerald-300 hover:bg-emerald-50/40 text-slate-700'
@@ -81,7 +81,7 @@ export const TopHeaderLecturerActions: React.FC<TopHeaderLecturerActionsProps> =
       </button>
 
       {isStudent ? (
-        <span className="hidden sm:inline-flex items-center gap-1 py-1.5 px-2.5 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+        <span className="hidden sm:inline-flex items-center gap-1 py-1 px-2.5 rounded-xl text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
           <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
           <span>Miễn phí 100%</span>
         </span>
@@ -91,7 +91,7 @@ export const TopHeaderLecturerActions: React.FC<TopHeaderLecturerActionsProps> =
           data-testid="topheader-pricing-active-btn"
           onClick={onOpenPricingModal}
           title={`${subscriptionInfo?.plan_name || shortPlanName}${subscriptionInfo?.expires_at ? ` (Hạn dùng: ${subscriptionInfo.expires_at.slice(0, 10)})` : ''} — Bấm để xem chi tiết gói & token còn lại`}
-          className={`flex items-center gap-1 py-1.5 px-2.5 rounded-xl border text-xs font-bold shadow-sm cursor-pointer transition-all ${paidCls}`}
+          className={`flex items-center gap-1 py-1 px-2.5 rounded-xl border text-[11px] font-extrabold shadow-sm cursor-pointer transition-all ${paidCls}`}
         >
           <Crown className={`w-3.5 h-3.5 shrink-0 ${rawCode === 'PRO_YEAR' ? 'text-yellow-200 fill-yellow-200' : rawCode === 'ENTERPRISE' ? 'text-purple-600' : 'text-amber-600'}`} />
           <span>{shortPlanName}</span>
@@ -102,7 +102,7 @@ export const TopHeaderLecturerActions: React.FC<TopHeaderLecturerActionsProps> =
           data-testid="topheader-pricing-free-btn"
           onClick={onOpenPricingModal}
           title="Gói Trải Nghiệm Miễn Phí — Bấm để xem bảng giá và nâng cấp gói"
-          className="flex items-center gap-1 py-1.5 px-2.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-amber-50 hover:text-amber-800 hover:border-amber-200 text-slate-700 border border-slate-200 transition-colors cursor-pointer shadow-sm"
+          className="flex items-center gap-1 py-1 px-2.5 rounded-xl text-[11px] font-bold bg-slate-100 hover:bg-amber-50 hover:text-amber-800 hover:border-amber-300 text-slate-700 border border-slate-200 transition-all cursor-pointer shadow-sm active:scale-95"
         >
           <Crown className="w-3.5 h-3.5 text-amber-500 shrink-0" />
           <span>FREE</span>
@@ -116,7 +116,7 @@ export const TopHeaderLecturerActions: React.FC<TopHeaderLecturerActionsProps> =
           onClick={() => {
             void runCommand('account.manage', { action: 'toggle_particles', enabled: !showParticles, skipVisual: true, skipNavigate: true });
           }}
-          className={`hidden lg:flex items-center gap-1 py-1.5 px-2.5 rounded-xl border text-xs font-semibold transition-colors shadow-sm cursor-pointer ${
+          className={`hidden lg:flex items-center gap-1.5 py-1.5 px-2.5 rounded-xl border text-[11px] font-bold transition-all shadow-sm cursor-pointer ${
             showParticles
               ? SEASON_PARTICLE_CLS[activeThemeId] || 'bg-teal-50 border-teal-200 text-[#008689]'
               : 'bg-slate-50 border-slate-200 text-slate-500 hover:text-slate-700'

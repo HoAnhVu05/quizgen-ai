@@ -1,6 +1,5 @@
 import React from 'react';
-import { Sparkles, X } from 'lucide-react';
-import { Button } from '../common/Button';
+import { Loader2, Sparkles, X } from 'lucide-react';
 import { GenAuditState } from './reviewConstants';
 
 interface GenerationAuditBannerProps {
@@ -25,7 +24,7 @@ export const GenerationAuditBanner: React.FC<GenerationAuditBannerProps> = ({
 
   return (
     <div
-      className={`rounded-xl border px-3.5 py-2.5 flex flex-wrap items-start justify-between gap-2.5 text-xs ${
+      className={`rounded-xl border px-3 py-2 flex flex-wrap items-start justify-between gap-2 text-[11px] ${
         hasFallback
           ? 'bg-rose-50 border-rose-300 text-rose-900'
           : hasFlagged
@@ -76,7 +75,7 @@ export const GenerationAuditBanner: React.FC<GenerationAuditBannerProps> = ({
         </div>
 
         {genAudit.notices && genAudit.notices.length > 0 && (
-          <ul className="text-xs text-rose-800 list-disc pl-4 space-y-0.5 font-medium">
+          <ul className="text-[11px] text-rose-800 list-disc pl-4 space-y-0.5 font-medium">
             {genAudit.notices.map((n, i) => (
               <li key={i}>{n}</li>
             ))}
@@ -84,31 +83,32 @@ export const GenerationAuditBanner: React.FC<GenerationAuditBannerProps> = ({
         )}
       </div>
 
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex items-center gap-1.5 shrink-0">
         {canGenerateMissing && genAudit.requestedCount > totalCount && (
-          <Button
-            variant="primary"
-            size="md"
+          <button
+            type="button"
             data-testid="review-generate-missing-btn"
-            isLoading={isGeneratingMissing}
             disabled={isGeneratingMissing}
             onClick={onGenerateMissing}
-            leftIcon={<Sparkles className="w-3.5 h-3.5" />}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#008689] hover:bg-[#006d70] text-white text-[11px] font-bold shadow-sm transition-colors cursor-pointer disabled:opacity-60"
           >
-            {isGeneratingMissing
-              ? `Đang sinh bổ sung ${genAudit.requestedCount - totalCount} câu...`
-              : `Sinh bổ sung ${genAudit.requestedCount - totalCount} câu còn thiếu`}
-          </Button>
+            {isGeneratingMissing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+            <span>
+              {isGeneratingMissing
+                ? `Đang sinh bổ sung ${genAudit.requestedCount - totalCount} câu...`
+                : `Sinh bổ sung ${genAudit.requestedCount - totalCount} câu còn thiếu`}
+            </span>
+          </button>
         )}
         <button
           data-testid="review-audit-dismiss-btn"
           type="button"
           onClick={onDismissAudit}
-          className="p-1.5 text-slate-500 hover:text-slate-800 rounded-md hover:bg-white/80 cursor-pointer"
+          className="p-1 text-slate-500 hover:text-slate-800 rounded-md hover:bg-white/80 cursor-pointer"
           title="Ẩn báo cáo đối soát"
           aria-label="Ẩn báo cáo đối soát"
         >
-          <X className="w-4 h-4" />
+          <X className="w-3.5 h-3.5" />
         </button>
       </div>
     </div>

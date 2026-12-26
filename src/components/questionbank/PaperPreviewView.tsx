@@ -202,11 +202,11 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
 
               {isPaginatedView && a4Pages.length > 1 && (
                 <div className="no-print flex items-center justify-between gap-2 pt-4 border-t border-slate-200 text-xs">
-                  <button data-testid="qbank-preview-page-bottom-prev-btn" type="button" disabled={safePaperPage <= 1} onClick={() => setCurrentPaperPage((p) => Math.max(1, p - 1))} className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-semibold disabled:opacity-40 cursor-pointer inline-flex items-center gap-1">
+                  <button data-testid="qbank-preview-page-bottom-prev-btn" type="button" disabled={safePaperPage <= 1} onClick={() => setCurrentPaperPage((p) => Math.max(1, p - 1))} className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-semibold disabled:opacity-40 cursor-pointer inline-flex items-center gap-1">
                     <ChevronLeft className="w-3.5 h-3.5" /> Trang trước
                   </button>
                   <span className="font-semibold text-slate-600">Trang <strong className="text-[#008689]">{safePaperPage}</strong> / {a4Pages.length}</span>
-                  <button data-testid="qbank-preview-page-bottom-next-btn" type="button" disabled={safePaperPage >= a4Pages.length} onClick={() => setCurrentPaperPage((p) => Math.min(a4Pages.length, p + 1))} className="h-9 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-semibold disabled:opacity-40 cursor-pointer inline-flex items-center gap-1">
+                  <button data-testid="qbank-preview-page-bottom-next-btn" type="button" disabled={safePaperPage >= a4Pages.length} onClick={() => setCurrentPaperPage((p) => Math.min(a4Pages.length, p + 1))} className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-semibold disabled:opacity-40 cursor-pointer inline-flex items-center gap-1">
                     Trang sau <ChevronRight className="w-3.5 h-3.5" />
                   </button>
                 </div>

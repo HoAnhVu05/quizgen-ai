@@ -56,13 +56,13 @@ export const DashboardBloomDonutCard: React.FC<DashboardBloomDonutCardProps> = (
               <h3 className="text-sm sm:text-base font-extrabold text-purple-900 truncate">
                 Phân bố Thang đo Nhận thức Bloom
               </h3>
-              <p className="text-xs text-slate-500 truncate">
+              <p className="text-[11px] text-slate-500 truncate">
                 Tỷ lệ câu hỏi theo 4 mức độ nhận thức trong Ngân hàng đề
               </p>
             </div>
           </div>
 
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold shrink-0">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-semibold shrink-0">
             <span className={`w-2 h-2 rounded-full ${total > 0 ? 'bg-[#008689]' : 'bg-slate-300'}`} />
             Tổng: <strong className="text-slate-900">{total}</strong> câu
           </span>
@@ -119,8 +119,8 @@ export const DashboardBloomDonutCard: React.FC<DashboardBloomDonutCardProps> = (
                   <>
                     <span className="w-3 h-3 rounded-full mb-1" style={{ backgroundColor: hoveredItem.hex }} />
                     <span className="text-xl font-black text-slate-900 leading-none">{hoveredItem.count}</span>
-                    <span className="text-xs font-semibold text-slate-600 mt-0.5">{hoveredItem.nameVi}</span>
-                    <span className="text-xs font-bold" style={{ color: hoveredItem.hex }}>
+                    <span className="text-[11px] font-semibold text-slate-600 mt-0.5">{hoveredItem.nameVi}</span>
+                    <span className="text-[11px] font-bold" style={{ color: hoveredItem.hex }}>
                       {hoveredItem.percent}%
                     </span>
                   </>
@@ -130,17 +130,17 @@ export const DashboardBloomDonutCard: React.FC<DashboardBloomDonutCardProps> = (
                       <Brain className="w-4 h-4" />
                     </span>
                     <span className="text-2xl font-black text-slate-900 leading-none">{total}</span>
-                    <span className="text-xs font-medium text-slate-500 mt-1">Câu hỏi</span>
+                    <span className="text-[11px] font-medium text-slate-500 mt-1">Câu hỏi</span>
                   </>
                 ) : (
                   <>
                     <GraduationCap className="w-6 h-6 text-slate-400 mb-1" />
-                    <span className="text-xs font-semibold text-slate-500">0 câu</span>
+                    <span className="text-[11px] font-semibold text-slate-500">0 câu</span>
                   </>
                 )}
               </div>
             </div>
-            <span className="text-xs text-slate-500 mt-2 text-center">
+            <span className="text-[10px] text-slate-500 mt-2 text-center">
               {total > 0 ? 'Rê chuột vào từng cung để xem chi tiết' : 'Chưa có câu hỏi trong ngân hàng'}
             </span>
           </div>
@@ -163,16 +163,17 @@ export const DashboardBloomDonutCard: React.FC<DashboardBloomDonutCardProps> = (
                     <div className={`w-7 h-7 rounded-lg ${item.iconBoxClass} flex items-center justify-center shrink-0`}>
                       <Icon className="w-3.5 h-3.5" />
                     </div>
-                    <span className={`px-2 py-0.5 rounded-full text-xs font-bold border ${item.badgeClass}`}>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${item.badgeClass}`}>
                       {item.percent}%
                     </span>
                   </div>
                   <div className="mt-2">
-                    <div className="text-xs font-bold text-slate-800 truncate">
+                    <div className="text-[11px] font-bold text-slate-800 truncate">
                       {item.nameVi} <span className="text-[10px] font-medium text-slate-500">({item.nameEn})</span>
                     </div>
-                    <div className="text-lg font-black text-slate-900 mt-0.5">
-                      {item.count} <span className="text-xs font-medium text-slate-500">câu</span>
+                    <div className="text-lg sm:text-xl font-black text-slate-800 tracking-tight mt-0.5">
+                      {item.count}{' '}
+                      <span className="text-[11px] font-semibold text-slate-400">câu</span>
                     </div>
                   </div>
                   <div className="w-full h-1.5 bg-white rounded-full overflow-hidden mt-2 border border-slate-200/60">
@@ -187,7 +188,7 @@ export const DashboardBloomDonutCard: React.FC<DashboardBloomDonutCardProps> = (
           </div>
         </div>
 
-        <div className="mt-4 p-3.5 rounded-xl bg-gradient-to-r from-teal-50/70 via-sky-50/50 to-slate-50 border border-teal-100 flex items-start gap-2.5 text-xs text-slate-700">
+        <div className="mt-4 p-3.5 rounded-xl bg-gradient-to-r from-teal-50/70 via-sky-50/50 to-slate-50 border border-teal-100 flex items-start gap-2.5 text-[11px] text-slate-700">
           <Lightbulb className="w-4 h-4 text-[#008689] shrink-0 mt-0.5" />
           <p className="leading-relaxed">
             {total === 0 ? (
@@ -205,9 +206,9 @@ export const DashboardBloomDonutCard: React.FC<DashboardBloomDonutCardProps> = (
         </div>
       </div>
 
-      <div className="mt-5 pt-3.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+      <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
         <span>Độ phủ trích dẫn giáo trình</span>
-        <span className="font-semibold text-[#008689]">100% có nguồn trang</span>
+        <span className="font-bold text-[#008689]">100% có nguồn trang</span>
       </div>
     </div>
   );

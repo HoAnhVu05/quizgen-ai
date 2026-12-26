@@ -67,6 +67,7 @@ from .common import (
     norm_result,
     parse_bool_arg,
     parse_bounded_int,
+    rag_service_url,
     resolve_verified_user_profile,
 )
 from .exam_helpers import (
@@ -482,19 +483,53 @@ async def _reconcile_book_against_topic_async(
                             content_match = True
                             break
                 if not content_match:
-                    search_mode = "all_words" if len(tokens) >= 3 else "any_token"
-                    st_resp = await http_post_json(
-                        f"{document_service_url()}/documents/internal/search-topic",
-                        headers=headers,
-                        json_body={"query": search_kw, "documentIds": [book_id], "matchMode": search_mode, "limit": 40},
-                        timeout=2.5,
-                    )
-                    if isinstance(st_resp, dict):
-                        chunks_m = st_resp.get("chunkMatches") or []
-                        content_match = any(
-                            _text_matches_topic_tokens(f"{c.get('chapter') or ''} {c.get('textSnippet') or ''}", topic_norm, tokens)
-                            for c in chunks_m if isinstance(c, dict)
+                    search_modes = ("all_words", "any_token") if len(tokens) >= 2 else ("any_token",)
+                    for search_mode in search_modes:
+                        st_resp = await http_post_json(
+                            f"{document_service_url()}/documents/internal/search-topic",
+                            headers=headers,
+                            json_body={"query": search_kw, "documentIds": [book_id], "matchMode": search_mode, "limit": 40},
+                            timeout=2.5,
                         )
+                        if isinstance(st_resp, dict):
+                            chunks_m = st_resp.get("chunkMatches") or []
+                            if any(
+                                _text_matches_topic_tokens(f"{c.get('chapter') or ''} {c.get('textSnippet') or ''}", topic_norm, tokens)
+                                for c in chunks_m if isinstance(c, dict)
+                            ):
+                                content_match = True
+                                break
+                if not content_match:
+                    rag_resp = await http_post_json(
+                        f"{rag_service_url()}/query-context",
+                        headers=headers,
+                        json_body={
+                            "query": search_kw,
+                            "documentIds": [book_id],
+                            "top_k": 5,
+                            "use_mmr": True,
+                            "expand_context": False,
+                        },
+                        timeout=3.5,
+                    )
+                    if isinstance(rag_resp, dict):
+                        rag_chunks = rag_resp.get("citationCards") or rag_resp.get("chunks") or []
+                        for rc in rag_chunks:
+                            if not isinstance(rc, dict):
+                                continue
+                            rc_did = str(rc.get("document_id") or rc.get("documentId") or "").strip()
+                            if rc_did and rc_did != book_id:
+                                continue
+                            raw_rel = rc.get("relevanceScore")
+                            raw_score = rc.get("score")
+                            lex_score = float(rc.get("lexicalScore") or 0.0)
+                            if (
+                                (raw_rel is not None and float(raw_rel) >= 78.0)
+                                or (raw_score is not None and float(raw_score) >= 0.78)
+                                or lex_score >= 40.0
+                            ):
+                                content_match = True
+                                break
         res = _reconcile_book_with_rows(accessible, book_id, book_name, topic_query, content_match=content_match)
         if not res.get("ok") and res.get("error") == "NO_BOOK_MATCHING_TOPIC" and tokens:
             other_rows = {
@@ -753,8 +788,48 @@ async def exec_exam_generate(args: Dict[str, Any], ctx: Dict[str, Any], _user_me
                 extra={"hint": f"Tổng số câu thành phần ({typed_sum_chk}) không khớp với questionCount ({q_num})."},
             )
     bloom_parts: Dict[str, int] = {}
+    raw_bloom_arg = args.get("bloomRatio")
+    has_bloom_input = False
+    if isinstance(raw_bloom_arg, str) and raw_bloom_arg.strip():
+        has_bloom_input = True
+        b_tokens = [p.strip().rstrip("%") for p in re.split(r"[/,;|]+", raw_bloom_arg.strip()) if p.strip()]
+        if len(b_tokens) != 4:
+            return norm_result(
+                False,
+                error="INVALID_BLOOM_RATIO",
+                extra={"hint": "Chuỗi `bloomRatio` phải gồm đúng 4 số nguyên (ví dụ `'30/40/20/10'`) có tổng bằng 100%."},
+            )
+        for b_key, raw_tok in zip(("know", "understand", "apply", "analyze"), b_tokens):
+            b_val, b_ok = parse_bounded_int(raw_tok, None, min_val=0, max_val=100)
+            if not b_ok or b_val is None:
+                return norm_result(
+                    False,
+                    error="INVALID_BLOOM_RATIO",
+                    extra={"hint": f"Tỷ lệ Bloom `{b_key}` phải là số nguyên từ 0 đến 100."},
+                )
+            bloom_parts[b_key] = b_val
+    elif isinstance(raw_bloom_arg, dict) and raw_bloom_arg:
+        has_bloom_input = True
+        alias_map = {
+            "know": ("know", "nhanBiet", "remember"),
+            "understand": ("understand", "thongHieu"),
+            "apply": ("apply", "vanDung"),
+            "analyze": ("analyze", "phanTich"),
+        }
+        for b_key, aliases in alias_map.items():
+            raw_v = next((raw_bloom_arg[a] for a in aliases if a in raw_bloom_arg and raw_bloom_arg[a] not in (None, "")), 0)
+            b_val, b_ok = parse_bounded_int(raw_v, None, min_val=0, max_val=100)
+            if not b_ok or b_val is None:
+                return norm_result(
+                    False,
+                    error="INVALID_BLOOM_RATIO",
+                    extra={"hint": f"Tỷ lệ Bloom `{b_key}` phải là số nguyên từ 0 đến 100."},
+                )
+            bloom_parts[b_key] = b_val
+
     for b_key in ("know", "understand", "apply", "analyze"):
         if args.get(b_key) is not None and args.get(b_key) != "":
+            has_bloom_input = True
             b_val, b_ok = parse_bounded_int(args.get(b_key), None, min_val=0, max_val=100)
             if not b_ok or b_val is None:
                 return norm_result(
@@ -763,6 +838,17 @@ async def exec_exam_generate(args: Dict[str, Any], ctx: Dict[str, Any], _user_me
                     extra={"hint": f"Tỷ lệ Bloom `{b_key}` phải là số nguyên từ 0 đến 100."},
                 )
             bloom_parts[b_key] = b_val
+
+    if has_bloom_input:
+        norm_bloom = {k: int(bloom_parts.get(k, 0)) for k in ("know", "understand", "apply", "analyze")}
+        total_b = sum(norm_bloom.values())
+        if total_b != 100:
+            return norm_result(
+                False,
+                error="INVALID_BLOOM_RATIO",
+                extra={"hint": f"Tổng 4 mức Bloom (know + understand + apply + analyze) phải đúng bằng 100% (hiện đang là {total_b}%). Hãy truyền đủ cả 4 mức có tổng bằng 100%."},
+            )
+        bloom_parts = norm_bloom
 
     uid = str(ctx.get("userId") or ctx.get("userEmail") or "").strip()
     email = str(ctx.get("userEmail") or "").strip().lower()
@@ -845,14 +931,16 @@ async def exec_exam_generate(args: Dict[str, Any], ctx: Dict[str, Any], _user_me
         book_name = str(topic_res.get("bookName") or book_name)
 
     resolved_chapter = str(args.get("chapterTitle") or args.get("chapter") or "").strip()
-    resolved_bloom_ratio = args.get("bloomRatio")
-    if resolved_bloom_ratio is None and bloom_parts:
-        resolved_bloom_ratio = {
+    resolved_bloom_ratio = (
+        {
             "know": bloom_parts.get("know", 0),
             "understand": bloom_parts.get("understand", 0),
             "apply": bloom_parts.get("apply", 0),
             "analyze": bloom_parts.get("analyze", 0),
         }
+        if has_bloom_input
+        else None
+    )
 
     if mode == "blueprint":
         raw_total = q_num if q_num is not None else (sections_sum if sections_sum > 0 else (typed_sum_chk if typed_sum_chk > 0 else 20))

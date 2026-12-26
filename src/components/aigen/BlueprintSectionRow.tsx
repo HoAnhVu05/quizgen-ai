@@ -86,7 +86,7 @@ export const BlueprintSectionRow: React.FC<BlueprintSectionRowProps> = ({
             type="text"
             value={sec.title}
             onChange={(e) => onUpdate({ title: e.target.value })}
-            className="flex-1 min-w-0 h-9 font-bold text-xs text-slate-800 bg-slate-50/70 border border-transparent hover:border-slate-300 focus:bg-white focus:border-[#008689] focus:outline-none px-2.5 rounded-lg"
+            className="flex-1 min-w-0 h-8 font-bold text-xs text-slate-800 bg-slate-50/70 border border-transparent hover:border-slate-300 focus:bg-white focus:border-[#008689] focus:outline-none px-2.5 rounded-lg"
             placeholder="Tên phần thi"
           />
         </div>
@@ -151,7 +151,7 @@ export const BlueprintSectionRow: React.FC<BlueprintSectionRowProps> = ({
                 onClearPreset();
                 onUpdate(updates);
               }}
-              className="w-full h-9 pl-8 pr-2.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700 focus:outline-none focus:border-[#008689] appearance-none"
+              className="w-full h-8 pl-8 pr-2.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700 focus:outline-none focus:border-[#008689] appearance-none"
             >
               {QUESTION_TYPES_CATALOG.map((cat) => (
                 <option key={cat.type} value={cat.type}>{cat.label}</option>
@@ -170,7 +170,7 @@ export const BlueprintSectionRow: React.FC<BlueprintSectionRowProps> = ({
             max={60}
             value={sec.totalQuestions}
             onChange={(e) => onUpdate({ totalQuestions: Math.max(1, Math.min(60, Math.round(Number(e.target.value) || 1))) })}
-            className="w-full h-9 px-2.5 rounded-xl border border-slate-300 text-xs font-semibold focus:outline-none focus:border-[#008689]"
+            className="w-full h-8 px-2.5 rounded-xl border border-slate-300 text-xs font-semibold focus:outline-none focus:border-[#008689]"
           />
         </div>
 
@@ -201,7 +201,7 @@ export const BlueprintSectionRow: React.FC<BlueprintSectionRowProps> = ({
               onUpdate({ scorePerQuestion: Number.isFinite(rawVal) ? Math.max(0.01, Math.min(10, rawVal)) : 0.25 });
               onPinScore();
             }}
-            className="w-full h-9 px-2.5 rounded-xl border border-slate-300 text-xs font-semibold focus:outline-none focus:border-[#008689]"
+            className="w-full h-8 px-2.5 rounded-xl border border-slate-300 text-xs font-semibold focus:outline-none focus:border-[#008689]"
           />
         </div>
       </div>
@@ -227,7 +227,7 @@ export const BlueprintSectionRow: React.FC<BlueprintSectionRowProps> = ({
                     ...(isAutoDefaultSectionTitle(sec.title) ? { title: `PHẦN ${roman}: ${autoText.title}`, instruction: autoText.instruction } : {}),
                   });
                 }}
-                className={`h-9 px-2.5 rounded-lg border font-semibold transition-colors ${supportedModes.length === 1 ? 'cursor-default' : 'cursor-pointer'} ${
+                className={`h-8 px-2.5 rounded-lg border font-semibold transition-colors ${supportedModes.length === 1 ? 'cursor-default' : 'cursor-pointer'} ${
                   isM
                     ? mOpt === 'WRITTEN'
                       ? 'bg-amber-100 text-amber-900 border-amber-300 shadow-sm'
@@ -252,7 +252,7 @@ export const BlueprintSectionRow: React.FC<BlueprintSectionRowProps> = ({
             data-testid={`aigen-blueprint-cloze-toggle-${sec.id}-btn`}
             type="button"
             onClick={() => onUpdate({ clozeMode: !sec.clozeMode })}
-            className={`h-9 px-3 rounded-xl border text-xs font-semibold cursor-pointer ${
+            className={`h-8 px-3 rounded-xl border text-xs font-semibold cursor-pointer ${
               sec.clozeMode ? 'bg-purple-100 text-purple-800 border-purple-300' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-purple-50'
             }`}
             title="Bật chế độ Đục lỗ Cloze (1)..(N) để giữ nguyên thứ tự câu khi trộn mã đề"
@@ -265,7 +265,7 @@ export const BlueprintSectionRow: React.FC<BlueprintSectionRowProps> = ({
           type="text"
           value={sec.instruction}
           onChange={(e) => onUpdate({ instruction: e.target.value })}
-          className="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs text-slate-700 focus:outline-none focus:border-[#008689] bg-slate-50/50"
+          className="w-full h-8 px-3 rounded-xl border border-slate-200 text-xs text-slate-700 focus:outline-none focus:border-[#008689] bg-slate-50/50"
           placeholder="Lời dặn thí sinh..."
         />
         <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -274,7 +274,7 @@ export const BlueprintSectionRow: React.FC<BlueprintSectionRowProps> = ({
             data-testid={`aigen-blueprint-sec-bloom-toggle-${sec.id}-btn`}
             type="button"
             onClick={() => onUpdate({ bloomDistribution: sec.bloomDistribution ? undefined : { ...activeDefaultRatio } })}
-            className={`h-9 px-3 rounded-xl border text-xs font-semibold cursor-pointer ${
+            className={`h-8 px-3 rounded-xl border text-xs font-semibold cursor-pointer ${
               sec.bloomDistribution ? 'bg-teal-50 text-[#008689] border-teal-300' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
             }`}
           >
@@ -302,7 +302,7 @@ export const BlueprintSectionRow: React.FC<BlueprintSectionRowProps> = ({
                     step={5}
                     value={Number(sb[k] ?? 0)}
                     onChange={(e) => onUpdate({ bloomDistribution: { ...sb, [k]: Math.max(0, Math.min(100, Number(e.target.value) || 0)) } })}
-                    className="w-full h-9 px-2 rounded-lg border border-slate-300 bg-white text-xs font-mono font-bold text-slate-800 focus:outline-none focus:border-[#008689]"
+                    className="w-full h-8 px-2 rounded-lg border border-slate-300 bg-white text-xs font-mono font-bold text-slate-800 focus:outline-none focus:border-[#008689]"
                   />
                 </div>
               ))}

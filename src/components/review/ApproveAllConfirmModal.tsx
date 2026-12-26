@@ -44,7 +44,7 @@ export const ApproveAllConfirmModal: React.FC<ApproveAllConfirmModalProps> = ({
             type="button"
             data-testid="review-approve-all-cancel-btn"
             onClick={onClose}
-            className="h-9 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+            className="h-8 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
           >
             Quay lại rà soát
           </button>
@@ -52,7 +52,7 @@ export const ApproveAllConfirmModal: React.FC<ApproveAllConfirmModalProps> = ({
             type="button"
             data-testid="review-approve-all-confirm-btn"
             onClick={onConfirm}
-            className="h-9 px-4 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-sm shadow-purple-600/20 cursor-pointer"
+            className="h-8 px-4 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-sm shadow-purple-600/20 cursor-pointer"
           >
             Vẫn chốt &amp; Sang Bước 4
           </button>

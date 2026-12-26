@@ -1,6 +1,5 @@
 import React from 'react';
 import { Building2, BookOpen, FileText, GraduationCap, Plus, Shuffle, X } from 'lucide-react';
-import { Button } from '../common/Button';
 
 interface ExamMetadataPopoverProps {
   universityName: string;
@@ -77,7 +76,7 @@ export const ExamMetadataPopover: React.FC<ExamMetadataPopoverProps> = ({
     <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 shadow-sm space-y-3">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-[1.1fr_1fr_1fr_1.15fr_1.35fr_1.45fr] gap-2.5">
         <div className="flex flex-col gap-1 min-w-0">
-          <label className="text-xs font-semibold text-slate-600 flex items-center gap-1 truncate">
+          <label className="text-[11px] font-semibold text-slate-600 flex items-center gap-1 truncate">
             <GraduationCap className="w-3.5 h-3.5 text-[#008689] shrink-0" />
             <span>Trường / Học viện</span>
           </label>
@@ -87,12 +86,12 @@ export const ExamMetadataPopover: React.FC<ExamMetadataPopoverProps> = ({
             value={universityName}
             onChange={(e) => onUniversityNameChange(e.target.value)}
             placeholder="VD: TRƯỜNG ĐH GTVT TP.HCM"
-            className="h-9 px-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:border-[#008689]"
+            className="h-8 px-2.5 rounded-xl border border-slate-200 text-[11px] font-semibold text-slate-800 bg-white focus:outline-none focus:border-[#008689]"
           />
         </div>
 
         <div className="flex flex-col gap-1 min-w-0">
-          <label className="text-xs font-semibold text-slate-600 flex items-center gap-1 truncate">
+          <label className="text-[11px] font-semibold text-slate-600 flex items-center gap-1 truncate">
             <Building2 className="w-3.5 h-3.5 text-[#008689] shrink-0" />
             <span>Khoa / Viện</span>
           </label>
@@ -102,12 +101,12 @@ export const ExamMetadataPopover: React.FC<ExamMetadataPopoverProps> = ({
             value={facultyName}
             onChange={(e) => onFacultyNameChange(e.target.value)}
             placeholder="VD: KHOA CNTT"
-            className="h-9 px-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:border-[#008689]"
+            className="h-8 px-2.5 rounded-xl border border-slate-200 text-[11px] font-semibold text-slate-800 bg-white focus:outline-none focus:border-[#008689]"
           />
         </div>
 
         <div className="flex flex-col gap-1 min-w-0">
-          <label className="text-xs font-semibold text-slate-600 flex items-center gap-1 truncate">
+          <label className="text-[11px] font-semibold text-slate-600 flex items-center gap-1 truncate">
             <BookOpen className="w-3.5 h-3.5 text-[#008689] shrink-0" />
             <span>Học phần / Môn</span>
           </label>
@@ -118,7 +117,7 @@ export const ExamMetadataPopover: React.FC<ExamMetadataPopoverProps> = ({
             value={subjectName}
             onChange={(e) => onSubjectNameChange(e.target.value)}
             placeholder="VD: Kinh tế vi mô"
-            className="w-full h-9 px-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:border-[#008689]"
+            className="w-full h-8 px-2.5 rounded-xl border border-slate-200 text-[11px] font-semibold text-slate-800 bg-white focus:outline-none focus:border-[#008689]"
           />
           <datalist id="exam-subject-datalist">
             {subjects.map((s) => (
@@ -130,7 +129,7 @@ export const ExamMetadataPopover: React.FC<ExamMetadataPopoverProps> = ({
         </div>
 
         <div className="flex flex-col gap-1 min-w-0">
-          <label className="text-xs font-semibold text-slate-600 flex items-center gap-1 truncate">
+          <label className="text-[11px] font-semibold text-slate-600 flex items-center gap-1 truncate">
             <FileText className="w-3.5 h-3.5 text-[#008689] shrink-0" />
             <span>Tiêu đề kỳ thi</span>
           </label>
@@ -140,13 +139,13 @@ export const ExamMetadataPopover: React.FC<ExamMetadataPopoverProps> = ({
             value={examTitle}
             onChange={(e) => onExamTitleChange(e.target.value)}
             placeholder="VD: ĐỀ THI KẾT THÚC HỌC PHẦN"
-            className="h-9 px-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:border-[#008689]"
+            className="h-8 px-2.5 rounded-xl border border-slate-200 text-[11px] font-semibold text-slate-800 bg-white focus:outline-none focus:border-[#008689]"
           />
         </div>
 
         <div className="flex flex-col gap-1 min-w-0">
-          <label className="text-xs font-semibold text-slate-600 truncate">Thời lượng (phút)</label>
-          <div className="flex items-center rounded-xl border border-slate-200 bg-white overflow-hidden focus-within:border-[#008689] h-9 min-w-0">
+          <label className="text-[11px] font-semibold text-slate-600 truncate">Thời lượng (phút)</label>
+          <div className="flex items-center rounded-xl border border-slate-200 bg-white overflow-hidden focus-within:border-[#008689] h-8 min-w-0">
             <input
               data-testid="qbank-header-duration-input"
               type="number"
@@ -167,7 +166,7 @@ export const ExamMetadataPopover: React.FC<ExamMetadataPopoverProps> = ({
                 onExamDurationChange(clamped);
                 setDurationInput(String(clamped));
               }}
-              className="min-w-0 flex-1 bg-transparent px-2.5 py-2 text-xs font-bold text-slate-800 outline-none"
+              className="min-w-0 flex-1 bg-transparent px-2.5 py-1 text-[11px] font-bold text-slate-800 outline-none"
             />
             <select
               data-testid="qbank-header-duration-select"
@@ -180,7 +179,7 @@ export const ExamMetadataPopover: React.FC<ExamMetadataPopoverProps> = ({
                   setDurationInput(String(num));
                 }
               }}
-              className="w-[68px] shrink-0 bg-slate-100 border-l border-slate-200 px-1.5 py-2 text-xs font-semibold text-slate-700 outline-none cursor-pointer"
+              className="w-[68px] shrink-0 bg-slate-100 border-l border-slate-200 px-1.5 py-1 text-[11px] font-semibold text-slate-700 outline-none cursor-pointer h-full"
             >
               {PRESET_DURATIONS.map((m) => (
                 <option key={m} value={m}>{m}p</option>
@@ -191,7 +190,7 @@ export const ExamMetadataPopover: React.FC<ExamMetadataPopoverProps> = ({
         </div>
 
         <div className="flex flex-col gap-1 min-w-0">
-          <label className="text-xs font-semibold text-slate-600 flex items-center justify-between">
+          <label className="text-[11px] font-semibold text-slate-600 flex items-center justify-between">
             <span>Số mã đề &amp; Trộn</span>
             <span className="text-[#008689] font-bold">{availableCodes.length} mã</span>
           </label>
@@ -203,29 +202,28 @@ export const ExamMetadataPopover: React.FC<ExamMetadataPopoverProps> = ({
                 const n = Number(e.target.value);
                 if (Number.isFinite(n) && n > 0) onExamCodeCountChange(n);
               }}
-              className="flex-1 min-w-0 h-9 px-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 bg-white focus:outline-none focus:border-[#008689] cursor-pointer"
+              className="flex-1 min-w-0 h-8 px-2 rounded-xl border border-slate-200 text-[11px] font-semibold text-slate-700 bg-white focus:outline-none focus:border-[#008689] cursor-pointer"
             >
               {[1, 2, 4, 6, 8].map((n) => (
                 <option key={n} value={n}>{n} mã</option>
               ))}
               {![1, 2, 4, 6, 8].includes(examCodeCount) && <option value="custom">{examCodeCount} mã</option>}
             </select>
-            <Button
-              variant="secondary"
-              size="md"
+            <button
+              type="button"
               data-testid="qbank-header-reshuffle-btn"
               onClick={onReshuffleCodes}
-              leftIcon={<Shuffle className="w-3.5 h-3.5 text-[#008689]" />}
-              className="border-teal-200 text-[#006d70] bg-teal-50/70 hover:bg-teal-100/70"
+              className="shrink-0 h-8 px-2.5 rounded-xl border border-teal-200 text-[#006d70] bg-teal-50/70 hover:bg-teal-100/70 text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
-              Trộn mã
-            </Button>
+              <Shuffle className="w-3.5 h-3.5 text-[#008689]" />
+              <span>Trộn mã</span>
+            </button>
           </div>
         </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-200/70">
-        <span className="text-xs font-semibold text-slate-500 mr-1">Tên các mã đề:</span>
+        <span className="text-[11px] font-semibold text-slate-500 mr-1">Tên các mã đề:</span>
         {availableCodes.map((code, idx) => (
           <div
             key={`code-chip-${idx}`}

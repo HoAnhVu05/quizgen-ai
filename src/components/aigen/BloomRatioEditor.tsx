@@ -152,7 +152,7 @@ export const BloomRatioEditor: React.FC<BloomRatioEditorProps> = ({
             type="button"
             data-testid={isBp ? 'aigen-config-bloom-input-mode-btn' : 'aigen-config-single-bloom-mode-btn'}
             onClick={() => setInputMode((prev) => (prev === 'slider' ? 'percent' : 'slider'))}
-            className="h-9 px-3 rounded-xl bg-white border border-slate-200 hover:border-[#008689] text-xs font-bold text-[#008689] transition-colors cursor-pointer"
+            className="px-2.5 py-1 rounded-xl bg-white border border-slate-200 hover:border-[#008689] text-[11px] font-bold text-[#008689] transition-colors cursor-pointer"
           >
             {inputMode === 'slider' ? 'Chuyển nhập %' : 'Chuyển thanh kéo'}
           </button>
@@ -164,7 +164,7 @@ export const BloomRatioEditor: React.FC<BloomRatioEditorProps> = ({
               if (isBp) onDefaultBloomRatioChange?.(std);
               else applySinglePercentToCounts(singleTotalTarget || 20, std);
             }}
-            className="h-9 px-2.5 rounded-xl text-xs font-semibold text-slate-700 hover:text-[#008689] hover:bg-teal-50 cursor-pointer"
+            className="px-2.5 py-1 rounded-xl text-[11px] font-semibold text-slate-700 hover:text-[#008689] hover:bg-teal-50 cursor-pointer"
           >
             Chuẩn 30/40/20/10
           </button>
@@ -213,7 +213,7 @@ export const BloomRatioEditor: React.FC<BloomRatioEditorProps> = ({
                 type="button"
                 data-testid="aigen-config-blueprint-bloom-fit-btn"
                 onClick={() => setSliderCounts({ ...aggregateCounts })}
-                className="h-9 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 font-bold shrink-0 cursor-pointer"
+                className="px-2.5 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-[11px] font-bold shrink-0 cursor-pointer"
               >
                 Khớp {blueprintTotal} câu
               </button>
@@ -233,7 +233,7 @@ export const BloomRatioEditor: React.FC<BloomRatioEditorProps> = ({
                   max={80}
                   value={singleTotalTarget}
                   onChange={(e) => applySinglePercentToCounts(Math.max(1, Math.min(80, Number(e.target.value) || 1)), singlePercentRatio)}
-                  className="w-full h-9 px-2 rounded-lg border border-teal-300 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:border-[#008689]"
+                  className="w-full py-1.5 px-2 rounded-lg border border-teal-300 text-[11px] font-mono font-bold text-slate-900 focus:outline-none focus:border-[#008689]"
                 />
               </div>
             )}
@@ -252,7 +252,7 @@ export const BloomRatioEditor: React.FC<BloomRatioEditorProps> = ({
                     if (isBp) onDefaultBloomRatioChange?.({ ...defaultBloomRatio, [key]: v });
                     else applySinglePercentToCounts(singleTotalTarget, { ...singlePercentRatio, [key]: v });
                   }}
-                  className="w-full h-9 px-2 rounded-lg border border-slate-300 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:border-[#008689]"
+                  className="w-full py-1.5 px-2 rounded-lg border border-slate-300 text-[11px] font-mono font-bold text-slate-900 focus:outline-none focus:border-[#008689]"
                 />
               </div>
             ))}

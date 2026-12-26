@@ -118,37 +118,38 @@ describe('Đợt C4 — Quanta Copilot UI, Multimodal, Unfriended DM & C3 Hotfix
     expect(html).not.toContain('bg-[#008689] text-white');
   });
 
-  it('CopilotHeader is streamlined to 4 top-level buttons without minimize button', () => {
+  it('CopilotHeader is streamlined to 4 direct buttons matching 50fb5f1 Lọc 1', () => {
     const html = renderToStaticMarkup(
       React.createElement(
         ThemeProvider,
         null,
         React.createElement(CopilotHeader, {
           screenLabel: 'Bảng điều khiển',
-          isWide: false,
           showMemoryPanel: false,
           academicMemory: null,
           isDraggingFile: false,
           effectiveActiveQuestion: null,
           onToggleMemoryPanel: () => {},
           onResetMemory: () => {},
-          onToggleWide: () => {},
           onClearHistory: () => {},
           onClose: () => {},
           onDismissQuestion: () => {},
         })
       )
     );
+    expect(html).toContain('data-testid="copilot-header-visual-mode-btn"');
+    expect(html).toContain('data-testid="copilot-header-memory-btn"');
     expect(html).toContain('data-testid="copilot-header-clear-btn"');
-    expect(html).toContain('data-testid="copilot-header-wide-btn"');
-    expect(html).toContain('data-testid="copilot-header-options-btn"');
     expect(html).toContain('data-testid="copilot-header-close-btn"');
     expect(html).not.toContain('copilot-header-minimize-btn');
+    expect(html).not.toContain('copilot-header-options-btn');
+    expect(html).not.toContain('copilot-header-options-menu');
+    expect(html).not.toContain('copilot-header-wide-btn');
     const src = readSrc('src/components/copilot/CopilotHeader.tsx');
-    expect(src).toContain('SquarePen');
-    expect(src).toContain('copilot-header-options-menu');
-    expect(src).toContain('copilot-header-visual-mode-btn');
-    expect(src).toContain('copilot-header-memory-btn');
+    expect(src).toContain('RotateCcw');
+    expect(src).not.toContain('copilot-header-options-menu');
+    expect(src).not.toContain('copilot-header-options-btn');
+    expect(src).not.toContain('copilot-header-wide-btn');
   });
 
   it('readChatFiles accepts docx/xlsx/pptx/zip and produces base64 data URL for txt', async () => {

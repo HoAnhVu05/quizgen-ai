@@ -95,7 +95,7 @@ export const BlueprintStandardBar: React.FC<BlueprintStandardBarProps> = ({
           type="text"
           value={examTitle}
           onChange={(e) => onChangeExamTitle(e.target.value)}
-          className="w-full h-9 px-3 rounded-xl border border-slate-300 text-xs font-medium focus:outline-none focus:border-[#008689]"
+          className="w-full h-8 px-3 rounded-xl border border-slate-300 text-xs font-medium focus:outline-none focus:border-[#008689]"
           placeholder="Ví dụ: Đề thi Kết thúc Học phần - Học kỳ I"
         />
       </div>
@@ -110,7 +110,7 @@ export const BlueprintStandardBar: React.FC<BlueprintStandardBarProps> = ({
           onChange={(e) => onChangeDurationInput(e.target.value)}
           onBlur={onCommitDuration}
           placeholder="VD: 15, 45, 90..."
-          className="w-full h-9 px-3 rounded-xl border border-slate-300 text-xs font-medium focus:outline-none focus:border-[#008689]"
+          className="w-full h-8 px-3 rounded-xl border border-slate-300 text-xs font-medium focus:outline-none focus:border-[#008689]"
         />
       </div>
     </div>

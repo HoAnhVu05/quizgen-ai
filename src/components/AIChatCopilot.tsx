@@ -32,7 +32,6 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
   const [sebExamActive, setSebExamActive] = useState(
     () => typeof document !== 'undefined' && document.body.dataset.sebExamActive === 'true'
   );
-  const [isWide, setIsWide] = useState(false);
   const [dodgeSide, setDodgeSide] = useState<'left' | 'right' | null>(null);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [showMemoryPanel, setShowMemoryPanel] = useState(false);
@@ -205,9 +204,7 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
           if (chatContainerRef.current) chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
           messagesEndRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
         }}
-        className={`fixed z-[260] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] inset-x-3 bottom-3 sm:inset-x-auto sm:bottom-6 ${
-          isWide ? 'sm:w-[540px]' : 'sm:w-96'
-        } ${
+        className={`fixed z-[260] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] inset-x-3 bottom-3 sm:inset-x-auto sm:bottom-6 sm:w-96 ${
           effectiveSide === 'left'
             ? 'sm:left-6 sm:right-auto origin-bottom-left'
             : 'sm:right-6 sm:left-auto origin-bottom-right'
@@ -217,7 +214,6 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
       >
         <CopilotHeader
           screenLabel={screenLabel}
-          isWide={isWide}
           showMemoryPanel={showMemoryPanel}
           academicMemory={chat.academicMemory}
           isDraggingFile={isDraggingFile}
@@ -228,7 +224,6 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
             if (next) void chat.loadAcademicMemory();
           }}
           onResetMemory={() => void chat.handleResetAcademicMemory()}
-          onToggleWide={() => setIsWide((prev) => !prev)}
           onClearHistory={() => void chat.handleClearHistory()}
           onClose={() => setIsOpen(false)}
           onDismissQuestion={(id) => setDismissedQuestionId(id)}

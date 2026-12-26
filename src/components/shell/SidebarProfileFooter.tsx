@@ -29,7 +29,7 @@ export const SidebarProfileFooter: React.FC<SidebarProfileFooterProps> = ({
   onLogout,
 }) => {
   return (
-    <div className="p-2.5 relative z-10 space-y-2">
+    <div className="p-3 relative z-10 space-y-2">
       <SidebarSeasonCard key={activeThemeId} themeId={activeThemeId} />
 
       <div className="p-2.5 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center justify-between gap-2 hover:border-[#008689]/60 transition-all">
@@ -39,8 +39,8 @@ export const SidebarProfileFooter: React.FC<SidebarProfileFooterProps> = ({
             if (onOpenProfileModal) onOpenProfileModal();
             else onOpenBillingModal();
           }}
-          className="flex items-center space-x-2.5 flex-1 min-w-0 cursor-pointer"
-          title="Nhấp để xem & cập nhật hồ sơ tài khoản"
+          className="flex items-center space-x-2.5 min-w-0 cursor-pointer group/prof flex-1"
+          title="Nhấp để xem & cập nhật hồ sơ tài khoản (Học vị, Họ tên, Đơn vị)"
         >
           <UserAvatar
             avatarUrl={currentUser?.avatarUrl}
@@ -48,11 +48,11 @@ export const SidebarProfileFooter: React.FC<SidebarProfileFooterProps> = ({
             email={currentUser?.email}
             size="md"
             rounded="rounded-xl"
-            className="w-9 h-9 border border-slate-200 bg-white shrink-0"
+            className="w-9 h-9 border border-slate-200 bg-white shrink-0 transition-transform duration-200 group-hover/prof:scale-105"
           />
           <div className="min-w-0 flex-1">
             <div className="text-xs font-bold text-slate-900 truncate leading-tight">{displayName}</div>
-            <div className="text-xs text-slate-500 truncate mt-0.5">
+            <div className="text-[10px] text-slate-400 truncate mt-0.5">
               {currentUser?.department ||
                 (isSystemAdmin
                   ? 'Quản trị hệ thống'

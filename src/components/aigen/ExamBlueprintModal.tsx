@@ -102,7 +102,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
                 data-testid="aigen-blueprint-add-section-btn"
                 type="button"
                 onClick={d.handleAddSection}
-                className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-[#008689] hover:bg-[#006d70] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
+                className="h-8 inline-flex items-center gap-1.5 px-3.5 rounded-xl bg-[#008689] hover:bg-[#006d70] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 <span>Thêm phần thi</span>
@@ -182,7 +182,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
               data-testid="aigen-blueprint-cancel-btn"
               type="button"
               onClick={onClose}
-              className="h-9 px-4 rounded-xl border border-slate-300 text-slate-700 bg-white hover:bg-slate-100 text-xs font-semibold cursor-pointer"
+              className="h-8 px-4 rounded-xl border border-slate-300 text-slate-700 bg-white hover:bg-slate-100 text-xs font-semibold cursor-pointer"
             >
               Hủy bỏ
             </button>
@@ -190,7 +190,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
               data-testid="aigen-blueprint-save-btn"
               type="button"
               onClick={d.handleSave}
-              className="h-9 px-5 rounded-xl bg-[#008689] hover:bg-[#006d70] text-white text-xs font-bold shadow-sm flex items-center gap-1.5 cursor-pointer"
+              className="h-8 px-5 rounded-xl bg-[#008689] hover:bg-[#006d70] text-white text-xs font-bold shadow-sm flex items-center gap-1.5 cursor-pointer"
             >
               <Check className="w-4 h-4" />
               <span>Áp dụng cấu trúc</span>

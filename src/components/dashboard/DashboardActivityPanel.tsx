@@ -66,7 +66,7 @@ export const DashboardActivityPanel: React.FC<DashboardActivityPanelProps> = ({
                 ? 'Tác vụ thẩm định bộ môn'
                 : 'Tác vụ khảo thí nhanh'}
             </h3>
-            <p className="text-xs text-slate-500">
+            <p className="text-[11px] text-slate-500">
               {role === 'lecturer'
                 ? 'Đi nhanh từng bước từ nạp tài liệu tới xuất đề thi chuẩn A4'
                 : 'Lối tắt tới không gian duyệt và ngân hàng câu hỏi'}
@@ -96,7 +96,7 @@ export const DashboardActivityPanel: React.FC<DashboardActivityPanelProps> = ({
                   <div className="text-xs font-bold text-slate-900 group-hover:text-[#008689] transition-colors">
                     {item.title}
                   </div>
-                  <p className="text-[11px] text-slate-500 mt-1 line-clamp-2 leading-relaxed">{item.desc}</p>
+                  <p className="text-[10px] text-slate-500 mt-1 line-clamp-2 leading-relaxed">{item.desc}</p>
                 </div>
               </button>
             ))}
@@ -136,22 +136,22 @@ export const DashboardActivityPanel: React.FC<DashboardActivityPanelProps> = ({
       </div>
 
       <div className="mt-5 pt-4 border-t border-slate-100">
-        <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2.5">
+        <h4 className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2.5">
           Hoạt động gần đây
         </h4>
         {recentActivity.length === 0 ? (
-          <p className="py-3 text-center text-xs text-slate-500">Chưa có hoạt động nào được ghi nhận.</p>
+          <p className="py-3 text-center text-[11px] text-slate-500">Chưa có hoạt động nào được ghi nhận.</p>
         ) : (
           <div className="space-y-2">
             {recentActivity.slice(0, 3).map((item) => (
-              <div key={item.id} className="flex items-center justify-between gap-2 text-xs py-1.5 border-b border-slate-100 last:border-0">
+              <div key={item.id} className="flex items-center justify-between gap-2 text-[11px] py-1.5 border-b border-slate-100 last:border-0">
                 <div className="truncate min-w-0">
                   <span className="font-semibold text-slate-800">{item.action}: </span>
                   <span className="text-slate-600">{item.subject}</span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <span className="text-[11px] text-slate-400 font-mono">{item.time}</span>
-                  <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded font-medium">{item.status}</span>
+                  <span className="text-[10px] text-slate-400 font-mono">{item.time}</span>
+                  <span className="text-[10px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded font-medium">{item.status}</span>
                 </div>
               </div>
             ))}

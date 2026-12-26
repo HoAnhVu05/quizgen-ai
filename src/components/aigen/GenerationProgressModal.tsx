@@ -76,7 +76,7 @@ export const GenerationProgressModal: React.FC<GenerationProgressModalProps> = (
                 type="button"
                 data-testid="aigen-progress-close-btn"
                 onClick={onClose}
-                className="w-full h-10 rounded-xl font-semibold text-xs text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors flex items-center justify-center gap-2 border border-slate-200 cursor-pointer"
+                className="w-full py-2.5 rounded-xl font-semibold text-xs text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors flex items-center justify-center gap-2 border border-slate-200 cursor-pointer"
               >
                 Đóng và cấu hình lại
               </button>
@@ -85,7 +85,7 @@ export const GenerationProgressModal: React.FC<GenerationProgressModalProps> = (
         ) : (
           <div>
             <div className="flex justify-center mb-5">
-              <div className="w-16 h-16 rounded-2xl bg-[#008689] flex items-center justify-center shadow-lg shadow-[#008689]/25">
+              <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#008689] to-[#1d999d] flex items-center justify-center shadow-lg shadow-[#008689]/25">
                 <Sparkles className="w-8 h-8 text-white animate-spin" style={{ animationDuration: '3s' }} />
               </div>
             </div>
@@ -179,7 +179,7 @@ export const GenerationProgressModal: React.FC<GenerationProgressModalProps> = (
                   type="button"
                   data-testid="aigen-progress-cancel-btn"
                   onClick={onCancel}
-                  className="h-9 px-4 rounded-xl text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-colors cursor-pointer"
+                  className="h-8 px-4 rounded-xl text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-colors cursor-pointer"
                 >
                   Hủy sinh đề
                 </button>

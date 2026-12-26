@@ -63,7 +63,7 @@ export const ReviewEvidencePane: React.FC<ReviewEvidencePaneProps> = ({
               ? 'Đọc Giáo trình Song song (40/60)'
               : 'Đối chiếu Giáo trình Gốc'}
           </h3>
-          <span className="text-xs font-semibold text-[#006d70] bg-teal-50 px-2 py-0.5 rounded-full border border-teal-200 shrink-0">
+          <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 shrink-0">
             Khớp {activeQuestion.confidenceScore}%
           </span>
         </div>
@@ -73,7 +73,7 @@ export const ReviewEvidencePane: React.FC<ReviewEvidencePaneProps> = ({
             data-testid="review-evidence-fullscreen-split-btn"
             type="button"
             onClick={onToggleFullscreen}
-            className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold shadow-sm transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold shadow-sm transition-colors cursor-pointer ${
               isFullscreenSplit
                 ? 'bg-rose-600 hover:bg-rose-700 text-white'
                 : 'bg-teal-50 hover:bg-teal-100 text-[#006d70] border border-teal-200'
@@ -89,15 +89,15 @@ export const ReviewEvidencePane: React.FC<ReviewEvidencePaneProps> = ({
               data-testid="review-evidence-split-toggle-btn"
               type="button"
               onClick={onToggleDocSplit}
-              className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold shadow-sm transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold shadow-sm transition-colors cursor-pointer ${
                 isDocSplitExpanded
                   ? 'bg-slate-800 hover:bg-slate-900 text-white'
-                  : 'bg-[#008689] hover:bg-[#006d70] text-white'
+                  : 'bg-gradient-to-r from-[#008689] to-teal-600 hover:from-[#007073] hover:to-teal-700 text-white'
               }`}
               title={isDocSplitExpanded ? 'Thu gọn về bố cục 3 cột mặc định' : 'Mở rộng đọc giáo trình gốc song song'}
             >
               {isDocSplitExpanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Columns2 className="w-3.5 h-3.5" />}
-              <span>{isDocSplitExpanded ? 'Thu gọn 3 cột' : 'Đọc song song'}</span>
+              <span>{isDocSplitExpanded ? 'Thu gọn 3 cột' : 'Mở đọc song song'}</span>
             </button>
           )}
         </div>
@@ -154,7 +154,7 @@ export const ReviewEvidencePane: React.FC<ReviewEvidencePaneProps> = ({
                 data-testid="review-evidence-open-doc-btn"
                 type="button"
                 onClick={onOpenSourceDocument}
-                className="mt-1.5 w-full h-9 inline-flex items-center justify-center gap-1.5 px-3 rounded-lg bg-white hover:bg-teal-50 text-[#006d70] border border-teal-200 text-xs font-semibold transition-colors cursor-pointer"
+                className="mt-1.5 w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-teal-50 text-[#006d70] border border-teal-200 text-[11px] font-semibold transition-colors cursor-pointer"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
                 <span>
@@ -168,7 +168,7 @@ export const ReviewEvidencePane: React.FC<ReviewEvidencePaneProps> = ({
           </div>
 
           <div>
-            <span className="block text-xs font-bold text-slate-500 uppercase mb-2">
+            <span className="block text-[11px] font-bold text-slate-500 uppercase mb-2">
               Minh chứng nguyên văn trong sách
             </span>
             {evidenceLoading && !cleanEv ? (
@@ -178,7 +178,7 @@ export const ReviewEvidencePane: React.FC<ReviewEvidencePaneProps> = ({
             ) : !cleanEv ? (
               <div className="p-4 rounded-lg bg-slate-50 border border-dashed border-slate-300 text-xs text-slate-600 leading-relaxed">
                 Đoạn trích nguyên văn chưa được đính kèm trong bản lưu cũ. Thầy/Cô có thể bấm nút{' '}
-                <strong>&ldquo;Đọc song song&rdquo;</strong> ở trên để đối chiếu trực tiếp tại trang sách tương ứng.
+                <strong>&ldquo;Mở đọc song song&rdquo;</strong> ở trên để đối chiếu trực tiếp tại trang sách tương ứng.
               </div>
             ) : (
               <blockquote className="p-4 rounded-lg bg-[#e6f4f4]/60 border-l-4 border-[#008689] text-xs text-slate-800 leading-relaxed max-h-80 overflow-y-auto">

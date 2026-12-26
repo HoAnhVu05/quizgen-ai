@@ -6,7 +6,6 @@ import apiClient, { API_BASE } from '../services/apiClient';
 import { ImageLightboxModal } from './ImageLightboxModal';
 import { ModuleMaintenanceNotice } from './common/ModuleMaintenanceNotice';
 import { AccessibleModal } from './common/AccessibleModal';
-import { Button } from './common/Button';
 import { AssignToStudyGroupModal } from './lecturer/AssignToStudyGroupModal';
 import { useQuantaStateObserver } from '../hooks/useQuantaAction';
 import {
@@ -201,7 +200,7 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
       <ExportConfigModal isOpen={exporter.pendingExportAction !== null} initialAction={exporter.pendingExportAction} availableCodes={vs.availableCodes} activeExamCode={vs.activeExamCode} hasOmrQuestions={modalPart.omrQuestions.length > 0} omrCount={modalPart.omrQuestions.length} writtenCount={modalPart.writtenQuestions.length} defaultPartScope={vs.exportPartScope} defaultIncludeOmr={vs.includeOmrSheet} defaultIncludeAnswerKey={vs.defaultIncludeAnswerKey} defaultIncludeExplanation={vs.defaultIncludeExplanation} isExporting={exporter.isExporting !== null} onClose={() => exporter.setPendingExportAction(null)} onConfirm={exporter.handleConfirmExport} />
 
       <AccessibleModal isOpen={exporter.showQtiMaintenanceModal} onClose={() => exporter.setShowQtiMaintenanceModal(false)} zIndexClass="z-modal" title="Xuất QTI LMS đang bảo trì" panelClassName="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden">
-        <ModuleMaintenanceNotice moduleName="Xuất QTI LMS" compact actionSlot={<Button variant="primary" size="md" data-testid="maintenance-qti-close-btn" onClick={() => exporter.setShowQtiMaintenanceModal(false)}>Đã hiểu</Button>} />
+        <ModuleMaintenanceNotice moduleName="Xuất QTI LMS" compact actionSlot={<button type="button" data-testid="maintenance-qti-close-btn" onClick={() => exporter.setShowQtiMaintenanceModal(false)} className="px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#006d70] text-white text-xs font-bold shadow-sm cursor-pointer">Đã hiểu</button>} />
       </AccessibleModal>
 
       <AssignToStudyGroupModal isOpen={!!assignTarget} onClose={() => setAssignTarget(null)} currentUser={currentUser || null} questions={assignTarget?.questions || []} defaultTitle={assignTarget?.title || 'Đề ôn tập / Thi thử'} onShowToast={onShowToast} />

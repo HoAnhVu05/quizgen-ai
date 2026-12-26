@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Archive, Check, CheckSquare, Download, FileSpreadsheet, FileText, KeyRound, Layers, Printer, Square, X } from 'lucide-react';
 import { AccessibleModal } from '../common/AccessibleModal';
-import { Button } from '../common/Button';
 
 export type ExportActionType = 'docx' | 'pdf' | 'qti' | 'print';
 export type ExportPartScope = 'all' | 'separate_sheets' | 'omr' | 'written';
@@ -179,7 +178,7 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
                   type="button"
                   data-testid={`qbank-export-modal-code-toggle-${code}`}
                   onClick={() => toggleCode(code)}
-                  className={`h-9 px-2.5 rounded-xl border font-bold text-xs flex items-center justify-between transition-all cursor-pointer ${
+                  className={`h-8 px-2.5 rounded-xl border font-bold text-xs flex items-center justify-between transition-all cursor-pointer ${
                     active ? 'bg-teal-50 border-[#008689] text-[#006d70] shadow-sm' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
                   }`}
                 >
@@ -268,7 +267,7 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
                 type="button"
                 data-testid="qbank-export-modal-scope-omr-btn"
                 onClick={() => { setPartScope('omr'); setIncludeOmrSheet(defaultIncludeOmr && hasOmrQuestions); }}
-                className={`h-9 px-2.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                className={`h-8 px-2.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
                   partScope === 'omr' ? 'bg-white border-blue-600 text-blue-700 ring-1 ring-blue-600' : 'bg-white/70 border-slate-200 text-slate-600 hover:bg-white'
                 }`}
               >
@@ -278,7 +277,7 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
                 type="button"
                 data-testid="qbank-export-modal-scope-written-btn"
                 onClick={() => { setPartScope('written'); setIncludeOmrSheet(false); }}
-                className={`h-9 px-2.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                className={`h-8 px-2.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
                   partScope === 'written' ? 'bg-white border-amber-600 text-amber-800 ring-1 ring-amber-600' : 'bg-white/70 border-slate-200 text-slate-600 hover:bg-white'
                 }`}
               >
@@ -327,7 +326,7 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
                     type="button"
                     data-testid="qbank-export-modal-omr-mode-shared-btn"
                     onClick={() => setOmrMode('single_shared')}
-                    className={`h-9 px-2.5 rounded-lg text-xs font-semibold border text-left cursor-pointer ${
+                    className={`h-8 px-2.5 rounded-lg text-xs font-semibold border text-left cursor-pointer ${
                       omrMode === 'single_shared' ? 'bg-teal-50 border-[#008689] text-[#006d70]' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
                     }`}
                   >
@@ -337,7 +336,7 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
                     type="button"
                     data-testid="qbank-export-modal-omr-mode-per-variant-btn"
                     onClick={() => setOmrMode('per_variant')}
-                    className={`h-9 px-2.5 rounded-lg text-xs font-semibold border text-left cursor-pointer ${
+                    className={`h-8 px-2.5 rounded-lg text-xs font-semibold border text-left cursor-pointer ${
                       omrMode === 'per_variant' ? 'bg-teal-50 border-[#008689] text-[#006d70]' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
                     }`}
                   >
@@ -351,9 +350,14 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
       </div>
 
       <div className="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 flex items-center justify-end gap-2">
-        <Button variant="secondary" size="md" data-testid="qbank-export-modal-cancel-btn" onClick={onClose}>
+        <button
+          type="button"
+          data-testid="qbank-export-modal-cancel-btn"
+          onClick={onClose}
+          className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+        >
           Hủy
-        </Button>
+        </button>
         <button
           type="button"
           data-testid="qbank-export-modal-confirm-btn"
@@ -370,7 +374,7 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
               partScope,
             })
           }
-          className={`h-9 px-4 rounded-xl text-white text-xs font-bold shadow-sm inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer ${meta.accent}`}
+          className={`h-8 px-4 rounded-xl text-white text-xs font-bold shadow-sm inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer ${meta.accent}`}
         >
           <Check className="w-3.5 h-3.5" />
           <span>{isExporting ? 'Đang xử lý...' : `${meta.confirmLabel} (${selectedCodes.length} mã)`}</span>

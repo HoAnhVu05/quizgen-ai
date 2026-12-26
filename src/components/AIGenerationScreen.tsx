@@ -160,7 +160,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
             type="button"
             data-testid="aigen-job-resume-btn"
             onClick={() => void job.handleResumeJob()}
-            className="h-9 px-3.5 rounded-xl bg-[#008689] text-white font-bold hover:bg-[#006d70] transition-colors cursor-pointer"
+            className="h-8 px-3.5 rounded-xl bg-[#008689] text-white font-bold hover:bg-[#006d70] transition-colors cursor-pointer"
           >
             Khôi phục tiến trình
           </button>

@@ -99,11 +99,11 @@ export const DashboardHeroBanner: React.FC<DashboardHeroBannerProps> = ({
         </div>
 
         <div className="space-y-1 min-w-0">
-          <div className={`inline-flex items-center gap-2 text-xs font-bold px-3 py-0.5 rounded-full ${HERO_BADGE[activeThemeId] || 'text-[#007d80] bg-[#cbf0ee]'}`}>
+          <div className={`inline-flex items-center gap-2 text-[11px] font-bold px-2.5 py-0.5 rounded-full ${HERO_BADGE[activeThemeId] || 'text-[#007d80] bg-[#cbf0ee]'}`}>
             <span>{copy.badge}</span>
           </div>
           <h2 className="text-lg sm:text-xl font-extrabold text-slate-800 pt-0.5">{copy.title}</h2>
-          <p className="text-xs sm:text-sm max-w-2xl font-medium">
+          <p className="text-[11px] sm:text-xs max-w-2xl font-medium">
             {greeting ? <span className={greeting.className}>{greeting.text}</span> : <span className="text-slate-500">{copy.subtitle}</span>}
           </p>
         </div>

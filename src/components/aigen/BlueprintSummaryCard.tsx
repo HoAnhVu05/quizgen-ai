@@ -29,7 +29,7 @@ export const BlueprintSummaryCard: React.FC<BlueprintSummaryCardProps> = ({
           data-testid="aigen-config-blueprint-btn"
           type="button"
           onClick={onOpenBlueprintModal}
-          className="h-9 px-3 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-sm transition-colors flex items-center gap-1.5 cursor-pointer"
+          className="h-8 px-3 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-sm transition-colors flex items-center gap-1.5 cursor-pointer"
         >
           <Sparkles className="w-3.5 h-3.5" />
           <span>Chỉnh cấu trúc đề</span>

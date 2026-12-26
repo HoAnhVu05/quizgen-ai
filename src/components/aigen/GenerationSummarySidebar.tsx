@@ -105,7 +105,7 @@ export const GenerationSummarySidebar: React.FC<GenerationSummarySidebarProps> =
                   onBloomDistributionChange({ nhanBiet: nb, thongHieu: th, vanDung: vd, phanTich: Math.max(0, totalQuestions - nb - th - vd) });
                 }
               }}
-              className="h-9 px-2.5 bg-white hover:bg-amber-100 border border-amber-300 text-amber-900 font-semibold rounded-xl text-xs whitespace-nowrap shrink-0 cursor-pointer"
+              className="h-8 px-2.5 bg-white hover:bg-amber-100 border border-amber-300 text-amber-900 font-semibold rounded-xl text-xs whitespace-nowrap shrink-0 cursor-pointer"
             >
               Cân bằng 3-4-2-1
             </button>

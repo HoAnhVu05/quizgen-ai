@@ -3,7 +3,6 @@ import { BookOpenCheck, ChevronLeft, ChevronRight, Plus, Printer, Sliders } from
 import { ExamLanguage } from '../../utils/examPartitionUtils';
 import { PartNumberingMode } from '../../types/examBlueprint';
 import { ExamPaperPageSlice } from '../../utils/examPaginationUtils';
-import { Button } from '../common/Button';
 
 interface PaperPreviewToolbarProps {
   availableCodes: string[];
@@ -53,7 +52,7 @@ export const PaperPreviewToolbar: React.FC<PaperPreviewToolbarProps> = ({
             key={code}
             type="button"
             onClick={() => onSelectExamCode(code)}
-            className={`h-9 px-3 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
               activeExamCode === code
                 ? 'bg-[#008689] text-white border-[#008689]'
                 : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
@@ -64,27 +63,27 @@ export const PaperPreviewToolbar: React.FC<PaperPreviewToolbarProps> = ({
         ))}
       </div>
 
-      <Button
-        variant="secondary"
-        size="md"
+      <button
+        type="button"
         data-testid="qbank-preview-print-btn"
         onClick={onPrint}
         disabled={scopedVariantQuestionsCount === 0}
-        leftIcon={<Printer className="w-3.5 h-3.5 text-[#008689]" />}
         title="In trực tiếp tờ đề hiện tại ra máy in hoặc lưu PDF"
+        className="px-3 py-1 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-semibold shadow-sm inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
       >
-        In trực tiếp
-      </Button>
+        <Printer className="w-3.5 h-3.5 text-[#008689]" />
+        <span>In trực tiếp</span>
+      </button>
     </div>
 
-    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
       {onExportPartScopeChange && (omrCountPreview > 0 || writtenCountPreview > 0) && (
         <div className="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200">
           <button
             data-testid="qbank-preview-scope-all-btn"
             type="button"
             onClick={() => onExportPartScopeChange('all')}
-            className={`h-7 px-2.5 rounded-md font-semibold cursor-pointer ${
+            className={`px-2.5 py-1 rounded-md font-semibold cursor-pointer ${
               exportPartScope === 'all' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -95,7 +94,7 @@ export const PaperPreviewToolbar: React.FC<PaperPreviewToolbarProps> = ({
               data-testid="qbank-preview-scope-separate-btn"
               type="button"
               onClick={() => onExportPartScopeChange('separate_sheets')}
-              className={`h-7 px-2.5 rounded-md font-semibold cursor-pointer ${
+              className={`px-2.5 py-1 rounded-md font-semibold cursor-pointer ${
                 exportPartScope === 'separate_sheets'
                   ? 'bg-[#008689] text-white shadow-sm'
                   : 'text-[#006d70] hover:bg-teal-50'
@@ -110,11 +109,11 @@ export const PaperPreviewToolbar: React.FC<PaperPreviewToolbarProps> = ({
               data-testid="qbank-preview-scope-omr-btn"
               type="button"
               onClick={() => onExportPartScopeChange('omr')}
-              className={`h-7 px-2.5 rounded-md font-semibold cursor-pointer ${
-                exportPartScope === 'omr' ? 'bg-white text-[#006d70] shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              className={`px-2.5 py-1 rounded-md font-semibold cursor-pointer ${
+                exportPartScope === 'omr' ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              OMR ({omrCountPreview})
+              Chỉ Phần I: OMR ({omrCountPreview})
             </button>
           )}
           {writtenCountPreview > 0 && (
@@ -122,11 +121,11 @@ export const PaperPreviewToolbar: React.FC<PaperPreviewToolbarProps> = ({
               data-testid="qbank-preview-scope-written-btn"
               type="button"
               onClick={() => onExportPartScopeChange('written')}
-              className={`h-7 px-2.5 rounded-md font-semibold cursor-pointer ${
-                exportPartScope === 'written' ? 'bg-white text-[#006d70] shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              className={`px-2.5 py-1 rounded-md font-semibold cursor-pointer ${
+                exportPartScope === 'written' ? 'bg-white text-amber-800 shadow-sm' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Tự luận ({writtenCountPreview})
+              Chỉ Phần II: Tự luận/Giấy ({writtenCountPreview})
             </button>
           )}
         </div>
@@ -140,7 +139,7 @@ export const PaperPreviewToolbar: React.FC<PaperPreviewToolbarProps> = ({
               data-testid="qbank-preview-numbering-toggle-btn"
               type="button"
               onClick={() => onPartNumberingModeChange(partNumberingMode === 'restart' ? 'continuous' : 'restart')}
-              className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:border-[#008689] font-semibold text-slate-700 cursor-pointer"
+              className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:border-[#008689] font-semibold text-slate-700 cursor-pointer"
             >
               Đánh số: <strong className="text-[#008689]">{partNumberingMode === 'restart' ? 'Từ Câu 1' : 'Nối tiếp'}</strong>
             </button>
@@ -151,7 +150,7 @@ export const PaperPreviewToolbar: React.FC<PaperPreviewToolbarProps> = ({
             data-testid="qbank-preview-omr-toggle-btn"
             type="button"
             onClick={() => onIncludeOmrSheetChange(!includeOmrSheet)}
-            className={`h-8 px-2.5 rounded-lg border font-semibold cursor-pointer ${
+            className={`px-2.5 py-1 rounded-lg border font-semibold cursor-pointer ${
               includeOmrSheet ? 'bg-teal-50 border-teal-300 text-[#006d70]' : 'bg-slate-50 border-slate-200 text-slate-600'
             }`}
           >
@@ -167,7 +166,7 @@ export const PaperPreviewToolbar: React.FC<PaperPreviewToolbarProps> = ({
               const nextOrder: Array<'auto' | ExamLanguage> = ['auto', 'vi', 'en'];
               onExamLanguageModeChange(nextOrder[(nextOrder.indexOf(examLanguageMode) + 1) % nextOrder.length]);
             }}
-            className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:border-[#008689] font-semibold text-slate-700 cursor-pointer"
+            className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:border-[#008689] font-semibold text-slate-700 cursor-pointer"
           >
             Khung:{' '}
             <strong className="text-[#008689]">
@@ -181,7 +180,7 @@ export const PaperPreviewToolbar: React.FC<PaperPreviewToolbarProps> = ({
             data-testid="qbank-preview-open-structure-btn"
             type="button"
             onClick={() => onOpenStructureModal(null)}
-            className="h-8 px-2.5 rounded-lg border border-teal-300 bg-teal-50/70 hover:bg-teal-100 font-semibold text-[#006d70] inline-flex items-center gap-1 cursor-pointer"
+            className="px-2.5 py-1 rounded-lg border border-teal-300 bg-teal-50/70 hover:bg-teal-100 font-semibold text-[#006d70] inline-flex items-center gap-1 cursor-pointer"
           >
             <Sliders className="w-3.5 h-3.5" />
             <span>Cấu trúc &amp; Điểm{pointsSummary.hasExplicitPoints ? ` (${pointsSummary.totalPoints}đ)` : ''}</span>
@@ -193,7 +192,7 @@ export const PaperPreviewToolbar: React.FC<PaperPreviewToolbarProps> = ({
             data-testid="qbank-preview-add-question-btn"
             type="button"
             onClick={onAddQuestion}
-            className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:border-[#008689] font-semibold text-slate-700 inline-flex items-center gap-1 cursor-pointer"
+            className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:border-[#008689] font-semibold text-slate-700 inline-flex items-center gap-1 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5 text-[#008689]" />
             <span>Thêm câu</span>
@@ -205,7 +204,7 @@ export const PaperPreviewToolbar: React.FC<PaperPreviewToolbarProps> = ({
             data-testid="qbank-preview-pagination-toggle-btn"
             type="button"
             onClick={onTogglePaginatedView}
-            className={`h-8 px-2.5 rounded-lg border font-semibold inline-flex items-center gap-1 cursor-pointer ${
+            className={`px-2.5 py-1 rounded-lg border font-semibold inline-flex items-center gap-1 cursor-pointer ${
               isPaginatedView
                 ? 'bg-[#008689] border-[#008689] text-white'
                 : 'bg-white border-slate-200 hover:border-[#008689] text-slate-700'
@@ -219,14 +218,14 @@ export const PaperPreviewToolbar: React.FC<PaperPreviewToolbarProps> = ({
     </div>
 
     {isPaginatedView && a4Pages.length > 1 && (
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-[11px]">
         <div className="flex items-center gap-1.5">
           <button
             data-testid="qbank-preview-page-prev-btn"
             type="button"
             disabled={safePaperPage <= 1}
             onClick={() => onPageChange(Math.max(1, safePaperPage - 1))}
-            className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-semibold text-slate-700 disabled:opacity-40 cursor-pointer inline-flex items-center gap-1"
+            className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-semibold text-slate-700 disabled:opacity-40 cursor-pointer inline-flex items-center gap-1"
           >
             <ChevronLeft className="w-3.5 h-3.5" /> Trang trước
           </button>
@@ -238,18 +237,18 @@ export const PaperPreviewToolbar: React.FC<PaperPreviewToolbarProps> = ({
             type="button"
             disabled={safePaperPage >= a4Pages.length}
             onClick={() => onPageChange(Math.min(a4Pages.length, safePaperPage + 1))}
-            className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-semibold text-slate-700 disabled:opacity-40 cursor-pointer inline-flex items-center gap-1"
+            className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-semibold text-slate-700 disabled:opacity-40 cursor-pointer inline-flex items-center gap-1"
           >
             Trang sau <ChevronRight className="w-3.5 h-3.5" />
           </button>
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="text-xs text-slate-500">Nhảy tới:</span>
+          <span className="text-[11px] text-slate-500">Nhảy tới:</span>
           <select
             data-testid="qbank-preview-page-select"
             value={safePaperPage}
             onChange={(e) => onPageChange(Number(e.target.value) || 1)}
-            className="h-8 px-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-800 max-w-[220px]"
+            className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-800 max-w-[220px]"
           >
             {a4Pages.map((pg) => (
               <option key={pg.pageNumber} value={pg.pageNumber}>

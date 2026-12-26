@@ -151,7 +151,7 @@ export const ReviewMediaAttachmentControls: React.FC<ReviewMediaAttachmentContro
           data-testid="review-editor-attach-toggle-btn"
           type="button"
           onClick={() => setIsAttachPopoverOpen((v) => !v)}
-          className="flex items-center gap-1.5 h-9 text-xs font-medium text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 px-3 rounded-lg border border-slate-200 shadow-sm cursor-pointer"
+          className="flex items-center gap-1.5 h-8 text-xs font-medium text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 px-3 rounded-lg border border-slate-200 shadow-sm cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5 text-[#008689]" />
           <span>Đính kèm sơ đồ / ảnh</span>

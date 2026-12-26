@@ -62,7 +62,7 @@ export const SectionLayoutSettingsTab: React.FC<SectionLayoutSettingsTabProps> =
           data-testid="qbank-struct-shuffle-mode-select"
           value={draftPaperConfig.shuffleMode}
           onChange={(e) => setDraftPaperConfig((prev) => ({ ...prev, shuffleMode: e.target.value as ShuffleMode }))}
-          className="w-full h-9 px-3 rounded-lg border border-slate-300 bg-white font-semibold"
+          className="w-full h-8 px-3 rounded-lg border border-slate-300 bg-white font-semibold"
         >
           <option value="shuffle_all">Trộn cả thứ tự câu hỏi + đáp án A–D</option>
           <option value="options_only">Giữ thứ tự câu hỏi, chỉ trộn đáp án A–D</option>
@@ -78,7 +78,7 @@ export const SectionLayoutSettingsTab: React.FC<SectionLayoutSettingsTabProps> =
           data-testid="qbank-struct-standard-select"
           value={draftExamStandard}
           onChange={(e) => setDraftExamStandard(e.target.value as ExamStandardMode)}
-          className="w-full h-9 px-3 rounded-lg border border-slate-300 bg-white font-semibold"
+          className="w-full h-8 px-3 rounded-lg border border-slate-300 bg-white font-semibold"
         >
           <option value="UNIVERSITY_ABCD">Đại học / Trắc nghiệm OMR A–B–C–D</option>
           <option value="THPT_2025">Chuẩn Bộ GD&amp;ĐT 2025 (Đ/S &amp; Số 4–6 ký tự)</option>
@@ -124,7 +124,7 @@ export const SectionLayoutSettingsTab: React.FC<SectionLayoutSettingsTabProps> =
             value={draftPaperConfig.part1Title || ''}
             onChange={(e) => setDraftPaperConfig((prev) => ({ ...prev, part1Title: e.target.value }))}
             placeholder="VD: PHẦN I: TRẮC NGHIỆM KHÁCH QUAN..."
-            className="w-full h-9 px-2.5 rounded-lg border border-slate-300 bg-white font-semibold"
+            className="w-full h-8 px-2.5 rounded-lg border border-slate-300 bg-white font-semibold"
           />
         </div>
         <div>
@@ -135,7 +135,7 @@ export const SectionLayoutSettingsTab: React.FC<SectionLayoutSettingsTabProps> =
             value={draftPaperConfig.part2Title || ''}
             onChange={(e) => setDraftPaperConfig((prev) => ({ ...prev, part2Title: e.target.value }))}
             placeholder="VD: PHẦN II: TỰ LUẬN & BÀI TẬP..."
-            className="w-full h-9 px-2.5 rounded-lg border border-slate-300 bg-white font-semibold"
+            className="w-full h-8 px-2.5 rounded-lg border border-slate-300 bg-white font-semibold"
           />
         </div>
         <div>
@@ -146,7 +146,7 @@ export const SectionLayoutSettingsTab: React.FC<SectionLayoutSettingsTabProps> =
             value={draftPaperConfig.studentNameLabel || ''}
             onChange={(e) => setDraftPaperConfig((prev) => ({ ...prev, studentNameLabel: e.target.value }))}
             placeholder="VD: Họ và tên sinh viên:"
-            className="w-full h-9 px-2.5 rounded-lg border border-slate-300 bg-white"
+            className="w-full h-8 px-2.5 rounded-lg border border-slate-300 bg-white"
           />
         </div>
         <div>
@@ -158,7 +158,7 @@ export const SectionLayoutSettingsTab: React.FC<SectionLayoutSettingsTabProps> =
               value={draftPaperConfig.studentIdLabel || ''}
               onChange={(e) => setDraftPaperConfig((prev) => ({ ...prev, studentIdLabel: e.target.value }))}
               placeholder="MSSV:"
-              className="h-9 px-2.5 rounded-lg border border-slate-300 bg-white"
+              className="h-8 px-2.5 rounded-lg border border-slate-300 bg-white"
             />
             <input
               data-testid="qbank-struct-code-label-input"
@@ -166,7 +166,7 @@ export const SectionLayoutSettingsTab: React.FC<SectionLayoutSettingsTabProps> =
               value={draftPaperConfig.codeLabel || ''}
               onChange={(e) => setDraftPaperConfig((prev) => ({ ...prev, codeLabel: e.target.value }))}
               placeholder="MÃ ĐỀ:"
-              className="h-9 px-2.5 rounded-lg border border-slate-300 bg-white"
+              className="h-8 px-2.5 rounded-lg border border-slate-300 bg-white"
             />
           </div>
         </div>
@@ -179,7 +179,7 @@ export const SectionLayoutSettingsTab: React.FC<SectionLayoutSettingsTabProps> =
           value={draftPaperConfig.footerNote || ''}
           onChange={(e) => setDraftPaperConfig((prev) => ({ ...prev, footerNote: e.target.value }))}
           placeholder="VD: — HẾT (Sinh viên được sử dụng tài liệu giấy) —"
-          className="w-full h-9 px-2.5 rounded-lg border border-slate-300 bg-white font-semibold"
+          className="w-full h-8 px-2.5 rounded-lg border border-slate-300 bg-white font-semibold"
         />
       </div>
     </div>

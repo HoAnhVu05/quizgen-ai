@@ -39,7 +39,7 @@ export const DashboardLibraryShortcuts: React.FC<DashboardLibraryShortcutsProps>
                 Sinh Đề 1-Chạm
               </span>
             </div>
-            <p className="text-xs text-slate-500 mt-0.5 truncate">
+            <p className="text-[11px] text-slate-500 mt-0.5 truncate">
               Chọn nhanh giáo trình chuẩn để bắt đầu sinh câu hỏi mà không cần tải lại tệp.
             </p>
           </div>
@@ -49,7 +49,7 @@ export const DashboardLibraryShortcuts: React.FC<DashboardLibraryShortcutsProps>
           type="button"
           data-testid="dashboard-library-open-btn"
           onClick={onOpenLibrary}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#008689] hover:bg-[#006d70] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer self-start sm:self-auto shrink-0"
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#008689] hover:bg-[#006d70] text-white text-[11px] font-bold shadow-sm transition-colors cursor-pointer self-start sm:self-auto shrink-0"
         >
           <span>Vào Thư Viện Tra Cứu ({totalSharedCount || '54'} giáo trình)</span>
           <ArrowRight className="w-3.5 h-3.5" />
@@ -76,7 +76,7 @@ export const DashboardLibraryShortcuts: React.FC<DashboardLibraryShortcutsProps>
               </h4>
               <p className="text-[11px] text-slate-500 truncate">{book.subject}</p>
               {book.totalPages !== null && (
-                <p className="text-[11px] text-slate-400 font-mono">{book.totalPages} trang</p>
+                <p className="text-[10px] text-slate-400 font-mono">{book.totalPages} trang</p>
               )}
             </div>
 
@@ -85,7 +85,7 @@ export const DashboardLibraryShortcuts: React.FC<DashboardLibraryShortcutsProps>
               data-testid={`dashboard-library-use-btn-${book.id || idx}`}
               data-doc-id={book.id}
               onClick={() => onQuickUseBook(book.id, book.name)}
-              className="w-full py-2 px-3 rounded-xl bg-[#008689] hover:bg-[#006d70] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              className="w-full py-2 px-3 rounded-xl bg-[#008689] hover:bg-[#006d70] text-white text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
               <Sparkles className="w-3.5 h-3.5 text-amber-200" />
               <span>Dùng Sinh Đề Ngay</span>
@@ -95,7 +95,7 @@ export const DashboardLibraryShortcuts: React.FC<DashboardLibraryShortcutsProps>
       </div>
 
       {totalSharedCount > 4 && (
-        <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500 border-t border-slate-100">
+        <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-slate-500 border-t border-slate-100">
           <span>
             Hiển thị 4 trong tổng số <strong>{totalSharedCount}</strong> giáo trình dùng chung.
           </span>
@@ -103,7 +103,7 @@ export const DashboardLibraryShortcuts: React.FC<DashboardLibraryShortcutsProps>
             type="button"
             data-testid="dashboard-library-view-more-btn"
             onClick={onOpenLibrary}
-            className="text-[#008689] hover:underline font-semibold text-xs flex items-center gap-1 cursor-pointer self-start sm:self-auto"
+            className="text-[#008689] hover:underline font-semibold text-[11px] flex items-center gap-1 cursor-pointer self-start sm:self-auto"
           >
             <span>Xem thêm {totalSharedCount - 4} giáo trình</span>
             <ArrowRight className="w-3 h-3" />

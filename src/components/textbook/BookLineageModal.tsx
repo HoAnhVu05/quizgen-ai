@@ -318,7 +318,7 @@ export const BookLineageModal: React.FC<BookLineageModalProps> = ({
                 value={versionNote}
                 onChange={(e) => setVersionNote(e.target.value)}
                 placeholder="Ghi chú thay đổi (VD: Cập nhật chương 5 và sửa lỗi chính tả)..."
-                className="flex-1 min-w-0 h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-[#008689]/40"
+                className="flex-1 min-w-0 h-8 px-3 rounded-xl border border-slate-200 bg-white text-[11px] focus:outline-none focus:ring-2 focus:ring-[#008689]/40"
               />
               <input
                 ref={fileRef}
@@ -333,7 +333,7 @@ export const BookLineageModal: React.FC<BookLineageModalProps> = ({
                 data-testid="textbook-lineage-upload-btn"
                 disabled={uploadingNew}
                 onClick={() => fileRef.current?.click()}
-                className="shrink-0 h-9 px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-60"
+                className="shrink-0 h-8 px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-60"
               >
                 {uploadingNew ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
                 <span>Nạp bản mới v{nextVersionNumber}</span>

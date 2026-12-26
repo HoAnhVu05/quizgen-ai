@@ -81,7 +81,7 @@ export const InlineQuestionTypeEditors: React.FC<InlineQuestionTypeEditorsProps>
     return (
       <div className="space-y-1.5 pt-1">
         <label className="text-xs font-bold text-slate-700">{editAnswerMode === 'OMR_2025' ? 'Đáp án điền số (Bộ GD 2025):' : 'Đáp án Tự luận ngắn:'}</label>
-        <input data-testid={`qbank-preview-edit-short-ans-${q.id}-input`} type="text" value={p.editShortAnswer} onChange={(e) => p.setEditShortAnswer(e.target.value)} className="w-full h-9 px-2.5 text-xs border border-slate-300 rounded bg-white font-mono font-bold" />
+        <input data-testid={`qbank-preview-edit-short-ans-${q.id}-input`} type="text" value={p.editShortAnswer} onChange={(e) => p.setEditShortAnswer(e.target.value)} className="w-full h-8 px-2.5 text-xs border border-slate-300 rounded bg-white font-mono font-bold" />
         {editAnswerMode !== 'OMR_2025' && renderLinesConfig()}
       </div>
     );

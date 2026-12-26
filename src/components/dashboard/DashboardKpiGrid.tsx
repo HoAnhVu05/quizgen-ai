@@ -60,7 +60,7 @@ export const DashboardKpiGrid: React.FC<DashboardKpiGridProps> = ({ items, onNav
               <div className={`w-9 h-9 rounded-xl ${stat.bg} flex items-center justify-center shrink-0`}>
                 <Icon className={`w-4 h-4 ${stat.color}`} />
               </div>
-              <span className="text-xs font-bold text-slate-700 uppercase tracking-wider truncate">{stat.label}</span>
+              <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider truncate">{stat.label}</span>
             </div>
 
             <div className="mt-4 flex items-center justify-between gap-2">
@@ -69,7 +69,7 @@ export const DashboardKpiGrid: React.FC<DashboardKpiGridProps> = ({ items, onNav
                   {stat.value}
                 </span>
                 {stat.badge && (
-                  <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${stat.badge.className}`}>
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${stat.badge.className}`}>
                     {stat.badge.text}
                   </span>
                 )}
@@ -79,7 +79,7 @@ export const DashboardKpiGrid: React.FC<DashboardKpiGridProps> = ({ items, onNav
               </span>
             </div>
 
-            <p className="text-xs text-slate-400 mt-2">{stat.sub}</p>
+            <p className="text-[11px] text-slate-400 mt-2">{stat.sub}</p>
           </div>
         );
       })}

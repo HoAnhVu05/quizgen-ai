@@ -5,7 +5,6 @@ import { ExamStandardMode } from '../../types/examBlueprint';
 import { CustomExamPaperConfig } from '../../types/examPaperConfig';
 import { QUESTION_TYPE_OPTIONS } from '../../utils/questionConversionUtils';
 import { AccessibleModal } from '../common/AccessibleModal';
-import { Button } from '../common/Button';
 import { SectionCardItem } from './SectionCardItem';
 import { SectionLayoutSettingsTab } from './SectionLayoutSettingsTab';
 import { distribute10Points, useSectionStructureDraft } from './useSectionStructureDraft';
@@ -104,8 +103,8 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = (prop
               data-testid="qbank-structure-tab-sections-btn"
               type="button"
               onClick={() => draft.setActiveTab('sections')}
-              className={`h-8 px-3 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
-                draft.activeTab === 'sections' ? 'bg-white text-[#006d70] shadow-sm' : 'text-slate-600'
+              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 cursor-pointer ${
+                draft.activeTab === 'sections' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-600'
               }`}
             >
               <Layers className="w-3.5 h-3.5" />
@@ -115,8 +114,8 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = (prop
               data-testid="qbank-structure-tab-layout-btn"
               type="button"
               onClick={() => draft.setActiveTab('layout')}
-              className={`h-8 px-3 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
-                draft.activeTab === 'layout' ? 'bg-white text-[#006d70] shadow-sm' : 'text-slate-600'
+              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 cursor-pointer ${
+                draft.activeTab === 'layout' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-600'
               }`}
             >
               <FileText className="w-3.5 h-3.5" />
@@ -125,7 +124,7 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = (prop
           </div>
         )}
         {draft.pointsSummary.hasExplicitPoints && (
-          <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-teal-50 text-[#006d70] border border-teal-200">
+          <span className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">
             Tổng điểm hiện tại: {draft.pointsSummary.totalPoints} điểm
           </span>
         )}
@@ -205,27 +204,27 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = (prop
                   value={draft.newSectionName}
                   onChange={(e) => draft.setNewSectionName(e.target.value)}
                   placeholder="Tên phần mới (VD: PHẦN III: BÀI TẬP TỰ LUẬN NÂNG CAO)..."
-                  className="flex-1 min-w-[200px] h-9 px-3 rounded-lg border border-teal-200 bg-white font-semibold"
+                  className="flex-1 min-w-[200px] h-8 px-3 rounded-lg border border-teal-200 bg-white font-semibold"
                 />
                 <select
                   data-testid="qbank-struct-new-sec-type-select"
                   value={draft.newSectionType}
                   onChange={(e) => draft.setNewSectionType(e.target.value as QuestionType)}
-                  className="h-9 px-2.5 rounded-lg border border-teal-200 bg-white font-semibold"
+                  className="h-8 px-2.5 rounded-lg border border-teal-200 bg-white font-semibold"
                 >
                   {QUESTION_TYPE_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>{opt.shortLabel}</option>
                   ))}
                 </select>
-                <Button
-                  variant="primary"
-                  size="md"
+                <button
+                  type="button"
                   data-testid="qbank-struct-add-section-btn"
                   onClick={draft.handleAddNewSection}
-                  leftIcon={<Plus className="w-3.5 h-3.5" />}
+                  className="px-3 py-1.5 rounded-lg bg-[#008689] hover:bg-[#006d70] text-white text-[11px] font-bold inline-flex items-center gap-1.5 shadow-sm cursor-pointer"
                 >
-                  Thêm Phần mới
-                </Button>
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Thêm Phần mới</span>
+                </button>
               </div>
             )}
           </>
@@ -243,14 +242,19 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = (prop
 
       {/* Footer */}
       <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
-        <Button variant="secondary" size="md" data-testid="qbank-structure-cancel-btn" onClick={onClose}>
+        <button
+          type="button"
+          data-testid="qbank-structure-cancel-btn"
+          onClick={onClose}
+          className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+        >
           Hủy
-        </Button>
+        </button>
         <button
           type="button"
           data-testid="qbank-structure-done-btn"
           onClick={draft.handleSaveAndClose}
-          className="h-9 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm cursor-pointer"
+          className="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm cursor-pointer"
         >
           Lưu thay đổi
         </button>

@@ -3,7 +3,6 @@ import { BookOpen, Check, Edit3, X } from 'lucide-react';
 import MathRenderer from '../MathRenderer';
 import { LatexFormulaToolbar } from '../LatexFormulaToolbar';
 import { QuestionMediaEditor } from '../common/QuestionMediaEditor';
-import { Button } from '../common/Button';
 import { BloomLevel } from '../../types';
 import { AnswerMode, QuestionType } from '../../types/examBlueprint';
 import { getAnswerModeShortLabel, getAvailableAnswerModesForType, QUESTION_TYPE_OPTIONS } from '../../utils/questionConversionUtils';
@@ -98,12 +97,24 @@ export const InlineQuestionEditorCard: React.FC<InlineQuestionEditorCardProps> =
     </div>
 
     <div className="flex items-center justify-end gap-2 pt-2 border-t border-teal-200">
-      <Button variant="secondary" size="md" data-testid={`qbank-preview-edit-cancel-${q.id}-btn`} onClick={() => edit.setEditingQId(null)} leftIcon={<X className="w-3.5 h-3.5" />}>
-        Hủy
-      </Button>
-      <Button variant="primary" size="md" data-testid={`qbank-preview-edit-save-${q.id}-btn`} onClick={() => edit.handleSaveEdit(q)} leftIcon={<Check className="w-3.5 h-3.5" />}>
-        Lưu thay đổi
-      </Button>
+      <button
+        type="button"
+        data-testid={`qbank-preview-edit-cancel-${q.id}-btn`}
+        onClick={() => edit.setEditingQId(null)}
+        className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+      >
+        <X className="w-3.5 h-3.5" />
+        <span>Hủy</span>
+      </button>
+      <button
+        type="button"
+        data-testid={`qbank-preview-edit-save-${q.id}-btn`}
+        onClick={() => edit.handleSaveEdit(q)}
+        className="px-3 py-1.5 rounded-lg bg-[#008689] hover:bg-[#006d70] text-white text-[11px] font-bold shadow-sm inline-flex items-center gap-1 cursor-pointer"
+      >
+        <Check className="w-3.5 h-3.5" />
+        <span>Lưu thay đổi</span>
+      </button>
     </div>
   </div>
 );

@@ -21,7 +21,7 @@ export const BlueprintPresetSelector: React.FC<BlueprintPresetSelectorProps> = (
         data-testid="aigen-blueprint-default-preset-btn"
         type="button"
         onClick={() => onApplyPreset('preset_university_mcq')}
-        className="h-9 px-2.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-[#008689] hover:bg-teal-50 flex items-center gap-1 transition-colors cursor-pointer"
+        className="h-8 px-2.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-[#008689] hover:bg-teal-50 flex items-center gap-1 transition-colors cursor-pointer"
       >
         <RotateCcw className="w-3.5 h-3.5" />
         Mặc định (40 câu)

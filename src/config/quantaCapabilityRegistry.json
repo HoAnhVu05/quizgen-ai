@@ -2581,6 +2581,7 @@
       "risk": "read",
       "requiresConfirm": false,
       "elementIds": [
+        "auth-locked-alert-confirm-btn",
         "copilot-fab-open-btn",
         "maintenance-forum-back-btn",
         "maintenance-qgroup-back-btn",
@@ -2885,9 +2886,7 @@
         "copilot-header-close-btn",
         "copilot-header-dismiss-question-btn",
         "copilot-header-memory-btn",
-        "copilot-header-options-btn",
         "copilot-header-visual-mode-btn",
-        "copilot-header-wide-btn",
         "copilot-input-attach-btn",
         "copilot-input-file",
         "copilot-input-send-btn",

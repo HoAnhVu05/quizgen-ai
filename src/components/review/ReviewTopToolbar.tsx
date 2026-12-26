@@ -114,7 +114,7 @@ export const ReviewTopToolbar: React.FC<ReviewTopToolbarProps> = ({
             data-testid="review-filter-bloom-select"
             value={filterBloom}
             onChange={(e) => onFilterBloomChange(e.target.value as typeof filterBloom)}
-            className="h-9 px-2.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 bg-white focus:outline-none focus:border-[#008689]"
+            className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 bg-white focus:outline-none focus:border-[#008689]"
           >
             <option value="all">Tất cả mức Bloom</option>
             {BLOOM_ORDER.map((lvl) => (

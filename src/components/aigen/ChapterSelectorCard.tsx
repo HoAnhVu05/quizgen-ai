@@ -77,7 +77,7 @@ export const ChapterSelectorCard: React.FC<ChapterSelectorCardProps> = ({
             data-testid="aigen-config-choose-library-btn"
             type="button"
             onClick={() => onOpenLibraryModal('shared')}
-            className="h-9 px-4 rounded-xl bg-[#008689] hover:bg-[#006d70] text-white font-bold text-xs flex items-center gap-2 shadow-sm transition-colors cursor-pointer"
+            className="h-8 px-4 rounded-xl bg-[#008689] hover:bg-[#006d70] text-white font-bold text-xs flex items-center gap-2 shadow-sm transition-colors cursor-pointer"
           >
             <Library className="w-4 h-4" />
             Chọn từ Thư viện ({sharedDocuments.length})
@@ -86,7 +86,7 @@ export const ChapterSelectorCard: React.FC<ChapterSelectorCardProps> = ({
             data-testid="aigen-config-upload-book-btn"
             type="button"
             onClick={onNavigateUpload}
-            className="h-9 px-4 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center gap-2 transition-colors cursor-pointer"
+            className="h-8 px-4 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center gap-2 transition-colors cursor-pointer"
           >
             <UploadCloud className="w-4 h-4 text-[#008689]" />
             Nạp giáo trình cá nhân
@@ -130,7 +130,7 @@ export const ChapterSelectorCard: React.FC<ChapterSelectorCardProps> = ({
               data-testid="aigen-config-toggle-all-chapters-btn"
               type="button"
               onClick={() => onSelectAllChapters(selectedChapters.length !== chaptersList.length)}
-              className="h-9 px-2 text-xs font-semibold text-[#008689] hover:underline cursor-pointer"
+              className="h-8 px-2 text-xs font-semibold text-[#008689] hover:underline cursor-pointer"
             >
               {selectedChapters.length === chaptersList.length ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}
             </button>
@@ -145,7 +145,7 @@ export const ChapterSelectorCard: React.FC<ChapterSelectorCardProps> = ({
                 value={chapterSearchQuery}
                 onChange={(e) => onChapterSearchChange(e.target.value)}
                 placeholder="Lọc nhanh danh sách chương..."
-                className="w-full h-9 pl-8 pr-3 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none focus:bg-white focus:border-[#008689]"
+                className="w-full h-8 pl-8 pr-3 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none focus:bg-white focus:border-[#008689]"
               />
             </div>
           )}

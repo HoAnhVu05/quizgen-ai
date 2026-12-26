@@ -83,7 +83,7 @@ export const AIGenHeaderBar: React.FC<AIGenHeaderBarProps> = ({
               data-testid={`aigen-header-preset-${preset.id.toLowerCase()}-btn`}
               key={preset.id}
               onClick={() => onApplyPreset(preset.id)}
-              className={`h-9 px-3 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+              className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold transition-colors cursor-pointer ${
                 activePreset === preset.id
                   ? 'bg-[#008689] text-white shadow-sm'
                   : 'bg-white border border-slate-200 text-slate-700 hover:border-[#008689]/50 hover:text-[#008689]'

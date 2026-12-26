@@ -35,8 +35,9 @@ export const LockedAccountModal: React.FC<LockedAccountModalProps> = ({ lockedAl
 
         <button
           type="button"
+          data-testid="auth-locked-alert-confirm-btn"
           onClick={onDismiss}
-          className="w-full py-3 px-6 rounded-xl bg-[#da1c2d] hover:bg-[#b81725] text-white font-bold text-xs uppercase tracking-wide transition-all shadow-md hover:shadow-lg"
+          className="w-full py-3 px-6 rounded-xl bg-[#da1c2d] hover:bg-[#b81725] text-white font-bold text-xs uppercase tracking-wide transition-all shadow-md hover:shadow-lg cursor-pointer"
         >
           Tôi đã hiểu &amp; Xác nhận Đăng xuất
         </button>

@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { BookOpen, CheckSquare, FileCheck, Layers, Sparkles, Zap } from 'lucide-react';
 import { Question, ScreenId, UserProfile } from '../types';
 import apiClient from '../services/apiClient';
-import { Button } from './common/Button';
 import { useQuantaStateObserver } from '../hooks/useQuantaAction';
 import { ImageLightboxModal } from './ImageLightboxModal';
 import { DiagramStudioModal } from './DiagramStudioModal';
@@ -105,23 +104,31 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
             </p>
           </div>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-1">
-            <Button variant="primary" size="md" data-testid="review-empty-generate-btn" onClick={() => onNavigate('generate')} leftIcon={<Sparkles className="w-4 h-4" />}>
-              Sinh câu hỏi ở Bước 2
-            </Button>
-            <Button
-              variant="secondary" size="md" data-testid="review-empty-load-sample-btn"
+            <button
+              type="button"
+              data-testid="review-empty-generate-btn"
+              onClick={() => onNavigate('generate')}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#006d70] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Sinh câu hỏi ở Bước 2</span>
+            </button>
+            <button
+              type="button"
+              data-testid="review-empty-load-sample-btn"
               onClick={() => {
                 if (onLoadQuestions) {
                   onLoadQuestions(SAMPLE_REVIEW_QUESTIONS);
                   onShowToast('success', 'Đã nạp 5 câu hỏi mẫu', 'Bộ câu hỏi đối soát kèm trích dẫn giáo trình và công thức KaTeX đã sẵn sàng.');
                 }
               }}
-              leftIcon={<Zap className="w-3.5 h-3.5 text-amber-600" />}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold shadow-sm transition-colors cursor-pointer"
             >
-              Nạp 5 câu hỏi mẫu
-            </Button>
+              <Zap className="w-3.5 h-3.5 text-amber-600" />
+              <span>Nạp 5 câu hỏi mẫu</span>
+            </button>
           </div>
-          <div className="pt-4 border-t border-slate-100 flex items-center justify-center gap-3 text-xs text-slate-500 flex-wrap">
+          <div className="pt-4 border-t border-slate-100 flex items-center justify-center gap-3 text-[11px] text-slate-500 flex-wrap">
             <span className="flex items-center gap-1"><BookOpen className="w-3.5 h-3.5" /> Trích dẫn gốc</span>
             <span>•</span>
             <span className="flex items-center gap-1"><Layers className="w-3.5 h-3.5" /> 4 mức Bloom</span>

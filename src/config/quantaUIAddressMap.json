@@ -424,14 +424,6 @@
       "openTriggerId": null,
       "openCheckSelector": "[data-testid=\"quanta-confirm-modal\"]"
     },
-    "copilot.options_menu": {
-      "screen": "*",
-      "parentZone": "copilot.panel",
-      "label": "Menu tùy chọn Quanta (Bàn tay ảo và Trí nhớ học thuật)",
-      "containerSelector": "[data-testid=\"copilot-header-options-menu\"]",
-      "openTriggerId": "copilot-header-options-btn",
-      "openCheckSelector": "[data-testid=\"copilot-header-options-menu\"]"
-    },
     "copilot.panel": {
       "screen": "*",
       "parentZone": "app.global_ui",
@@ -7375,31 +7367,17 @@
       "file": "src/components/copilot/CopilotHeader.tsx"
     },
     "copilot-header-memory-btn": {
-      "zone": "copilot.options_menu",
+      "zone": "copilot.panel",
       "label": "Mục mở bảng Trí nhớ học thuật động của Quanta",
       "type": "button",
       "selector": "[data-testid=\"copilot-header-memory-btn\"]",
       "file": "src/components/copilot/CopilotHeader.tsx"
     },
-    "copilot-header-options-btn": {
-      "zone": "copilot.panel",
-      "label": "Nút mở menu tùy chọn Quanta (Bàn tay ảo và Trí nhớ học thuật)",
-      "type": "menu_trigger",
-      "selector": "[data-testid=\"copilot-header-options-btn\"]",
-      "file": "src/components/copilot/CopilotHeader.tsx"
-    },
     "copilot-header-visual-mode-btn": {
-      "zone": "copilot.options_menu",
+      "zone": "copilot.panel",
       "label": "Công tắc bật tắt chế độ Bàn tay ảo trực quan",
       "type": "button",
       "selector": "[data-testid=\"copilot-header-visual-mode-btn\"]",
-      "file": "src/components/copilot/CopilotHeader.tsx"
-    },
-    "copilot-header-wide-btn": {
-      "zone": "copilot.panel",
-      "label": "Nút mở rộng hoặc thu gọn chiều ngang cửa sổ Quanta Copilot",
-      "type": "button",
-      "selector": "[data-testid=\"copilot-header-wide-btn\"]",
       "file": "src/components/copilot/CopilotHeader.tsx"
     },
     "copilot-input-attach-btn": {
@@ -16081,6 +16059,15 @@
       "type": "button",
       "selector": "[data-testid=\"topheader-support-btn\"]",
       "file": "src/components/shell/TopHeaderLecturerActions.tsx"
+    },
+    "auth-locked-alert-confirm-btn": {
+      "id": "auth-locked-alert-confirm-btn",
+      "zone": "app.global_ui",
+      "label": "Nút xác nhận đã hiểu thông báo tài khoản bị khóa",
+      "type": "button",
+      "selector": "[data-testid=\"auth-locked-alert-confirm-btn\"]",
+      "file": "src/components/shell/LockedAccountModal.tsx",
+      "aiCallable": false
     }
   }
 }

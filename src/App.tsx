@@ -3,7 +3,7 @@ import { AlertTriangle } from 'lucide-react';
 import { Sidebar } from './components/Sidebar';
 import { TopHeader } from './components/TopHeader';
 import { AppScreenRouter, LazyHuddleCallModal } from './components/shell/AppScreenRouter';
-import { LockedAccountModal } from './shell/LockedAccountModal';
+import { LockedAccountModal } from './components/shell/LockedAccountModal';
 import { ToastContainer } from './components/ToastContainer';
 import { OrderData, ScreenId, ToastMessage } from './types';
 import type { InviteLinkTarget } from './components/qgroup/GroupInviteLinkModal';

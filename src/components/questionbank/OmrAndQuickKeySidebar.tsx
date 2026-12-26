@@ -73,12 +73,12 @@ export const OmrAndQuickKeySidebar: React.FC<OmrAndQuickKeySidebarProps> = ({
             return (
               <div
                 key={idx}
-                className={`p-2 rounded-lg border text-center text-xs ${
-                  isW ? 'bg-amber-50/70 border-amber-200' : 'bg-teal-50/70 border-teal-200'
+                className={`p-2 rounded-lg border text-center text-[11px] ${
+                  isW ? 'bg-amber-50/70 border-amber-200' : 'bg-emerald-50 border-emerald-200'
                 }`}
               >
                 <span className="font-semibold text-slate-600">{num}: </span>
-                <strong className={isW ? 'text-amber-900' : 'text-[#006d70]'}>{q.correctLabel}</strong>
+                <strong className={isW ? 'text-amber-900' : 'text-emerald-800'}>{q.correctLabel}</strong>
               </div>
             );
           })}
