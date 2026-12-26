@@ -1,5 +1,6 @@
 import httpx
 import asyncio
+from contextlib import asynccontextmanager, suppress
 import re
 import threading
 from typing import Optional
@@ -507,7 +508,6 @@ async def _huddle_ring_sweeper_loop() -> None:
             logger.debug("Huddle sweeper error: %s", exc)
 
 
-@app.on_event("startup")
 async def startup_realtime_hub():
     global _REALTIME_SUBSCRIBER_TASK, _HUDDLE_SWEEPER_TASK
     if _REALTIME_SUBSCRIBER_TASK is None or _REALTIME_SUBSCRIBER_TASK.done():
@@ -516,18 +516,27 @@ async def startup_realtime_hub():
         _HUDDLE_SWEEPER_TASK = asyncio.create_task(_huddle_ring_sweeper_loop())
 
 
-@app.on_event("shutdown")
 async def shutdown_shared_proxy_client():
     global _shared_proxy_client, _REALTIME_SUBSCRIBER_TASK, _HUDDLE_SWEEPER_TASK
     for t in (_REALTIME_SUBSCRIBER_TASK, _HUDDLE_SWEEPER_TASK):
         if t is not None and not t.done():
             t.cancel()
-            try:
+            with suppress(asyncio.CancelledError):
                 await t
-            except BaseException:
-                pass
     if _shared_proxy_client is not None and not _shared_proxy_client.is_closed:
         await _shared_proxy_client.aclose()
+
+
+@asynccontextmanager
+async def _gateway_lifespan(_app: FastAPI):
+    await startup_realtime_hub()
+    try:
+        yield
+    finally:
+        await shutdown_shared_proxy_client()
+
+
+app.router.lifespan_context = _gateway_lifespan
 
 
 @app.post("/internal/realtime/emit")

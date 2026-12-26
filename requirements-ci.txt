@@ -26,3 +26,4 @@ numpy
 json-repair
 sympy
 certifi
+PyYAML

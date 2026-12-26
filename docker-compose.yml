@@ -271,6 +271,8 @@ services:
     mem_limit: 384m
     environment:
       - ENVIRONMENT=${ENVIRONMENT:-production}
+      - ALLOW_MOCK_AUTH=${ALLOW_MOCK_AUTH:-false}
+      - SECRET_KEY=${SECRET_KEY:-quizgen-super-secret-academic-key-2026}
       - INTERNAL_GATEWAY_SECRET=${INTERNAL_GATEWAY_SECRET:-}
       - CORS_ORIGINS=${CORS_ORIGINS:-https://quizgenai.hoanhvu.id.vn,http://localhost:3000,http://127.0.0.1:3000}
       - FRONTEND_URL=${FRONTEND_URL:-https://quizgenai.hoanhvu.id.vn}

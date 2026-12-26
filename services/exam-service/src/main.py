@@ -1,5 +1,7 @@
 import io
+import logging
 import zipfile
+from contextlib import asynccontextmanager
 import os
 import re
 import sys
@@ -13,6 +15,7 @@ from typing import List, Dict, Any, Optional
 from datetime import datetime, timedelta, timezone
 
 _VN_TZ = timezone(timedelta(hours=7))
+logger = logging.getLogger("exam-service")
 
 
 def _vn_now() -> datetime:
@@ -531,7 +534,6 @@ def calculate_bloom_taxonomy_stats(
 
 
 # DATABASE STARTUP & SEEDING
-@app.on_event("startup")
 def startup_db():
     try:
         Base.metadata.create_all(bind=engine)
@@ -632,6 +634,15 @@ def startup_db():
         print(f"[EXAM-SERVICE] DB Startup Warning: {e}")
 
 
+@asynccontextmanager
+async def _exam_lifespan(_app: FastAPI):
+    startup_db()
+    yield
+
+
+app.router.lifespan_context = _exam_lifespan
+
+
 # HEALTH CHECK
 @app.get("/health")
 def health(db: Session = Depends(get_db)):
@@ -709,7 +720,7 @@ def create_question(
     db: Session = Depends(get_db)
 ):
     qid = payload.id or f"q-{uuid.uuid4().hex[:8]}"
-    options_data = [opt.dict() for opt in payload.options]
+    options_data = [opt.model_dump() for opt in payload.options]
 
     new_q = QuestionDB(
         id=qid,
@@ -770,7 +781,7 @@ def update_question(
             or get_optional_user_id(authorization=request.headers.get("Authorization"), x_user_id=x_user_id)
             or "lecturer"
         )
-        opts_data = [opt.dict() for opt in (payload.options or [])]
+        opts_data = [opt.model_dump() for opt in (payload.options or [])]
         q = QuestionDB(
             id=question_id,
             source_chunk_id=payload.sourceChunkId or payload.source_chunk_id or "chunk-ai",
@@ -820,7 +831,7 @@ def update_question(
         q.question_text = new_q_text
 
     if payload.options is not None:
-        opts_dict = [opt.dict() for opt in payload.options]
+        opts_dict = [opt.model_dump() for opt in payload.options]
         if opts_dict != q.options:
             field_changes["options"] = {"old": q.options, "new": opts_dict}
             changes_desc.append("các lựa chọn trả lời")
@@ -986,8 +997,8 @@ def update_status(
                 badge_color="text-emerald-400 bg-emerald-500/10 border-emerald-500/20"
             )
             db.add(act)
-        except Exception:
-            pass
+        except Exception as act_err:
+            logger.warning("[EXAM-SERVICE] Failed to record approve activity: %s", act_err)
 
     db.commit()
     db.refresh(q)
@@ -1504,8 +1515,8 @@ def unified_export(
             created_at=datetime.now(timezone.utc).replace(tzinfo=None)
         ))
         db.commit()
-    except Exception:
-        pass
+    except Exception as exp_err:
+        logger.warning("[EXAM-SERVICE] Failed to record export activity: %s", exp_err)
 
     university_name = req.get_university()
     faculty_name = req.get_faculty()
@@ -1937,8 +1948,8 @@ def save_exam_record(
             performed_at=datetime.now(timezone.utc).replace(tzinfo=None)
         )
         db.add(exam_audit)
-    except Exception:
-        pass
+    except Exception as audit_err:
+        logger.warning("[EXAM-SERVICE] Failed to record exam audit log: %s", audit_err)
 
     # 4. Ghi log hoạt động khảo thí vào DB system_activities
     try:
@@ -1953,8 +1964,8 @@ def save_exam_record(
             badge_color="text-emerald-400 bg-emerald-500/10 border-emerald-500/20",
             created_at=datetime.now(timezone.utc).replace(tzinfo=None)
         ))
-    except Exception:
-        pass
+    except Exception as act_err:
+        logger.warning("[EXAM-SERVICE] Failed to record save_exam activity: %s", act_err)
 
     db.commit()
     db.refresh(new_exam)
@@ -2646,8 +2657,8 @@ def get_dashboard_analytics(request: Request, db: Session = Depends(get_db)):
                         total_textbooks = len(doc_payload)
                     elif isinstance(doc_payload, dict) and isinstance(doc_payload.get("documents"), list):
                         total_textbooks = len(doc_payload["documents"])
-        except Exception:
-            pass
+        except Exception as doc_err:
+            logger.warning("[EXAM-SERVICE] Failed to fetch textbook count for stats: %s", doc_err)
 
         used_rag_tokens, max_rag_tokens, total_chunks_count = 0, 200000, 0
         try:
@@ -2670,8 +2681,8 @@ def get_dashboard_analytics(request: Request, db: Session = Depends(get_db)):
                             total_chunks_count = int(r_c[0] or 0)
                     finally:
                         c_rag.close()
-        except Exception:
-            pass
+        except Exception as rag_err:
+            logger.warning("[EXAM-SERVICE] Failed to fetch RAG stats: %s", rag_err)
 
         return {
             "totalTextbooks": total_textbooks,

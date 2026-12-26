@@ -5,7 +5,7 @@ def _utc_now():
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy import Column, String, Integer, Text, DateTime, ForeignKey
 from sqlalchemy.orm import relationship
 from .database import Base, DATABASE_URL
@@ -272,8 +272,7 @@ class DocumentResponse(BaseModel):
     workerCompletedAt: Optional[str] = None
     uploadedAt: str
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class ChunkResponse(BaseModel):
     chunkId: str

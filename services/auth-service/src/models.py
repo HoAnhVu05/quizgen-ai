@@ -201,8 +201,7 @@ class UniversityResponse(BaseModel):
     city: Optional[str] = None
     website: Optional[str] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class FacultyResponse(BaseModel):
@@ -212,8 +211,7 @@ class FacultyResponse(BaseModel):
     name: str
     dean_name: Optional[str] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class LecturerBase(BaseModel):
@@ -292,8 +290,7 @@ class LecturerResponse(BaseModel):
     custom_quota_storage_mb: Optional[int] = None
     created_at: Optional[datetime] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class TokenResponse(BaseModel):
