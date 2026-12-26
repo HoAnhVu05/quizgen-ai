@@ -69,13 +69,17 @@ describe('Dot C7 — Pre-main polish & Diagram Studio re-edit', () => {
     }
   });
 
-  it('B: ExamStudioHeader uses responsive 2xl grid and unified duration input/select wrapper', () => {
-    const src = readRepoFile('src/components/questionbank/ExamStudioHeader.tsx');
-    expect(src).toContain('2xl:grid-cols-[1.1fr_1fr_1fr_1.15fr_1.35fr_1.45fr]');
-    expect(src).toContain('data-testid="qbank-header-duration-input"');
-    expect(src).toContain('data-testid="qbank-header-duration-select"');
-    expect(src).toContain('w-[68px] shrink-0');
-    expect(src).toContain('border-l border-slate-200');
+  it('B: ExamStudioHeader + ExamMetadataPopover use responsive 2xl grid, unified duration input/select wrapper, and 3 clean studio buttons', () => {
+    const headerSrc = readRepoFile('src/components/questionbank/ExamStudioHeader.tsx');
+    const metaSrc = readRepoFile('src/components/questionbank/ExamMetadataPopover.tsx');
+    expect(metaSrc).toContain('2xl:grid-cols-[1.1fr_1fr_1fr_1.15fr_1.35fr_1.45fr]');
+    expect(metaSrc).toContain('data-testid="qbank-header-duration-input"');
+    expect(metaSrc).toContain('data-testid="qbank-header-duration-select"');
+    expect(metaSrc).toContain('w-[68px] shrink-0');
+    expect(metaSrc).toContain('border-l border-slate-200');
+    expect(headerSrc).toContain('data-testid="qbank-header-saved-exams-btn"');
+    expect(headerSrc).toContain('data-testid="qbank-header-save-assign-menu-btn"');
+    expect(headerSrc).toContain('data-testid="qbank-header-export-menu-btn"');
   });
 
   it('C: Package C P0 fixes are wired cleanly across Review, Forum, Auth, Support, Admin, Student/SEB, Toast & App', () => {

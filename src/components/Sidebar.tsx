@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, Layers, PanelLeftClose, PanelLeftOpen, Sparkles, X } from 'lucide-react';
+import { PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
 import { ScreenId, UserProfile, UserRole, UserSubscriptionInfo } from '../types';
 import { apiClient, API_BASE } from '../services/apiClient';
 import { normalizeAllowlistedAscii } from '../utils/safeStorageValue';
@@ -10,14 +10,8 @@ import {
   SystemOperationalConfig,
 } from '../utils/systemConfig';
 import { useTheme } from '../context/ThemeContext';
-import {
-  ADMIN_GROUP_TABS,
-  ADMIN_NAV_ITEMS,
-  buildLecturerWorkflowSteps,
-  FOCUSED_WORKFLOW_SCREENS,
-  LECTURER_PRIMARY_ITEMS,
-  STUDENT_NAV_ITEMS,
-} from './shell/SidebarNavConfig';
+import { buildLecturerWorkflowSteps, FOCUSED_WORKFLOW_SCREENS } from './shell/SidebarNavConfig';
+import { SidebarNavList } from './shell/SidebarNavList';
 import { SidebarBillingModal } from './shell/SidebarBillingModal';
 import { SidebarProfileFooter } from './shell/SidebarProfileFooter';
 
@@ -43,21 +37,10 @@ interface SidebarProps {
 const COLLAPSE_STORAGE_KEY = 'quizgen_sidebar_collapsed';
 
 export const Sidebar: React.FC<SidebarProps> = ({
-  currentScreen,
-  onNavigate,
-  pendingReviewCount,
-  currentUser,
-  onLogout,
-  adminTab,
-  onAdminTabChange,
-  onOpenPricingModal,
-  isMobileOpen = false,
-  onCloseMobile,
-  onOpenProfileModal,
-  unreadQGroupCount = 0,
-  subscriptionInfo,
-  studentTab = 'overview',
-  onStudentTabChange,
+  currentScreen, onNavigate, pendingReviewCount, currentUser, onLogout,
+  adminTab, onAdminTabChange, onOpenPricingModal, isMobileOpen = false,
+  onCloseMobile, onOpenProfileModal, unreadQGroupCount = 0, subscriptionInfo,
+  studentTab = 'overview', onStudentTabChange,
 }) => {
   const { currentTheme, activeThemeId, brandLogoUrl } = useTheme();
   const activeRole: UserRole = currentUser?.role || 'lecturer';
@@ -65,11 +48,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const isStudent = activeRole === 'student';
 
   const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(COLLAPSE_STORAGE_KEY) === 'true';
-    } catch {
-      return false;
-    }
+    try { return localStorage.getItem(COLLAPSE_STORAGE_KEY) === 'true'; } catch { return false; }
   });
   const [sysConfig, setSysConfig] = useState<SystemOperationalConfig>(() => getCachedSystemConfig());
   const [showProfileModal, setShowProfileModal] = useState(false);
@@ -82,29 +61,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const toggleCollapsed = () => {
     setIsCollapsed((prev) => {
       const next = !prev;
-      try {
-        localStorage.setItem(COLLAPSE_STORAGE_KEY, String(next));
-      } catch {
-        // ignore storage errors
-      }
+      try { localStorage.setItem(COLLAPSE_STORAGE_KEY, String(next)); } catch {}
       return next;
     });
   };
 
   useEffect(() => {
     let active = true;
-    void fetchPublicSystemConfig().then((cfg) => {
-      if (active) setSysConfig(cfg);
-    });
+    void fetchPublicSystemConfig().then((cfg) => { if (active) setSysConfig(cfg); });
     const onCfgUpdate = (e: Event) => {
       const detail = (e as CustomEvent<SystemOperationalConfig>).detail;
       if (detail) setSysConfig(detail);
     };
     window.addEventListener(SYSTEM_CONFIG_EVENT, onCfgUpdate);
-    return () => {
-      active = false;
-      window.removeEventListener(SYSTEM_CONFIG_EVENT, onCfgUpdate);
-    };
+    return () => { active = false; window.removeEventListener(SYSTEM_CONFIG_EVENT, onCfgUpdate); };
   }, []);
 
   const loadBillingData = async (uid: string, email?: string | null) => {
@@ -120,19 +90,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       if (safeEmail) histUrl.searchParams.set('email', safeEmail);
 
       const [subRes, ordRes] = await Promise.all([apiClient.fetch(subUrl.toString()), apiClient.fetch(histUrl.toString())]);
-      if (subRes.ok) {
-        const subData = await subRes.json();
-        setUserSub(subData.subscription || subData);
-      }
+      if (subRes.ok) { const subData = await subRes.json(); setUserSub(subData.subscription || subData); }
       if (ordRes.ok) {
         const ordData = await ordRes.json();
-        const rawOrders = ordData.orders || [];
-        setUserOrders(
-          rawOrders.filter((ord: any) => {
-            const matchEmail = email && ord.user_email && ord.user_email.toLowerCase() === email.toLowerCase();
-            return (uid && ord.user_id === uid) || matchEmail;
-          })
-        );
+        setUserOrders((ordData.orders || []).filter((ord: any) => {
+          const matchEmail = email && ord.user_email && ord.user_email.toLowerCase() === email.toLowerCase();
+          return (uid && ord.user_id === uid) || matchEmail;
+        }));
       }
     } catch {
       // keep previous modal state
@@ -167,11 +131,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   }, [isSystemAdmin, isStudent, currentScreen, onNavigate]);
 
   const lecturerWorkflowSteps = useMemo(() => buildLecturerWorkflowSteps(pendingReviewCount), [pendingReviewCount]);
-  const isWorkflowActive = FOCUSED_WORKFLOW_SCREENS.has(currentScreen);
-  const showDiorama = !isSystemAdmin && !isWorkflowActive;
-  const displayName = currentUser
-    ? `${currentUser.academicTitle ? currentUser.academicTitle + ' ' : ''}${currentUser.fullName}`
-    : 'Người dùng';
+  const showDiorama = !isSystemAdmin && !FOCUSED_WORKFLOW_SCREENS.has(currentScreen);
+  const displayName = currentUser ? `${currentUser.academicTitle ? currentUser.academicTitle + ' ' : ''}${currentUser.fullName}` : 'Người dùng';
 
   const openBillingModal = () => {
     setShowProfileModal(true);
@@ -197,10 +158,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div
           className="h-1 w-full relative z-10"
           style={{
-            background:
-              activeThemeId === 'default'
-                ? '#008689'
-                : `linear-gradient(90deg, ${currentTheme.colors.primary}, ${currentTheme.colors.accent})`,
+            background: activeThemeId === 'default' ? '#008689' : `linear-gradient(90deg, ${currentTheme.colors.primary}, ${currentTheme.colors.accent})`,
           }}
         />
 
@@ -209,15 +167,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
             data-testid="sidebar-brand-home-btn"
             type="button"
             onClick={() => {
-              if (isSystemAdmin) {
-                onNavigate('admin_portal');
-                onAdminTabChange?.('overview');
-              } else if (isStudent) {
-                onStudentTabChange?.('overview');
-                onNavigate('dashboard');
-              } else {
-                onNavigate('dashboard');
-              }
+              if (isSystemAdmin) { onNavigate('admin_portal'); onAdminTabChange?.('overview'); }
+              else if (isStudent) { onStudentTabChange?.('overview'); onNavigate('dashboard'); }
+              else onNavigate('dashboard');
               onCloseMobile?.();
             }}
             title="Quay về trang chủ"
@@ -229,9 +181,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <h1 className="font-extrabold text-sm tracking-tight leading-tight flex items-center gap-1.5 text-[#008689]">
                   <span>QuizGen AI</span>
                   {isSystemAdmin && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded font-bold bg-rose-50 text-[#da1c2d] border border-rose-200 uppercase">
-                      Admin
-                    </span>
+                    <span className="text-[10px] px-1.5 py-0.5 rounded font-bold bg-rose-50 text-[#da1c2d] border border-rose-200 uppercase">Admin</span>
                   )}
                 </h1>
                 <p className="text-xs text-slate-500 truncate">
@@ -266,159 +216,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
           )}
         </div>
 
-        <nav className={`flex-1 py-3 space-y-1 overflow-y-auto relative z-10 ${isCollapsed ? 'px-2' : 'px-3'}`}>
-          {isStudent ? (
-            <>
-              {STUDENT_NAV_ITEMS.map((item) => {
-                const Icon = item.icon;
-                const isActive = (currentScreen === 'support' ? 'support' : studentTab) === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    data-testid={`nav-student-${item.id}-btn`}
-                    title={item.label}
-                    onClick={() => {
-                      onStudentTabChange?.(item.id);
-                      onNavigate(item.id === 'support' ? 'support' : 'dashboard');
-                      onCloseMobile?.();
-                    }}
-                    className={`w-full flex items-center rounded-xl transition-colors cursor-pointer ${
-                      isCollapsed ? 'justify-center h-10' : 'gap-2.5 px-3 py-2.5 text-left'
-                    } ${isActive ? 'bg-teal-50 text-[#006d70] font-bold' : 'text-slate-600 hover:bg-slate-50 font-medium'}`}
-                  >
-                    <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#008689]' : 'text-slate-500'}`} />
-                    {!isCollapsed && <span className="text-xs truncate">{item.label}</span>}
-                  </button>
-                );
-              })}
-              {!isCollapsed && (
-                <div className="mt-3 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 space-y-1">
-                  <div className="font-bold flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    <span>Miễn phí 100%</span>
-                  </div>
-                  <p className="text-xs text-emerald-700 leading-snug">Tham gia lớp học, ôn tập &amp; thi thử cùng AI.</p>
-                </div>
-              )}
-            </>
-          ) : isSystemAdmin ? (
-            ADMIN_NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const matched = item.adminSubTab ? ADMIN_GROUP_TABS[item.adminSubTab] || [item.adminSubTab] : [];
-              const isActive = currentScreen === 'admin_portal' && Boolean(adminTab && matched.includes(adminTab));
-              return (
-                <button
-                  key={item.adminSubTab || item.id}
-                  type="button"
-                  data-testid={`nav-admin-${item.adminSubTab || item.id}-btn`}
-                  title={item.label}
-                  onClick={() => {
-                    onNavigate('admin_portal');
-                    if (item.adminSubTab && onAdminTabChange) onAdminTabChange(item.adminSubTab);
-                  }}
-                  className={`w-full flex items-center rounded-xl transition-colors cursor-pointer ${
-                    isCollapsed ? 'justify-center h-10' : 'gap-2.5 px-3 py-2.5 text-left'
-                  } ${isActive ? 'bg-teal-50 text-[#006d70] font-bold' : 'text-slate-600 hover:bg-slate-50 font-medium'}`}
-                >
-                  <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#008689]' : 'text-slate-500'}`} />
-                  {!isCollapsed && <span className="text-xs truncate">{item.label}</span>}
-                </button>
-              );
-            })
-          ) : (
-            <>
-              {LECTURER_PRIMARY_ITEMS.map((item) => {
-                const Icon = item.icon;
-                const isActive = currentScreen === item.id;
-                const isClosed =
-                  (item.id === 'forum' && sysConfig.feature_flags.forum_enabled === false) ||
-                  (item.id === 'qgroup' && sysConfig.feature_flags.qgroup_enabled === false);
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    data-testid={`nav-${item.id}-btn`}
-                    title={item.label}
-                    onClick={() => onNavigate(item.id)}
-                    className={`w-full flex items-center rounded-xl transition-colors cursor-pointer ${
-                      isCollapsed ? 'justify-center h-10 relative' : 'justify-between px-3 py-2.5 text-left'
-                    } ${isActive ? 'bg-teal-50 text-[#006d70] font-bold' : 'text-slate-600 hover:bg-slate-50 font-medium'}`}
-                  >
-                    <span className={`flex items-center min-w-0 ${isCollapsed ? '' : 'gap-2.5'}`}>
-                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#008689]' : 'text-slate-500'}`} />
-                      {!isCollapsed && <span className="text-xs truncate">{item.label}</span>}
-                    </span>
-                    {!isCollapsed && isClosed ? (
-                      <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded-full bg-amber-50 text-amber-800 border border-amber-200">
-                        Bảo trì
-                      </span>
-                    ) : (
-                      item.id === 'qgroup' && unreadQGroupCount > 0 && currentScreen !== 'qgroup' && (
-                        <span className={`${isCollapsed ? 'absolute top-1 right-1 px-1 text-[9px]' : 'px-1.5 text-[10px]'} py-0.5 font-bold rounded-full bg-rose-500 text-white`}>
-                          {unreadQGroupCount > 99 ? '99+' : unreadQGroupCount}
-                        </span>
-                      )
-                    )}
-                  </button>
-                );
-              })}
-
-              <div className="pt-2">
-                {!isCollapsed && (
-                  <button
-                    type="button"
-                    data-testid="sidebar-workflow-toggle-btn"
-                    onClick={() => setIsWorkflowExpanded((p) => !p)}
-                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-800 cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2 min-w-0">
-                      <Layers className="w-3.5 h-3.5 text-[#008689] shrink-0" />
-                      <span className="truncate">Quy trình Tạo Đề</span>
-                    </span>
-                    {isWorkflowExpanded ? <ChevronDown className="w-4 h-4 text-slate-500" /> : <ChevronRight className="w-4 h-4 text-slate-500" />}
-                  </button>
-                )}
-
-                {(isCollapsed || isWorkflowExpanded) && (
-                  <div className={isCollapsed ? 'space-y-1' : 'mt-1.5 pl-2.5 ml-2.5 border-l-2 border-teal-100 space-y-1'}>
-                    {lecturerWorkflowSteps.map((item) => {
-                      const Icon = item.icon;
-                      const isActive = currentScreen === item.id;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          data-testid={`nav-${item.id}-btn`}
-                          title={`${item.stepTag}: ${item.label}`}
-                          onClick={() => onNavigate(item.id)}
-                          className={`w-full flex items-center rounded-xl transition-colors cursor-pointer ${
-                            isCollapsed ? 'justify-center h-10 relative' : 'justify-between px-2.5 py-2 text-left'
-                          } ${isActive ? 'bg-teal-50 text-[#006d70] font-bold' : 'text-slate-600 hover:bg-slate-50 font-medium'}`}
-                        >
-                          <span className={`flex items-center min-w-0 ${isCollapsed ? '' : 'gap-2'}`}>
-                            <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#008689]' : 'text-slate-500'}`} />
-                            {!isCollapsed && (
-                              <span className="min-w-0 block">
-                                <span className="block text-[10px] font-bold uppercase text-slate-500 leading-none">{item.stepTag}</span>
-                                <span className="text-xs truncate block mt-0.5">{item.label}</span>
-                              </span>
-                            )}
-                          </span>
-                          {item.badge !== undefined && (
-                            <span className={`${isCollapsed ? 'absolute top-1 right-1 px-1 text-[9px]' : 'px-1.5 text-[10px]'} py-0.5 font-bold rounded-full bg-amber-100 text-amber-800`}>
-                              {item.badge}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </>
-          )}
-        </nav>
+        <SidebarNavList
+          currentScreen={currentScreen}
+          isStudent={isStudent}
+          isSystemAdmin={isSystemAdmin}
+          isCollapsed={isCollapsed}
+          studentTab={studentTab}
+          adminTab={adminTab}
+          sysConfig={sysConfig}
+          unreadQGroupCount={unreadQGroupCount}
+          isWorkflowExpanded={isWorkflowExpanded}
+          onToggleWorkflowExpanded={() => setIsWorkflowExpanded((p) => !p)}
+          lecturerWorkflowSteps={lecturerWorkflowSteps}
+          onNavigate={onNavigate}
+          onAdminTabChange={onAdminTabChange}
+          onStudentTabChange={onStudentTabChange}
+          onCloseMobile={onCloseMobile}
+        />
 
         <SidebarProfileFooter
           currentUser={currentUser}
