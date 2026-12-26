@@ -11,6 +11,14 @@ import { MultiDocFocusShowcase } from '../../src/components/aigen/MultiDocFocusS
 import { MessageAttachmentList } from '../../src/components/qgroup/MessageAttachmentList';
 import { CopilotFeedbackControls } from '../../src/components/copilot/CopilotFeedbackControls';
 import { buildSimilarDuplicateMessage } from '../../src/components/textbook/useTextbookDocuments';
+import {
+  FOCUSED_BOOK_STORAGE_KEY,
+  PRIMARY_BOOK_STORAGE_KEY,
+  SELECTED_BOOKS_STORAGE_KEY,
+  loadPersistedFocusedBook,
+  loadPersistedSelectedBooks,
+  persistSelectedBooks,
+} from '../../src/components/aigen/selectedBooksStorage';
 import type { TextbookFile } from '../../src/types';
 
 const mockFetch = vi.fn();
@@ -522,5 +530,35 @@ describe('Đợt C4.5 — Book Lineage, Multi-Doc UX & Copilot Feedback', () => 
     expect(previewSrc).not.toContain('fixed inset-0 z-50');
     expect(previewSrc).toContain('fixed inset-0 z-[65]');
     expect(previewSrc).toContain('z-[66]');
+  });
+
+  it('9. selectedBooksStorage: giữ nguyên 2-3 giáo trình đã chọn ở Bước 2 khi chuyển trang rồi quay lại', () => {
+    persistSelectedBooks(['doc-a', 'doc-b', 'doc-c'], 'doc-b');
+    expect(localStorage.getItem(PRIMARY_BOOK_STORAGE_KEY)).toBe('doc-a');
+    expect(localStorage.getItem(FOCUSED_BOOK_STORAGE_KEY)).toBe('doc-b');
+    expect(JSON.parse(localStorage.getItem(SELECTED_BOOKS_STORAGE_KEY) || '[]')).toEqual(['doc-a', 'doc-b', 'doc-c']);
+
+    const restored = loadPersistedSelectedBooks();
+    expect(restored).toEqual(['doc-a', 'doc-b', 'doc-c']);
+    expect(loadPersistedFocusedBook(restored)).toBe('doc-b');
+
+    // Khi người dùng bấm "Sinh Đề" từ Bước 1 / Q-Group sang 1 sách khác -> ưu tiên sách mới đó
+    localStorage.setItem(PRIMARY_BOOK_STORAGE_KEY, 'doc-other');
+    expect(loadPersistedSelectedBooks()).toEqual(['doc-other']);
+
+    // Khi xóa bớt 1 sách còn 2 sách -> vẫn giữ đủ 2 sách
+    persistSelectedBooks(['doc-a', 'doc-c'], 'doc-a');
+    expect(loadPersistedSelectedBooks()).toEqual(['doc-a', 'doc-c']);
+
+    // Khi xóa hết -> dọn sạch các khóa localStorage
+    persistSelectedBooks([]);
+    expect(loadPersistedSelectedBooks()).toEqual([]);
+    expect(localStorage.getItem(SELECTED_BOOKS_STORAGE_KEY)).toBeNull();
+    expect(localStorage.getItem(PRIMARY_BOOK_STORAGE_KEY)).toBeNull();
+    expect(localStorage.getItem(FOCUSED_BOOK_STORAGE_KEY)).toBeNull();
+
+    const aiGenSrc = readFileSync(resolve(process.cwd(), 'src/components/AIGenerationScreen.tsx'), 'utf8');
+    expect(aiGenSrc).toContain('const candidateIds = loadPersistedSelectedBooks();');
+    expect(aiGenSrc).toContain('persistSelectedBooks(validIds, nextFocused);');
   });
 });

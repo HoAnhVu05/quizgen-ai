@@ -4,6 +4,11 @@ import { ScreenId, Question, BloomLevel, QuestionOption, UserProfile } from '../
 import { findKnowledgeForChapter } from '../constants/curriculumData';
 import apiClient from '../services/apiClient';
 import { normalizeAllowlistedAscii } from '../utils/safeStorageValue';
+import {
+  loadPersistedFocusedBook,
+  loadPersistedSelectedBooks,
+  persistSelectedBooks,
+} from './aigen/selectedBooksStorage';
 import { DocumentPreviewModal } from './DocumentPreviewModal';
 import { downloadFileSafely } from '../utils/fileDownloadHelper';
 import { normalizeVietnameseLegacyFont } from '../utils/vietnameseFontUtils';
@@ -609,28 +614,21 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
     return { my: [] as DocumentItem[], shared: [] as DocumentItem[] };
   }, [docsCacheKey]);
 
-  const [selectedBooks, setSelectedBooks] = useState<string[]>(() => {
-    const saved = normalizeAllowlistedAscii(localStorage.getItem('quizgen_selected_book_id'), 128);
-    if (!saved) return [];
-    // Đợt C3: KHÔNG xóa quizgen_selected_book_id dựa vào sessionStorage cache cũ — giữ nguyên cho đến khi API tươi tải xong
-    return [saved];
-  });
-  const [focusedBookId, setFocusedBookId] = useState<string>(() => {
-    return normalizeAllowlistedAscii(localStorage.getItem('quizgen_selected_book_id'), 128) || '';
-  });
+  const [selectedBooks, setSelectedBooks] = useState<string[]>(() => loadPersistedSelectedBooks());
+  const [focusedBookId, setFocusedBookId] = useState<string>(() =>
+    loadPersistedFocusedBook(loadPersistedSelectedBooks())
+  );
   const [resolvedDocsById, setResolvedDocsById] = useState<Record<string, DocumentItem>>({});
   const selectedBook = selectedBooks[0] || '';
   const setSelectedBook = (id: string) => {
-    setSelectedBooks(id ? [id] : []);
+    const nextList = id ? [id] : [];
+    setSelectedBooks(nextList);
     setFocusedBookId(id || '');
-    try {
-      if (id) {
-        localStorage.setItem('quizgen_selected_book_id', id);
-      } else {
-        localStorage.removeItem('quizgen_selected_book_id');
-      }
-    } catch {}
+    persistSelectedBooks(nextList, id || '');
   };
+  useEffect(() => {
+    persistSelectedBooks(selectedBooks, focusedBookId);
+  }, [selectedBooks, focusedBookId]);
   const [selectedChapters, setSelectedChapters] = useState<string[]>([]);
   const [bloomDistribution, setBloomDistribution] = useState<BloomDistribution>({
     nhanBiet: 8,
@@ -939,35 +937,47 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         );
       } catch {}
 
-      const savedId = localStorage.getItem('quizgen_selected_book_id');
-      if (savedId && uniqueCombined.some((d) => d.id === savedId)) {
-        setSelectedBook(savedId);
-      } else if (savedId) {
-        // Đợt C4.5: Giữ nguyên phiên bản non-active (vd v1) được chọn từ BookLineageModal bằng cách tải metadata riêng
-        let resolvedSingle: DocumentItem | null = null;
-        try {
-          const singleRes = await apiClient.fetch(`${API_BASE}/documents/documents/${encodeURIComponent(savedId)}`);
-          if (singleRes.ok) {
-            const dJson = await singleRes.json();
-            if (dJson && dJson.id) {
-              resolvedSingle = {
-                id: String(dJson.id),
-                name: String(dJson.name || dJson.title || 'Tài liệu giáo trình'),
-                status: 'ready',
-                totalPages: Number(dJson.totalPages ?? dJson.total_pages ?? 0),
-                chaptersCount: Number(dJson.chaptersCount ?? dJson.chapters_count ?? 0),
-                isShared: Boolean(dJson.isShared ?? dJson.is_shared),
-                lineageId: dJson.lineageId || dJson.lineage_id || String(dJson.id),
-                versionNumber: Number(dJson.versionNumber ?? dJson.version_number ?? 1),
-                versionCount: Math.max(2, Number(dJson.versionCount ?? dJson.version_count ?? 2)),
-                isActiveVersion: Boolean(dJson.isActiveVersion ?? dJson.is_active_version ?? false),
-              };
-            }
+      const candidateIds = loadPersistedSelectedBooks();
+      if (candidateIds.length > 0) {
+        const validIds: string[] = [];
+        const resolvedMap: Record<string, DocumentItem> = {};
+        for (const candId of candidateIds) {
+          if (uniqueCombined.some((d) => d.id === candId)) {
+            validIds.push(candId);
+            continue;
           }
-        } catch {}
-        if (resolvedSingle) {
-          setResolvedDocsById((prev) => ({ ...prev, [resolvedSingle!.id]: resolvedSingle! }));
-          setSelectedBook(resolvedSingle.id);
+          // Đợt C4.5: Giữ nguyên phiên bản non-active (vd v1) được chọn từ BookLineageModal bằng cách tải metadata riêng
+          try {
+            const singleRes = await apiClient.fetch(`${API_BASE}/documents/documents/${encodeURIComponent(candId)}`);
+            if (singleRes.ok) {
+              const dJson = await singleRes.json();
+              if (dJson && dJson.id) {
+                const resolvedSingle: DocumentItem = {
+                  id: String(dJson.id),
+                  name: String(dJson.name || dJson.title || 'Tài liệu giáo trình'),
+                  status: 'ready',
+                  totalPages: Number(dJson.totalPages ?? dJson.total_pages ?? 0),
+                  chaptersCount: Number(dJson.chaptersCount ?? dJson.chapters_count ?? 0),
+                  isShared: Boolean(dJson.isShared ?? dJson.is_shared),
+                  lineageId: dJson.lineageId || dJson.lineage_id || String(dJson.id),
+                  versionNumber: Number(dJson.versionNumber ?? dJson.version_number ?? 1),
+                  versionCount: Math.max(2, Number(dJson.versionCount ?? dJson.version_count ?? 2)),
+                  isActiveVersion: Boolean(dJson.isActiveVersion ?? dJson.is_active_version ?? false),
+                };
+                resolvedMap[resolvedSingle.id] = resolvedSingle;
+                validIds.push(resolvedSingle.id);
+              }
+            }
+          } catch {}
+        }
+        if (Object.keys(resolvedMap).length > 0) {
+          setResolvedDocsById((prev) => ({ ...prev, ...resolvedMap }));
+        }
+        if (validIds.length > 0) {
+          const nextFocused = loadPersistedFocusedBook(validIds);
+          setSelectedBooks(validIds);
+          setFocusedBookId(nextFocused);
+          persistSelectedBooks(validIds, nextFocused);
         } else if (uniqueMy.length > 0) {
           setSelectedBook(uniqueMy[0].id);
         } else if (uniqueShared.length > 0) {
@@ -1043,9 +1053,14 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
       }));
       setSharedDocuments(fallbackShared);
       setDocuments(fallbackShared);
-      const savedId = localStorage.getItem('quizgen_selected_book_id');
-      if (savedId && fallbackShared.some((d) => d.id === savedId)) {
-        setSelectedBook(savedId);
+      const validFallback = loadPersistedSelectedBooks().filter((id) =>
+        fallbackShared.some((d) => d.id === id)
+      );
+      if (validFallback.length > 0) {
+        const nextFocused = loadPersistedFocusedBook(validFallback);
+        setSelectedBooks(validFallback);
+        setFocusedBookId(nextFocused);
+        persistSelectedBooks(validFallback, nextFocused);
       } else {
         setSelectedBook('');
         setSelectedChapters([]);
@@ -1319,12 +1334,15 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         return d && (d.lineageId || d.id) === targetLineage && bId !== doc.id;
       });
       if (existingSameLineage) {
-        return prev.map((bId) => (bId === existingSameLineage ? doc.id : bId));
+        const nextList = prev.map((bId) => (bId === existingSameLineage ? doc.id : bId));
+        persistSelectedBooks(nextList, doc.id);
+        return nextList;
       }
-      return prev.includes(doc.id) ? prev : [...prev, doc.id];
+      const nextList = prev.includes(doc.id) ? prev : [...prev, doc.id];
+      persistSelectedBooks(nextList, doc.id);
+      return nextList;
     });
     setFocusedBookId(doc.id);
-    localStorage.setItem('quizgen_selected_book_id', doc.id);
     const available = chaptersByDocument[doc.id] || FALLBACK_CHAPTERS[doc.id] || [];
     if (available.length > 0) {
       setSelectedChapters((prev) => Array.from(new Set([...prev, available[0]])));
@@ -1380,7 +1398,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
       } else {
         next = [...prev, bookId];
       }
-      if (next[0]) localStorage.setItem('quizgen_selected_book_id', next[0]);
+      persistSelectedBooks(next, focusedBookId && next.includes(focusedBookId) ? focusedBookId : next[0]);
       return next;
     });
   };
@@ -2349,16 +2367,10 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
             const stillUsedChapters = new Set(
               remainingBooks.flatMap((id) => chaptersByDocument[id] || [])
             );
+            const nextFocused = focusedBookId === bId ? (remainingBooks[0] || '') : focusedBookId;
             setSelectedBooks(remainingBooks);
-            setFocusedBookId((prev) => (prev === bId ? (remainingBooks[0] || '') : prev));
-            try {
-              if (remainingBooks[0]) {
-                localStorage.setItem('quizgen_selected_book_id', remainingBooks[0]);
-              } else {
-                localStorage.removeItem('quizgen_selected_book_id');
-                localStorage.removeItem('quizgen_selected_book_name');
-              }
-            } catch {}
+            setFocusedBookId(nextFocused);
+            persistSelectedBooks(remainingBooks, nextFocused);
             setSelectedChapters((prev) =>
               prev.filter((ch) => !removedChapters.has(ch) || stillUsedChapters.has(ch))
             );
