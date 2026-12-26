@@ -1,20 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  AlertTriangle,
-  ArrowRight,
-  CheckCircle2,
-  Download,
-  Eye,
-  GitBranch,
-  Globe,
-  Loader2,
-  Lock,
-  MoreHorizontal,
-  RefreshCw,
-  Share2,
-  Star,
-  Trash2,
-  XCircle,
+  AlertTriangle, ArrowRight, CheckCircle2, Download, Eye, GitBranch,
+  Globe, Loader2, Lock, MoreHorizontal, RefreshCw, Share2, Star, Trash2, XCircle,
 } from 'lucide-react';
 import { OcrPreflightMeta, SimilarMatchMeta, TextbookFile } from '../../types';
 
@@ -89,7 +76,20 @@ export const BookLineageVersionCard: React.FC<BookLineageVersionCardProps> = ({
       }
     };
     document.addEventListener('mousedown', onDocClick);
-    return () => document.removeEventListener('mousedown', onDocClick);
+    const renderDeleteBtn = (withIcon = false) =>
+    onRequestDelete ? (
+      <button
+        type="button"
+        data-testid={`textbook-lineage-delete-btn-${ver.id}`}
+        onClick={() => onRequestDelete(ver)}
+        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-rose-600 hover:bg-rose-50 text-[11px] font-semibold cursor-pointer"
+      >
+        {withIcon && <Trash2 className="w-3.5 h-3.5" />}
+        <span>Xóa</span>
+      </button>
+    ) : null;
+
+  return () => document.removeEventListener('mousedown', onDocClick);
   }, [menuOpen]);
 
   const isProcessing = ACTIVE_PROCESSING_STATUSES.has(String(ver.status || '').toLowerCase());
@@ -97,6 +97,19 @@ export const BookLineageVersionCard: React.FC<BookLineageVersionCardProps> = ({
   const isPublic = Boolean(ver.isShared) && String(ver.sharingScope || 'private').toLowerCase() !== 'private';
   const isBusy = busyId === ver.id;
   const pct = Math.max(0, Math.min(100, Number(ver.progress || 0)));
+
+  const renderDeleteBtn = (withIcon = false) =>
+    onRequestDelete ? (
+      <button
+        type="button"
+        data-testid={`textbook-lineage-delete-btn-${ver.id}`}
+        onClick={() => onRequestDelete(ver)}
+        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-rose-600 hover:bg-rose-50 text-[11px] font-semibold cursor-pointer"
+      >
+        {withIcon && <Trash2 className="w-3.5 h-3.5" />}
+        <span>Xóa</span>
+      </button>
+    ) : null;
 
   return (
     <div
@@ -192,85 +205,39 @@ export const BookLineageVersionCard: React.FC<BookLineageVersionCardProps> = ({
         {ver.status === 'awaiting_ocr_confirm' && canSetDefault && (
           <div className="flex items-center justify-end gap-2 pt-1">
             {onConfirmOcr && (
-              <button
-                type="button"
-                data-testid={`textbook-lineage-ocr-confirm-btn-${ver.id}`}
-                onClick={() => onConfirmOcr(ver)}
-                className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold cursor-pointer"
-              >
+              <button type="button" data-testid={`textbook-lineage-ocr-confirm-btn-${ver.id}`} onClick={() => onConfirmOcr(ver)} className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold cursor-pointer">
                 Xác nhận OCR
               </button>
             )}
-            {onRequestDelete && (
-              <button
-                type="button"
-                data-testid={`textbook-lineage-delete-btn-${ver.id}`}
-                onClick={() => onRequestDelete(ver)}
-                className="px-2.5 py-1.5 rounded-xl text-rose-600 hover:bg-rose-50 text-[11px] font-semibold cursor-pointer"
-              >
-                Xóa
-              </button>
-            )}
+            {renderDeleteBtn()}
           </div>
         )}
 
         {ver.status === 'awaiting_lineage_confirm' && canSetDefault && (
           <div className="flex items-center justify-end gap-2 pt-1">
             {onResolveSimilar && (
-              <button
-                type="button"
-                data-testid={`textbook-lineage-resolve-similar-btn-${ver.id}`}
-                onClick={() => onResolveSimilar(ver)}
-                className="px-3 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006d70] text-white text-[11px] font-bold cursor-pointer"
-              >
+              <button type="button" data-testid={`textbook-lineage-resolve-similar-btn-${ver.id}`} onClick={() => onResolveSimilar(ver)} className="px-3 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006d70] text-white text-[11px] font-bold cursor-pointer">
                 Xác nhận trùng lặp
               </button>
             )}
-            {onRequestDelete && (
-              <button
-                type="button"
-                data-testid={`textbook-lineage-delete-btn-${ver.id}`}
-                onClick={() => onRequestDelete(ver)}
-                className="px-2.5 py-1.5 rounded-xl text-rose-600 hover:bg-rose-50 text-[11px] font-semibold cursor-pointer"
-              >
-                Xóa
-              </button>
-            )}
+            {renderDeleteBtn()}
           </div>
         )}
 
         {(ver.status === 'error' || ver.status === 'cancelled') && (
           <div className="space-y-1.5 pt-1">
             {ver.errorMessage && (
-              <p className="text-[11px] text-rose-700 bg-rose-50/70 border border-rose-100 rounded-lg px-2.5 py-1.5">
-                {ver.errorMessage}
-              </p>
+              <p className="text-[11px] text-rose-700 bg-rose-50/70 border border-rose-100 rounded-lg px-2.5 py-1.5">{ver.errorMessage}</p>
             )}
             {canSetDefault && (
               <div className="flex items-center justify-end gap-2">
                 {onRetryProcessing && (
-                  <button
-                    type="button"
-                    data-testid={`textbook-lineage-retry-btn-${ver.id}`}
-                    disabled={isBusy}
-                    onClick={() => onRetryProcessing(ver)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
-                  >
+                  <button type="button" data-testid={`textbook-lineage-retry-btn-${ver.id}`} disabled={isBusy} onClick={() => onRetryProcessing(ver)} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50">
                     <RefreshCw className="w-3 h-3" />
                     <span>Quét lại</span>
                   </button>
                 )}
-                {onRequestDelete && (
-                  <button
-                    type="button"
-                    data-testid={`textbook-lineage-delete-btn-${ver.id}`}
-                    onClick={() => onRequestDelete(ver)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-rose-600 hover:bg-rose-50 text-[11px] font-semibold cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Xóa</span>
-                  </button>
-                )}
+                {renderDeleteBtn(true)}
               </div>
             )}
           </div>

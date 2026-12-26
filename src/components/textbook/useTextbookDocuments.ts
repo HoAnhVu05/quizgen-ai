@@ -175,6 +175,20 @@ export interface UploadGuardStatus {
   exemptFromRateLimit: boolean;
 }
 
+export function buildSimilarDuplicateMessage(
+  simMeta: NonNullable<TextbookFile['similarMeta']>
+): string {
+  const containment = Number(simMeta.containmentPct ?? simMeta.similarityPct ?? 0);
+  const jaccard = Number(simMeta.jaccardPct ?? simMeta.similarityPct ?? 0);
+  if (containment >= 70 && jaccard < 95) {
+    return `Tệp mới chứa khoảng ${Math.round(containment)}% nội dung của "${simMeta.matchedDocName}" (v${simMeta.matchedVersionNumber}) kèm phần bổ sung/chỉnh sửa (độ giống tổng thể ~${Math.round(jaccard)}%). Thầy/Cô muốn ghép làm phiên bản mới v${simMeta.nextVersionNumber}, lưu thành sách độc lập, hay hủy dùng bản cũ?`;
+  }
+  if (jaccard >= 95) {
+    return `Tệp mới gần như giống hệt (~${Math.round(jaccard)}%) giáo trình "${simMeta.matchedDocName}" (v${simMeta.matchedVersionNumber}). Thầy/Cô muốn ghép làm phiên bản mới v${simMeta.nextVersionNumber}, lưu thành sách độc lập, hay hủy dùng bản cũ?`;
+  }
+  return `Hệ thống phát hiện nội dung tương đồng khoảng ${Math.round(simMeta.similarityPct)}% với giáo trình "${simMeta.matchedDocName}" (v${simMeta.matchedVersionNumber}). Thầy/Cô muốn ghép làm phiên bản mới v${simMeta.nextVersionNumber}, lưu thành sách độc lập, hay hủy dùng bản cũ?`;
+}
+
 export function useTextbookDocuments({
   onNavigate,
   onShowToast,
@@ -446,7 +460,7 @@ export function useTextbookDocuments({
       setDuplicateModalData({
         isOpen: true,
         type: 'similar_content',
-        message: `Hệ thống phát hiện nội dung tương đồng khoảng ${simMeta.similarityPct.toFixed(1)}% với giáo trình "${simMeta.matchedDocName}" (v${simMeta.matchedVersionNumber}). Thầy/Cô muốn ghép làm phiên bản mới v${simMeta.nextVersionNumber}, lưu thành sách độc lập, hay hủy dùng bản cũ?`,
+        message: buildSimilarDuplicateMessage(simMeta),
         existingDocument: matched,
         newFileName: pendingName,
         pendingDocumentId: pendingDocId,

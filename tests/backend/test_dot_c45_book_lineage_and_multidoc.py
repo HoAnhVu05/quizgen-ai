@@ -628,6 +628,108 @@ class TestDotC45BackendLineageAndMultiDoc(unittest.TestCase):
             self.assertEqual(row.fail_category, "")
             self.assertNotIn("User bấm 👎", row.diagnosis_note)
 
+    def test_23_forum_and_qgroup_block_and_ground_nested_attachment_urls(self) -> None:
+        with _service_ctx(AI_SVC_DIR):
+            from src.quanta_v3.executors import social_exec
+            unsplash = "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe"
+            real_url = "/api/v1/ai/chat/uploads/real_robot.png"
+            ctx_real = {
+                "userId": "u-1",
+                "userEmail": "u1@test.edu",
+                "userRole": "lecturer",
+                "_chatAttachments": [{"id": "att-r", "name": "robot.png", "mimeType": "image/png", "url": real_url}],
+            }
+            ctx_empty = {"userId": "u-1", "userEmail": "u1@test.edu", "userRole": "lecturer"}
+
+            # 1) Forum create blocks nested args.attachment.fileUrl Unsplash when ctx has no real image
+            res_f_blk = asyncio.run(social_exec.exec_forum_manage_post(
+                {
+                    "operation": "create",
+                    "title": "Ảnh robot",
+                    "content": "Chia sẻ ảnh",
+                    "attachment": {"id": "a1", "type": "image", "name": "fake.png", "fileUrl": unsplash},
+                },
+                ctx_empty,
+                "đăng bài",
+            ))
+            self.assertFalse(res_f_blk["ok"])
+            self.assertEqual(res_f_blk["error"], "MISSING_MEDIA_ATTACHMENT")
+
+            # 2) Forum create grounds nested args.attachments[0].fileUrl to real ctx attachment
+            forum_posted = {}
+
+            async def _fake_forum_http(method, url, headers=None, json_body=None, timeout=5.0):
+                forum_posted["method"] = method
+                forum_posted["url"] = url
+                forum_posted["body"] = json_body
+                return {"ok": True, "data": {"post": {"id": "p-grounded", **(json_body or {})}}}
+
+            with patch.object(social_exec, "http_json_with_status", side_effect=_fake_forum_http):
+                res_f_ok = asyncio.run(social_exec.exec_forum_manage_post(
+                    {
+                        "operation": "create",
+                        "title": "Ảnh robot thật",
+                        "content": "Chia sẻ ảnh thật",
+                        "attachments": [{"id": "a1", "type": "image", "name": "robot.png", "fileUrl": unsplash}],
+                    },
+                    ctx_real,
+                    "đăng ảnh này lên diễn đàn",
+                ))
+            self.assertTrue(res_f_ok["ok"])
+            self.assertEqual(forum_posted["body"].get("imageUrl"), real_url)
+            self.assertNotIn("unsplash", str(forum_posted["body"]))
+
+            # 3) Q-Group sendMessage blocks nested args.attachment.fileUrl Unsplash when ctx empty
+            fake_groups = [
+                {
+                    "id": "qg-1",
+                    "name": "Nhóm Test",
+                    "type": "group",
+                    "isDirect": False,
+                    "members": ["u1@test.edu", "u2@test.edu"],
+                    "ownerEmail": "u1@test.edu",
+                }
+            ]
+            with patch.object(social_exec, "fetch_social_list", new=AsyncMock(return_value=fake_groups)), \
+                 patch.object(social_exec, "resolve_verified_user_profile", return_value={"id": "u-1", "email": "u1@test.edu", "name": "GV U1"}):
+                res_q_blk = asyncio.run(social_exec.exec_qgroup_send_message(
+                    {
+                        "targetId": "qg-1",
+                        "message": "Xem ảnh",
+                        "attachment": {"id": "a1", "type": "image", "name": "fake.png", "fileUrl": unsplash},
+                    },
+                    ctx_empty,
+                    "gửi ảnh cho nhóm test",
+                ))
+            self.assertFalse(res_q_blk["ok"])
+            self.assertEqual(res_q_blk["error"], "MISSING_MEDIA_ATTACHMENT")
+
+            # 4) Q-Group sendMessage grounds nested args.attachments[0].fileUrl to real ctx attachment
+            qg_posted = {}
+
+            async def _fake_qg_http(method, url, headers=None, json_body=None, timeout=5.0):
+                qg_posted["method"] = method
+                qg_posted["url"] = url
+                qg_posted["body"] = json_body
+                return {"ok": True, "data": {"message": {"id": "m-grounded", **(json_body or {})}}}
+
+            with patch.object(social_exec, "fetch_social_list", new=AsyncMock(return_value=fake_groups)), \
+                 patch.object(social_exec, "resolve_verified_user_profile", return_value={"id": "u-1", "email": "u1@test.edu", "name": "GV U1"}), \
+                 patch.object(social_exec, "http_json_with_status", side_effect=_fake_qg_http):
+                res_q_ok = asyncio.run(social_exec.exec_qgroup_send_message(
+                    {
+                        "targetId": "qg-1",
+                        "message": "Xem ảnh thật",
+                        "attachments": [{"id": "a1", "type": "image", "name": "robot.png", "fileUrl": unsplash}],
+                    },
+                    ctx_real,
+                    "gửi ảnh cho nhóm test",
+                ))
+            self.assertTrue(res_q_ok["ok"])
+            self.assertEqual(qg_posted["body"]["attachment"]["fileUrl"], real_url)
+            self.assertEqual(qg_posted["body"]["attachments"][0]["fileUrl"], real_url)
+            self.assertNotIn("unsplash", str(qg_posted["body"]))
+
 
 if __name__ == "__main__":
     unittest.main()

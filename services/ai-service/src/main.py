@@ -1147,6 +1147,29 @@ def _save_chat_turn(
         print(f"[AI-SERVICE] Warning saving chat turn: {save_err}")
 
 
+def _load_recent_chat_attachments_in_thread(effective_user_id: str) -> List[Dict[str, Any]]:
+    r_db = SessionLocal()
+    try:
+        return load_recent_chat_attachments(r_db, effective_user_id, limit_turns=6, max_age_minutes=30)
+    finally:
+        r_db.close()
+
+
+async def _attach_recent_chat_attachments_async(
+    context: Dict[str, Any],
+    effective_user_id: str,
+    history: List[Dict[str, Any]],
+) -> None:
+    recent_atts = await asyncio.to_thread(_load_recent_chat_attachments_in_thread, effective_user_id)
+    if recent_atts:
+        context["_chatAttachments"] = recent_atts
+    elif history:
+        for h_item in reversed(history[-6:]):
+            if isinstance(h_item, dict) and isinstance(h_item.get("attachments"), list) and h_item.get("attachments"):
+                context["_chatAttachments"] = h_item["attachments"]
+                break
+
+
 @app.post("/chat")
 @app.post("/ai/chat")
 async def chat_copilot_endpoint(
@@ -1198,14 +1221,7 @@ async def chat_copilot_endpoint(
         if persisted_att:
             context["_chatAttachments"] = persisted_att
     else:
-        recent_atts = load_recent_chat_attachments(db, effective_user_id, limit_turns=6, max_age_minutes=30)
-        if recent_atts:
-            context["_chatAttachments"] = recent_atts
-        elif history:
-            for h_item in reversed(history[-6:]):
-                if isinstance(h_item, dict) and isinstance(h_item.get("attachments"), list) and h_item.get("attachments"):
-                    context["_chatAttachments"] = h_item["attachments"]
-                    break
+        await _attach_recent_chat_attachments_async(context, effective_user_id, history)
     try:
         result = await generator.chat_with_copilot(
             message=message,
@@ -1315,20 +1331,7 @@ async def chat_copilot_stream_endpoint(
         if persisted_att:
             context["_chatAttachments"] = persisted_att
     else:
-        def _load_recent_atts_sync():
-            r_db = SessionLocal()
-            try:
-                return load_recent_chat_attachments(r_db, effective_user_id, limit_turns=6, max_age_minutes=30)
-            finally:
-                r_db.close()
-        recent_atts = await asyncio.to_thread(_load_recent_atts_sync)
-        if recent_atts:
-            context["_chatAttachments"] = recent_atts
-        elif history:
-            for h_item in reversed(history[-6:]):
-                if isinstance(h_item, dict) and isinstance(h_item.get("attachments"), list) and h_item.get("attachments"):
-                    context["_chatAttachments"] = h_item["attachments"]
-                    break
+        await _attach_recent_chat_attachments_async(context, effective_user_id, history)
 
     async def event_generator():
         final_event = None

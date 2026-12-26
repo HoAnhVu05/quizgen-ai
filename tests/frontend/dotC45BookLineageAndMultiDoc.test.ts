@@ -8,6 +8,7 @@ import { ShareEmailModal } from '../../src/components/textbook/ShareEmailModal';
 import { MultiDocFocusShowcase } from '../../src/components/aigen/MultiDocFocusShowcase';
 import { MessageAttachmentList } from '../../src/components/qgroup/MessageAttachmentList';
 import { CopilotFeedbackControls } from '../../src/components/copilot/CopilotFeedbackControls';
+import { buildSimilarDuplicateMessage } from '../../src/components/textbook/useTextbookDocuments';
 import type { TextbookFile } from '../../src/types';
 
 const mockFetch = vi.fn();
@@ -400,7 +401,8 @@ describe('Đợt C4.5 — Book Lineage, Multi-Doc UX & Copilot Feedback', () => 
       );
     });
     const upBtn = getByTestId('copilot-msg-thumbs-up-btn-bot-1');
-    expect(upBtn.className).toContain('text-slate-700');
+    expect(upBtn.className).toContain('text-slate-500');
+    expect(upBtn.innerHTML).toContain('fill-slate-300/70');
     expect(upBtn.className).not.toContain('emerald');
     expect(upBtn.className).not.toContain('rose');
 
@@ -413,5 +415,43 @@ describe('Đợt C4.5 — Book Lineage, Multi-Doc UX & Copilot Feedback', () => 
       upBtn.click();
     });
     expect(onVote).toHaveBeenCalledWith('none');
+  });
+
+  it('7. buildSimilarDuplicateMessage (C5): không còn câu mâu thuẫn "100.0%" khi containment=100, jaccard=69', () => {
+    const newEditionMsg = buildSimilarDuplicateMessage({
+      matchedDocId: 'doc-v1',
+      matchedDocName: 'HH2-1.pdf',
+      matchedLineageId: 'lin-hh2',
+      matchedVersionNumber: 1,
+      nextVersionNumber: 2,
+      similarityPct: 100,
+      containmentPct: 100,
+      jaccardPct: 69,
+      simhashPct: 80,
+      matchedPageCount: 25,
+      newPageCount: 29,
+      isSameOwner: true,
+    });
+    expect(newEditionMsg).toContain('100%');
+    expect(newEditionMsg).toContain('69%');
+    expect(newEditionMsg).toContain('kèm phần bổ sung/chỉnh sửa');
+    expect(newEditionMsg).not.toContain('100.0%');
+
+    const identicalMsg = buildSimilarDuplicateMessage({
+      matchedDocId: 'doc-v1',
+      matchedDocName: 'HH2-1.pdf',
+      matchedLineageId: 'lin-hh2',
+      matchedVersionNumber: 1,
+      nextVersionNumber: 2,
+      similarityPct: 100,
+      containmentPct: 100,
+      jaccardPct: 98,
+      simhashPct: 99,
+      matchedPageCount: 25,
+      newPageCount: 25,
+      isSameOwner: true,
+    });
+    expect(identicalMsg).toContain('~98%');
+    expect(identicalMsg).not.toContain('100.0%');
   });
 });
