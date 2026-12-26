@@ -306,8 +306,6 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
   const handleUnfriendAction = () => {
     if (onUnfriend && profile) {
       onUnfriend(profile.email, profile.fullName);
-      setIsFriend(false);
-      setHasSentRequest(false);
     }
   };
 

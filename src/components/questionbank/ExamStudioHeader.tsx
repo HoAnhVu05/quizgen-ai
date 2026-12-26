@@ -133,7 +133,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
       <div className="flex flex-col 2xl:flex-row 2xl:items-start justify-between gap-3 pb-3 border-b border-slate-100">
         {/* Cụm Form Thông Tin (Góc Trên Bên Trái) */}
         <div className="flex-1 min-w-0 bg-slate-50/70 p-2.5 rounded-xl border border-slate-200/80 space-y-2">
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-[1.1fr_1fr_1fr_1.15fr_1.1fr_1.2fr] gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-[1.1fr_1fr_1fr_1.15fr_1.35fr_1.45fr] gap-2">
             {/* 1. Tên trường / Học viện */}
             <div className="flex flex-col gap-1 min-w-0">
               <label className="text-[10px] font-bold text-slate-700 flex items-center gap-1 truncate">
@@ -220,34 +220,30 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
               <label className="text-[10px] font-bold text-slate-700 truncate">
                 Thời lượng (phút):
               </label>
-              <div className="flex items-center gap-1 flex-nowrap min-w-0">
-                <div className="relative flex items-center flex-1 min-w-[54px]">
-                  <input
-                    data-testid="qbank-header-duration-input"
-                    type="number"
-                    min={1}
-                    max={360}
-                    value={durationInput}
-                    onChange={(e) => {
-                      const raw = e.target.value;
-                      setDurationInput(raw);
-                      const n = Number(raw);
-                      if (raw.trim() !== '' && Number.isFinite(n) && n >= 1) {
-                        onExamDurationChange(Math.min(360, Math.round(n)));
-                      }
-                    }}
-                    onBlur={() => {
-                      const n = Number(durationInput);
-                      const clamped = Number.isFinite(n) && n >= 1 ? Math.min(360, Math.round(n)) : (examDuration || 60);
-                      onExamDurationChange(clamped);
-                      setDurationInput(String(clamped));
-                    }}
-                    title="Nhập số phút kiểm tra tùy ý (1–360 phút)"
-                    className="w-full h-8 pl-2 pr-4 rounded-lg border border-slate-200 text-xs font-bold text-slate-800 bg-white focus:outline-none focus:border-[#008689] shadow-2xs"
-                  />
-                  <span className="absolute right-1.5 text-[10px] text-slate-400 font-semibold pointer-events-none">p</span>
-                </div>
-
+              <div className="flex items-center rounded-xl border border-slate-200 bg-slate-50 overflow-hidden focus-within:border-[#008689] focus-within:bg-white shadow-2xs h-8 min-w-0">
+                <input
+                  data-testid="qbank-header-duration-input"
+                  type="number"
+                  min={1}
+                  max={360}
+                  value={durationInput}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setDurationInput(raw);
+                    const n = Number(raw);
+                    if (raw.trim() !== '' && Number.isFinite(n) && n >= 1) {
+                      onExamDurationChange(Math.min(360, Math.round(n)));
+                    }
+                  }}
+                  onBlur={() => {
+                    const n = Number(durationInput);
+                    const clamped = Number.isFinite(n) && n >= 1 ? Math.min(360, Math.round(n)) : (examDuration || 60);
+                    onExamDurationChange(clamped);
+                    setDurationInput(String(clamped));
+                  }}
+                  title="Nhập số phút kiểm tra tùy ý (1–360 phút)"
+                  className="min-w-0 flex-1 bg-transparent px-2.5 py-2 text-xs font-bold text-slate-800 outline-none"
+                />
                 <select
                   data-testid="qbank-header-duration-select"
                   value={hasPresetMatch ? examDuration : 'custom'}
@@ -260,7 +256,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
                     }
                   }}
                   title="Chọn nhanh mốc thời gian phổ biến"
-                  className="w-14 shrink-0 h-8 px-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-600 bg-white focus:outline-none focus:border-[#008689] shadow-2xs cursor-pointer"
+                  className="w-[68px] shrink-0 bg-slate-100/80 border-l border-slate-200 px-1.5 py-2 text-xs font-semibold text-slate-700 outline-none cursor-pointer"
                 >
                   {presetDurations.map((m) => (
                     <option key={m} value={m}>{m}p</option>

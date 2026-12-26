@@ -13,6 +13,12 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { runCommand } from '../services/quantaCommandRegistry';
+import apiClient, { resolveApiUrl } from '../services/apiClient';
+import {
+  buildDrawioImageOverlayXml,
+  loadDiagramSource,
+  saveDiagramSource,
+} from '../utils/diagramStudioSource';
 
 export interface DiagramStudioModalProps {
   isOpen: boolean;
@@ -24,6 +30,8 @@ export interface DiagramStudioModalProps {
 
 export type StudioTab = 'drawio' | 'geogebra' | 'desmos' | 'molview' | 'circuit';
 
+type PendingSourceMeta = { tab: 'drawio' | 'molview'; xml?: string; jme?: string } | null;
+
 export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
   isOpen,
   onClose,
@@ -34,16 +42,106 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
   const [activeTab, setActiveTab] = useState<StudioTab>('drawio');
   const [caption, setCaption] = useState(initialCaption || '');
   const [isProcessing, setIsProcessing] = useState(false);
+  const [editModeLabel, setEditModeLabel] = useState<string>('');
+  const [studioNotice, setStudioNotice] = useState<{
+    type: 'info' | 'warning' | 'error';
+    text: string;
+  } | null>(null);
 
   // ── Draw.io & Chemistry Iframe State ─────────────────────────────────────
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const chemIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const pendingDrawioXmlRef = useRef<string>('');
+  const pendingChemJmeRef = useRef<string>('');
+  const drawioReadyRef = useRef<boolean>(false);
+  const chemReadyRef = useRef<boolean>(false);
+
+  const showNotice = (type: 'info' | 'warning' | 'error', text: string) => {
+    setStudioNotice({ type, text });
+  };
 
   useEffect(() => {
-    if (isOpen) {
-      setCaption(initialCaption || '');
+    if (!studioNotice) return;
+    const t = setTimeout(() => setStudioNotice(null), 5000);
+    return () => clearTimeout(t);
+  }, [studioNotice]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      drawioReadyRef.current = false;
+      chemReadyRef.current = false;
+      pendingDrawioXmlRef.current = '';
+      pendingChemJmeRef.current = '';
+      setEditModeLabel('');
+      setStudioNotice(null);
+      return;
     }
-  }, [isOpen, initialCaption]);
+    setCaption(initialCaption || '');
+    drawioReadyRef.current = false;
+    chemReadyRef.current = false;
+    pendingDrawioXmlRef.current = '';
+    pendingChemJmeRef.current = '';
+    setEditModeLabel('');
+
+    const existingUrl = String(initialImageUrl || '').trim();
+    if (!existingUrl) return;
+
+    const saved = loadDiagramSource(existingUrl);
+    if (saved?.tab === 'drawio' && saved.xml) {
+      setActiveTab('drawio');
+      pendingDrawioXmlRef.current = saved.xml;
+      setEditModeLabel('Đang sửa sơ đồ Draw.io cũ');
+      return;
+    }
+    if (saved?.tab === 'molview' && saved.jme) {
+      setActiveTab('molview');
+      pendingChemJmeRef.current = saved.jme;
+      setEditModeLabel('Đang sửa cấu trúc hóa học cũ');
+      return;
+    }
+
+    // Fallback: mở ảnh cũ trực tiếp trên bảng Draw.io để vẽ đè/chú thích tiếp
+    setActiveTab('drawio');
+    setEditModeLabel('Đang mở ảnh cũ trên bảng vẽ (có thể vẽ đè hoặc Ctrl+A → Delete)');
+    let cancelled = false;
+    const pushOverlayXml = (dataUrl: string) => {
+      if (cancelled) return;
+      const overlayXml = buildDrawioImageOverlayXml(dataUrl);
+      pendingDrawioXmlRef.current = overlayXml;
+      if (drawioReadyRef.current && iframeRef.current?.contentWindow) {
+        iframeRef.current.contentWindow.postMessage(
+          JSON.stringify({ action: 'load', xml: overlayXml, autosave: 0 }),
+          'https://embed.diagrams.net'
+        );
+      }
+    };
+
+    if (existingUrl.startsWith('data:image/')) {
+      pushOverlayXml(existingUrl);
+    } else {
+      void apiClient
+        .fetch(resolveApiUrl(existingUrl))
+        .then((res) => (res.ok ? res.blob() : null))
+        .then((blob) => {
+          if (!blob || cancelled) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            if (typeof reader.result === 'string') {
+              pushOverlayXml(reader.result);
+            }
+          };
+          reader.readAsDataURL(blob);
+        })
+        .catch(() => {
+          if (!cancelled) {
+            showNotice('warning', 'Không tải được ảnh cũ lên bảng Draw.io — Thầy/Cô có thể dán lại bằng Ctrl + V.');
+          }
+        });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, initialCaption, initialImageUrl]);
 
   // Handle Ctrl+V paste image from clipboard anywhere in modal
   useEffect(() => {
@@ -93,24 +191,42 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
       try {
         const msg = JSON.parse(evt.data);
         if (msg.event === 'init') {
-          // Initialize Draw.io
+          drawioReadyRef.current = true;
           iframeRef.current?.contentWindow?.postMessage(
             JSON.stringify({
               action: 'load',
-              xml: '',
+              xml: pendingDrawioXmlRef.current || '',
               autosave: 0,
             }),
             DRAWIO_ORIGIN
           );
+        } else if (msg.event === 'chem_ready') {
+          chemReadyRef.current = true;
+          if (pendingChemJmeRef.current && chemIframeRef.current?.contentWindow) {
+            chemIframeRef.current.contentWindow.postMessage(
+              JSON.stringify({ action: 'load', jme: pendingChemJmeRef.current }),
+              window.location.origin
+            );
+          }
         } else if (msg.event === 'save' || msg.event === 'export') {
           if (msg.data) {
+            let sourceMeta: PendingSourceMeta = null;
+            if (evt.origin === DRAWIO_ORIGIN && typeof msg.xml === 'string' && msg.xml.trim()) {
+              sourceMeta = { tab: 'drawio', xml: msg.xml };
+            } else if (evt.origin === window.location.origin && typeof msg.jme === 'string' && msg.jme.trim()) {
+              sourceMeta = { tab: 'molview', jme: msg.jme };
+            }
             await handleFinishImage(
               msg.data,
-              caption || (activeTab === 'molview' ? 'Công thức cấu tạo phân tử Hóa học' : 'Sơ đồ kỹ thuật Draw.io')
+              caption || (activeTab === 'molview' ? 'Công thức cấu tạo phân tử Hóa học' : 'Sơ đồ kỹ thuật Draw.io'),
+              sourceMeta
             );
           }
         } else if (msg.event === 'export_cancel') {
           setIsProcessing(false);
+          if (typeof msg.message === 'string' && msg.message.trim()) {
+            showNotice('warning', msg.message.trim());
+          }
         }
       } catch {
         // Ignored non-json message
@@ -127,7 +243,7 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
     iframeRef.current.contentWindow.postMessage(
       JSON.stringify({
         action: 'export',
-        format: 'png',
+        format: 'xmlpng',
         spin: 'Đang trích xuất ảnh vector...',
       }),
       DRAWIO_ORIGIN
@@ -137,7 +253,11 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
     }, 6000);
   };
 
-  const handleFinishImage = async (dataUrl: string, finalCaption: string) => {
+  const handleFinishImage = async (
+    dataUrl: string,
+    finalCaption: string,
+    sourceMeta: PendingSourceMeta = null
+  ) => {
     setIsProcessing(true);
     try {
       const res = await runCommand('exam.review', {
@@ -150,6 +270,7 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
       });
 
       if (res.ok && res.data?.imageUrl) {
+        saveDiagramSource(res.data.imageUrl, sourceMeta);
         onApplyImage(res.data.imageUrl, finalCaption);
         setIsProcessing(false);
         onClose();
@@ -159,6 +280,7 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
       console.warn('Lỗi lưu ảnh cục bộ fallback:', err);
     }
 
+    saveDiagramSource(dataUrl, sourceMeta);
     onApplyImage(dataUrl, finalCaption);
     setIsProcessing(false);
     onClose();
@@ -217,12 +339,14 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
           }
         }
       }
-      alert(
-        'Không tìm thấy ảnh trong bộ nhớ tạm (Clipboard). Thầy/Cô vui lòng nhấn phím tắt Win + Shift + S để quét chụp vùng vẽ rồi nhấn lại nút này hoặc bấm Ctrl + V!'
+      showNotice(
+        'warning',
+        'Không tìm thấy ảnh trong bộ nhớ tạm (Clipboard). Thầy/Cô vui lòng nhấn Win + Shift + S chụp vùng vẽ rồi nhấn lại nút này hoặc bấm Ctrl + V.'
       );
     } catch {
-      alert(
-        'Trình duyệt cần quyền truy cập Clipboard hoặc Thầy/Cô có thể nhấn trực tiếp phím Ctrl + V trên bàn phím để dán ảnh ngay!'
+      showNotice(
+        'info',
+        'Trình duyệt cần quyền truy cập Clipboard — Thầy/Cô có thể nhấn trực tiếp Ctrl + V trên bàn phím để dán ảnh ngay.'
       );
     }
   };
@@ -318,6 +442,15 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
 
         {/* Right Window Controls */}
         <div className="flex items-center gap-1.5 shrink-0 pl-2">
+          {editModeLabel && (
+            <span
+              data-studio-edit-mode="true"
+              className="hidden md:inline-flex items-center px-2 py-0.5 rounded bg-teal-500/15 border border-teal-500/30 text-teal-300 text-[10px] font-medium truncate max-w-[300px]"
+              title={editModeLabel}
+            >
+              {editModeLabel}
+            </span>
+          )}
           <button
             data-testid="diagram-close-btn"
             onClick={onClose}
@@ -328,6 +461,21 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
           </button>
         </div>
       </div>
+
+      {studioNotice && (
+        <div
+          role="status"
+          className={`px-3 py-1.5 text-xs font-medium border-b shrink-0 ${
+            studioNotice.type === 'error'
+              ? 'bg-rose-950/90 text-rose-200 border-rose-800'
+              : studioNotice.type === 'warning'
+              ? 'bg-amber-950/90 text-amber-200 border-amber-800'
+              : 'bg-teal-950/90 text-teal-200 border-teal-800'
+          }`}
+        >
+          {studioNotice.text}
+        </div>
+      )}
 
       {/* Studio Workspace Canvas Area (Takes full remaining screen) */}
       <div className="flex-1 w-full min-h-0 bg-slate-950 overflow-hidden relative">

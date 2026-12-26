@@ -106,9 +106,11 @@ export const StudentOverviewDashboard: React.FC<StudentOverviewDashboardProps> =
     void loadAllGroupAssignments();
     const onRefresh = () => void loadAllGroupAssignments();
     window.addEventListener('quizgen:study-groups-refresh', onRefresh);
+    window.addEventListener('quanta:study-groups-sync', onRefresh);
     return () => {
       active = false;
       window.removeEventListener('quizgen:study-groups-refresh', onRefresh);
+      window.removeEventListener('quanta:study-groups-sync', onRefresh);
     };
   }, [approvedGroups, currentUser?.email]);
 

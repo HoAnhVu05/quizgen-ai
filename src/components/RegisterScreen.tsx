@@ -623,7 +623,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                   '--auth-input-border': `${currentTheme.colors.primary}33`,
                 } as React.CSSProperties
               }
-              className="space-y-3.5 [&_input:not([type='checkbox'])]:bg-[var(--auth-input-bg)] [&_input:not([type='checkbox'])]:border-[var(--auth-input-border)] [&_select]:bg-[var(--auth-input-bg)] [&_select]:border-[var(--auth-input-border)]"
+              className="space-y-3.5 [&_input:not([type='checkbox'])]:bg-[var(--auth-input-bg)] [&_input:not([type='checkbox']):not(.border-\\[#da1c2d\\])]:border-[var(--auth-input-border)] [&_select]:bg-[var(--auth-input-bg)] [&_select]:border-[var(--auth-input-border)]"
               noValidate
             >
               {/* 1. Họ và tên */}

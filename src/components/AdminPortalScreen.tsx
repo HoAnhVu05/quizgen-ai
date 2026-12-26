@@ -257,7 +257,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
   const [newTitle, setNewTitle] = useState('TS.');
   const [newDept, setNewDept] = useState('Khoa Công nghệ Thông tin');
   const [newRole, setNewRole] = useState<'lecturer' | 'head_of_department' | 'admin'>('lecturer');
-  const [newPass, setNewPass] = useState('Admin@123456');
+  const [newPass, setNewPass] = useState('');
 
 
   // 9 Microservices Health Monitor State (8000–8008) — Zero Mock: kiểm tra live từ Backend
@@ -1030,6 +1030,14 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
       return;
     }
     const cleanEmail = newEmail.trim().toLowerCase();
+    if (!newPass.trim() || newPass.trim().length < 8) {
+      onShowToast(
+        'warning',
+        'Mật khẩu khởi tạo chưa hợp lệ',
+        'Vui lòng nhập mật khẩu khởi tạo tối thiểu 8 ký tự trước khi tạo tài khoản.'
+      );
+      return;
+    }
 
     if (newRole === 'admin' && !isCurrentRootAdmin) {
       onShowToast(
@@ -1060,10 +1068,11 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
         setShowAddUserModal(false);
         setNewEmail('');
         setNewName('');
+        setNewPass('');
         onShowToast(
           'success',
           'Tạo tài khoản thành công',
-          `Đã tạo tài khoản ${cleanEmail} vào Database thực tế với vai trò ${newRole}. Mật khẩu khởi tạo: ${newPass}`
+          `Đã tạo tài khoản ${cleanEmail} vào Database thực tế với vai trò ${newRole}.`
         );
         await loadAllRealData();
       } else {
@@ -1109,7 +1118,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
 
   return (
     <div
-      className="flex-1 overflow-y-auto bg-[#f0f4f8] p-5 sm:p-6 space-y-5 sm:space-y-6 select-none transition-colors duration-300"
+      className="flex-1 overflow-y-auto bg-[#f0f4f8] p-5 sm:p-6 space-y-5 sm:space-y-6 transition-colors duration-300"
       style={
         activeThemeId !== 'default'
           ? {
@@ -2067,6 +2076,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                   data-testid="admin-add-user-password-input"
                   value={newPass}
                   onChange={(e) => setNewPass(e.target.value)}
+                  placeholder="Nhập mật khẩu khởi tạo (tối thiểu 8 ký tự)"
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-800 font-mono outline-none focus:border-[#da1c2d] focus:bg-white"
                 />
               </div>

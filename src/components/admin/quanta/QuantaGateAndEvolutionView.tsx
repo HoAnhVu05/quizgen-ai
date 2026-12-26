@@ -16,23 +16,30 @@ interface QuantaGateViewProps {
 }
 
 export const QuantaReleaseGateView: React.FC<QuantaGateViewProps> = ({ gate }) => {
-  const status = gate?.overallStatus || 'PASSED';
+  const status = gate?.overallStatus || 'UNKNOWN';
   const isPassed = status === 'PASSED';
   const isPassedWithStale = status === 'PASSED_WITH_STALE';
+  const isUnknown = status === 'UNKNOWN';
   const bannerClasses = isPassed
     ? 'bg-emerald-50/70 border-emerald-200'
     : isPassedWithStale
     ? 'bg-amber-50/70 border-amber-200'
+    : isUnknown
+    ? 'bg-slate-50 border-slate-200'
     : 'bg-rose-50/70 border-rose-200';
   const badgeClasses = isPassed
     ? 'bg-emerald-600 text-white border-emerald-700'
     : isPassedWithStale
     ? 'bg-amber-500 text-white border-amber-600'
+    : isUnknown
+    ? 'bg-slate-500 text-white border-slate-600'
     : 'bg-rose-600 text-white border-rose-700';
   const headingLabel = isPassed
     ? 'ĐẠT CHUẨN PHÁT HÀNH'
     : isPassedWithStale
     ? `ĐẠT CỔNG TỰ ĐỘNG (CÒN ${gate?.staleChecksCount ?? 0} MỤC CŨ STALE)`
+    : isUnknown
+    ? 'CHƯA CÓ DỮ LIỆU CỔNG PHÁT HÀNH'
     : 'BỊ CHẶN';
   return (
     <div className="space-y-4">
@@ -42,6 +49,8 @@ export const QuantaReleaseGateView: React.FC<QuantaGateViewProps> = ({ gate }) =
             <ShieldCheck className="w-8 h-8 text-emerald-600 shrink-0" />
           ) : isPassedWithStale ? (
             <ShieldAlert className="w-8 h-8 text-amber-600 shrink-0" />
+          ) : isUnknown ? (
+            <ShieldAlert className="w-8 h-8 text-slate-500 shrink-0" />
           ) : (
             <ShieldAlert className="w-8 h-8 text-rose-600 shrink-0" />
           )}

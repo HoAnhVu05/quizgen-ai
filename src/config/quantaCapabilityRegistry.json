@@ -2691,7 +2691,10 @@
         "public-profile-tab-info-btn",
         "public-profile-tab-posts-btn",
         "public-profile-tab-textbooks-btn",
-        "public-profile-unfriend-btn"
+        "public-profile-unfriend-btn",
+        "public-profile-unfriend-confirm-cancel-btn",
+        "public-profile-unfriend-confirm-modal",
+        "public-profile-unfriend-confirm-ok-btn"
       ]
     },
     {

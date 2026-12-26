@@ -14,7 +14,7 @@ describe('Đợt 5B — Toast overlap & ChannelSettings reachability fixes', () 
       })
     );
     expect(html).not.toContain('top-5 right-5');
-    expect(html).toContain('bottom-5 left-5');
+    expect(html).toContain('bottom-5 right-5');
     expect(html).toContain('pointer-events-none');
   });
 

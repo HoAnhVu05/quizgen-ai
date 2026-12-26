@@ -174,7 +174,40 @@ def run_profile_and_public_suite(
 
     seed_s9_peer_qgroup_dm(user_ctx["userEmail"], user_ctx["fullName"])
     _open_public_profile(page, is_friend=True, has_sent=False)
-    ok_unf = sstep(action_type="click", target_name="public-profile-unfriend-btn", suite="public_profile_unfriend", wait_ms=500)
+    ok_unf_open = sstep(
+        action_type="click",
+        target_name="public-profile-unfriend-btn",
+        suite="public_profile_unfriend",
+        wait_ms=250,
+        post_check=lambda p: (is_visible_tid(p, "public-profile-unfriend-confirm-modal"), "unfriend_confirm_open"),
+    )
+    ok_unf_modal = wstep(
+        target_name="public-profile-unfriend-confirm-modal",
+        selector='[data-testid="public-profile-unfriend-confirm-modal"]',
+        suite="public_profile_unfriend_modal",
+    )
+    ok_unf_cancel = sstep(
+        action_type="click",
+        target_name="public-profile-unfriend-confirm-cancel-btn",
+        suite="public_profile_unfriend_cancel",
+        wait_ms=250,
+        post_check=lambda p: (not is_visible_tid(p, "public-profile-unfriend-confirm-modal"), "unfriend_cancelled"),
+    )
+    ok_unf_reopen = sstep(
+        action_type="click",
+        target_name="public-profile-unfriend-btn",
+        suite="public_profile_unfriend_reopen",
+        wait_ms=250,
+        post_check=lambda p: (is_visible_tid(p, "public-profile-unfriend-confirm-modal"), "unfriend_confirm_reopen"),
+    )
+    ok_unf_ok = sstep(
+        action_type="click",
+        target_name="public-profile-unfriend-confirm-ok-btn",
+        suite="public_profile_unfriend_ok",
+        wait_ms=1500,
+        post_check=lambda p: (not is_visible_tid(p, "public-profile-unfriend-confirm-modal"), "unfriend_confirmed"),
+    )
+    ok_unf = bool(ok_unf_open and ok_unf_modal and ok_unf_cancel and ok_unf_reopen and ok_unf_ok)
     ok_pp_fclose = sstep(action_type="click", target_name="public-profile-footer-close-btn", suite="public_profile_fclose",
                          post_check=lambda p: (not is_visible_tid(p, "public-profile-footer-close-btn"), "pp_fclosed"))
     _open_public_profile(page, is_friend=False, has_sent=False)

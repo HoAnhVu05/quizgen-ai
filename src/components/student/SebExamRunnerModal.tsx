@@ -222,6 +222,13 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       if (isPracticeMode) return;
       const key = e.key.toLowerCase();
+      const target = e.target as HTMLElement | null;
+      const isEditable = Boolean(
+        target && (target.tagName === 'TEXTAREA' || target.tagName === 'INPUT' || target.isContentEditable)
+      );
+      if (isEditable && (e.ctrlKey || e.metaKey) && ['a', 'c', 'v', 'x'].includes(key)) {
+        return;
+      }
       if (
         e.key === 'F12' ||
         ((e.ctrlKey || e.metaKey) && ['c', 'v', 'x', 'u', 's', 'p', 'a'].includes(key)) ||
@@ -799,9 +806,10 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
                   setViolationLocked(false);
                 }}
                 title="Quay lại toàn màn hình để tiếp tục làm bài"
-                className="w-12 h-12 rounded-2xl bg-[#008689] hover:bg-[#007375] text-white inline-flex items-center justify-center shadow-md cursor-pointer"
+                className="px-4 py-2.5 rounded-xl bg-[#008689] hover:bg-[#007375] text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-md cursor-pointer"
               >
-                <Maximize2 className="w-5 h-5" />
+                <Maximize2 className="w-4 h-4 shrink-0" />
+                <span>Quay lại làm bài</span>
               </button>
             </div>
           </div>
@@ -836,9 +844,10 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
                 data-testid="seb-confirm-cancel-btn"
                 onClick={() => setShowConfirmSubmit(false)}
                 title="Quay lại làm tiếp"
-                className="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 inline-flex items-center justify-center cursor-pointer"
+                className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <X className="w-4 h-4" />
+                <X className="w-3.5 h-3.5 shrink-0" />
+                <span>Quay lại làm tiếp</span>
               </button>
               <button
                 type="button"
@@ -846,9 +855,10 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
                 disabled={submitting}
                 onClick={() => void handleSubmit(false)}
                 title="Xác nhận nộp bài"
-                className="w-9 h-9 rounded-xl bg-[#008689] hover:bg-[#007375] text-white inline-flex items-center justify-center cursor-pointer disabled:opacity-50"
+                className="px-3.5 py-2 rounded-xl bg-[#008689] hover:bg-[#007375] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
-                <CheckCircle2 className="w-4 h-4" />
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span>Xác nhận nộp bài</span>
               </button>
             </div>
           </div>

@@ -118,6 +118,9 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
   const [categories, setCategories] = useState<FAQCategory[]>([]);
   const [articles, setArticles] = useState<FAQArticle[]>([]);
   const [selectedArticle, setSelectedArticle] = useState<FAQArticle | null>(null);
+  const [helpfulVotedIds, setHelpfulVotedIds] = useState<Record<string, boolean>>({});
+  const [helpfulVotingId, setHelpfulVotingId] = useState<string | null>(null);
+  const [helpfulFeedback, setHelpfulFeedback] = useState<{ id: string; text: string; isError?: boolean } | null>(null);
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [selectedTicket, setSelectedTicket] = useState<SupportTicket | null>(null);
   const selectedTicketIdRef = useRef<string | null>(null);
@@ -809,16 +812,61 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                 <div className="text-slate-700 text-xs sm:text-sm leading-relaxed whitespace-pre-line py-2">
                   {selectedArticle.content_markdown}
                 </div>
-                <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
-                  <span className="text-xs text-slate-500">Bài viết này có giúp Thầy/Cô giải quyết sự cố không?</span>
+                <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                  <div className="space-y-0.5">
+                    <span className="text-xs text-slate-500 block">Bài viết này có giúp Thầy/Cô giải quyết sự cố không?</span>
+                    {helpfulFeedback && helpfulFeedback.id === selectedArticle.id && (
+                      <span
+                        role="status"
+                        className={`text-[11px] font-medium block ${helpfulFeedback.isError ? 'text-rose-600' : 'text-emerald-700'}`}
+                      >
+                        {helpfulFeedback.text}
+                      </span>
+                    )}
+                  </div>
                   <button
                     type="button"
                     data-testid="support-faq-helpful-btn"
-                    onClick={() => alert('Cảm ơn Thầy/Cô đã gửi phản hồi đánh giá!')}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-50 text-[#008689] hover:bg-teal-100 text-xs font-bold border border-teal-200 cursor-pointer"
+                    disabled={Boolean(helpfulVotedIds[selectedArticle.id]) || helpfulVotingId === selectedArticle.id}
+                    onClick={async () => {
+                      const artId = selectedArticle.id;
+                      if (helpfulVotedIds[artId] || helpfulVotingId === artId) return;
+                      setHelpfulVotingId(artId);
+                      setHelpfulFeedback(null);
+                      try {
+                        const res = await apiClient.fetch(`${API_BASE}/support/faq/articles/${encodeURIComponent(artId)}/vote`, {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ helpful: true }),
+                        });
+                        if (!res.ok) {
+                          setHelpfulFeedback({ id: artId, text: 'Không thể gửi đánh giá lúc này. Vui lòng thử lại.', isError: true });
+                          return;
+                        }
+                        const data = await res.json().catch(() => ({}));
+                        const nextCount = typeof data?.helpful_count === 'number'
+                          ? data.helpful_count
+                          : selectedArticle.helpful_count + 1;
+                        setSelectedArticle((prev) => (prev && prev.id === artId ? { ...prev, helpful_count: nextCount } : prev));
+                        setArticles((prev) => prev.map((a) => (a.id === artId ? { ...a, helpful_count: nextCount } : a)));
+                        setHelpfulVotedIds((prev) => ({ ...prev, [artId]: true }));
+                        setHelpfulFeedback({ id: artId, text: 'Cảm ơn Thầy/Cô đã gửi đánh giá hữu ích!' });
+                      } catch {
+                        setHelpfulFeedback({ id: artId, text: 'Lỗi kết nối khi gửi đánh giá. Vui lòng thử lại.', isError: true });
+                      } finally {
+                        setHelpfulVotingId(null);
+                      }
+                    }}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                      helpfulVotedIds[selectedArticle.id]
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 cursor-default'
+                        : 'bg-teal-50 text-[#008689] hover:bg-teal-100 border-teal-200 cursor-pointer disabled:opacity-60'
+                    }`}
                   >
                     <ThumbsUp className="w-3.5 h-3.5" />
-                    <span>Hữu ích ({selectedArticle.helpful_count + 1})</span>
+                    <span>
+                      {helpfulVotedIds[selectedArticle.id] ? 'Đã đánh giá hữu ích' : 'Hữu ích'} ({selectedArticle.helpful_count})
+                    </span>
                   </button>
                 </div>
               </div>

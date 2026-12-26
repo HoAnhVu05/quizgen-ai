@@ -1808,13 +1808,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
               </div>
             )}
 
-            {!isLocked && errors.general && failedAttempts < 3 && (
+            {errors.general && (
               <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-[#da1c2d] text-xs space-y-2">
                 <div className="flex items-start gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0 text-[#da1c2d] mt-0.5" />
                   <span>{errors.general}</span>
                 </div>
-                {(lockedAccountReason || errors.general.toLowerCase().includes('khóa')) && (
+                {(isLocked || lockedAccountReason || /khóa|locked/i.test(errors.general)) && (
                   <button
                     type="button"
                     data-testid="login-locked-support-btn"
