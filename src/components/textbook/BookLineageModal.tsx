@@ -49,10 +49,16 @@ export const BookLineageModal: React.FC<BookLineageModalProps> = ({
   const [uploadingNew, setUploadingNew] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const prevActiveIdsRef = useRef<Set<string>>(new Set());
+  const loadedBookIdRef = useRef<string | null>(null);
+  const onRefreshRef = useRef(onRefreshDocuments);
+  const onShowToastRef = useRef(onShowToast);
+  onRefreshRef.current = onRefreshDocuments;
+  onShowToastRef.current = onShowToast;
 
   const loadVersions = useCallback(async (opts?: { silent?: boolean }) => {
     if (!book?.id) return;
-    if (!opts?.silent) setLoading(true);
+    const isSilent = Boolean(opts?.silent) || loadedBookIdRef.current === book.id;
+    if (!isSilent) setLoading(true);
     try {
       const res = await apiClient.fetch(`${API_BASE}/documents/documents/${book.id}/versions`);
       if (res.ok) {
@@ -63,28 +69,37 @@ export const BookLineageModal: React.FC<BookLineageModalProps> = ({
         prevActiveIdsRef.current = new Set(
           nextList.filter((v) => ACTIVE_POLL_STATUSES.has(String(v.status || '').toLowerCase())).map((v) => v.id)
         );
+        loadedBookIdRef.current = book.id;
         setVersions(nextList);
         setCanSetDefault(Boolean(data?.canSetDefault));
         if (becameReady) {
-          void onRefreshDocuments();
+          void onRefreshRef.current();
         }
       }
     } catch {
-      if (!opts?.silent) {
-        onShowToast('error', 'Không thể tải Đời sách', 'Vui lòng thử lại sau ít giây.');
+      if (!isSilent) {
+        onShowToastRef.current('error', 'Không thể tải Đời sách', 'Vui lòng thử lại sau ít giây.');
       }
     } finally {
-      if (!opts?.silent) setLoading(false);
+      if (!isSilent) setLoading(false);
     }
-  }, [book?.id, onRefreshDocuments, onShowToast]);
+  }, [book?.id]);
 
   useEffect(() => {
     if (book?.id) {
-      void loadVersions();
+      const alreadyLoaded = loadedBookIdRef.current === book.id;
+      void loadVersions({ silent: alreadyLoaded });
     } else {
+      loadedBookIdRef.current = null;
       prevActiveIdsRef.current = new Set();
     }
-  }, [book?.id, refreshTick, loadVersions]);
+  }, [book?.id, loadVersions]);
+
+  useEffect(() => {
+    if (refreshTick > 0 && book?.id) {
+      void loadVersions({ silent: true });
+    }
+  }, [refreshTick, book?.id, loadVersions]);
 
   const hasActiveProcessing = versions.some((v) =>
     ACTIVE_POLL_STATUSES.has(String(v.status || '').toLowerCase())
@@ -249,13 +264,13 @@ export const BookLineageModal: React.FC<BookLineageModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-5xl w-full max-h-[88vh] flex flex-col overflow-hidden"
+        className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-2xl w-full max-h-[86vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
+        <div className="px-5 py-3 border-b border-slate-100 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-teal-50 text-[#008689] flex items-center justify-center shrink-0">
-              <GitBranch className="w-5 h-5" />
+            <div className="w-8 h-8 rounded-xl bg-teal-50 text-[#008689] flex items-center justify-center shrink-0">
+              <GitBranch className="w-4 h-4" />
             </div>
             <div className="min-w-0">
               <h3 className="text-sm font-extrabold text-slate-900">Đời Sách &amp; Các Phiên Bản Độc Lập</h3>
@@ -266,102 +281,91 @@ export const BookLineageModal: React.FC<BookLineageModalProps> = ({
             type="button"
             data-testid="textbook-lineage-close-btn"
             onClick={onClose}
-            className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
+            className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-6 overflow-y-auto space-y-4 flex-1">
-          <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-600 leading-relaxed">
-            Mỗi phiên bản (<strong>v1, v2, v3...</strong>) được lưu thành một học liệu độc lập. Bạn có thể bật/tắt chia sẻ Thư viện riêng từng đời hoặc dùng bất kỳ bản nào để sinh đề.
+        <div className="px-5 py-3.5 overflow-y-auto space-y-3 flex-1">
+          <p className="text-[11px] text-slate-500 leading-snug">
+            Mỗi phiên bản (<strong>v1, v2...</strong>) là một học liệu độc lập — có thể bật/tắt chia sẻ Thư viện hoặc dùng riêng từng bản để sinh đề.
             {!canSetDefault && (
-              <span className="block mt-1 text-slate-500">
-                Lưu ý: Chỉ chủ sở hữu tệp gốc mới có quyền đổi chia sẻ hoặc đặt bản mặc định.
+              <span className="ml-1 text-slate-400">
+                (Chỉ chủ sở hữu tệp gốc mới đổi được chia sẻ hoặc bản mặc định.)
               </span>
             )}
-          </div>
+          </p>
 
           {loading ? (
-            <div className="py-10 flex items-center justify-center gap-2 text-xs text-slate-500">
+            <div className="py-8 flex items-center justify-center gap-2 text-xs text-slate-500">
               <Loader2 className="w-4 h-4 animate-spin text-[#008689]" />
               <span>Đang tải danh sách các phiên bản...</span>
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold text-[11px]">
-                    <th className="py-2.5 px-4">Tài liệu</th>
-                    <th className="py-2.5 px-3">Quy mô</th>
-                    <th className="py-2.5 px-3">Quyền riêng tư</th>
-                    <th className="py-2.5 px-3">Trạng thái</th>
-                    <th className="py-2.5 px-4 text-right">Thao tác</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-slate-700">
-                  {versions.map((ver) => (
-                    <BookLineageVersionCard
-                      key={ver.id}
-                      ver={ver}
-                      canSetDefault={canSetDefault}
-                      busyId={busyId}
-                      onPreview={(v) => onViewOriginalDocument(toTextbookPayload(v))}
-                      onInspectChunks={onInspectChunks ? (v) => onInspectChunks(toTextbookPayload(v)) : undefined}
-                      onDownload={(v) => {
-                        void downloadFileSafely(v.name, `${API_BASE}/documents/documents/${v.id}/download`, onShowToast);
-                      }}
-                      onUse={(v) => {
-                        onUseBook(toTextbookPayload(v));
-                        onClose();
-                      }}
-                      onSetDefault={(v) => void handleSetDefault(v)}
-                      onToggleShareVersion={(v) => void handleToggleShareVersion(v)}
-                      onOpenShareModal={onShareVersion ? (v) => onShareVersion(toTextbookPayload(v)) : undefined}
-                      onRequestDelete={onRequestDeleteVersion ? (v) => onRequestDeleteVersion(toTextbookPayload(v)) : undefined}
-                      onCancelProcessing={(v) => void handleCancelVersion(v)}
-                      onRetryProcessing={(v) => void handleRetryVersion(v)}
-                      onConfirmOcr={onConfirmOcrVersion ? (v) => onConfirmOcrVersion(toTextbookPayload(v)) : undefined}
-                      onResolveSimilar={onResolveSimilarVersion ? (v) => onResolveSimilarVersion(toTextbookPayload(v)) : undefined}
-                    />
-                  ))}
-                </tbody>
-              </table>
+            <div className="relative pl-6 space-y-3 before:content-[''] before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-teal-100">
+              {versions.map((ver) => (
+                <BookLineageVersionCard
+                  key={ver.id}
+                  ver={ver}
+                  canSetDefault={canSetDefault}
+                  busyId={busyId}
+                  onPreview={(v) => onViewOriginalDocument(toTextbookPayload(v))}
+                  onInspectChunks={onInspectChunks ? (v) => onInspectChunks(toTextbookPayload(v)) : undefined}
+                  onDownload={(v) => {
+                    void downloadFileSafely(v.name, `${API_BASE}/documents/documents/${v.id}/download`, onShowToast);
+                  }}
+                  onUse={(v) => {
+                    onUseBook(toTextbookPayload(v));
+                    onClose();
+                  }}
+                  onSetDefault={(v) => void handleSetDefault(v)}
+                  onToggleShareVersion={(v) => void handleToggleShareVersion(v)}
+                  onOpenShareModal={onShareVersion ? (v) => onShareVersion(toTextbookPayload(v)) : undefined}
+                  onRequestDelete={onRequestDeleteVersion ? (v) => onRequestDeleteVersion(toTextbookPayload(v)) : undefined}
+                  onCancelProcessing={(v) => void handleCancelVersion(v)}
+                  onRetryProcessing={(v) => void handleRetryVersion(v)}
+                  onConfirmOcr={onConfirmOcrVersion ? (v) => onConfirmOcrVersion(toTextbookPayload(v)) : undefined}
+                  onResolveSimilar={onResolveSimilarVersion ? (v) => onResolveSimilarVersion(toTextbookPayload(v)) : undefined}
+                />
+              ))}
             </div>
           )}
 
           {canSetDefault && (
-            <div className="p-4 rounded-2xl bg-teal-50/40 border border-teal-200/80 space-y-3">
-              <div className="flex items-center justify-between">
+            <div className="p-3 rounded-2xl bg-teal-50/40 border border-teal-200/80 space-y-2">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-extrabold text-slate-800">Nạp phiên bản cải tiến tiếp theo</span>
                 <span className="text-[10px] font-semibold text-[#008689]">Không tốn slot hạn mức</span>
               </div>
-              <input
-                type="text"
-                data-testid="textbook-lineage-note-input"
-                value={versionNote}
-                onChange={(e) => setVersionNote(e.target.value)}
-                placeholder="Ghi chú thay đổi (VD: Cập nhật chương 5 và sửa lỗi chính tả)..."
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-[#008689]"
-              />
-              <input
-                ref={fileRef}
-                type="file"
-                accept=".pdf,.docx,.pptx,.txt"
-                data-testid="textbook-lineage-upload-input"
-                onChange={(e) => void handleSelectVersionFile(e)}
-                className="hidden"
-              />
-              <button
-                type="button"
-                data-testid="textbook-lineage-upload-btn"
-                disabled={uploadingNew}
-                onClick={() => fileRef.current?.click()}
-                className="w-full py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
-              >
-                {uploadingNew ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-                <span>Chọn tệp để nạp phiên bản mới v{nextVersionNumber}</span>
-              </button>
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <input
+                  type="text"
+                  data-testid="textbook-lineage-note-input"
+                  value={versionNote}
+                  onChange={(e) => setVersionNote(e.target.value)}
+                  placeholder="Ghi chú thay đổi (VD: Cập nhật chương 5 và sửa lỗi chính tả)..."
+                  className="flex-1 min-w-0 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-[#008689]"
+                />
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept=".pdf,.docx,.pptx,.txt"
+                  data-testid="textbook-lineage-upload-input"
+                  onChange={(e) => void handleSelectVersionFile(e)}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  data-testid="textbook-lineage-upload-btn"
+                  disabled={uploadingNew}
+                  onClick={() => fileRef.current?.click()}
+                  className="shrink-0 px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-60"
+                >
+                  {uploadingNew ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                  <span>Nạp bản mới v{nextVersionNumber}</span>
+                </button>
+              </div>
             </div>
           )}
         </div>

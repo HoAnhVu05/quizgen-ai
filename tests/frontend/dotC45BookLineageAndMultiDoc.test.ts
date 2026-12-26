@@ -132,7 +132,7 @@ describe('Đợt C4.5 — Book Lineage, Multi-Doc UX & Copilot Feedback', () => 
     expect(txt).toContain('Chứa 100% bản cũ · Tổng thể 69%');
   });
 
-  it('2. BookLineageModal: render bảng 5 cột giống MyTextbooksTab, đủ nút ngang (không menu •••), chia sẻ riêng từng đời & TextbookStatusCell', async () => {
+  it('2. BookLineageModal: nhánh node dọc gọn, đủ nút ngang (không menu •••), chia sẻ riêng từng đời, TextbookStatusCell & chống giật khi parent re-render', async () => {
     const onInspectChunks = vi.fn();
     mockFetch.mockImplementation(async (url: string, init?: any) => {
       if (url.endsWith('/versions')) {
@@ -207,7 +207,7 @@ describe('Đợt C4.5 — Book Lineage, Multi-Doc UX & Copilot Feedback', () => 
           onInspectChunks,
           onShareVersion: vi.fn(),
           onUploadNewVersion: vi.fn(),
-          onRefreshDocuments: vi.fn(),
+          onRefreshDocuments: () => Promise.resolve(),
           onRequestDeleteVersion: vi.fn(),
           onShowToast: vi.fn(),
         })
@@ -215,9 +215,14 @@ describe('Đợt C4.5 — Book Lineage, Multi-Doc UX & Copilot Feedback', () => 
     });
     await flushPromises();
 
-    // 5-column table header matching MyTextbooksTab
-    const headers = Array.from(container.querySelectorAll('table thead th')).map((th) => th.textContent?.trim());
-    expect(headers).toEqual(['Tài liệu', 'Quy mô', 'Quyền riêng tư', 'Trạng thái', 'Thao tác']);
+    // Branch timeline container & circular node dots restored
+    const nodeV1 = getByTestId('textbook-lineage-node-doc-v1');
+    const nodeV2 = getByTestId('textbook-lineage-node-doc-v2');
+    const nodeV3 = getByTestId('textbook-lineage-node-doc-v3');
+    expect(nodeV1.parentElement?.className).toContain('before:w-0.5');
+    expect(nodeV1.querySelector('span.rounded-full.border-white')).toBeTruthy();
+    expect(nodeV2.querySelector('span.rounded-full.border-white')).toBeTruthy();
+    expect(nodeV3.querySelector('span.rounded-full.border-white')).toBeTruthy();
 
     // TextbookStatusCell live progress for extracting version
     expect(container.textContent).toContain('Đang nhận dạng OCR trang 16/29');
@@ -237,6 +242,29 @@ describe('Đợt C4.5 — Book Lineage, Multi-Doc UX & Copilot Feedback', () => 
     expect(getByTestId('textbook-lineage-delete-btn-doc-v1')).toBeTruthy();
     expect(getByTestId('textbook-lineage-set-default-btn-doc-v2')).toBeTruthy();
     expect(container.querySelector('[data-testid="textbook-lineage-set-default-btn-doc-v1"]')).toBeNull();
+
+    // Anti-flicker: re-render with fresh inline callbacks -> MUST NOT re-fetch /versions or flash spinner
+    const versionsCallsBefore = mockFetch.mock.calls.filter((c) => String(c[0]).includes('/versions')).length;
+    await act(async () => {
+      root.render(
+        React.createElement(BookLineageModal, {
+          book: baseBook,
+          onClose: vi.fn(),
+          onUseBook: vi.fn(),
+          onViewOriginalDocument: vi.fn(),
+          onInspectChunks,
+          onShareVersion: vi.fn(),
+          onUploadNewVersion: vi.fn(),
+          onRefreshDocuments: () => Promise.resolve(),
+          onRequestDeleteVersion: vi.fn(),
+          onShowToast: vi.fn(),
+        })
+      );
+    });
+    await flushPromises();
+    const versionsCallsAfter = mockFetch.mock.calls.filter((c) => String(c[0]).includes('/versions')).length;
+    expect(versionsCallsAfter).toBe(versionsCallsBefore);
+    expect(container.textContent).not.toContain('Đang tải danh sách các phiên bản');
 
     await act(async () => {
       getByTestId('textbook-lineage-inspect-btn-doc-v2').click();
