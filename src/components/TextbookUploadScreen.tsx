@@ -12,6 +12,7 @@ import {
   TextbookOcrConfirmModal,
   useTextbookDocuments,
 } from './textbook';
+import { DeleteTextbookModal } from './textbook/DeleteTextbookModal';
 import { DocumentPreviewModal } from './DocumentPreviewModal';
 import { TextbookFile } from '../types';
 import { downloadFileSafely } from '../utils/fileDownloadHelper';
@@ -187,6 +188,8 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
           onCancelProcessing={docState.handleCancelProcessing}
           onRetryScan={docState.handleRetryScan}
           retryingDocId={docState.retryingDocId}
+          onRequestDelete={(book, fixedVersionOnly) => docState.setDeleteModalState({ book, fixedVersionOnly })}
+          onOpenSimilarConfirm={docState.openSimilarConfirmModal}
         />
       )}
 
@@ -275,8 +278,19 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
       <SmartDeduplicationModal
         isOpen={Boolean(docState.duplicateModalData?.isOpen)}
         duplicateInfo={docState.duplicateModalData}
+        isResolving={docState.isResolvingSimilar}
         onClose={() => docState.setDuplicateModalData(null)}
         onSelectExisting={(doc) => docState.handleUseBook(doc)}
+        onResolveSimilar={docState.handleResolveSimilar}
+      />
+
+      <DeleteTextbookModal
+        isOpen={Boolean(docState.deleteModalState)}
+        book={docState.deleteModalState?.book || null}
+        fixedVersionOnly={docState.deleteModalState?.fixedVersionOnly}
+        isDeleting={docState.isDeletingBook}
+        onClose={() => docState.setDeleteModalState(null)}
+        onConfirmDelete={docState.handleDelete}
       />
 
       <BookLineageModal
@@ -286,6 +300,7 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
         onViewOriginalDocument={(doc) => docState.handleViewOriginalDocument(doc)}
         onUploadNewVersion={(files, opts) => docState.handleUploadFiles(files, opts)}
         onRefreshDocuments={() => docState.fetchDocuments(true)}
+        onRequestDeleteVersion={(verBook) => docState.setDeleteModalState({ book: verBook, fixedVersionOnly: true })}
         onShowToast={onShowToast}
       />
 

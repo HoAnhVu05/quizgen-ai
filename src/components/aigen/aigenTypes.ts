@@ -31,6 +31,10 @@ export interface DocumentItem {
   totalPages: number;
   chaptersCount: number;
   isShared?: boolean;
+  lineageId?: string;
+  versionNumber?: number;
+  versionCount?: number;
+  isActiveVersion?: boolean;
 }
 
 export type GenerationPreset = 'giuaKy' | 'cuoiKy' | 'quiz15p';

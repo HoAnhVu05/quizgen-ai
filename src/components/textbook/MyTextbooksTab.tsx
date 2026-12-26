@@ -71,6 +71,13 @@ export interface MyTextbooksTabProps {
   onCancelProcessing?: (book: TextbookFile) => void | Promise<void>;
   onRetryScan?: (book: TextbookFile) => void | Promise<void>;
   retryingDocId?: string | null;
+  onRequestDelete?: (book: TextbookFile, fixedVersionOnly?: boolean) => void;
+  onOpenSimilarConfirm?: (
+    pendingDocId: string,
+    pendingName: string,
+    simMeta: NonNullable<TextbookFile['similarMeta']>,
+    fallbackBook: TextbookFile
+  ) => void;
 }
 
 const SCAN_LANGUAGE_OPTIONS = [
@@ -139,6 +146,8 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
   onCancelProcessing,
   onRetryScan,
   retryingDocId,
+  onRequestDelete,
+  onOpenSimilarConfirm,
 }) => {
   const effectiveMaxDocs = maxDocsLimit ?? (isPro ? 999999 : 3);
   const internalFileInputRef = useRef<HTMLInputElement>(null);
@@ -459,7 +468,7 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                       <div>
                         <div className="font-semibold text-slate-900 flex items-center gap-1.5 flex-wrap">
                           <span>{book.name}</span>
-                          {!['awaiting_ocr_confirm', 'cancelled', 'quarantined', 'appealing', 'rejected_final'].includes(book.status) && onOpenLineage && (
+                          {!['awaiting_ocr_confirm', 'awaiting_lineage_confirm', 'cancelled', 'quarantined', 'appealing', 'rejected_final'].includes(book.status) && onOpenLineage && (
                             <button
                               type="button"
                               data-testid={`textbook-my-lineage-btn-${book.id}`}
@@ -469,13 +478,31 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                               title="Xem & quản lý Đời sách (các phiên bản v1, v2...)"
                             >
                               <GitBranch className="w-2.5 h-2.5" />
-                              <span>v{book.versionNumber || 1}</span>
+                              <span>
+                                v{book.versionNumber || 1}
+                                {(book.versionCount || 1) > 1 ? ` · ${book.versionCount} phiên bản` : ''}
+                              </span>
                             </button>
                           )}
                         </div>
                         <div className="text-[10px] text-slate-400 font-mono">
                           {book.size} • Tải lên: {book.uploadedAt}
                         </div>
+                        {book.pendingVersion && (
+                          <div className="mt-1 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-[10px] font-semibold text-amber-800">
+                            <Clock className="w-3 h-3 shrink-0" />
+                            <span>
+                              Bản v{book.pendingVersion.versionNumber}:{' '}
+                              {book.pendingVersion.status === 'awaiting_lineage_confirm'
+                                ? 'Chờ xác nhận trùng lặp'
+                                : book.pendingVersion.status === 'awaiting_ocr_confirm'
+                                ? 'Chờ xác nhận OCR'
+                                : book.pendingVersion.status === 'error'
+                                ? 'Lỗi xử lý'
+                                : `Đang xử lý (${book.pendingVersion.progress || 0}%)`}
+                            </span>
+                          </div>
+                        )}
                       </div>
                     </div>
                   </td>
@@ -486,7 +513,7 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
 
                   {/* Privacy Column */}
                   <td className="py-3.5 px-4">
-                    {['uploading', 'screening', 'awaiting_ocr_confirm', 'cancelled', 'quarantined', 'appealing', 'rejected_final'].includes(book.status) ? (
+                    {['uploading', 'screening', 'awaiting_ocr_confirm', 'awaiting_lineage_confirm', 'cancelled', 'quarantined', 'appealing', 'rejected_final'].includes(book.status) ? (
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-slate-100 text-slate-500 border border-slate-200">
                         <Lock className="w-3 h-3" />
                         <span>Riêng tư (Chờ kiểm duyệt)</span>
@@ -542,6 +569,17 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                           <Cpu className="w-3 h-3 animate-spin" />
                           Đang kiểm duyệt quy chuẩn...
                         </span>
+                      </div>
+                    )}
+                    {book.status === 'awaiting_lineage_confirm' && (
+                      <div className="space-y-1">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-300">
+                          <AlertTriangle className="w-3 h-3 text-amber-600" />
+                          Trùng lặp ~{(book.similarMeta?.similarityPct || 0).toFixed(1)}%
+                        </span>
+                        <p className="text-[10px] text-amber-700 leading-tight max-w-[230px]">
+                          Chờ xác nhận ghép Đời sách hoặc lưu độc lập.
+                        </p>
                       </div>
                     )}
                     {book.status === 'awaiting_ocr_confirm' && (
@@ -683,6 +721,27 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                   </td>
 
                   <td className="py-3.5 px-5 text-right space-x-1 whitespace-nowrap">
+                    {((book.status === 'awaiting_lineage_confirm' && book.similarMeta) ||
+                      (book.pendingVersion?.status === 'awaiting_lineage_confirm' && book.pendingVersion.similarMeta)) &&
+                      onOpenSimilarConfirm && (() => {
+                        const isSelf = book.status === 'awaiting_lineage_confirm' && Boolean(book.similarMeta);
+                        const simDocId = isSelf ? book.id : book.pendingVersion!.id;
+                        const simName = isSelf ? book.name : book.pendingVersion!.name;
+                        const simMeta = (isSelf ? book.similarMeta : book.pendingVersion!.similarMeta)!;
+                        return (
+                          <button
+                            type="button"
+                            data-testid={`textbook-my-resolve-similar-btn-${simDocId}`}
+                            data-doc-id={simDocId}
+                            onClick={() => onOpenSimilarConfirm(simDocId, simName, simMeta, book)}
+                            className="px-2.5 py-1 text-[11px] font-bold bg-amber-500 hover:bg-amber-600 text-white rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1 shadow-xs"
+                            title="Xác nhận trùng lặp nội dung / ghép Đời sách"
+                          >
+                            <GitBranch className="w-3.5 h-3.5" />
+                            <span>Xác nhận trùng lặp / Đời sách</span>
+                          </button>
+                        );
+                      })()}
                     {book.status === 'awaiting_ocr_confirm' && onOpenOcrConfirm && (
                       <button
                         type="button"
@@ -784,7 +843,7 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                     <button
                       data-testid={`textbook-my-delete-btn-${book.id}`}
                       data-doc-id={book.id}
-                      onClick={() => void handleDelete(book.id, book.name)}
+                      onClick={() => (onRequestDelete ? onRequestDelete(book, false) : void handleDelete(book.id, book.name))}
                       className="p-1.5 text-slate-300 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer inline-flex items-center"
                       title="Xóa tài liệu"
                     >

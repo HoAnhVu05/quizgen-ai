@@ -47,6 +47,7 @@ INTERNAL_ERR_CODE_VI_MAP: Dict[str, str] = {
     # Maintenance, quota & service availability
     "AUDIT_LOGS_UNAVAILABLE": "Dịch vụ nhật ký kiểm tra câu hỏi tạm thời chưa phản hồi. Thầy/Cô vui lòng thử lại sau ạ.",
     "EXAM_ACTIVITIES_UNAVAILABLE": "Chưa thể tải hoạt động đề thi gần đây lúc này. Thầy/Cô vui lòng thử lại sau ạ.",
+    "DOCUMENT_RESOLVE_SIMILAR_FAILED": "Chưa thể xử lý xác nhận giáo trình trùng nội dung lúc này. Thầy/Cô vui lòng thử lại sau ít giây ạ.",
     "EXAM_ANALYTICS_UNAVAILABLE": "Chưa thể tải số liệu thống kê đề thi lúc này. Thầy/Cô vui lòng thử lại sau ạ.",
     "EXAM_BLOOM_UNAVAILABLE": "Chưa thể tải phân bố mức độ Bloom lúc này. Thầy/Cô vui lòng thử lại sau ạ.",
     "EXAM_DASHBOARD_UNAVAILABLE": "Chưa thể tải bảng tổng quan đề thi lúc này. Thầy/Cô vui lòng thử lại sau ạ.",
@@ -97,6 +98,7 @@ INTERNAL_ERR_CODE_VI_MAP: Dict[str, str] = {
     "INVALID_QUESTION_COUNT": "Số lượng câu hỏi yêu cầu chưa hợp lệ.",
     "INVALID_QUESTION_INDEX": "Số thứ tự câu hỏi chưa hợp lệ (phải là số nguyên dương từ 1 trở lên).",
     "INVALID_RATING": "Đánh giá CSAT phải là số sao từ 1 đến 5.",
+    "INVALID_RESOLVE_ACTION": "Lựa chọn xử lý giáo trình trùng nội dung chưa hợp lệ (chỉ chấp nhận ghép vào Đời sách, lưu độc lập hoặc hủy dùng bản cũ).",
     "INVALID_REVIEW_ACTION": "Thao tác duyệt câu hỏi này chưa được hỗ trợ ở Bước 3.",
     "INVALID_TARGET_SCREEN": "Màn hình đích yêu cầu không tồn tại trên hệ thống.",
     "INVALID_TICKET_STATUS": "Trạng thái phiếu hỗ trợ yêu cầu chưa hợp lệ.",

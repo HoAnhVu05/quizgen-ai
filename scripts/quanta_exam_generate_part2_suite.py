@@ -55,7 +55,10 @@ def run_exam_generate_part2_suite(
             step("click", bid, allow_fail_no_record=True, wait_ms=120)
         pr = first_visible_tid(page, '[data-testid^="aigen-blueprint-preset-"]')
         if pr:
-            step("click", pr, record_id="aigen-blueprint-preset-item-btn", allow_fail_no_record=True, wait_ms=150)
+            step("click", pr, record_id="aigen-blueprint-preset-item-btn", allow_fail_no_record=True, wait_ms=200)
+        # Ensure at least 2 sections exist after preset selection so down/up/remove buttons are visible
+        if page.locator('[data-testid^="aigen-blueprint-sec-remove-"]').count() < 2:
+            step("click", "aigen-blueprint-add-section-btn", allow_fail_no_record=True, wait_ms=200)
         for sel, rid, act, kw in (
             ('[data-testid^="aigen-blueprint-sec-title-"]', "aigen-blueprint-sec-title-input", "type", {"text": "Phần mở rộng", "mode": "replace"}),
             ('[data-testid^="aigen-blueprint-sec-type-"]', "aigen-blueprint-sec-type-select", "set_value", {"value": "GROUP_PASSAGE"}),
@@ -64,23 +67,60 @@ def run_exam_generate_part2_suite(
             ('[data-testid^="aigen-blueprint-sec-score-"]', "aigen-blueprint-sec-score-input", "set_value", {"value": "0.5"}),
             ('[data-testid^="aigen-blueprint-sec-instruction-"]', "aigen-blueprint-sec-instruction-input", "type", {"text": "Chọn đáp án đúng", "mode": "replace"}),
             ('[data-testid^="aigen-blueprint-sec-mode-"]', "aigen-blueprint-sec-mode-btn", "click", {}),
-            ('[data-testid^="aigen-blueprint-sec-bloom-toggle-"]', "aigen-blueprint-sec-bloom-toggle-btn", "click", {}),
-            ('[data-testid^="aigen-blueprint-sec-bloom-"]:not([data-testid*="-toggle-"])', "aigen-blueprint-sec-bloom-input", "set_value", {"value": "2"}),
+        ):
+            tid = first_visible_tid(page, sel)
+            if tid:
+                step(act, tid, record_id=rid, allow_fail_no_record=True, wait_ms=120, **kw)
+        bt = first_visible_tid(page, '[data-testid^="aigen-blueprint-sec-bloom-toggle-"]')
+        if bt:
+            step("click", bt, record_id="aigen-blueprint-sec-bloom-toggle-btn", allow_fail_no_record=True, wait_ms=250)
+            bi = first_visible_tid(page, '[data-testid^="aigen-blueprint-sec-bloom-"]:not([data-testid*="-toggle-"])')
+            if not bi:
+                # Toggle may have been ON initially -> toggle back ON so bloom input renders
+                step("click", bt, record_id="aigen-blueprint-sec-bloom-toggle-btn", allow_fail_no_record=True, wait_ms=250)
+                bi = first_visible_tid(page, '[data-testid^="aigen-blueprint-sec-bloom-"]:not([data-testid*="-toggle-"])')
+            if bi:
+                step("set_value", bi, record_id="aigen-blueprint-sec-bloom-input", allow_fail_no_record=True, wait_ms=120, value="2")
+        for sel, rid, act, kw in (
             ('[data-testid^="aigen-blueprint-sec-down-"]', "aigen-blueprint-sec-down-btn", "click", {}),
             ('[data-testid^="aigen-blueprint-sec-up-"]', "aigen-blueprint-sec-up-btn", "click", {}),
             ('[data-testid^="aigen-blueprint-sec-remove-"]', "aigen-blueprint-sec-remove-btn", "click", {}),
         ):
             tid = first_visible_tid(page, sel)
             if tid:
-                step(act, tid, record_id=rid, allow_fail_no_record=True, wait_ms=100, **kw)
+                step(act, tid, record_id=rid, allow_fail_no_record=True, wait_ms=150, **kw)
         step("click", "aigen-blueprint-save-btn", allow_fail_no_record=True, wait_ms=300)
+        try:
+            page.wait_for_selector('[data-testid="aigen-blueprint-modal"]', state="hidden", timeout=4000)
+        except Exception:
+            pass
         if page.locator('[data-testid="aigen-blueprint-modal"]').is_visible():
             step("click", "aigen-blueprint-close-x-btn", allow_fail_no_record=True, wait_ms=200)
-        # Re-open to hit close-x & cancel
-        if step("click", "aigen-config-blueprint-btn", allow_fail_no_record=True, wait_ms=300):
-            step("click", "aigen-blueprint-close-x-btn", allow_fail_no_record=True, wait_ms=200)
-        if step("click", "aigen-config-blueprint-btn", allow_fail_no_record=True, wait_ms=300):
-            step("click", "aigen-blueprint-cancel-btn", allow_fail_no_record=True, wait_ms=200)
+            try:
+                page.wait_for_selector('[data-testid="aigen-blueprint-modal"]', state="hidden", timeout=4000)
+            except Exception:
+                pass
+        # Re-open to hit close-x & cancel cleanly
+        if step("click", "aigen-config-blueprint-btn", allow_fail_no_record=True, wait_ms=350):
+            try:
+                page.wait_for_selector('[data-testid="aigen-blueprint-close-x-btn"]', state="visible", timeout=4000)
+            except Exception:
+                pass
+            step("click", "aigen-blueprint-close-x-btn", allow_fail_no_record=True, wait_ms=250)
+            try:
+                page.wait_for_selector('[data-testid="aigen-blueprint-modal"]', state="hidden", timeout=4000)
+            except Exception:
+                pass
+        if step("click", "aigen-config-blueprint-btn", allow_fail_no_record=True, wait_ms=350):
+            try:
+                page.wait_for_selector('[data-testid="aigen-blueprint-cancel-btn"]', state="visible", timeout=4000)
+            except Exception:
+                pass
+            step("click", "aigen-blueprint-cancel-btn", allow_fail_no_record=True, wait_ms=250)
+            try:
+                page.wait_for_selector('[data-testid="aigen-blueprint-modal"]', state="hidden", timeout=4000)
+            except Exception:
+                pass
         # Now blueprint mode is active and modal is closed -> exercise Blueprint Bloom sliders/fit/mode/preset!
         bsl = first_visible_tid(page, 'input[data-testid^="aigen-config-blueprint-bloom-"]')
         if bsl:
@@ -124,7 +164,8 @@ def run_exam_generate_part2_suite(
     # 3. History Drawer + Preview Modal (note: QuestionReviewCard inside HistoryPreview is readOnly by design!)
     if step("click", "aigen-header-tab-history-btn", wait_ms=350):
         step("type", "aigen-history-search-input", text=PREFIX, mode="replace", allow_fail_no_record=True, wait_ms=200)
-        if step("click", f"aigen-history-preview-{SAMPLE_JOB_ID}-btn", record_id="aigen-history-preview-btn", allow_fail_no_record=True, wait_ms=350):
+        if step("click", f"aigen-history-preview-{SAMPLE_JOB_ID}-btn", record_id="aigen-history-preview-btn", allow_fail_no_record=True, wait_ms=650):
+            step("wait_for", "aigen-history-preview-modal", selector='[data-testid="aigen-history-preview-modal"]', allow_fail_no_record=True)
             step("wait_for", "aigen-card-item", selector='[data-testid^="aigen-card-"][data-question-id]', allow_fail_no_record=True)
             sweeper.sweep(page, "generate", "history_preview_cards", '[data-testid="aigen-history-preview-modal"]')
             if page.locator('[data-testid="aigen-history-preview-restore-btn"]').is_visible():

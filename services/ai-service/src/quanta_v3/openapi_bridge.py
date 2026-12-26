@@ -120,6 +120,8 @@ ATOMIC_HANDLED_ROUTES: Dict[str, Set[Tuple[str, str]]] = {
         ("POST", "/documents/{document_id}/report"),
         ("POST", "/{document_id}/appeal"),
         ("POST", "/documents/{document_id}/appeal"),
+        ("POST", "/{document_id}/resolve-similar"),
+        ("POST", "/documents/{document_id}/resolve-similar"),
         ("GET", "/forum/posts"),
         ("GET", "/documents/forum/posts"),
         ("POST", "/forum/posts"),

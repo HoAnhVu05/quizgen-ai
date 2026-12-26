@@ -402,6 +402,7 @@ services:
       - ./database/migrations/15_social_and_parity_columns.sql:/docker-entrypoint-initdb.d/16_social_parity.sql
       - ./database/migrations/16_quanta_episodic_memories.sql:/docker-entrypoint-initdb.d/18_quanta_episodic_memories.sql
       - ./database/migrations/17_student_attempt_review_json.sql:/docker-entrypoint-initdb.d/19_student_attempt_review_json.sql:ro
+      - ./database/migrations/18_document_similar_meta_json.sql:/docker-entrypoint-initdb.d/20_document_similar_meta_json.sql:ro
       - ./database/seeds/01_seed_academic_data.sql:/docker-entrypoint-initdb.d/17_seed_academic_data.sql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-quizgen} -d ${POSTGRES_DB:-quizgen_db}"]

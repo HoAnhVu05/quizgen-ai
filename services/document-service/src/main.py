@@ -291,6 +291,7 @@ def startup_db():
             ("documents", "text_simhash", "VARCHAR(20)"),
             ("documents", "text_shingles", "TEXT"),
             ("documents", "ocr_meta_json", "TEXT"),
+            ("documents", "similar_meta_json", "TEXT"),
             ("documents", "active_run_id", "VARCHAR(40)"),
             ("documents", "worker_status", "VARCHAR(30) DEFAULT 'none'"),
             ("blocked_file_hashes", "text_simhash", "VARCHAR(20)"),
@@ -302,6 +303,14 @@ def startup_db():
                     conn.execute(text(f"ALTER TABLE {tbl} ADD COLUMN {col} {col_def}"))
             except Exception:
                 pass
+
+        # Đợt C2: đảm bảo cột status trên PostgreSQL đủ dài cho `awaiting_lineage_confirm` (24 ký tự)
+        if DATABASE_URL.startswith("postgresql"):
+            try:
+                with engine.begin() as conn:
+                    conn.execute(text("ALTER TABLE documents ALTER COLUMN status TYPE VARCHAR(32)"))
+            except Exception as st_err:
+                logger.warning(f"[DOCUMENT-SERVICE] Status column widen warning: {st_err}")
 
         # Phục hồi tự động các tiến trình & tài liệu bị treo mồ côi khi container khởi động lại
         try:
@@ -340,13 +349,13 @@ def startup_db():
                 db_rec.rollback()
                 logger.warning(f"[DOCUMENT-SERVICE] Quarantine TTL cleanup warning: {q_clean_err}")
 
-            # Tự động dọn các tệp `awaiting_ocr_confirm` bị bỏ quên quá 24 giờ
+            # Tự động dọn các tệp `awaiting_ocr_confirm` và `awaiting_lineage_confirm` bị bỏ quên quá 24 giờ
             try:
                 ocr_wait_cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=24)
                 stale_waits = (
                     db_rec.query(DocumentDB)
                     .filter(
-                        DocumentDB.status == "awaiting_ocr_confirm",
+                        DocumentDB.status.in_(["awaiting_ocr_confirm", "awaiting_lineage_confirm"]),
                         DocumentDB.created_at < ocr_wait_cutoff,
                     )
                     .all()
@@ -574,7 +583,10 @@ def _lazy_cleanup_stale_ocr_waits() -> None:
         cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=24)
         stale_rows = (
             db_c.query(DocumentDB)
-            .filter(DocumentDB.status == "awaiting_ocr_confirm", DocumentDB.created_at < cutoff)
+            .filter(
+                DocumentDB.status.in_(["awaiting_ocr_confirm", "awaiting_lineage_confirm"]),
+                DocumentDB.created_at < cutoff,
+            )
             .all()
         )
         for sw in stale_rows:
@@ -609,6 +621,7 @@ def process_document_pipeline(
     max_ocr_seconds: Optional[float] = None,
     use_ocr_lane: bool = False,
     skip_visual_confirm: bool = False,
+    skip_dup_check: bool = False,
     run_id: Optional[str] = None,
     preserve_active_version: bool = False,
 ):
@@ -748,6 +761,11 @@ def process_document_pipeline(
                 q_doc.moderation_reason = full_rej_msg
                 q_doc.moderation_confidence = mod_conf
                 q_doc.error_message = full_rej_msg
+                try:
+                    from .routers.lineage_dedup import promote_healthy_sibling
+                    promote_healthy_sibling(db_q, q_doc, now_q)
+                except Exception as prom_err:
+                    logger.warning(f"[PreScreener] Sibling promotion warning for {document_id}: {prom_err}")
                 if text_fp:
                     if text_fp.get("simhash"):
                         q_doc.text_simhash = text_fp["simhash"]
@@ -868,7 +886,7 @@ def process_document_pipeline(
                                 w_doc.university = w_doc.university or w_meta.get("university")
                                 w_doc.academic_level = w_doc.academic_level or w_meta.get("academicLevel")
                             det_l = str(vis_res.get("detected_language") or "auto").strip().lower()
-                            if (w_doc.scan_language or "auto") == "auto" and det_l in ("vi", "en", "zh", "ja", "ko", "ru", "de", "fr"):
+                            if (w_doc.scan_language or "auto") == "auto" and det_l in ("vi", "en", "zh", "zh-tw", "ja", "ko", "ru", "de", "fr"):
                                 w_doc.scan_language = det_l
                             w_doc.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
                             db_wait.commit()
@@ -1180,52 +1198,62 @@ def process_document_pipeline(
                                 blocked_sim_hit = (b_row.filename or b_row.file_hash[:12], score)
                                 break
 
-                        if not blocked_sim_hit:
+                        if not blocked_sim_hit and not skip_dup_check:
                             cur_doc_obj = db_sim.execute(select(DocumentDB).filter_by(id=document_id)).scalar_one_or_none()
                             cur_lineage = getattr(cur_doc_obj, "lineage_id", None) if cur_doc_obj else None
-                            clean_rows = (
-                                db_sim.query(DocumentDB)
-                                .filter(
-                                    DocumentDB.id != document_id,
-                                    DocumentDB.text_simhash.isnot(None),
-                                    ~DocumentDB.status.in_(["error", "cancelled", "awaiting_ocr_confirm", "quarantined", "rejected_final"]),
-                                    or_(
-                                        DocumentDB.user_id == user_id,
-                                        DocumentDB.is_shared == 1,
-                                        DocumentDB.sharing_scope == "public",
-                                    ),
+                            is_explicit_child = bool(cur_doc_obj and cur_lineage and cur_lineage != cur_doc_obj.id)
+                            if not is_explicit_child:
+                                from .routers.lineage_dedup import find_best_similar_document
+                                cont_thr = float(mod_pol.get("containment_threshold_pct", 70))
+                                clean_dup_hit = find_best_similar_document(
+                                    db_sim,
+                                    document_id=document_id,
+                                    text_fp=text_fp,
+                                    user_id=user_id,
+                                    user_email=user_email,
+                                    user_role=user_role,
+                                    cur_lineage=cur_lineage,
+                                    sim_thr=sim_thr,
+                                    sh_thr=sh_thr,
+                                    cont_thr=cont_thr,
+                                    auth_db_path=AUTH_DB_PATH,
+                                    new_page_count=len(pages),
                                 )
-                                .all()
-                            )
-                            for c_row in clean_rows:
-                                if cur_lineage and getattr(c_row, "lineage_id", None) == cur_lineage:
-                                    continue
-                                matched, score = is_similar_text(
-                                    text_fp,
-                                    {"simhash": c_row.text_simhash, "shingles": c_row.text_shingles},
-                                    simhash_threshold_pct=max(92.0, sim_thr),
-                                    shingle_threshold_pct=max(85.0, sh_thr),
-                                )
-                                if matched:
-                                    clean_dup_hit = (c_row.name or c_row.id, score)
-                                    break
                     finally:
                         db_sim.close()
             except Exception as sim_err:
                 logger.warning(f"[PreScreener] Similarity check warning for {document_id}: {sim_err}")
 
             if clean_dup_hit:
-                ref_name, sim_pct = clean_dup_hit
-                _cleanup_extracted_images()
-                if storage_file.exists():
-                    try:
-                        storage_file.unlink()
-                    except Exception:
-                        pass
-                _mark_doc_error(
+                # Đợt C2: KHÔNG unlink tệp vật lý, KHÔNG đánh status='error'!
+                # Tạm dừng ở `awaiting_lineage_confirm` để giảng viên chọn ghép Đời sách / lưu độc lập / hủy.
+                sim_json = json.dumps(clean_dup_hit, ensure_ascii=False)
+                db_wait = SessionLocal()
+                try:
+                    w_doc = db_wait.execute(select(DocumentDB).filter_by(id=document_id)).scalar_one_or_none()
+                    if w_doc and (not eff_run_id or not w_doc.active_run_id or w_doc.active_run_id == eff_run_id):
+                        w_doc.status = "awaiting_lineage_confirm"
+                        w_doc.progress = 55
+                        w_doc.total_pages = len(pages)
+                        w_doc.error_message = None
+                        w_doc.similar_meta_json = sim_json
+                        if text_fp.get("simhash"):
+                            w_doc.text_simhash = text_fp["simhash"]
+                        if text_fp.get("shingles"):
+                            w_doc.text_shingles = text_fp["shingles"]
+                        w_doc.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+                        db_wait.commit()
+                except Exception as w_err:
+                    db_wait.rollback()
+                    logger.warning(f"[LineageDedup] Pause save warning for {document_id}: {w_err}")
+                finally:
+                    db_wait.close()
+                cache.set_upload_progress(
                     document_id,
-                    f"Tài liệu có nội dung văn bản trùng lặp ({sim_pct:.1f}%) với giáo trình đã có '{ref_name}' (bao gồm trường hợp chuyển đổi Word sang PDF).",
-                    stage="cross_format_duplicate",
+                    progress=55,
+                    status="awaiting_lineage_confirm",
+                    stage="awaiting_lineage_confirm",
+                    total_pages=len(pages),
                     run_id=eff_run_id,
                 )
                 return
@@ -1274,7 +1302,7 @@ def process_document_pipeline(
                 return
 
             det_lang = str(screen_res.get("detected_language") or "auto").strip().lower()
-            if active_scan_lang == "auto" and det_lang in ("zh", "ja", "ko", "ru", "de", "fr"):
+            if active_scan_lang == "auto" and det_lang in ("zh", "zh-tw", "ja", "ko", "ru", "de", "fr"):
                 active_scan_lang = det_lang
 
             scr_meta = screen_res.get("metadata") or {}
@@ -1596,6 +1624,11 @@ def process_document_pipeline(
                             .filter(or_(DocumentDB.lineage_id == ready_doc.lineage_id, DocumentDB.id == ready_doc.lineage_id))
                             .all()
                         )
+                        any_shared = next((s for s in siblings if s.id != ready_doc.id and int(getattr(s, "is_shared", 0) or 0) == 1), None)
+                        if any_shared and not int(getattr(ready_doc, "is_shared", 0) or 0):
+                            ready_doc.is_shared = 1
+                            ready_doc.sharing_scope = getattr(any_shared, "sharing_scope", "department") or "department"
+                            ready_doc.is_approved = int(getattr(any_shared, "is_approved", 0) or 0)
                         for sib in siblings:
                             sib.is_active_version = 1 if sib.id == ready_doc.id else 0
                         db_lin.commit()
@@ -1810,10 +1843,9 @@ def _precheck_upload_sync(
 
     db_pre = SessionLocal()
     try:
-        current_doc_count = db_pre.query(DocumentDB).filter(
-            DocumentDB.user_id == user_id,
-            ~DocumentDB.status.in_(["error", "cancelled", "awaiting_ocr_confirm", "quarantined", "rejected_final"]),
-        ).count()
+        from .routers.lineage_dedup import count_distinct_user_lineages, resolve_scope_user_ids
+        scope_uids = resolve_scope_user_ids(user_id, caller_email, real_role, AUTH_DB_PATH)
+        current_doc_count = count_distinct_user_lineages(db_pre, scope_uids)
         if current_doc_count >= max_allowed_docs:
             raise HTTPException(
                 status_code=status.HTTP_402_PAYMENT_REQUIRED,
@@ -1965,7 +1997,7 @@ def _finalize_upload_from_disk_sync(
             db_fin.query(DocumentDB)
             .filter(
                 DocumentDB.file_hash == file_hash,
-                ~DocumentDB.status.in_(["error", "cancelled", "awaiting_ocr_confirm", "quarantined", "rejected_final"]),
+                ~DocumentDB.status.in_(["error", "cancelled", "awaiting_ocr_confirm", "awaiting_lineage_confirm", "quarantined", "rejected_final"]),
                 or_(
                     DocumentDB.user_id == user_id,
                     DocumentDB.is_shared == 1,
@@ -2035,47 +2067,24 @@ def _finalize_upload_from_disk_sync(
             max_ver = max([int(getattr(s, "version_number", 1) or 1) for s in siblings] + [1])
             next_version_number = max_ver + 1
             initial_is_active = 0
-            parent_shared = int(getattr(parent_doc, "is_shared", 0) or 0)
-            parent_scope = getattr(parent_doc, "sharing_scope", "private") or "private"
+            # Đợt C2: phiên bản mới giữ riêng tư khi đang xử lý; chỉ đồng bộ chia sẻ khi đạt `ready`
+            parent_shared = 0
+            parent_scope = "private"
 
         clean_scan_lang = (scan_language or "auto").strip().lower()
-        if clean_scan_lang not in ("auto", "vi", "en", "zh", "ja", "ko", "ru", "de", "fr"):
+        if clean_scan_lang not in ("auto", "vi", "en", "zh", "zh-tw", "ja", "ko", "ru", "de", "fr"):
             clean_scan_lang = "auto"
 
         file_size_str = _format_file_size(total_bytes)
         STORAGE_DIR.mkdir(parents=True, exist_ok=True)
 
-        # Lock CHỈ bọc phần cấp phát ID + chèn DB + rename nguyên tử O(1), KHÔNG giữ lock khi đọc/ghi 80MB
+        # Đợt C2: Sinh ID giáo trình theo UUID để không bao giờ tái sử dụng ID cũ đã xóa gây đụng vector ChromaDB
         doc_id = ""
         storage_file: Optional[Path] = None
         new_run_id = ""
         with _doc_id_alloc_lock:
-            max_num = 0
-            used_ids: set[str] = set()
-            for (eid,) in db_fin.query(DocumentDB.id).all():
-                if eid:
-                    used_ids.add(str(eid))
-            for tbl_col in (DocumentChunkDB.document_id, DocumentChapterDB.document_id, WorkerUpgradeJobDB.document_id):
-                try:
-                    for (eid,) in db_fin.query(tbl_col).distinct().all():
-                        if eid:
-                            used_ids.add(str(eid))
-                except Exception:
-                    pass
-            for existing_id in used_ids:
-                if existing_id.startswith("tb-"):
-                    parts = existing_id.split("-")
-                    if len(parts) >= 2 and parts[1].isdigit():
-                        max_num = max(max_num, int(parts[1]))
-
-            for attempt in range(4):
-                candidate_id = (
-                    f"tb-{max_num + 1 + attempt:03d}"
-                    if attempt < 3
-                    else f"tb-{uuid4().hex[:8]}"
-                )
-                if candidate_id in used_ids and attempt < 3:
-                    continue
+            for _attempt in range(4):
+                candidate_id = f"tb-{uuid4().hex[:10]}"
                 eff_lineage = target_lineage_id or candidate_id
                 cand_storage = STORAGE_DIR / f"{candidate_id}_{filename}"
                 doc_record = DocumentDB(
@@ -2110,7 +2119,6 @@ def _finalize_upload_from_disk_sync(
                     break
                 except IntegrityError:
                     db_fin.rollback()
-                    used_ids.add(candidate_id)
                 except OSError:
                     # Fallback nếu khác filesystem: commit sau khi shutil.move
                     shutil.move(str(tmp_path), str(cand_storage))
@@ -2349,6 +2357,7 @@ def get_document_progress(document_id: str, db: Session = Depends(get_db)):
             "chapters_count": doc.chapters_count,
             "errorMessage": None,
             "ocrMeta": _parse_ocr_meta(getattr(doc, "ocr_meta_json", None)),
+        "similarMeta": (lambda r: json.loads(r) if isinstance(r, str) and r.strip().startswith("{") else None)(getattr(doc, "similar_meta_json", None)),
             **w_fields,
         }
     if doc.status in ("error", "cancelled"):
@@ -2365,6 +2374,23 @@ def get_document_progress(document_id: str, db: Session = Depends(get_db)):
             "errorMessage": doc.error_message,
             "error_message": doc.error_message,
             "ocrMeta": _parse_ocr_meta(getattr(doc, "ocr_meta_json", None)),
+        "similarMeta": (lambda r: json.loads(r) if isinstance(r, str) and r.strip().startswith("{") else None)(getattr(doc, "similar_meta_json", None)),
+        }
+    if doc.status == "awaiting_lineage_confirm":
+        from .routers.lineage_dedup import parse_similar_meta
+        return {
+            "documentId": doc.id,
+            "document_id": doc.id,
+            "progress": 55,
+            "status": "awaiting_lineage_confirm",
+            "stage": "awaiting_lineage_confirm",
+            "totalPages": doc.total_pages,
+            "total_pages": doc.total_pages,
+            "chaptersCount": doc.chapters_count,
+            "chapters_count": doc.chapters_count,
+            "errorMessage": None,
+            "similarMeta": parse_similar_meta(getattr(doc, "similar_meta_json", None)),
+            "ocrMeta": _parse_ocr_meta(getattr(doc, "ocr_meta_json", None)),
         }
     if doc.status == "awaiting_ocr_confirm":
         return {
@@ -2379,6 +2405,7 @@ def get_document_progress(document_id: str, db: Session = Depends(get_db)):
             "chapters_count": doc.chapters_count,
             "errorMessage": None,
             "ocrMeta": _parse_ocr_meta(getattr(doc, "ocr_meta_json", None)),
+        "similarMeta": (lambda r: json.loads(r) if isinstance(r, str) and r.strip().startswith("{") else None)(getattr(doc, "similar_meta_json", None)),
         }
     cached = cache.get_upload_progress(document_id)
     if cached and cached.get("status") != "error":
@@ -2748,18 +2775,16 @@ def confirm_document_ocr(
                 "message": f"Đã hủy quét OCR cho '{doc.name}'.",
             }
 
-        # Action == proceed: kiểm tra lại quota thực tế tại thời điểm xác nhận
+        # Action == proceed: kiểm tra lại quota thực tế tại thời điểm xác nhận (theo Đời sách)
+        from .routers.lineage_dedup import count_distinct_user_lineages, resolve_scope_user_ids
         owner_uid = doc.user_id or user_id
         owner_role = str((user_info or {}).get("role") or "").strip().lower()
         owner_email = str((user_info or {}).get("email") or "").strip().lower() or None
-        plan_tier = get_user_plan_tier(owner_uid)
+        plan_tier = get_user_plan_tier(owner_uid, owner_email)
         tier_policy = get_tier_policy(plan_tier, owner_role)
         max_allowed_docs = int(tier_policy.get("max_docs", 3))
-        current_doc_count = db.query(DocumentDB).filter(
-            DocumentDB.user_id == owner_uid,
-            DocumentDB.id != doc.id,
-            ~DocumentDB.status.in_(["error", "cancelled", "awaiting_ocr_confirm", "quarantined", "rejected_final"]),
-        ).count()
+        scope_uids = resolve_scope_user_ids(owner_uid, owner_email, owner_role, AUTH_DB_PATH)
+        current_doc_count = count_distinct_user_lineages(db, scope_uids, exclude_doc_id=doc.id)
         if current_doc_count >= max_allowed_docs:
             raise HTTPException(
                 status_code=status.HTTP_402_PAYMENT_REQUIRED,
@@ -2816,6 +2841,7 @@ def confirm_document_ocr(
             "documentId": doc.id,
             "message": f"Đã xếp '{doc.name}' vào hàng đợi quét OCR.",
             "ocrMeta": _parse_ocr_meta(getattr(doc, "ocr_meta_json", None)),
+        "similarMeta": (lambda r: json.loads(r) if isinstance(r, str) and r.strip().startswith("{") else None)(getattr(doc, "similar_meta_json", None)),
         }
 
 
@@ -2909,19 +2935,17 @@ def retry_scan_document(
                 detail=f"Tài liệu hiện ở trạng thái '{doc.status}', chỉ có thể quét lại khi đã hủy hoặc gặp lỗi.",
             )
 
+        from .routers.lineage_dedup import count_distinct_user_lineages, resolve_scope_user_ids
         owner_uid = doc.user_id or user_id
         owner_role = str((user_info or {}).get("role") or "").strip().lower()
         owner_email = str((user_info or {}).get("email") or "").strip().lower() or None
-        check_upload_allowed(owner_uid, owner_role or "lecturer", cache, plan_tier=get_user_plan_tier(owner_uid))
+        plan_tier = get_user_plan_tier(owner_uid, owner_email)
+        check_upload_allowed(owner_uid, owner_role or "lecturer", cache, plan_tier=plan_tier)
 
-        plan_tier = get_user_plan_tier(owner_uid)
         tier_policy = get_tier_policy(plan_tier, owner_role)
         max_allowed_docs = int(tier_policy.get("max_docs", 3))
-        current_doc_count = db.query(DocumentDB).filter(
-            DocumentDB.user_id == owner_uid,
-            DocumentDB.id != doc.id,
-            ~DocumentDB.status.in_(["error", "cancelled", "awaiting_ocr_confirm", "quarantined", "rejected_final"]),
-        ).count()
+        scope_uids = resolve_scope_user_ids(owner_uid, owner_email, owner_role, AUTH_DB_PATH)
+        current_doc_count = count_distinct_user_lineages(db, scope_uids, exclude_doc_id=doc.id)
         if current_doc_count >= max_allowed_docs:
             raise HTTPException(
                 status_code=status.HTTP_402_PAYMENT_REQUIRED,
@@ -2991,6 +3015,7 @@ def list_documents(
     user_id: Optional[str] = None,
     email: Optional[str] = None,
     scope: Optional[str] = "my",
+    group_by_lineage: bool = True,
     limit: Optional[int] = Query(None, ge=1, le=1000),
     current_user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
     db: Session = Depends(get_db)
@@ -2998,9 +3023,12 @@ def list_documents(
     """
     Lấy danh sách giáo trình bảo đảm tính riêng tư cho từng tài khoản:
     - scope = 'my': Chỉ lấy giáo trình do chính giảng viên đó tải lên (trừ Admin).
-    - scope = 'shared': Ngân hàng giáo trình dùng chung toàn trường / Khoa (is_shared == 1).
+    - scope = 'shared': Ngân hàng giáo trình dùng chung toàn trường / Khoa (chỉ status == 'ready').
     - scope = 'all': Admin xem toàn bộ, hoặc trả về giáo trình cá nhân + giáo trình dùng chung.
+    - group_by_lineage = True (mặc định): gom các phiên bản cùng `lineage_id` thành 1 thẻ đại diện.
     """
+    from .routers.lineage_dedup import group_documents_by_lineage, parse_similar_meta, resolve_scope_user_ids
+
     clean_user_id = user_id.strip() if isinstance(user_id, str) and user_id.strip() else None
     clean_email = email.strip().lower() if isinstance(email, str) and email.strip() else None
     clean_scope = scope.strip().lower() if isinstance(scope, str) and scope.strip() else "my"
@@ -3010,48 +3038,21 @@ def list_documents(
 
     query = db.query(DocumentDB)
 
-    def _resolve_scope_user_ids(eff_uid: Optional[str], lkp_email: Optional[str], role_l: str) -> List[str]:
-        uids = [eff_uid] if eff_uid else []
-        is_student_scope = role_l == "student" or str(eff_uid or "").endswith("__stu")
-        if lkp_email and not is_student_scope:
-            conn = None
-            try:
-                import sys as _sys
-                _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-                if _repo_root not in _sys.path:
-                    _sys.path.insert(0, _repo_root)
-                from shared.db_compat import open_db_connection
-                conn = open_db_connection(AUTH_DB_PATH, search_path="auth,public", readonly=True, timeout=3.0)
-                if conn:
-                    cursor = conn.cursor()
-                    cursor.execute("SELECT id, role FROM users WHERE LOWER(email) = LOWER(?)", (lkp_email.strip(),))
-                    row = cursor.fetchone()
-                    if row and row[0] and str(row[1] or "").lower() != "student" and row[0] not in uids:
-                        uids.append(row[0])
-            except Exception:
-                pass
-            finally:
-                if conn:
-                    conn.close()
-        return [u for u in set(uids) if u and isinstance(u, str)]
-
     if clean_scope == "shared":
         query = query.filter(
             DocumentDB.is_shared == 1,
-            ~DocumentDB.status.in_(["screening", "awaiting_ocr_confirm", "cancelled", "quarantined", "appealing", "rejected_final"]),
+            DocumentDB.status == "ready",
         )
     elif clean_scope == "my":
         if is_admin:
             if clean_user_id:
                 query = query.filter(DocumentDB.user_id == clean_user_id)
             else:
-                # Ở kho Admin thông thường không trộn tài liệu cách ly vào danh sách giáo trình sẵn sàng (có tab Kiểm duyệt Rác riêng)
-                query = query.filter(~DocumentDB.status.in_(["awaiting_ocr_confirm", "quarantined", "appealing", "rejected_final"]))
+                query = query.filter(~DocumentDB.status.in_(["awaiting_ocr_confirm", "awaiting_lineage_confirm", "quarantined", "appealing", "rejected_final"]))
         else:
-            # Tra cứu thêm user_id theo phạm vi cổng (không gộp hồ sơ staff khi đang đăng nhập tư cách student)
             lookup_email = clean_email or (current_user_info.get("email") if current_user_info else None)
             caller_role_l = str((current_user_info or {}).get("role") or "").strip().lower()
-            target_uids = _resolve_scope_user_ids(effective_user_id, lookup_email, caller_role_l)
+            target_uids = resolve_scope_user_ids(effective_user_id, lookup_email, caller_role_l, AUTH_DB_PATH)
             if target_uids:
                 query = query.filter(DocumentDB.user_id.in_(target_uids))
             elif clean_user_id:
@@ -3060,7 +3061,7 @@ def list_documents(
         if not is_admin:
             lookup_email = clean_email or (current_user_info.get("email") if current_user_info else None)
             caller_role_l = str((current_user_info or {}).get("role") or "").strip().lower()
-            target_uids = _resolve_scope_user_ids(effective_user_id, lookup_email, caller_role_l)
+            target_uids = resolve_scope_user_ids(effective_user_id, lookup_email, caller_role_l, AUTH_DB_PATH)
             if target_uids:
                 query = query.filter(or_(DocumentDB.user_id.in_(target_uids), DocumentDB.is_shared == 1))
         elif clean_user_id:
@@ -3070,10 +3071,12 @@ def list_documents(
 
     eff_limit = limit if isinstance(limit, int) and not isinstance(limit, bool) else None
     q_ordered = query.order_by(DocumentDB.created_at.desc())
-    docs = q_ordered.limit(eff_limit).all() if eff_limit is not None else q_ordered.all()
+    docs = q_ordered.all() if group_by_lineage else (q_ordered.limit(eff_limit).all() if eff_limit is not None else q_ordered.all())
     worker_job_map = _latest_worker_job_map(db, [d.id for d in docs])
-    return [
-        {
+
+    def _serialize_list_doc(d: DocumentDB) -> Dict[str, Any]:
+        ver_num = int(getattr(d, "version_number", 1) or 1)
+        return {
             "id": d.id,
             "userId": d.user_id,
             "name": d.name,
@@ -3103,15 +3106,22 @@ def list_documents(
             "approvedAt": d.approved_at.strftime("%d/%m/%Y, %H:%M") if getattr(d, "approved_at", None) else None,
             "usageCount": getattr(d, "usage_count", 0) or 0,
             "lineageId": getattr(d, "lineage_id", None) or d.id,
-            "versionNumber": int(getattr(d, "version_number", 1) or 1),
+            "versionNumber": ver_num,
             "isActiveVersion": bool(getattr(d, "is_active_version", 1)),
             "versionNote": getattr(d, "version_note", None) or "",
+            "versionCount": 1,
+            "latestVersionNumber": ver_num,
+            "similarMeta": parse_similar_meta(getattr(d, "similar_meta_json", None)),
+            "pendingVersion": None,
             "ocrMeta": _parse_ocr_meta(getattr(d, "ocr_meta_json", None)),
             **_serialize_worker_fields(d, worker_job_map.get(d.id)),
             "uploadedAt": d.created_at.strftime("%d/%m/%Y, %H:%M") if d.created_at else "Hôm nay"
         }
-        for d in docs
-    ]
+
+    if group_by_lineage:
+        grouped = group_documents_by_lineage(docs, _serialize_list_doc, _parse_ocr_meta)
+        return grouped[:eff_limit] if eff_limit is not None else grouped
+    return [_serialize_list_doc(d) for d in docs]
 
 
 class DocumentShareRequest(BaseModel):
@@ -3122,6 +3132,7 @@ class DocumentShareRequest(BaseModel):
     author_name: Optional[str] = None
 
 
+@app.post("/{document_id}/share")
 @app.post(
     "/documents/{document_id}/share",
     tags=["quanta_tool"],
@@ -3149,7 +3160,13 @@ def toggle_document_share(
         doc.user_id = caller_id
     _assert_doc_write_permission(doc, current_user_info, fallback_user_id=caller_id, action_label="thay đổi chia sẻ")
 
-    target_shared = payload_data.get("is_shared", not bool(doc.is_shared))
+    if "is_shared" in payload_data and payload_data["is_shared"] is not None:
+        target_shared = bool(payload_data["is_shared"])
+    elif "isShared" in payload_data and payload_data["isShared"] is not None:
+        target_shared = bool(payload_data["isShared"])
+    else:
+        target_shared = not bool(doc.is_shared)
+    req_scope = payload_data.get("sharing_scope") or payload_data.get("sharingScope")
 
     # Cấp 1: Kiểm duyệt tự động trước khi chia sẻ vào Thư viện dùng chung
     if target_shared:
@@ -3172,9 +3189,21 @@ def toggle_document_share(
             )
 
     doc.is_shared = 1 if target_shared else 0
-    doc.sharing_scope = payload_data.get("sharing_scope", "department" if target_shared else "private")
-    if payload_data.get("author_name"):
-        doc.author_name = payload_data["author_name"]
+    doc.sharing_scope = req_scope or ("department" if target_shared else "private")
+    if payload_data.get("author_name") or payload_data.get("authorName"):
+        doc.author_name = payload_data.get("author_name") or payload_data.get("authorName")
+
+    # Đợt C2: Thu hồi chia sẻ -> đồng bộ private cho TOÀN BỘ phiên bản cùng Đời sách (tránh lộ v1 công khai)
+    if not target_shared:
+        eff_lineage = getattr(doc, "lineage_id", None) or doc.id
+        siblings = (
+            db.query(DocumentDB)
+            .filter(or_(DocumentDB.lineage_id == eff_lineage, DocumentDB.id == eff_lineage))
+            .all()
+        )
+        for sib in siblings:
+            sib.is_shared = 0
+            sib.sharing_scope = "private"
 
     db.commit()
     db.refresh(doc)
@@ -3394,10 +3423,23 @@ app.include_router(friends_router.router)
 app.include_router(forum_router.router)
 from .routers import quarantine as quarantine_router
 from .routers import lineage as lineage_router
+from .routers import lineage_dedup as lineage_dedup_router
 from .routers import reports as reports_router
 from .routers import worker_queue as worker_queue_router
 from .routers import chunk_upload as chunk_upload_router
 quarantine_router.bind_pipeline_runner(process_document_pipeline)
+lineage_dedup_router.bind_handlers(
+    ocr_confirm_lock=_ocr_confirm_lock,
+    auth_db_path=AUTH_DB_PATH,
+    assert_write_permission=_assert_doc_write_permission,
+    assign_new_run_id=_assign_new_run_id,
+    process_document_pipeline=process_document_pipeline,
+    cache_client=cache,
+    storage_dir=STORAGE_DIR,
+    extracted_images_dir=EXTRACTED_IMAGES_DIR,
+    quarantine_dir=QUARANTINE_DIR,
+    parse_ocr_meta=_parse_ocr_meta,
+)
 chunk_upload_router.bind_upload_handlers(
     tmp_upload_dir=TMP_UPLOAD_DIR,
     precheck_upload_sync=_precheck_upload_sync,
@@ -3409,6 +3451,7 @@ chunk_upload_router.bind_upload_handlers(
 )
 app.include_router(quarantine_router.router)
 app.include_router(lineage_router.router)
+app.include_router(lineage_dedup_router.router)
 app.include_router(reports_router.router)
 app.include_router(worker_queue_router.router)
 app.include_router(chunk_upload_router.router)
@@ -3678,7 +3721,7 @@ def internal_search_topic(
     clean_ids = [str(d).strip() for d in (payload.documentIds or []) if str(d or "").strip()]
 
     q_docs = db.query(DocumentDB).filter(
-        ~DocumentDB.status.in_(["quarantined", "appealing", "rejected_final", "cancelled", "awaiting_ocr_confirm"])
+        ~DocumentDB.status.in_(["quarantined", "appealing", "rejected_final", "cancelled", "awaiting_ocr_confirm", "awaiting_lineage_confirm"])
     )
     if clean_ids:
         q_docs = q_docs.filter(DocumentDB.id.in_(clean_ids))
@@ -3851,6 +3894,7 @@ def get_document(
         "isActiveVersion": bool(getattr(doc, "is_active_version", 1)),
         "versionNote": getattr(doc, "version_note", None) or "",
         "ocrMeta": _parse_ocr_meta(getattr(doc, "ocr_meta_json", None)),
+        "similarMeta": (lambda r: json.loads(r) if isinstance(r, str) and r.strip().startswith("{") else None)(getattr(doc, "similar_meta_json", None)),
         "hasOriginalFile": bool(_resolve_document_physical_path(doc)),
         "uploadedAt": doc.created_at.strftime("%d/%m/%Y, %H:%M") if doc.created_at else "Hôm nay"
     }
@@ -3927,7 +3971,7 @@ def download_document_file(
 
     _assert_doc_read_permission(doc, user_info, require_auth_for_private_in_prod=True)
 
-    if doc.status in ("quarantined", "appealing", "rejected_final", "cancelled", "awaiting_ocr_confirm"):
+    if doc.status in ("quarantined", "appealing", "rejected_final", "cancelled", "awaiting_ocr_confirm", "awaiting_lineage_confirm"):
         raise HTTPException(
             status_code=400,
             detail="Tài liệu đang bị cách ly, đã hủy hoặc chưa xác nhận kiểm duyệt/OCR — vui lòng hoàn tất xác nhận hoặc dùng luồng Khiếu nại/Duyệt Admin.",
@@ -3976,7 +4020,7 @@ def get_document_chunks(
     if not doc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Không tìm thấy tài liệu có mã {document_id}")
     _assert_doc_read_permission(doc, user_info, require_auth_for_private_in_prod=False)
-    if doc.status in ("quarantined", "appealing", "rejected_final", "cancelled", "awaiting_ocr_confirm"):
+    if doc.status in ("quarantined", "appealing", "rejected_final", "cancelled", "awaiting_ocr_confirm", "awaiting_lineage_confirm"):
         raise HTTPException(status_code=400, detail="Tài liệu chưa qua kiểm duyệt hoặc chưa hoàn tất xác nhận OCR.")
 
     query = db.query(DocumentChunkDB).filter_by(document_id=document_id)
@@ -4035,107 +4079,151 @@ def get_document_chunks(
     description="Xóa hoàn toàn giáo trình khỏi cơ sở dữ liệu, tệp lưu trữ và chỉ mục vector RAG.",
 )
 def delete_document(
-    document_id: str, 
+    document_id: str,
+    scope: str = Query("version", description="version: chỉ xóa phiên bản này; lineage: xóa toàn bộ Đời sách"),
     user_info: Optional[Dict] = Depends(get_optional_user_info),
     db: Session = Depends(get_db)
 ):
-    """Xóa hoàn toàn một giáo trình: tệp vật lý, dữ liệu PostgreSQL/SQLite và dọn dẹp vector RAG"""
+    """Xóa một phiên bản (tự promote bản healthy kế cận) hoặc toàn bộ Đời sách (tệp vật lý, DB, vector RAG)."""
     current_uid = user_info.get("user_id") or user_info.get("id") if user_info else None
-    current_role = (user_info.get("role") or "").lower() if user_info else ""
-    current_email = (user_info.get("email") or "").lower() if user_info else ""
+    clean_scope = str(scope or "version").strip().lower()
+    if clean_scope not in ("version", "lineage"):
+        clean_scope = "version"
 
     with _ocr_confirm_lock:
         doc = db.execute(select(DocumentDB).filter_by(id=document_id)).scalar_one_or_none()
         if not doc:
             try:
                 cache.clear_document_cache(document_id)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug(f"[DeleteDoc] Cache clear warning for missing {document_id}: {exc}")
             return {
                 "status": "success",
                 "message": f"Tài liệu {document_id} đã được dọn dẹp sạch sẽ.",
                 "documentId": document_id,
-                "deletedVectors": 0
+                "deletedIds": [],
+                "deletedVectors": 0,
             }
 
         _assert_doc_write_permission(doc, user_info, action_label="xóa")
 
         safe_doc_id = str(doc.id or "").strip()
         doc_name = doc.name
-        phys_paths = {getattr(doc, "file_path", None), getattr(doc, "quarantine_path", None)}
+        eff_lineage = getattr(doc, "lineage_id", None) or doc.id
+        if clean_scope == "lineage":
+            targets = (
+                db.query(DocumentDB)
+                .filter(or_(DocumentDB.lineage_id == eff_lineage, DocumentDB.id == eff_lineage))
+                .all()
+            )
+            for t in targets:
+                _assert_doc_write_permission(t, user_info, action_label="xóa")
+        else:
+            targets = [doc]
+
+        target_ids = [str(t.id or "").strip() for t in targets if t.id]
+        was_active = bool(int(getattr(doc, "is_active_version", 0) or 0) == 1)
+        phys_paths = set()
+        for t in targets:
+            phys_paths.add(getattr(t, "file_path", None))
+            phys_paths.add(getattr(t, "quarantine_path", None))
 
         # Dựng cờ hủy ngay + đổi tombstone run_id để cả luồng Server cũ lẫn Worker đều dừng ngay lập tức
         try:
-            cache.set_cancel_flag(document_id)
-            tombstone = f"deleted-{uuid4().hex[:8]}"
-            cache.set_active_run_id(document_id, tombstone)
-            doc.active_run_id = tombstone
             from .routers.worker_queue import cancel_worker_jobs_for_document
-            cancel_worker_jobs_for_document(db, document_id)
-            cleanup_worker_artifacts(document_id)
+            for tid in target_ids:
+                cache.set_cancel_flag(tid)
+                tombstone = f"deleted-{uuid4().hex[:8]}"
+                cache.set_active_run_id(tid, tombstone)
+                cancel_worker_jobs_for_document(db, tid)
+                cleanup_worker_artifacts(tid)
+            for t in targets:
+                t.active_run_id = f"deleted-{uuid4().hex[:8]}"
             db.commit()
-        except Exception:
+        except Exception as exc:
+            logger.warning(f"[DeleteDoc] Tombstone/worker cancel warning for {safe_doc_id}: {exc}")
             try:
                 db.rollback()
-            except Exception:
-                pass
+            except Exception as rb_exc:
+                logger.debug(f"[DeleteDoc] Rollback warning: {rb_exc}")
 
     deleted_vectors = 0
     rag_warning = None
 
     # 1. Gọi sang RAG Service xóa vector trong ChromaDB (kèm X-Internal-Gateway-Secret + X-User-Id)
-    try:
-        headers = _rag_internal_headers(current_uid)
-        with httpx.Client(timeout=RAG_HTTP_TIMEOUT_SECONDS) as client:
-            if not re.fullmatch(r"[A-Za-z0-9._-]+", safe_doc_id) or ".." in safe_doc_id:
-                raise ValueError("Invalid document identifier")
-            res = client.delete(f"{RAG_SERVICE_URL}/vectors/document/{safe_doc_id}", headers=headers)
-            if res.status_code == 200:
-                payload = res.json()
-                deleted_vectors = payload.get("deletedCount", payload.get("deleted_chunks_count", 0))
-            else:
-                rag_warning = f"RAG service trả về mã {res.status_code} khi xóa vector."
-    except Exception as e:
-        rag_warning = f"Không thể kết nối RAG service để dọn dẹp vector: {str(e)}"
+    headers = _rag_internal_headers(current_uid)
+    for tid in target_ids:
+        try:
+            with httpx.Client(timeout=RAG_HTTP_TIMEOUT_SECONDS) as client:
+                if not re.fullmatch(r"[A-Za-z0-9._-]+", tid) or ".." in tid:
+                    raise ValueError("Invalid document identifier")
+                res = client.delete(f"{RAG_SERVICE_URL}/vectors/document/{tid}", headers=headers)
+                if res.status_code == 200:
+                    payload = res.json()
+                    deleted_vectors += int(payload.get("deletedCount", payload.get("deleted_chunks_count", 0)) or 0)
+                else:
+                    rag_warning = f"RAG service trả về mã {res.status_code} khi xóa vector."
+        except Exception as e:
+            rag_warning = f"Không thể kết nối RAG service để dọn dẹp vector: {str(e)}"
 
     # 2. Dọn dẹp cache tiến trình upload và metadata của document-service
-    try:
-        cache.clear_document_cache(document_id)
-    except Exception:
-        pass
+    for tid in target_ids:
+        try:
+            cache.clear_document_cache(tid)
+        except Exception as exc:
+            logger.debug(f"[DeleteDoc] Cache clear warning for {tid}: {exc}")
 
     # 3. Xóa tệp vật lý trên ổ đĩa (kho chính, khu cách ly & extracted_images)
     for phys_p in phys_paths:
         if phys_p and os.path.exists(phys_p):
             try:
                 os.remove(phys_p)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning(f"[DeleteDoc] Failed removing file {phys_p}: {exc}")
     for folder in (EXTRACTED_IMAGES_DIR, STORAGE_DIR, QUARANTINE_DIR):
         try:
             if folder.exists():
-                for f_item in folder.glob(f"{document_id}_*"):
-                    try:
-                        if f_item.is_file():
-                            f_item.unlink()
-                    except Exception:
-                        pass
-        except Exception:
-            pass
+                for tid in target_ids:
+                    for f_item in folder.glob(f"{tid}_*"):
+                        try:
+                            if f_item.is_file():
+                                f_item.unlink()
+                        except Exception as exc:
+                            logger.debug(f"[DeleteDoc] Glob unlink warning {f_item}: {exc}")
+        except Exception as exc:
+            logger.debug(f"[DeleteDoc] Folder scan warning {folder}: {exc}")
 
-    # 4. Xóa các bản ghi liên quan trong CSDL
+    # 4. Xóa các bản ghi liên quan trong CSDL + tự động promote bản healthy kế cận khi xóa bản active
+    promoted_doc_id = None
     with _ocr_confirm_lock:
-        doc_del = db.execute(select(DocumentDB).filter_by(id=document_id)).scalar_one_or_none()
-        if doc_del:
-            db.delete(doc_del)
-            db.commit()
+        if clean_scope == "version" and was_active:
+            from .routers.lineage_dedup import promote_healthy_sibling
+            doc_ref = db.execute(select(DocumentDB).filter_by(id=document_id)).scalar_one_or_none()
+            if doc_ref:
+                winner = promote_healthy_sibling(db, doc_ref)
+                if winner:
+                    promoted_doc_id = winner.id
+        for tid in target_ids:
+            db.query(WorkerUpgradeJobDB).filter_by(document_id=tid).delete(synchronize_session=False)
+            db.query(DocumentReportDB).filter_by(document_id=tid).delete(synchronize_session=False)
+            doc_del = db.execute(select(DocumentDB).filter_by(id=tid)).scalar_one_or_none()
+            if doc_del:
+                db.delete(doc_del)
+        db.commit()
 
     return {
         "status": "success",
-        "message": f"Đã xóa thành công tài liệu {doc_name}.",
+        "scope": clean_scope,
+        "message": (
+            f"Đã xóa toàn bộ Đời sách '{doc_name}' ({len(target_ids)} phiên bản)."
+            if clean_scope == "lineage"
+            else f"Đã xóa thành công tài liệu {doc_name}."
+        ),
         "documentId": document_id,
+        "deletedIds": target_ids,
+        "promotedDocumentId": promoted_doc_id,
         "deletedVectors": deleted_vectors,
-        "warning": rag_warning
+        "warning": rag_warning,
     }
 
 

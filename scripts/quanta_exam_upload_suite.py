@@ -75,6 +75,16 @@ def run_exam_upload_suite(
     # 1. Open Upload screen & wait for main screen + banner
     nav_screen_via_ui(page, "upload")
     page.wait_for_timeout(700)
+    # Đợt C2: Nếu OCR Confirm Modal hoặc SmartDeduplicationModal tự mở khi vào upload, đóng theo thứ tự trên xuống dưới
+    for _ in range(4):
+        if page.locator('[data-testid="textbook-ocr-confirm-close-btn"]').is_visible():
+            page.locator('[data-testid="textbook-ocr-confirm-close-btn"]').first.click()
+            page.wait_for_timeout(200)
+        elif page.locator('[data-testid="textbook-dedup-close-btn"]').is_visible():
+            page.locator('[data-testid="textbook-dedup-close-btn"]').first.click()
+            page.wait_for_timeout(200)
+        else:
+            break
     ok_main = _step(executor, page, user_ctx, ledger, "wait_for", "textbook-main-screen", selector='[data-testid="textbook-main-screen"]')
     if page.locator('[data-testid="textbook-my-guard-banner"]').count() > 0:
         _step(executor, page, user_ctx, ledger, "wait_for", "textbook-my-guard-banner", selector='[data-testid="textbook-my-guard-banner"]')

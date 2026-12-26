@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-26T00:40:04.650749+00:00",
+  "generatedAt": "2026-12-26T02:34:11.447338+00:00",
   "statesSweptCount": 137,
-  "totalInteractiveSeen": 9535,
-  "missingTestIdCount": 112,
+  "totalInteractiveSeen": 9465,
+  "missingTestIdCount": 106,
   "missingInUiMapCount": 0,
   "dynamicRecordChecks": [
     {
@@ -46,8 +46,8 @@
       "check": "my_tab_rows_data_doc_id",
       "ok": true,
       "detail": {
-        "total": 7,
-        "withId": 7
+        "total": 8,
+        "withId": 8
       }
     },
     {
@@ -434,7 +434,7 @@
     {
       "screen": "upload",
       "state": "my_tab_seeded",
-      "interactiveCount": 47,
+      "interactiveCount": 41,
       "missingTestId": 0,
       "missingInUiMap": 0
     },
@@ -462,7 +462,7 @@
     {
       "screen": "upload",
       "state": "lineage_modal",
-      "interactiveCount": 9,
+      "interactiveCount": 18,
       "missingTestId": 0,
       "missingInUiMap": 0
     },
@@ -511,7 +511,7 @@
     {
       "screen": "generate",
       "state": "blueprint_modal",
-      "interactiveCount": 40,
+      "interactiveCount": 30,
       "missingTestId": 0,
       "missingInUiMap": 0
     },
@@ -525,8 +525,8 @@
     {
       "screen": "generate",
       "state": "history_preview_modal",
-      "interactiveCount": 62,
-      "missingTestId": 6,
+      "interactiveCount": 4,
+      "missingTestId": 0,
       "missingInUiMap": 0
     },
     {
@@ -889,21 +889,21 @@
     {
       "screen": "*",
       "state": "docpreview_pdf_modal_error",
-      "interactiveCount": 110,
+      "interactiveCount": 109,
       "missingTestId": 42,
       "missingInUiMap": 0
     },
     {
       "screen": "*",
       "state": "docpreview_excel_modal_loaded",
-      "interactiveCount": 110,
+      "interactiveCount": 108,
       "missingTestId": 42,
       "missingInUiMap": 0
     },
     {
       "screen": "*",
       "state": "docpreview_excel_modal_error",
-      "interactiveCount": 107,
+      "interactiveCount": 105,
       "missingTestId": 42,
       "missingInUiMap": 0
     },
@@ -1539,60 +1539,6 @@
     {
       "screen": "upload",
       "state": "exam_6b_special_s5",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "CNTT",
-      "selector": "div.text-[10px].text-slate-400.truncate"
-    },
-    {
-      "screen": "generate",
-      "state": "history_preview_modal",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "__ TS. __CAP_S2_LEC__ CNTT",
-      "selector": "div.flex.items-center.space-x-2.5"
-    },
-    {
-      "screen": "generate",
-      "state": "history_preview_modal",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "__",
-      "selector": "div.relative.shrink-0.select-none"
-    },
-    {
-      "screen": "generate",
-      "state": "history_preview_modal",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "__",
-      "selector": "div.w-full.h-full.bg-gradient-to-tr"
-    },
-    {
-      "screen": "generate",
-      "state": "history_preview_modal",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "TS. __CAP_S2_LEC__ CNTT",
-      "selector": "div.min-w-0.flex-1"
-    },
-    {
-      "screen": "generate",
-      "state": "history_preview_modal",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "TS. __CAP_S2_LEC__",
-      "selector": "div.text-xs.font-bold.text-[#142B45]"
-    },
-    {
-      "screen": "generate",
-      "state": "history_preview_modal",
       "kind": "MISSING_TESTID",
       "tag": "div",
       "testId": "",

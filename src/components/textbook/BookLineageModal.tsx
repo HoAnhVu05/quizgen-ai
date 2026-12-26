@@ -2,16 +2,19 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
+  Download,
   FileText,
   GitBranch,
   Loader2,
   Star,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import apiClient, { API_BASE } from '../../services/apiClient';
 import { runCommand } from '../../services/quantaCommandRegistry';
 import { TextbookFile } from '../../types';
+import { downloadFileSafely } from '../../utils/fileDownloadHelper';
 
 export interface BookVersionNode {
   id: string;
@@ -38,6 +41,7 @@ export interface BookLineageModalProps {
   onViewOriginalDocument: (book: TextbookFile) => void;
   onUploadNewVersion: (files: File[], opts: { parentDocumentId: string; versionNote: string }) => Promise<void>;
   onRefreshDocuments: () => Promise<void>;
+  onRequestDeleteVersion?: (book: TextbookFile) => void;
   onShowToast: (type: 'success' | 'info' | 'warning' | 'error', title: string, message: string) => void;
 }
 
@@ -48,6 +52,7 @@ export const BookLineageModal: React.FC<BookLineageModalProps> = ({
   onViewOriginalDocument,
   onUploadNewVersion,
   onRefreshDocuments,
+  onRequestDeleteVersion,
   onShowToast,
 }) => {
   const [versions, setVersions] = useState<BookVersionNode[]>([]);
@@ -234,6 +239,50 @@ export const BookLineageModal: React.FC<BookLineageModalProps> = ({
                         <span>Xem file</span>
                       </button>
 
+                      <button
+                        type="button"
+                        data-testid={`textbook-lineage-download-btn-${ver.id}`}
+                        onClick={() => {
+                          void downloadFileSafely(
+                            ver.name,
+                            `${API_BASE}/documents/documents/${ver.id}/download`,
+                            onShowToast
+                          );
+                        }}
+                        className="px-2.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                        title="Tải xuống phiên bản này"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Tải xuống</span>
+                      </button>
+
+                      {canSetDefault && onRequestDeleteVersion && (
+                        <button
+                          type="button"
+                          data-testid={`textbook-lineage-delete-btn-${ver.id}`}
+                          onClick={() =>
+                            onRequestDeleteVersion({
+                              ...book,
+                              id: ver.id,
+                              name: ver.name,
+                              size: ver.size,
+                              totalPages: ver.totalPages,
+                              chaptersCount: ver.chaptersCount,
+                              status: ver.status,
+                              lineageId: ver.lineageId,
+                              versionNumber: ver.versionNumber,
+                              versionCount: versions.length,
+                              isActiveVersion: ver.isActiveVersion,
+                            })
+                          }
+                          className="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                          title="Xóa phiên bản này"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Xóa bản này</span>
+                        </button>
+                      )}
+
                       {ver.status === 'ready' && (
                         <button
                           type="button"
@@ -300,7 +349,7 @@ export const BookLineageModal: React.FC<BookLineageModalProps> = ({
               <input
                 ref={fileRef}
                 type="file"
-                accept=".pdf,.docx,.doc,.txt"
+                accept=".pdf,.docx,.pptx,.txt"
                 data-testid="textbook-lineage-upload-input"
                 onChange={(e) => void handleSelectVersionFile(e)}
                 className="hidden"

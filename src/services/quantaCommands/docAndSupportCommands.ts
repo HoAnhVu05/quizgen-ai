@@ -103,13 +103,14 @@ export function registerDocAndSupportCommands(register: RegisterFn): void {
       if (!docId) {
         return { ok: false, status: 'not_found', error: `Không tìm thấy giáo trình "${docName || ''}" để xóa.` };
       }
+      const deleteScope = String(params?.deleteScope || params?.delete_scope || 'version').toLowerCase() === 'lineage' ? 'lineage' : 'version';
       return await playCommandWithReplay(
         params?.visualSteps || [],
         async () => {
           let resJson: any = null;
           let httpStatus = 200;
           if (!alreadyExecuted) {
-            const res = await apiClient.fetch(`${API_BASE}/documents/documents/${encodeURIComponent(docId)}`, {
+            const res = await apiClient.fetch(`${API_BASE}/documents/documents/${encodeURIComponent(docId)}?scope=${encodeURIComponent(deleteScope)}`, {
               method: 'DELETE',
               headers: buildUserHeaders(user, params),
             });
@@ -664,6 +665,58 @@ export function registerDocAndSupportCommands(register: RegisterFn): void {
             data: {
               action: 'reprocess',
               documentId: docId,
+              httpStatus,
+              ...(resJson && typeof resJson === 'object' ? resJson : {}),
+            },
+          };
+        },
+        { skipVisual }
+      );
+    }
+
+    if (action === 'resolve_similar') {
+      if (!docId) {
+        return { ok: false, status: 'not_found', error: 'Thiếu mã giáo trình chờ xác nhận trùng lặp.' };
+      }
+      const resolveAction = String(params?.resolveAction || params?.resolve_action || '').trim().toLowerCase();
+      if (!['attach_lineage', 'keep_independent', 'discard_use_existing'].includes(resolveAction)) {
+        return { ok: false, status: 'invalid_params', error: 'Thiếu lựa chọn xử lý trùng lặp hợp lệ.' };
+      }
+      return await playCommandWithReplay(
+        params?.visualSteps || [],
+        async () => {
+          let resJson: any = null;
+          let httpStatus = 200;
+          if (!alreadyExecuted) {
+            const res = await apiClient.fetch(`${API_BASE}/documents/${encodeURIComponent(docId)}/resolve-similar`, {
+              method: 'POST',
+              headers: buildUserHeaders(user, params, { includeContentType: true }),
+              body: JSON.stringify({
+                action: resolveAction,
+                version_note: params?.versionNote || params?.version_note || undefined,
+              }),
+            });
+            httpStatus = res.status;
+            resJson = await parseJsonSafe(res);
+            if (!res.ok) {
+              return {
+                ok: false,
+                status: 'failed',
+                error: extractApiError(resJson, `Không thể xử lý xác nhận trùng lặp (${res.status}).`),
+                data: { httpStatus: res.status, detail: resJson?.detail, ...(resJson && typeof resJson === 'object' ? resJson : {}) },
+              };
+            }
+          }
+          if (!silentSync) {
+            dispatchWindowEvent('quanta:textbook-sync', { updatedDocId: docId, ...(delta || {}) });
+          }
+          return {
+            ok: true,
+            status: 'resolved',
+            data: {
+              action: 'resolve_similar',
+              documentId: docId,
+              resolveAction,
               httpStatus,
               ...(resJson && typeof resJson === 'object' ? resJson : {}),
             },

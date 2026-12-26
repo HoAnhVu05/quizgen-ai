@@ -596,10 +596,13 @@ class TestWorkerNsfwAnnotsAndReports(unittest.TestCase):
 
             db.expire_all()
             updated = db.query(self.doc_models.DocumentDB).filter_by(id="tb-dup-pdf").first()
-            self.assertEqual(updated.status, "error")
-            self.assertIn("trùng lặp", (updated.error_message or "").lower())
-            self.assertIn("GiaoTrinh_Goc.docx", updated.error_message or "")
-            self.assertFalse(pdf_file.exists())
+            self.assertEqual(updated.status, "awaiting_lineage_confirm")
+            self.assertTrue(pdf_file.exists())
+            self.assertTrue(updated.similar_meta_json)
+            sim_meta = json.loads(updated.similar_meta_json)
+            self.assertEqual(sim_meta.get("matchedDocId"), "tb-dup-word")
+            self.assertEqual(sim_meta.get("matchedDocName"), "GiaoTrinh_Goc.docx")
+            self.assertGreaterEqual(float(sim_meta.get("similarityPct") or 0), 75.0)
         finally:
             db.close()
 

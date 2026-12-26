@@ -28,13 +28,18 @@ from quanta_dot6_seed_questions import (  # noqa: F401
 )
 
 DOC_V1_ID = "doc-cap-pw-v1"
+DOC_LIN_DEL_ID = "doc-cap-pw-v3-del"
 DOC_OCR_ID = "doc-cap-pw-ocr"
+DOC_SIM_ATTACH_ID = "doc-cap-pw-sim1"
+DOC_SIM_KEEP_ID = "doc-cap-pw-sim2"
 DOC_FLAGGED_ID = "doc-cap-pw-flag"
 DOC_ERR_ID = "doc-cap-pw-err"
 DOC_EXTRACT_ID = "doc-cap-pw-ext"
 DOC_DEL_ID = "doc-cap-pw-del"
+DOC_DEL_V1_ID = "doc-cap-pw-del-v1"
 DOC_LIB_ID = "doc-cap-pw-lib"
 LINEAGE_ID = "lin-cap-pw-1"
+DEL_LINEAGE_ID = "lin-cap-pw-del"
 
 SAVED_EXAM_ID = "exam-cap-pw-saved-1"
 DEL_EXAM_ID = "exam-cap-pw-del-1"
@@ -112,15 +117,36 @@ def seed_dot6_fixtures(lecturer_id: str, lecturer_name: str = "Giảng viên E2E
     pfx = f"__CAP_{t.upper()}_"
     doc_ready_id = f"doc-cap-{t}-ready"
     doc_v1_id = f"doc-cap-{t}-v1"
+    doc_lin_del_id = f"doc-cap-{t}-v3-del"
     doc_ocr_id = f"doc-cap-{t}-ocr"
+    doc_sim_attach_id = f"doc-cap-{t}-sim1"
+    doc_sim_keep_id = f"doc-cap-{t}-sim2"
     doc_flag_id = f"doc-cap-{t}-flag"
     doc_err_id = f"doc-cap-{t}-err"
     doc_ext_id = f"doc-cap-{t}-ext"
     doc_del_id = f"doc-cap-{t}-del"
+    doc_del_v1_id = f"doc-cap-{t}-del-v1"
     doc_lib_id = f"doc-cap-{t}-lib"
     lineage_id = f"lin-cap-{t}-1"
+    del_lineage_id = f"lin-cap-{t}-del"
     saved_exam_id = f"exam-cap-{t}-saved-1"
     del_exam_id = f"exam-cap-{t}-del-1"
+
+    sim_meta_esc = _sql_esc(json.dumps({
+        "matchedDocId": doc_ready_id,
+        "matchedDocName": f"{pfx}GiaoTrinh_Ready.pdf",
+        "matchedLineageId": lineage_id,
+        "matchedVersionNumber": 2,
+        "nextVersionNumber": 4,
+        "similarityPct": 91.5,
+        "containmentPct": 91.5,
+        "jaccardPct": 74.0,
+        "simhashPct": 88.0,
+        "matchedPageCount": 45,
+        "newPageCount": 46,
+        "isSameOwner": True,
+        "matchedIsShared": False,
+    }, ensure_ascii=False))
 
     lid = _sql_esc(lecturer_id)
     lname = _sql_esc(lecturer_name)
@@ -151,8 +177,20 @@ def seed_dot6_fixtures(lecturer_id: str, lecturer_name: str = "Giảng viên E2E
        'ready', 100, NULL, '{lname}', 0, 'private', 0,
        'Kinh tế học', 'Kinh tế', 'Khoa Kinh tế', 'ĐH Kiểm Thử', 'Đại học', 'vi',
        'approved', NULL, '{lineage_id}', 1, 0),
+      ('{doc_lin_del_id}', '{lid}', '{pfx}GiaoTrinh_Ready_v3_TamXoa.pdf', '{sample_pdf_path}', '11 KB', 40, 2,
+       'ready', 100, NULL, '{lname}', 0, 'private', 0,
+       'Kinh tế học', 'Kinh tế', 'Khoa Kinh tế', 'ĐH Kiểm Thử', 'Đại học', 'vi',
+       'approved', NULL, '{lineage_id}', 3, 0),
       ('{doc_ocr_id}', '{lid}', '{pfx}Can_Xac_Nhan_OCR.pdf', '{sample_pdf_path}', '18 KB', 120, 0,
        'awaiting_ocr_confirm', 10, NULL, '{lname}', 0, 'private', 0,
+       'Kinh tế học', 'Kinh tế', 'Khoa Kinh tế', 'ĐH Kiểm Thử', 'Đại học', 'vi',
+       'pending', NULL, NULL, 1, 1),
+      ('{doc_sim_attach_id}', '{lid}', '{pfx}Trung_Ghep_DoiSach.pdf', '{sample_pdf_path}', '12 KB', 46, 0,
+       'awaiting_lineage_confirm', 55, NULL, '{lname}', 0, 'private', 0,
+       'Kinh tế học', 'Kinh tế', 'Khoa Kinh tế', 'ĐH Kiểm Thử', 'Đại học', 'vi',
+       'pending', NULL, NULL, 1, 1),
+      ('{doc_sim_keep_id}', '{lid}', '{pfx}Trung_Luu_DocLap.pdf', '{sample_pdf_path}', '12 KB', 46, 0,
+       'awaiting_lineage_confirm', 55, NULL, '{lname}', 0, 'private', 0,
        'Kinh tế học', 'Kinh tế', 'Khoa Kinh tế', 'ĐH Kiểm Thử', 'Đại học', 'vi',
        'pending', NULL, NULL, 1, 1),
       ('{doc_flag_id}', '{lid}', '{pfx}Can_Khieu_Nai.pdf', '{sample_pdf_path}', '14 KB', 20, 0,
@@ -170,12 +208,20 @@ def seed_dot6_fixtures(lecturer_id: str, lecturer_name: str = "Giảng viên E2E
       ('{doc_del_id}', '{lid}', '{pfx}Tam_Xoa_Test.pdf', '{sample_pdf_path}', '9 KB', 12, 1,
        'ready', 100, NULL, '{lname}', 0, 'private', 0,
        'Kinh tế học', 'Kinh tế', 'Khoa Kinh tế', 'ĐH Kiểm Thử', 'Đại học', 'vi',
-       'approved', NULL, NULL, 1, 1),
+       'approved', NULL, '{del_lineage_id}', 2, 1),
+      ('{doc_del_v1_id}', '{lid}', '{pfx}Tam_Xoa_Test_v1.pdf', '{sample_pdf_path}', '8 KB', 10, 1,
+       'ready', 100, NULL, '{lname}', 0, 'private', 0,
+       'Kinh tế học', 'Kinh tế', 'Khoa Kinh tế', 'ĐH Kiểm Thử', 'Đại học', 'vi',
+       'approved', NULL, '{del_lineage_id}', 1, 0),
       ('{doc_lib_id}', '{PEER_LEC_ID}', '{lib_name}', '{sample_pdf_path}', '22 KB', 80, 2,
        'ready', 100, NULL, '{PEER_LEC_NAME}', 1, 'public', 1,
        'Kinh tế học', 'Kinh tế', 'Khoa Kinh tế', 'ĐH Kiểm Thử', 'Đại học', 'vi',
        'approved', NULL, NULL, 1, 1)
     ON CONFLICT (id) DO NOTHING;
+
+    UPDATE documents.documents
+    SET similar_meta_json = '{sim_meta_esc}'
+    WHERE id IN ('{doc_sim_attach_id}', '{doc_sim_keep_id}');
 
     INSERT INTO documents.document_chapters (id, document_id, chapter_index, title, page_start, page_end)
     VALUES
