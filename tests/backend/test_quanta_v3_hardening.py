@@ -402,7 +402,7 @@ class TestQuantaV3Hardening(unittest.IsolatedAsyncioTestCase):
 
             def generate_content(self, model=None, contents=None, config=None):
                 self.models_called.append(model)
-                seen_thinking_cfgs.append(getattr(config, "thinking_config", None))
+                seen_thinking_cfgs.append((model, getattr(config, "thinking_config", None)))
                 if model == "gemini-3-flash-preview" and len(self.models_called) == 1:
                     raise RuntimeError("503 unavailable")
                 return SimpleNamespace(
@@ -426,10 +426,20 @@ class TestQuantaV3Hardening(unittest.IsolatedAsyncioTestCase):
                 fake_gen, "sys", ["hi"], None, thinking_level="LOW", model_role="narrator"
             )
             self.assertEqual(fake_gen.model_name, "gemini-3-flash-preview")
-            # Installed google-genai ThinkingConfig has no thinking_level -> must not pass thinking_level
-            for tc in seen_thinking_cfgs:
-                if tc is not None:
-                    self.assertFalse(hasattr(tc, "thinking_level") and getattr(tc, "thinking_level") is not None)
+            # Verify thinking_level matches installed google-genai SDK capability and Gemini model version
+            from google.genai import types as _genai_types
+            sdk_supports_tl = bool(
+                hasattr(_genai_types, "ThinkingConfig")
+                and "thinking_level" in (getattr(_genai_types.ThinkingConfig, "model_fields", None) or {})
+            )
+            for called_model, tc in seen_thinking_cfgs:
+                if tc is None:
+                    continue
+                tl_val = getattr(tc, "thinking_level", None)
+                if "2.5" in (called_model or "").lower() or not sdk_supports_tl:
+                    self.assertIsNone(tl_val)
+                else:
+                    self.assertIsNotNone(tl_val)
 
             # (d) Even if generator.model_name was poisoned to flash-lite, planner ignores it & stays on planner ladder
             fake_gen.model_name = "gemini-3.5-flash-lite"

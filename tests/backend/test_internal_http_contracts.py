@@ -503,7 +503,60 @@ class TestInternalHttpContracts(unittest.TestCase):
             sys.modules[f"{pay_pkg}.database"].engine.dispose()
 
             # 2. rag-service /quotas?user_ids=... sums across aliases
-            for stub_name in ("chromadb", "onnxruntime", "sentence_transformers"):
+            if not _has_pkg("chromadb"):
+                chroma_mod = types.ModuleType("chromadb")
+                chroma_mod.__path__ = []
+
+                class _StubCollection:
+                    def count(self):
+                        return 0
+
+                    def get(self, *args, **kwargs):
+                        return {"ids": [], "documents": [], "metadatas": []}
+
+                    def query(self, *args, **kwargs):
+                        return {"ids": [[]], "documents": [[]], "metadatas": [[]], "distances": [[]]}
+
+                    def upsert(self, *args, **kwargs):
+                        return None
+
+                    def delete(self, *args, **kwargs):
+                        return None
+
+                class _StubPersistentClient:
+                    def __init__(self, *args, **kwargs):
+                        pass
+
+                    def get_or_create_collection(self, *args, **kwargs):
+                        return _StubCollection()
+
+                chroma_mod.PersistentClient = _StubPersistentClient
+                chroma_utils = types.ModuleType("chromadb.utils")
+                chroma_utils.__path__ = []
+                chroma_ef = types.ModuleType("chromadb.utils.embedding_functions")
+                chroma_ef.__path__ = []
+                chroma_minilm = types.ModuleType("chromadb.utils.embedding_functions.onnx_mini_lm_l6_v2")
+                chroma_minilm.ONNXMiniLM_L6_V2 = type("ONNXMiniLM_L6_V2", (), {})
+                chroma_api = types.ModuleType("chromadb.api")
+                chroma_api.__path__ = []
+                chroma_api_types = types.ModuleType("chromadb.api.types")
+
+                class _StubDefaultEmbeddingFunction:
+                    def __call__(self, texts):
+                        return [[0.0] * 8 for _ in texts]
+
+                chroma_api_types.DefaultEmbeddingFunction = _StubDefaultEmbeddingFunction
+                for _sub_name, _sub_mod in (
+                    ("chromadb", chroma_mod),
+                    ("chromadb.utils", chroma_utils),
+                    ("chromadb.utils.embedding_functions", chroma_ef),
+                    ("chromadb.utils.embedding_functions.onnx_mini_lm_l6_v2", chroma_minilm),
+                    ("chromadb.api", chroma_api),
+                    ("chromadb.api.types", chroma_api_types),
+                ):
+                    sys.modules[_sub_name] = _sub_mod
+                    injected_stubs.append(_sub_name)
+            for stub_name in ("onnxruntime", "sentence_transformers"):
                 if not _has_pkg(stub_name):
                     sys.modules[stub_name] = types.ModuleType(stub_name)
                     injected_stubs.append(stub_name)
