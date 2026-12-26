@@ -1080,7 +1080,7 @@
     },
     "textbook.delete_modal": {
       "screen": "upload",
-      "parentZone": "textbook.my_tab",
+      "parentZone": "textbook.row_actions_menu",
       "label": "Hộp thoại Xác nhận xóa phiên bản hoặc toàn bộ đời sách",
       "containerSelector": "[data-testid=\"textbook-delete-modal\"]",
       "openTriggerId": "textbook-my-delete-item-btn",
@@ -1088,7 +1088,7 @@
     },
     "textbook.inspect_modal": {
       "screen": "upload",
-      "parentZone": "textbook.my_tab",
+      "parentZone": "textbook.row_actions_menu",
       "label": "Hộp thoại Xem mục lục & trích đoạn giáo trình",
       "containerSelector": "[data-testid=\"textbook-inspect-modal\"]",
       "openTriggerId": "textbook-my-inspect-item-btn",
@@ -1144,11 +1144,19 @@
     },
     "textbook.share_email_modal": {
       "screen": "upload",
-      "parentZone": "textbook.my_tab",
+      "parentZone": "textbook.row_actions_menu",
       "label": "Hộp thoại Gửi riêng giáo trình cho đồng nghiệp qua Email",
       "containerSelector": "[data-testid=\"textbook-share-email-modal\"]",
       "openTriggerId": "textbook-my-share-email-item-btn",
       "openCheckSelector": "[data-testid=\"textbook-share-email-modal\"]"
+    },
+    "textbook.row_actions_menu": {
+      "screen": "upload",
+      "parentZone": "textbook.my_tab",
+      "label": "Menu thao tác mở rộng (⋯) trên từng dòng giáo trình cá nhân",
+      "containerSelector": "[data-testid=\"textbook-row-actions-menu\"]",
+      "openTriggerId": "textbook-row-more-menu-item-btn",
+      "openCheckSelector": "[data-testid=\"textbook-row-actions-menu\"]"
     }
   },
   "elements": {
@@ -15657,24 +15665,24 @@
       "label": "Nút Khiếu nại trên dòng tài liệu bị chặn để yêu cầu Admin kiểm tra nạp lại",
       "type": "dynamic_item",
       "selector": "button[data-testid^=\"textbook-my-appeal-btn-\"]",
-      "file": "src/components/textbook/MyTextbooksTab.tsx"
+      "file": "src/components/textbook/TextbookRowActionsMenu.tsx"
     },
     "textbook-my-cancel-item-btn": {
       "zone": "textbook.my_tab",
       "label": "Nút dừng ngay tiến trình kiểm duyệt hoặc quét OCR đang chạy trên dòng tài liệu",
       "type": "dynamic_item",
       "selector": "button[data-testid^=\"textbook-my-cancel-btn-\"]",
-      "file": "src/components/textbook/MyTextbooksTab.tsx",
+      "file": "src/components/textbook/TextbookRowActionsMenu.tsx",
       "aiCallable": false
     },
     "textbook-my-delete-item-btn": {
       "id": "textbook-my-delete-item-btn",
-      "zone": "textbook.my_tab",
+      "zone": "textbook.row_actions_menu",
       "label": "Nút xóa giáo trình cá nhân khỏi kho tài liệu của tôi",
       "type": "dynamic_item",
       "aiCallable": false,
       "selector": "button[data-testid^=\"textbook-my-delete-btn-\"]",
-      "file": "src/components/textbook/MyTextbooksTab.tsx"
+      "file": "src/components/textbook/TextbookRowActionsMenu.tsx"
     },
     "textbook-my-file-input": {
       "zone": "textbook.my_tab",
@@ -15682,22 +15690,22 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"textbook-my-file-input\"]",
-      "file": "src/components/textbook/MyTextbooksTab.tsx"
+      "file": "src/components/textbook/TextbookUploadBanner.tsx"
     },
     "textbook-my-guard-banner": {
       "zone": "textbook.my_tab",
       "label": "Bảng cảnh báo điểm vi phạm hoặc thời gian tạm khóa quyền tải tài liệu",
       "type": "heading",
       "selector": "[data-testid=\"textbook-my-guard-banner\"]",
-      "file": "src/components/textbook/MyTextbooksTab.tsx"
+      "file": "src/components/textbook/TextbookUploadBanner.tsx"
     },
     "textbook-my-inspect-item-btn": {
       "id": "textbook-my-inspect-item-btn",
-      "zone": "textbook.my_tab",
+      "zone": "textbook.row_actions_menu",
       "label": "Nút xem trích đoạn RAG của giáo trình trong danh sách của tôi",
       "type": "modal_trigger",
       "selector": "button[data-testid^=\"textbook-my-inspect-btn-\"]",
-      "file": "src/components/textbook/MyTextbooksTab.tsx"
+      "file": "src/components/textbook/TextbookRowActionsMenu.tsx"
     },
     "textbook-my-lineage-item-btn": {
       "zone": "textbook.my_tab",
@@ -15718,21 +15726,21 @@
       "label": "Nút mở hộp thoại xem ước lượng thời gian và xác nhận quét OCR trên dòng tài liệu scan",
       "type": "dynamic_item",
       "selector": "button[data-testid^=\"textbook-my-ocr-confirm-btn-\"]",
-      "file": "src/components/textbook/MyTextbooksTab.tsx"
+      "file": "src/components/textbook/TextbookRowActionsMenu.tsx"
     },
     "textbook-my-resolve-similar-item-btn": {
       "zone": "textbook.my_tab",
       "label": "Nút mở lại hộp thoại xác nhận trùng lặp hoặc ghép đời sách",
       "type": "dynamic_item",
       "selector": "button[data-testid^=\"textbook-my-resolve-similar-btn-\"]",
-      "file": "src/components/textbook/MyTextbooksTab.tsx"
+      "file": "src/components/textbook/TextbookRowActionsMenu.tsx"
     },
     "textbook-my-retry-item-btn": {
       "zone": "textbook.my_tab",
       "label": "Nút chạy quét lại giáo trình đã dừng quét hoặc bị lỗi từ tệp gốc trên máy chủ",
       "type": "dynamic_item",
       "selector": "button[data-testid^=\"textbook-my-retry-btn-\"]",
-      "file": "src/components/textbook/MyTextbooksTab.tsx",
+      "file": "src/components/textbook/TextbookRowActionsMenu.tsx",
       "aiCallable": false
     },
     "textbook-my-row-item": {
@@ -15747,14 +15755,14 @@
       "label": "Nút mở rộng hoặc thu gọn thông tin quy chuẩn học liệu và 8 ngôn ngữ hỗ trợ tải lên",
       "type": "button",
       "selector": "[data-testid=\"textbook-my-rules-toggle-btn\"]",
-      "file": "src/components/textbook/MyTextbooksTab.tsx"
+      "file": "src/components/textbook/TextbookUploadBanner.tsx"
     },
     "textbook-my-scan-lang-select": {
       "zone": "textbook.my_tab",
       "label": "Ô chọn ngôn ngữ tài liệu nếu là PDF ảnh scan (Tự động hoặc 8 ngôn ngữ hỗ trợ)",
       "type": "select",
       "selector": "[data-testid=\"textbook-my-scan-lang-select\"]",
-      "file": "src/components/textbook/MyTextbooksTab.tsx"
+      "file": "src/components/textbook/TextbookUploadBanner.tsx"
     },
     "textbook-my-search-input": {
       "zone": "textbook.my_tab",
@@ -15766,11 +15774,11 @@
     },
     "textbook-my-share-email-item-btn": {
       "id": "textbook-my-share-email-item-btn",
-      "zone": "textbook.my_tab",
+      "zone": "textbook.row_actions_menu",
       "label": "Nút mở hộp thoại chia sẻ giáo trình qua email cho đồng nghiệp",
       "type": "modal_trigger",
       "selector": "button[data-testid^=\"textbook-my-share-email-btn-\"]",
-      "file": "src/components/textbook/MyTextbooksTab.tsx"
+      "file": "src/components/textbook/TextbookRowActionsMenu.tsx"
     },
     "textbook-my-toggle-share-item-btn": {
       "id": "textbook-my-toggle-share-item-btn",
@@ -15792,7 +15800,7 @@
       "label": "Vùng kéo thả hoặc bấm để chọn tệp giáo trình tải lên",
       "type": "button",
       "selector": "[data-testid=\"textbook-my-upload-dropzone\"]",
-      "file": "src/components/textbook/MyTextbooksTab.tsx"
+      "file": "src/components/textbook/TextbookUploadBanner.tsx"
     },
     "textbook-my-use-item-btn": {
       "id": "textbook-my-use-item-btn",
@@ -15800,14 +15808,14 @@
       "label": "Nút dùng giáo trình cá nhân để chuyển sang bước sinh đề AI",
       "type": "dynamic_item",
       "selector": "button[data-testid^=\"textbook-my-use-btn-\"]",
-      "file": "src/components/textbook/MyTextbooksTab.tsx"
+      "file": "src/components/textbook/TextbookRowActionsMenu.tsx"
     },
     "textbook-my-view-original-item-btn": {
       "zone": "textbook.my_tab",
       "label": "Nút Xem file gốc trên dòng giáo trình cá nhân",
       "type": "dynamic_item",
       "selector": "button[data-testid^=\"textbook-my-view-original-btn-\"]",
-      "file": "src/components/textbook/MyTextbooksTab.tsx"
+      "file": "src/components/textbook/TextbookRowActionsMenu.tsx"
     },
     "textbook-ocr-confirm-cancel-btn": {
       "zone": "textbook.ocr_confirm_modal",
@@ -16058,7 +16066,7 @@
       "label": "Nút ngắt và hủy tiến trình đang tải tệp giáo trình lên máy chủ",
       "type": "button",
       "selector": "[data-testid=\"textbook-upload-abort-btn\"]",
-      "file": "src/components/textbook/MyTextbooksTab.tsx"
+      "file": "src/components/textbook/TextbookUploadBanner.tsx"
     },
     "theme-luckymoney-claim-btn": {
       "zone": "app.global_ui",
@@ -16235,6 +16243,30 @@
       "type": "button",
       "selector": "[data-testid=\"topheader-support-btn\"]",
       "file": "src/components/shell/TopHeaderLecturerActions.tsx"
+    },
+    "textbook-row-more-menu-item-btn": {
+      "id": "textbook-row-more-menu-item-btn",
+      "zone": "textbook.my_tab",
+      "label": "Nút mở menu thao tác khác (⋯) trên dòng giáo trình",
+      "type": "menu_trigger",
+      "selector": "[data-testid^=\"textbook-row-more-menu-btn-\"]",
+      "file": "src/components/textbook/TextbookRowActionsMenu.tsx"
+    },
+    "textbook-row-menu-lineage-item-btn": {
+      "id": "textbook-row-menu-lineage-item-btn",
+      "zone": "textbook.row_actions_menu",
+      "label": "Nút mở hộp thoại Quản lý Đời sách từ menu dòng giáo trình",
+      "type": "button",
+      "selector": "[data-testid^=\"textbook-row-menu-lineage-btn-\"]",
+      "file": "src/components/textbook/TextbookRowActionsMenu.tsx"
+    },
+    "textbook-dedup-confirm-btn": {
+      "id": "textbook-dedup-confirm-btn",
+      "zone": "textbook.dedup_modal",
+      "label": "Nút xác nhận lựa chọn xử lý giáo trình tương đồng hoặc phiên bản mới",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-dedup-confirm-btn\"]",
+      "file": "src/components/textbook/SmartDeduplicationModal.tsx"
     }
   }
 }
