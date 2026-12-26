@@ -1122,7 +1122,8 @@ class TestWorkerNsfwAnnotsAndReports(unittest.TestCase):
         pdf_doc.close()
 
         pages_in = [{"page_number": 1, "text": "Chuong 7: Dong hoa hoc. Dieu kien de phan ung dien ra tu nhien: dG = dH - T*dS < 0. Toc do phan ung phu thuoc nong do, nhiet do, ap suat.", "images": []}]
-        with patch("services.document-service.src.pdf_semantic_helper.assess_page_selective_vision_need", return_value=True):
+        pdf_sem_helper = importlib.import_module("services.document-service.src.pdf_semantic_helper")
+        with patch.object(pdf_sem_helper, "assess_page_selective_vision_need", return_value=True):
             raw_slots, slots = self.bundle_builder._extract_pdf_hard_page_slots(pdf_bytes, pages_in)
         if slots:
             self.assertEqual(slots[0]["mode"], "figure_and_formula_augment")
