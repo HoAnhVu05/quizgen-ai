@@ -33,6 +33,7 @@ EXPLICIT_UI_ONLY_EXEMPTIONS = {
     "review-approve-all-cancel-btn": "Cancel button closing the flagged-question confirmation modal in Step 3.",
     "qbank-export-modal-omr-mode-shared-btn": "UI export-modal toggle selecting single shared blank-code OMR sheet (passed as omrMode to exam.export).",
     "qbank-export-modal-omr-mode-per-variant-btn": "UI export-modal toggle selecting per-variant OMR sheets (passed as omrMode to exam.export).",
+    "qgroup-dm-refriend-btn": "Re-send friend request banner button on an unfriended 1-1 DM thread; delegates to friend-request API.",
 }
 
 # Verified mapping: aiCallable=false testId -> (kind, target, sub_op_or_method)

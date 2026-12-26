@@ -110,12 +110,17 @@ def _test_fab_nudge_and_header(executor: Any, page: Any, user_ctx: Dict[str, Any
         page.wait_for_timeout(700)
     sweeper.sweep(page, "*", "copilot_panel_open")
     oks.extend([
+        quanta_ui_step(executor, page, user_ctx, ledger, action_type="click", target_name="copilot-header-options-btn", suite=suite, target_screen="forum", post_check=lambda p: (is_visible_tid(p, "copilot-header-options-menu"), "options_menu_opened")),
         quanta_ui_step(executor, page, user_ctx, ledger, action_type="click", target_name="copilot-header-visual-mode-btn", suite=suite, target_screen="forum", wait_ms=120),
         quanta_ui_step(executor, page, user_ctx, ledger, action_type="click", target_name="copilot-header-memory-btn", suite=suite, target_screen="forum", post_check=lambda p: (is_visible_tid(p, "copilot-memory-reset-btn"), "memory_opened")),
     ])
     if not is_visible_tid(page, "copilot-memory-reset-btn"):
-        page.locator('[data-testid="copilot-header-memory-btn"]').first.click()
-        page.wait_for_timeout(200)
+        if is_visible_tid(page, "copilot-header-options-btn") and not is_visible_tid(page, "copilot-header-memory-btn"):
+            page.locator('[data-testid="copilot-header-options-btn"]').first.click()
+            page.wait_for_timeout(150)
+        if is_visible_tid(page, "copilot-header-memory-btn"):
+            page.locator('[data-testid="copilot-header-memory-btn"]').first.click()
+            page.wait_for_timeout(200)
     oks.extend([
         quanta_ui_step(executor, page, user_ctx, ledger, action_type="click", target_name="copilot-memory-reset-btn", suite=suite, target_screen="forum", wait_ms=250),
         quanta_ui_step(executor, page, user_ctx, ledger, action_type="click", target_name="copilot-memory-close-btn", suite=suite, target_screen="forum", wait_ms=150),
@@ -124,10 +129,6 @@ def _test_fab_nudge_and_header(executor: Any, page: Any, user_ctx: Dict[str, Any
     # History load older button at top of message list
     _scroll_card_into_view(page, "copilot-load-older-btn")
     oks.append(quanta_ui_step(executor, page, user_ctx, ledger, action_type="click", target_name="copilot-load-older-btn", suite=suite, target_screen="forum", wait_ms=500))
-    # Minimize / restore (ensure panel is restored for input & markdown tests!)
-    oks.append(quanta_ui_step(executor, page, user_ctx, ledger, action_type="click", target_name="copilot-header-minimize-btn", suite=suite, target_screen="forum", wait_ms=150))
-    if not is_visible_tid(page, "copilot-input-textarea"):
-        quanta_ui_step(executor, page, user_ctx, ledger, action_type="click", target_name="copilot-header-minimize-btn", suite=suite, target_screen="forum", wait_ms=150)
     return all(oks)
 
 

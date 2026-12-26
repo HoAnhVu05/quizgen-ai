@@ -61,7 +61,10 @@ class TestDot5QGroupStudyChannelDefault(unittest.TestCase):
             mock.patch.object(mod, "save_server_qgroups", side_effect=lambda groups, **kw: store.__setitem__(slice(None), copy.deepcopy(groups))),
             mock.patch.object(mod, "get_system_avatar_map", return_value={}),
         ):
-            res = asyncio.run(mod.save_qgroups_endpoint(_FakeRequest(payload), x_user_email="lecturer@vnu.edu.vn"))
+            res = asyncio.run(mod.save_qgroups_endpoint(
+                _FakeRequest(payload),
+                user_info={"id": "u-lec", "email": "lecturer@vnu.edu.vn", "role": "lecturer", "is_admin": False},
+            ))
         self.assertEqual(res.get("status"), "success")
         return res["group"]
 

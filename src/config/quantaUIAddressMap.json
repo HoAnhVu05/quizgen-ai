@@ -432,6 +432,14 @@
       "openTriggerId": "copilot-fab-open-btn",
       "openCheckSelector": "[data-quanta-copilot-panel=\"true\"]"
     },
+    "copilot.options_menu": {
+      "screen": "*",
+      "parentZone": "copilot.panel",
+      "label": "Menu tùy chọn Quanta (Bàn tay ảo và Trí nhớ học thuật)",
+      "containerSelector": "[data-testid=\"copilot-header-options-menu\"]",
+      "openTriggerId": "copilot-header-options-btn",
+      "openCheckSelector": "[data-testid=\"copilot-header-options-menu\"]"
+    },
     "dashboard.main": {
       "screen": "dashboard",
       "parentZone": null,
@@ -7116,49 +7124,49 @@
     },
     "copilot-header-clear-btn": {
       "zone": "copilot.panel",
-      "label": "Xóa lịch sử chat (Bắt đầu phiên mới)",
+      "label": "Nút bắt đầu cuộc trò chuyện mới với Quanta",
       "type": "button",
       "selector": "[data-testid=\"copilot-header-clear-btn\"]",
       "file": "src/components/copilot/CopilotHeader.tsx"
     },
     "copilot-header-close-btn": {
       "zone": "copilot.panel",
-      "label": "Đóng cửa sổ",
+      "label": "Nút đóng cửa sổ trợ lý Quanta Copilot",
       "type": "button",
       "selector": "[data-testid=\"copilot-header-close-btn\"]",
       "file": "src/components/copilot/CopilotHeader.tsx"
     },
     "copilot-header-dismiss-question-btn": {
       "zone": "copilot.panel",
-      "label": "Bỏ ghim câu hỏi này",
+      "label": "Nút bỏ ghim câu hỏi đang gắn trong Quanta",
       "type": "button",
       "selector": "[data-testid=\"copilot-header-dismiss-question-btn\"]",
       "file": "src/components/copilot/CopilotHeader.tsx"
     },
-    "copilot-header-memory-btn": {
+    "copilot-header-options-btn": {
       "zone": "copilot.panel",
-      "label": "Trí nhớ học thuật động của Quanta",
+      "label": "Nút mở menu tùy chọn Quanta (Bàn tay ảo và Trí nhớ học thuật)",
+      "type": "menu_trigger",
+      "selector": "[data-testid=\"copilot-header-options-btn\"]",
+      "file": "src/components/copilot/CopilotHeader.tsx"
+    },
+    "copilot-header-memory-btn": {
+      "zone": "copilot.options_menu",
+      "label": "Mục mở bảng Trí nhớ học thuật động của Quanta",
       "type": "button",
       "selector": "[data-testid=\"copilot-header-memory-btn\"]",
       "file": "src/components/copilot/CopilotHeader.tsx"
     },
-    "copilot-header-minimize-btn": {
-      "zone": "copilot.panel",
-      "label": "Đóng cửa sổ",
-      "type": "button",
-      "selector": "[data-testid=\"copilot-header-minimize-btn\"]",
-      "file": "src/components/copilot/CopilotHeader.tsx"
-    },
     "copilot-header-visual-mode-btn": {
-      "zone": "copilot.panel",
-      "label": "Nút bật tắt chế độ Bàn tay ảo di chuột trực quan",
+      "zone": "copilot.options_menu",
+      "label": "Công tắc bật tắt chế độ Bàn tay ảo trực quan",
       "type": "button",
       "selector": "[data-testid=\"copilot-header-visual-mode-btn\"]",
       "file": "src/components/copilot/CopilotHeader.tsx"
     },
     "copilot-header-wide-btn": {
       "zone": "copilot.panel",
-      "label": "Xóa lịch sử chat (Bắt đầu phiên mới)",
+      "label": "Nút mở rộng hoặc thu gọn chiều ngang cửa sổ Quanta Copilot",
       "type": "button",
       "selector": "[data-testid=\"copilot-header-wide-btn\"]",
       "file": "src/components/copilot/CopilotHeader.tsx"
@@ -16154,12 +16162,34 @@
       "file": "src/components/questionbank/ExportConfigModal.tsx",
       "aiCallable": false
     },
+    "qbank-empty-approved-state": {
+      "zone": "qbank.main",
+      "label": "Khung trạng thái trống khi chưa có câu hỏi nào được duyệt vào đề",
+      "type": "container",
+      "selector": "[data-testid=\"qbank-empty-approved-state\"]",
+      "file": "src/components/questionbank/EmptyApprovedBankState.tsx"
+    },
     "qbank-empty-back-review-btn": {
       "zone": "qbank.main",
       "label": "Nút quay lại Bước 3 kiểm duyệt khi chưa có câu hỏi đã duyệt",
       "type": "button",
       "selector": "[data-testid=\"qbank-empty-back-review-btn\"]",
-      "file": "src/components/QuestionBankScreen.tsx",
+      "file": "src/components/questionbank/EmptyApprovedBankState.tsx",
+      "aiCallable": false
+    },
+    "qgroup-dm-unfriended-banner": {
+      "zone": "qgroup.main",
+      "label": "Biểu ngữ thông báo hai tài khoản hiện chưa kết bạn trên hội thoại 1-1",
+      "type": "container",
+      "selector": "[data-testid=\"qgroup-dm-unfriended-banner\"]",
+      "file": "src/components/QGroupScreen.tsx"
+    },
+    "qgroup-dm-refriend-btn": {
+      "zone": "qgroup.main",
+      "label": "Nút gửi lời mời kết bạn lại trên biểu ngữ hội thoại đã hủy kết bạn",
+      "type": "button",
+      "selector": "[data-testid=\"qgroup-dm-refriend-btn\"]",
+      "file": "src/components/QGroupScreen.tsx",
       "aiCallable": false
     }
   }

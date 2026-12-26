@@ -208,7 +208,7 @@ export const CreateOrJoinGroupModal: React.FC<CreateOrJoinGroupModalProps> = ({
                       <UserPlus className="w-3.5 h-3.5 text-[#008689]" />
                       <span>Thêm thành viên vào kênh:</span>
                     </span>
-                    <span className="text-[10px] text-slate-400 font-normal">Gõ @ để gợi ý tài khoản</span>
+                    <span className="text-[10px] text-slate-400 font-normal">Nhập email hoặc tên đồng nghiệp</span>
                   </label>
                   <p className="text-[11px] text-slate-500 mt-0.5">
                     Đồng nghiệp đã kết bạn sẽ vào thẳng nhóm. Đồng nghiệp chưa kết bạn sẽ nhận được lời mời tham gia (chờ đồng ý).

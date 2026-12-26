@@ -289,7 +289,10 @@ class TestQuantaVerifierAndQGroupUpload(unittest.TestCase):
         )
 
         async def _run():
-            return await qgroups_mod.upload_qgroup_attachment(fake_file)
+            return await qgroups_mod.upload_qgroup_attachment(
+                fake_file,
+                user_info={"id": "u-gv", "email": "gv@uth.edu.vn", "role": "lecturer", "is_admin": False},
+            )
 
         with self.assertRaises(HTTPException) as ctx:
             asyncio.run(_run())

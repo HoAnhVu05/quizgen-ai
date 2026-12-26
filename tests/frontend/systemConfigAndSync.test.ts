@@ -155,7 +155,8 @@ describe('systemConfig, workspaceSync & avatarHelper', () => {
     );
     expect(getUserAvatarUrl('reg@uth.edu.vn')).toBe('https://example.com/reg.png');
 
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+    localStorage.setItem('quizgen_auth_token', 'test-jwt-token');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       new Response(
         JSON.stringify({
           avatars: {
@@ -167,6 +168,12 @@ describe('systemConfig, workspaceSync & avatarHelper', () => {
       )
     );
     await syncGlobalAvatarsFromBackend();
+    expect(fetchSpy).toHaveBeenCalledWith(
+      expect.stringContaining('/auth/users/avatars'),
+      expect.objectContaining({
+        headers: { Authorization: 'Bearer test-jwt-token' },
+      })
+    );
     expect(getUserAvatarUrl('peer1@uth.edu.vn')).toBe('https://example.com/peer1.png');
     expect(getUserAvatarUrl('bad@uth.edu.vn')).toBeNull();
   });

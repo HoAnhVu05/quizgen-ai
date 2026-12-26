@@ -22,6 +22,7 @@ import { StudyGroupSidebarItem } from './StudyGroupSidebarItem';
 import type { StudyGroupSummary, StudySortBy } from './studyGroupTypes';
 import { deduplicateDMsAndChannels, isGroupHidden, resolveChatDisplayInfo } from './chatUtils';
 import { UserAvatar } from '../common/UserAvatar';
+import type { PresenceMap } from '../../hooks/usePresenceHeartbeat';
 
 export interface ChannelSidebarProps {
   sortedGroups: QGroup[];
@@ -33,6 +34,7 @@ export interface ChannelSidebarProps {
   searchQuery: string;
   setSearchQuery: (query: string) => void;
   activeHuddleRoomIds?: Set<string>;
+  presenceMap?: PresenceMap;
   hiddenGroupIds?: Set<string>;
   onUnhideGroup?: (groupId: string) => void;
   totalInvitations: number;
@@ -90,6 +92,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
   searchQuery,
   setSearchQuery,
   activeHuddleRoomIds,
+  presenceMap,
   totalInvitations,
   friendRequests,
   sentFriendRequests,
@@ -211,6 +214,10 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
       activeHuddleRoomIds?.has(roomKey) || (group.id && activeHuddleRoomIds?.has(group.id.toLowerCase()))
     );
 
+    const info = resolveChatDisplayInfo(group, myEmail);
+    const partnerEmail = (info.partnerEmail || group.directPartnerEmail || '').trim().toLowerCase();
+    const presenceEntry = group.isDirect && partnerEmail ? presenceMap?.[partnerEmail] ?? null : null;
+
     return (
       <ConversationItem
         key={group.id}
@@ -219,6 +226,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
         myEmail={myEmail}
         isMenuOpen={menuGroupId === group.id}
         hasActiveHuddle={hasActiveHuddle}
+        presenceEntry={presenceEntry}
         onSelect={() => onSelectGroup(group.id)}
         onMenuToggle={(e) => onToggleMenu(group.id, e)}
         onViewProfile={() => onViewProfile(group)}

@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db, SessionLocal
 from ..models import DocumentDB
-from ..auth import get_current_user_id, get_optional_user_id, get_optional_user_info
+from ..auth import get_current_user_id, get_optional_user_id, get_optional_user_info, require_authenticated_user
 from ..storage_helpers import (
     QGROUP_LOCK,
     STORAGE_DIR,
@@ -210,9 +210,63 @@ def _write_upload_chunk_sync(fh: Any, chunk: bytes) -> None:
     fh.write(chunk)
 
 
+def _caller_ctx(user_info: Any) -> Tuple[str, bool]:
+    if not isinstance(user_info, dict):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Yêu cầu xác thực JWT hợp lệ.",
+        )
+    email = str(user_info.get("email") or "").strip().lower()
+    role = str(user_info.get("role") or "").strip().lower()
+    is_admin = bool(user_info.get("is_admin")) or role in ("admin", "super_admin")
+    if not email and not is_admin:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Phiên đăng nhập thiếu thông tin email.",
+        )
+    return email, is_admin
+
+
+def _is_group_member(g: Dict[str, Any], email: str) -> bool:
+    clean = str(email or "").strip().lower()
+    if not clean:
+        return False
+    if _is_direct_group(g):
+        owner = str(g.get("ownerEmail") or "").strip().lower()
+        partner = str(g.get("directPartnerEmail") or "").strip().lower()
+        pair = set(_normalize_members([], owner, partner))
+        if len(pair) < 2:
+            pair = set(_normalize_members(g.get("members"), owner, partner)[:2])
+        return clean in pair
+    allowed = set(_normalize_members(g.get("members"), g.get("ownerEmail")))
+    return clean in allowed
+
+
+def _is_group_owner(g: Dict[str, Any], email: str) -> bool:
+    clean = str(email or "").strip().lower()
+    return bool(clean) and clean == str(g.get("ownerEmail") or "").strip().lower()
+
+
+def _safe_group_preview(g: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "id": g.get("id"),
+        "code": g.get("code") or g.get("id"),
+        "name": g.get("name") or "Nhóm Q-Group",
+        "description": g.get("description") or "",
+        "department": g.get("department") or "",
+        "ownerName": g.get("ownerName") or "Trưởng nhóm",
+        "memberCount": g.get("memberCount") or len(g.get("members") or []),
+        "joinPolicy": g.get("joinPolicy") or "open",
+    }
+
+
 @router.post("/documents/qgroups/upload-attachment")
 @router.post("/qgroups/upload-attachment")
-async def upload_qgroup_attachment(file: UploadFile = File(...)):
+async def upload_qgroup_attachment(
+    file: UploadFile = File(...),
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
+):
+    _caller_ctx(user_info)
     orig_name = file.filename or "file"
     safe_base = "".join(c if (c.isalnum() or c in "._-") else "_" for c in orig_name)
     safe_base = re.sub(r'_+', '_', safe_base).strip('._')
@@ -438,14 +492,15 @@ def get_qgroups(
     limit: Optional[int] = Query(None, ge=1, le=200, description="Giới hạn số nhóm trả về"),
     include_messages: bool = Query(True, description="Có trả kèm lịch sử tin nhắn hay chỉ metadata nhóm"),
     request: Request = None,
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
 ):
+    caller_email, is_admin = _caller_ctx(user_info)
+    caller_role = str(user_info.get("role") or "").strip().lower()
     groups = load_server_qgroups()
-    user_email = email
-    caller_role = ""
-    if request:
-        if not user_email:
-            user_email = request.headers.get("x-user-email")
-        caller_role = str(request.headers.get("x-user-role") or "").strip().lower()
+    if is_admin:
+        user_email = (email or "").strip().lower() or None
+    else:
+        user_email = caller_email
     filtered = groups
     if user_email:
         clean = user_email.strip().lower()
@@ -463,8 +518,7 @@ def get_qgroups(
                 and clean not in [str(m).strip().lower() for m in g.get("members", [])]
             )
         ]
-    elif caller_role not in ("admin", "super_admin"):
-        # Không trả toàn bộ nhóm Q-Group lạ nếu caller không xác định được email thành viên
+    elif not is_admin:
         filtered = []
 
     kw = query.strip().lower() if isinstance(query, str) else ""
@@ -519,10 +573,10 @@ def get_qgroups(
 @router.post("/documents/qgroups")
 async def save_qgroups_endpoint(
     payload_in: Union[QGroupUpsertRequest, List[QGroupUpsertRequest]],
-    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
 ):
+    actor_email, is_admin = _caller_ctx(user_info)
     payload: Any = await coerce_router_payload(payload_in)
-    actor_email = (x_user_email if isinstance(x_user_email, str) else "").strip().lower()
     with QGROUP_LOCK:
         current = load_server_qgroups()
         current_by_id = {str(g.get("id") or "").strip(): i for i, g in enumerate(current) if g.get("id")}
@@ -533,7 +587,7 @@ async def save_qgroups_endpoint(
             if not _is_direct_group(g) and str(g.get("code") or "").strip()
         }
 
-        def _upsert_one(item: Dict[str, Any]) -> Dict[str, Any]:
+        def _upsert_one(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             gid = str(item.get("id") or "").strip()
             gcode = str(item.get("code") or "").strip().upper()
             item_is_direct = _is_direct_group(item)
@@ -549,16 +603,43 @@ async def save_qgroups_endpoint(
                 if cand_idx is not None and not _is_direct_group(current[cand_idx]):
                     match_idx = cand_idx
             if match_idx is not None:
-                merged = _merge_group_non_destructive(current[match_idx], item)
+                existing_g = current[match_idx]
+                if not is_admin and not _is_group_member(existing_g, actor_email):
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="Bạn không phải thành viên của nhóm này.",
+                    )
+                safe_item = dict(item)
+                if not is_admin and not _is_group_owner(existing_g, actor_email):
+                    # Non-owner member sync cannot overwrite ownership/policy/members
+                    for restricted_k in ("ownerEmail", "joinPolicy", "isLocked", "members", "memberCount"):
+                        safe_item.pop(restricted_k, None)
+                merged = _merge_group_non_destructive(existing_g, safe_item)
                 current[match_idx] = merged
                 return merged
             else:
-                owner = str(item.get("ownerEmail") or actor_email or "").strip().lower()
                 item_copy = dict(item)
+                if item_is_direct:
+                    dm_participants = set(_normalize_members(
+                        item_copy.get("members"),
+                        item_copy.get("ownerEmail"),
+                        item_copy.get("directPartnerEmail"),
+                    ))
+                    if not is_admin and actor_email not in dm_participants:
+                        raise HTTPException(
+                            status_code=status.HTTP_403_FORBIDDEN,
+                            detail="Không thể tạo hội thoại 1-1 thay cho tài khoản khác.",
+                        )
+                    owner = str(item_copy.get("ownerEmail") or actor_email).strip().lower()
+                else:
+                    owner = (
+                        str(item_copy.get("ownerEmail") or actor_email).strip().lower()
+                        if is_admin
+                        else actor_email
+                    )
+                item_copy["ownerEmail"] = owner
                 if not item_copy.get("name") and item_copy.get("groupName"):
                     item_copy["name"] = str(item_copy.get("groupName") or "").strip()
-                if owner and not item_copy.get("ownerEmail"):
-                    item_copy["ownerEmail"] = owner
                 raw_mems = item_copy.get("members")
                 if isinstance(raw_mems, str):
                     item_copy["members"] = [m.strip().lower() for m in raw_mems.split(",") if m.strip()]
@@ -593,42 +674,49 @@ async def save_qgroups_endpoint(
 
         if isinstance(payload, list):
             touched_targets: set[str] = set()
+            touched_groups: List[Dict[str, Any]] = []
             for g in payload:
                 if isinstance(g, dict):
                     saved_g = _upsert_one(g)
-                    touched_targets.update(collect_group_target_emails(saved_g))
+                    if saved_g is not None:
+                        touched_groups.append(saved_g)
+                        touched_targets.update(collect_group_target_emails(saved_g))
             save_server_qgroups(
                 current,
                 event_type="qgroup.updated",
                 target_emails=sorted(touched_targets) if touched_targets else None,
                 emit_event=bool(touched_targets),
             )
-            return {"status": "success", "count": len(current), "data": current}
+            return {"status": "success", "count": len(touched_groups), "data": touched_groups}
         elif isinstance(payload, dict):
             if "groups" in payload and isinstance(payload["groups"], list):
                 touched_targets = set()
+                touched_groups = []
                 for g in payload["groups"]:
                     if isinstance(g, dict):
                         saved_g = _upsert_one(g)
-                        touched_targets.update(collect_group_target_emails(saved_g))
+                        if saved_g is not None:
+                            touched_groups.append(saved_g)
+                            touched_targets.update(collect_group_target_emails(saved_g))
                 save_server_qgroups(
                     current,
                     event_type="qgroup.updated",
                     target_emails=sorted(touched_targets) if touched_targets else None,
                     emit_event=bool(touched_targets),
                 )
-                return {"status": "success", "count": len(current), "data": current}
+                return {"status": "success", "count": len(touched_groups), "data": touched_groups}
             else:
                 saved_g = _upsert_one(payload)
-                targets = collect_group_target_emails(saved_g)
-                save_server_qgroups(
-                    current,
-                    event_type="qgroup.updated",
-                    event_payload={"groupId": saved_g.get("id") or saved_g.get("code")},
-                    target_emails=targets or None,
-                    actor_email=saved_g.get("ownerEmail"),
-                )
-                return {"status": "success", "id": saved_g.get("id"), "group": saved_g, "data": current}
+                if saved_g is not None:
+                    targets = collect_group_target_emails(saved_g)
+                    save_server_qgroups(
+                        current,
+                        event_type="qgroup.updated",
+                        event_payload={"groupId": saved_g.get("id") or saved_g.get("code")},
+                        target_emails=targets or None,
+                        actor_email=saved_g.get("ownerEmail"),
+                    )
+                    return {"status": "success", "id": saved_g.get("id"), "group": saved_g, "data": [saved_g]}
     return {"status": "error", "message": "Invalid payload format"}
 
 @router.post(
@@ -640,11 +728,26 @@ async def save_qgroups_endpoint(
 async def add_qgroup_message(
     group_id: str,
     payload_in: QGroupMessageCreateRequest,
-    x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
 ):
+    caller_email, is_admin = _caller_ctx(user_info)
     msg = await coerce_router_payload(payload_in)
     msg_id = str(msg.get("id") or "").strip()
-    
+
+    req_sender = str(msg.get("senderEmail") or "").strip().lower()
+    req_is_sys = bool(msg.get("isSystem"))
+    if not is_admin:
+        if req_is_sys or req_sender == "system":
+            raise HTTPException(status_code=403, detail="Không được giả mạo tin nhắn hệ thống.")
+        if req_sender and req_sender != caller_email:
+            raise HTTPException(status_code=403, detail="Không thể gửi tin nhắn thay cho tài khoản khác.")
+        msg["senderEmail"] = caller_email
+        msg["isSystem"] = False
+        msg["senderRole"] = str(user_info.get("role") or "lecturer")
+    else:
+        if not req_sender:
+            msg["senderEmail"] = caller_email
+
     # Bổ sung senderAvatarUrl tự động từ hệ thống nếu chưa có
     if not msg.get("senderAvatarUrl") and msg.get("senderEmail"):
         avatar_map = get_system_avatar_map()
@@ -657,26 +760,16 @@ async def add_qgroup_message(
         now_ms = int(time.time() * 1000)
         g = _find_group(groups, group_id, allow_code_fallback=False)
         if g:
-            header_role = x_user_role if isinstance(x_user_role, str) else (getattr(payload_in, "headers", None) or {}).get("x-user-role")
-            is_admin = str(msg.get("senderRole") or header_role or "").strip().upper() == "ADMIN"
             if g.get("isLocked") and not is_admin:
                 raise HTTPException(status_code=403, detail="Nhóm này đang bị Quản trị viên tạm khóa nhắn tin.")
             s_em = str(msg.get("senderEmail") or "").strip().lower()
             is_sys = bool(msg.get("isSystem"))
-            if s_em == "system" and not is_sys:
-                raise HTTPException(status_code=403, detail="Không được giả mạo tin nhắn hệ thống.")
-            if not (is_sys and s_em == "system"):
+            if not (is_admin and is_sys and s_em == "system"):
                 if _is_direct_group(g):
-                    owner_em = str(g.get("ownerEmail") or "").strip().lower()
-                    partner_em = str(g.get("directPartnerEmail") or "").strip().lower()
-                    dm_pair = set(_normalize_members([], owner_em, partner_em))
-                    if len(dm_pair) < 2:
-                        dm_pair = set(_normalize_members(g.get("members"), owner_em, partner_em)[:2])
-                    if not s_em or s_em not in dm_pair:
+                    if not is_admin and not _is_group_member(g, s_em):
                         raise HTTPException(status_code=403, detail="Chỉ 2 người trong cuộc trò chuyện 1-1 mới được phép gửi tin nhắn.")
                 else:
-                    allowed_members = set(_normalize_members(g.get("members"), g.get("ownerEmail")))
-                    if not is_admin and (not s_em or s_em not in allowed_members):
+                    if not is_admin and not _is_group_member(g, s_em):
                         raise HTTPException(status_code=403, detail="Bạn không phải thành viên của nhóm này.")
             if "messages" not in g or not isinstance(g["messages"], list):
                 g["messages"] = []
@@ -705,24 +798,29 @@ async def add_qgroup_message(
 
 @router.post("/qgroups/{group_id}/read")
 @router.post("/documents/qgroups/{group_id}/read")
-async def mark_qgroup_read(group_id: str, request: Request):
-    payload = await request.json()
-    user_email = str(payload.get("userEmail") or "").strip().lower()
-    if not user_email:
-        return {"status": "error", "message": "userEmail is required"}
+async def mark_qgroup_read(
+    group_id: str,
+    request: Request,
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
+):
+    caller_email, is_admin = _caller_ctx(user_info)
+    user_email = caller_email
     with QGROUP_LOCK:
         groups = load_server_qgroups()
         changed = False
         target_group = _find_group(groups, group_id)
-        if target_group:
-            for m in target_group.get("messages", []):
-                read_by = m.get("readBy", [])
-                if not isinstance(read_by, list):
-                    read_by = []
-                if user_email not in [str(r).strip().lower() for r in read_by]:
-                    read_by.append(user_email)
-                    m["readBy"] = read_by
-                    changed = True
+        if not target_group:
+            raise HTTPException(status_code=404, detail="Không tìm thấy nhóm hoặc cuộc trò chuyện")
+        if not is_admin and not _is_group_member(target_group, user_email):
+            raise HTTPException(status_code=403, detail="Bạn không phải thành viên của nhóm này.")
+        for m in target_group.get("messages", []):
+            read_by = m.get("readBy", [])
+            if not isinstance(read_by, list):
+                read_by = []
+            if user_email not in [str(r).strip().lower() for r in read_by]:
+                read_by.append(user_email)
+                m["readBy"] = read_by
+                changed = True
         if changed and target_group:
             save_server_qgroups(
                 groups,
@@ -735,13 +833,23 @@ async def mark_qgroup_read(group_id: str, request: Request):
 
 @router.delete("/qgroups/{group_id}")
 @router.delete("/documents/qgroups/{group_id}")
-def delete_qgroup_endpoint(group_id: str):
+def delete_qgroup_endpoint(
+    group_id: str,
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
+):
     """Xóa bỏ hoàn toàn một nhóm chat hoặc cuộc trò chuyện trực tiếp 1-1"""
+    caller_email, is_admin = _caller_ctx(user_info)
     with QGROUP_LOCK:
         groups = load_server_qgroups()
         target = _find_group(groups, group_id)
         if not target:
             return {"status": "success", "message": f"Nhóm {group_id} không tồn tại", "remaining": len(groups)}
+        if _is_direct_group(target):
+            if not is_admin and not _is_group_member(target, caller_email):
+                raise HTTPException(status_code=403, detail="Bạn không có quyền xóa cuộc trò chuyện này.")
+        else:
+            if not is_admin and not _is_group_owner(target, caller_email):
+                raise HTTPException(status_code=403, detail="Chỉ Trưởng nhóm mới có quyền xóa nhóm.")
         target_id = str(target.get("id") or "").strip()
         cleaned = [g for g in groups if str(g.get("id") or "").strip() != target_id]
         save_server_qgroups(
@@ -754,19 +862,29 @@ def delete_qgroup_endpoint(group_id: str):
 
 @router.post("/qgroups/{group_id}/messages/{message_id}/reaction")
 @router.post("/documents/qgroups/{group_id}/messages/{message_id}/reaction")
-async def toggle_message_reaction_endpoint(group_id: str, message_id: str, request: Request):
+async def toggle_message_reaction_endpoint(
+    group_id: str,
+    message_id: str,
+    request: Request,
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
+):
     """Đồng bộ thả/hủy cảm xúc tin nhắn vĩnh viễn vào CSDL máy chủ"""
+    caller_email, is_admin = _caller_ctx(user_info)
     payload = await request.json()
     emoji = str(payload.get("emoji") or "").strip()
-    user_email = str(payload.get("userEmail") or "").strip().lower()
+    user_email = caller_email
     if not emoji or not user_email:
-        return {"status": "error", "message": "emoji and userEmail are required"}
+        raise HTTPException(status_code=400, detail="emoji is required")
 
     with QGROUP_LOCK:
         groups = load_server_qgroups()
         changed = False
         updated_reactions = {}
         target = _find_group(groups, group_id)
+        if not target:
+            raise HTTPException(status_code=404, detail="Không tìm thấy nhóm")
+        if not is_admin and not _is_group_member(target, caller_email):
+            raise HTTPException(status_code=403, detail="Bạn không phải thành viên của nhóm này.")
         if target:
             for m in target.get("messages", []):
                 if str(m.get("id")) == str(message_id):
@@ -803,18 +921,30 @@ async def toggle_message_reaction_endpoint(group_id: str, message_id: str, reque
 
 @router.post("/qgroups/{group_id}/messages/{message_id}/recall")
 @router.post("/documents/qgroups/{group_id}/messages/{message_id}/recall")
-async def recall_message_endpoint(group_id: str, message_id: str):
+async def recall_message_endpoint(
+    group_id: str,
+    message_id: str,
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
+):
     """Thu hồi tin nhắn với mọi người trên máy chủ (gỡ sạch cả văn bản lẫn tệp đính kèm)."""
+    caller_email, is_admin = _caller_ctx(user_info)
     import re as _re
     base_msg_id = _re.sub(r"-att-\d+$", "", str(message_id or ""))
     with QGROUP_LOCK:
         groups = load_server_qgroups()
         changed = False
         target = _find_group(groups, group_id)
+        if not target:
+            raise HTTPException(status_code=404, detail="Không tìm thấy nhóm")
+        if not is_admin and not _is_group_member(target, caller_email):
+            raise HTTPException(status_code=403, detail="Bạn không phải thành viên của nhóm này.")
         if target:
             for m in target.get("messages", []):
                 cur_id = str(m.get("id") or "")
                 if cur_id == str(message_id) or (base_msg_id and cur_id == base_msg_id):
+                    msg_sender = str(m.get("senderEmail") or "").strip().lower()
+                    if not is_admin and caller_email != msg_sender and not _is_group_owner(target, caller_email):
+                        raise HTTPException(status_code=403, detail="Chỉ người gửi hoặc Trưởng nhóm mới được thu hồi tin nhắn.")
                     m["isRecalled"] = True
                     m["text"] = "Tin nhắn đã được thu hồi"
                     m["attachment"] = None
@@ -842,26 +972,21 @@ async def recall_message_endpoint(group_id: str, message_id: str):
 @router.delete("/documents/qgroups/{group_id}/messages")
 def clear_qgroup_messages_endpoint(
     group_id: str,
-    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
-    x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
 ):
     """Xóa toàn bộ tin nhắn trong cuộc trò chuyện Q-Group mà vẫn giữ lại kênh/bạn bè."""
-    actor = (x_user_email or "").strip().lower()
-    is_admin = (x_user_role or "").strip().upper() == "ADMIN"
+    actor, is_admin = _caller_ctx(user_info)
     with QGROUP_LOCK:
         groups = load_server_qgroups()
         target = _find_group(groups, group_id)
         if not target:
             raise HTTPException(status_code=404, detail="Không tìm thấy nhóm hoặc cuộc trò chuyện")
-        allowed = set(
-            _normalize_members(
-                target.get("members"),
-                target.get("ownerEmail"),
-                target.get("directPartnerEmail") if _is_direct_group(target) else None,
-            )
-        )
-        if not is_admin and actor and allowed and actor not in allowed:
-            raise HTTPException(status_code=403, detail="Bạn không có quyền xóa tin nhắn cuộc trò chuyện này.")
+        if _is_direct_group(target):
+            if not is_admin and not _is_group_member(target, actor):
+                raise HTTPException(status_code=403, detail="Bạn không có quyền xóa tin nhắn cuộc trò chuyện này.")
+        else:
+            if not is_admin and not _is_group_owner(target, actor):
+                raise HTTPException(status_code=403, detail="Chỉ Trưởng nhóm mới có quyền xóa toàn bộ tin nhắn nhóm.")
         cleared_count = len(target.get("messages") or [])
         target["messages"] = []
         target["updatedAt"] = int(time.time() * 1000)
@@ -882,16 +1007,28 @@ def clear_qgroup_messages_endpoint(
 
 @router.delete("/qgroups/{group_id}/messages/{message_id}")
 @router.delete("/documents/qgroups/{group_id}/messages/{message_id}")
-def delete_message_endpoint(group_id: str, message_id: str):
+def delete_message_endpoint(
+    group_id: str,
+    message_id: str,
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
+):
     """Xóa tin nhắn vĩnh viễn khỏi máy chủ"""
+    caller_email, is_admin = _caller_ctx(user_info)
     with QGROUP_LOCK:
         groups = load_server_qgroups()
         changed = False
         target = _find_group(groups, group_id)
+        if not target:
+            raise HTTPException(status_code=404, detail="Không tìm thấy nhóm")
+        if not is_admin and not _is_group_member(target, caller_email):
+            raise HTTPException(status_code=403, detail="Bạn không phải thành viên của nhóm này.")
         if target:
-            before = len(target.get("messages", []))
-            target["messages"] = [m for m in target.get("messages", []) if str(m.get("id")) != str(message_id)]
-            if len(target["messages"]) != before:
+            target_msg = next((m for m in target.get("messages", []) if str(m.get("id")) == str(message_id)), None)
+            if target_msg is not None:
+                msg_sender = str(target_msg.get("senderEmail") or "").strip().lower()
+                if not is_admin and caller_email != msg_sender and not _is_group_owner(target, caller_email):
+                    raise HTTPException(status_code=403, detail="Chỉ người gửi hoặc Trưởng nhóm mới được xóa tin nhắn.")
+                target["messages"] = [m for m in target.get("messages", []) if str(m.get("id")) != str(message_id)]
                 changed = True
         if changed and target:
             save_server_qgroups(
@@ -905,8 +1042,14 @@ def delete_message_endpoint(group_id: str, message_id: str):
 
 @router.patch("/qgroups/{group_id}/messages/{message_id}")
 @router.patch("/documents/qgroups/{group_id}/messages/{message_id}")
-async def edit_message_endpoint(group_id: str, message_id: str, request: Request):
+async def edit_message_endpoint(
+    group_id: str,
+    message_id: str,
+    request: Request,
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
+):
     """Cập nhật nội dung hoặc danh sách tệp đính kèm tin nhắn vào CSDL máy chủ"""
+    caller_email, is_admin = _caller_ctx(user_info)
     payload = await request.json()
     new_text = payload.get("text")
     attachments = payload.get("attachments")
@@ -914,9 +1057,16 @@ async def edit_message_endpoint(group_id: str, message_id: str, request: Request
         groups = load_server_qgroups()
         changed = False
         target = _find_group(groups, group_id)
+        if not target:
+            raise HTTPException(status_code=404, detail="Không tìm thấy nhóm")
+        if not is_admin and not _is_group_member(target, caller_email):
+            raise HTTPException(status_code=403, detail="Bạn không phải thành viên của nhóm này.")
         if target:
             for m in target.get("messages", []):
                 if str(m.get("id")) == str(message_id):
+                    msg_sender = str(m.get("senderEmail") or "").strip().lower()
+                    if not is_admin and caller_email != msg_sender:
+                        raise HTTPException(status_code=403, detail="Chỉ người gửi mới được chỉnh sửa tin nhắn.")
                     if new_text is not None:
                         m["text"] = str(new_text).strip()
                         m["isEdited"] = True
@@ -941,8 +1091,14 @@ async def edit_message_endpoint(group_id: str, message_id: str, request: Request
     description="Ghim hoặc bỏ ghim một tin nhắn quan trọng trong nhóm Q-Group.",
 )
 @router.post("/documents/qgroups/{group_id}/messages/{message_id}/pin")
-async def pin_message_endpoint(group_id: str, message_id: str, request: Request):
+async def pin_message_endpoint(
+    group_id: str,
+    message_id: str,
+    request: Request,
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
+):
     """Ghim hoặc bỏ ghim tin nhắn trên máy chủ (hỗ trợ pinned: bool tường minh hoặc fallback toggle)."""
+    caller_email, is_admin = _caller_ctx(user_info)
     explicit_pinned: Optional[bool] = None
     try:
         raw_body = await request.body()
@@ -957,6 +1113,10 @@ async def pin_message_endpoint(group_id: str, message_id: str, request: Request)
         changed = False
         is_pinned = False
         target = _find_group(groups, group_id)
+        if not target:
+            raise HTTPException(status_code=404, detail="Không tìm thấy nhóm")
+        if not is_admin and not _is_group_member(target, caller_email):
+            raise HTTPException(status_code=403, detail="Bạn không phải thành viên của nhóm này.")
         if target:
             for m in target.get("messages", []):
                 if str(m.get("id")) == str(message_id):
@@ -987,7 +1147,7 @@ def preview_qgroup_invite(code_or_id: str):
     if not key:
         raise HTTPException(status_code=404, detail="Không tìm thấy nhóm tương ứng với mã phòng.")
     target = next(
-        (g for g in groups if str(g.get("code", "")).strip().upper() == key),
+        (g for g in groups if not _is_direct_group(g) and str(g.get("code", "")).strip().upper() == key),
         None,
     )
     if not target:
@@ -995,24 +1155,21 @@ def preview_qgroup_invite(code_or_id: str):
     return {
         "status": "success",
         "kind": "qgroup",
-        "group": {
-            "id": target.get("id"),
-            "code": target.get("code") or target.get("id"),
-            "name": target.get("name") or "Nhóm Q-Group",
-            "description": target.get("description") or "",
-            "department": target.get("department") or "",
-            "ownerName": target.get("ownerName") or "Trưởng nhóm",
-            "memberCount": target.get("memberCount") or len(target.get("members") or []),
-            "joinPolicy": target.get("joinPolicy") or "open",
-        },
+        "group": _safe_group_preview(target),
     }
 
 
 @router.post("/qgroups/{group_id}/join-by-code")
 @router.post("/documents/qgroups/{group_id}/join-by-code")
-async def join_qgroup_by_code(group_id: str, request: Request):
+async def join_qgroup_by_code(
+    group_id: str,
+    request: Request,
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
+):
+    caller_email, is_admin = _caller_ctx(user_info)
     payload = await request.json()
-    user_email = (payload.get("userEmail") or "").strip().lower()
+    req_email = (payload.get("userEmail") or "").strip().lower()
+    user_email = req_email if (is_admin and req_email) else caller_email
     user_name = payload.get("userName") or "Giảng viên"
     user_title = payload.get("userTitle") or "ThS."
     if not user_email:
@@ -1021,7 +1178,7 @@ async def join_qgroup_by_code(group_id: str, request: Request):
     with QGROUP_LOCK:
         groups = load_server_qgroups()
         target = _find_group(groups, group_id, allow_code_fallback=True)
-        if not target:
+        if not target or _is_direct_group(target):
             raise HTTPException(status_code=404, detail="Không tìm thấy nhóm tương ứng")
 
         members = _normalize_members(target.get("members"), target.get("ownerEmail"))
@@ -1037,7 +1194,7 @@ async def join_qgroup_by_code(group_id: str, request: Request):
             return {
                 "status": "invite_only",
                 "message": "Nhóm này đang đặt chế độ Riêng tư (Chỉ tham gia khi được Trưởng nhóm mời trực tiếp).",
-                "group": target
+                "group": _safe_group_preview(target),
             }
 
         if policy == "approval_required":
@@ -1046,7 +1203,7 @@ async def join_qgroup_by_code(group_id: str, request: Request):
                 return {
                     "status": "pending_exists",
                     "message": "Bạn đã gửi yêu cầu tham gia trước đó. Vui lòng chờ Trưởng nhóm phê duyệt.",
-                    "group": target
+                    "group": _safe_group_preview(target),
                 }
             req_id = f"req-{now_ms}"
             req_item = {
@@ -1086,7 +1243,7 @@ async def join_qgroup_by_code(group_id: str, request: Request):
             return {
                 "status": "pending_approval",
                 "message": f"Đã gửi yêu cầu tham gia tới Trưởng nhóm {target.get('ownerName', '')}! Vui lòng chờ phê duyệt.",
-                "group": target
+                "group": _safe_group_preview(target),
             }
 
         # Policy == 'open'
@@ -1120,7 +1277,12 @@ async def join_qgroup_by_code(group_id: str, request: Request):
 
 @router.post("/qgroups/{group_id}/respond-join-request")
 @router.post("/documents/qgroups/{group_id}/respond-join-request")
-async def respond_join_request(group_id: str, request: Request):
+async def respond_join_request(
+    group_id: str,
+    request: Request,
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
+):
+    caller_email, is_admin = _caller_ctx(user_info)
     payload = await request.json()
     req_id = payload.get("requestId")
     target_email = (payload.get("targetEmail") or "").strip().lower()
@@ -1132,6 +1294,8 @@ async def respond_join_request(group_id: str, request: Request):
         target = _find_group(groups, group_id)
         if not target:
             raise HTTPException(status_code=404, detail="Không tìm thấy nhóm")
+        if not is_admin and not _is_group_owner(target, caller_email):
+            raise HTTPException(status_code=403, detail="Chỉ Trưởng nhóm mới có quyền phê duyệt yêu cầu tham gia.")
 
         reqs = target.get("pendingRequests", [])
         matched_req = next(
@@ -1187,7 +1351,12 @@ async def respond_join_request(group_id: str, request: Request):
     description="Thêm thành viên đồng nghiệp mới vào nhóm Q-Group.",
 )
 @router.post("/documents/qgroups/{group_id}/members")
-async def add_qgroup_member(group_id: str, payload_in: QGroupMemberAddRequest):
+async def add_qgroup_member(
+    group_id: str,
+    payload_in: QGroupMemberAddRequest,
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
+):
+    caller_email, is_admin = _caller_ctx(user_info)
     payload = await coerce_router_payload(payload_in)
     new_email = (payload.get("email") or payload.get("userEmail") or payload.get("targetEmail") or "").strip().lower()
     member_name = payload.get("name") or payload.get("userName") or payload.get("fullName") or new_email
@@ -1199,11 +1368,14 @@ async def add_qgroup_member(group_id: str, payload_in: QGroupMemberAddRequest):
         target = _find_group(groups, group_id)
         if not target and client_group and isinstance(client_group, dict):
             target = {k: v for k, v in client_group.items() if k != "messages"}
+            target["ownerEmail"] = caller_email if not is_admin else str(target.get("ownerEmail") or caller_email).strip().lower()
             target["messages"] = []
             groups.insert(0, target)
 
         if not target:
             raise HTTPException(status_code=404, detail="Không tìm thấy nhóm")
+        if not is_admin and not _is_group_member(target, caller_email):
+            raise HTTPException(status_code=403, detail="Chỉ thành viên hoặc Trưởng nhóm mới có thể thêm thành viên.")
 
         members = _normalize_members(target.get("members"), target.get("ownerEmail"))
         if new_email and new_email not in members:
@@ -1238,34 +1410,42 @@ async def add_qgroup_member(group_id: str, payload_in: QGroupMemberAddRequest):
     description="Cập nhật thông tin hoặc danh sách thành viên/ghim của nhóm Q-Group.",
 )
 @router.patch("/documents/qgroups/{group_id}")
-async def patch_qgroup(group_id: str, payload_in: QGroupPatchRequest, request: Request):
+async def patch_qgroup(
+    group_id: str,
+    payload_in: QGroupPatchRequest,
+    request: Request,
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
+):
+    actor_email, is_admin = _caller_ctx(user_info)
     payload = await coerce_router_payload(payload_in)
-    actor_email = (request.headers.get("X-User-Email") or request.headers.get("x-user-email") or "").strip().lower()
     with QGROUP_LOCK:
         groups = load_server_qgroups()
         target = _find_group(groups, group_id)
         if not target and payload.get("group") and isinstance(payload.get("group"), dict):
             target = {k: v for k, v in payload.get("group").items() if k != "messages"}
+            target["ownerEmail"] = actor_email if not is_admin else str(target.get("ownerEmail") or actor_email).strip().lower()
             target["messages"] = []
             groups.insert(0, target)
 
         if not target:
             raise HTTPException(status_code=404, detail="Không tìm thấy nhóm")
+        if not is_admin and not _is_group_member(target, actor_email):
+            raise HTTPException(status_code=403, detail="Bạn không phải thành viên của nhóm này.")
+        owner_fields = ("members", "memberCount", "name", "description", "department", "joinPolicy", "pinnedBy", "mutedBy")
+        if any(k in payload for k in owner_fields) and not is_admin and not _is_group_owner(target, actor_email):
+            raise HTTPException(status_code=403, detail="Chỉ Trưởng nhóm mới có quyền chỉnh sửa cấu hình nhóm.")
 
         for key, value in payload.items():
             if key in ("members", "memberCount", "name", "description", "department", "joinPolicy"):
                 target[key] = value
             elif key in ("muted", "pinned"):
-                if actor_email:
-                    field_list = "mutedBy" if key == "muted" else "pinnedBy"
-                    cur_list = _normalize_members(target.get(field_list) or [])
-                    if bool(value) and actor_email not in cur_list:
-                        cur_list.append(actor_email)
-                    elif not bool(value):
-                        cur_list = [e for e in cur_list if e != actor_email]
-                    target[field_list] = cur_list
-                else:
-                    target[key] = value
+                field_list = "mutedBy" if key == "muted" else "pinnedBy"
+                cur_list = _normalize_members(target.get(field_list) or [])
+                if bool(value) and actor_email not in cur_list:
+                    cur_list.append(actor_email)
+                elif not bool(value):
+                    cur_list = [e for e in cur_list if e != actor_email]
+                target[field_list] = cur_list
             elif key in ("pinnedBy", "mutedBy") and isinstance(value, list):
                 target[key] = _normalize_members(value)
 
@@ -1281,7 +1461,12 @@ async def patch_qgroup(group_id: str, payload_in: QGroupPatchRequest, request: R
 
 @router.post("/qgroups/{group_id}/kick-member")
 @router.post("/documents/qgroups/{group_id}/kick-member")
-async def kick_qgroup_member(group_id: str, request: Request):
+async def kick_qgroup_member(
+    group_id: str,
+    request: Request,
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
+):
+    caller_email, is_admin = _caller_ctx(user_info)
     payload = await request.json()
     target_email = (payload.get("targetEmail") or "").strip().lower()
     target_name = payload.get("targetName") or target_email
@@ -1292,6 +1477,8 @@ async def kick_qgroup_member(group_id: str, request: Request):
         target = _find_group(groups, group_id)
         if not target:
             raise HTTPException(status_code=404, detail="Không tìm thấy nhóm")
+        if not is_admin and not _is_group_owner(target, caller_email):
+            raise HTTPException(status_code=403, detail="Chỉ Trưởng nhóm mới có quyền loại thành viên.")
 
         owner = (target.get("ownerEmail") or "").strip().lower()
         if target_email == owner:
@@ -1327,10 +1514,14 @@ async def kick_qgroup_member(group_id: str, request: Request):
 
 @router.post("/qgroups/{group_id}/transfer-owner")
 @router.post("/documents/qgroups/{group_id}/transfer-owner")
-async def transfer_qgroup_owner(group_id: str, request: Request):
+async def transfer_qgroup_owner(
+    group_id: str,
+    request: Request,
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
+):
     """Chuyển giao quyền Trưởng nhóm cho thành viên khác (kèm tùy chọn rời nhóm)"""
+    caller_email, is_admin = _caller_ctx(user_info)
     payload = await request.json()
-    current_owner_email = (payload.get("currentOwnerEmail") or "").strip().lower()
     new_owner_email = (payload.get("newOwnerEmail") or "").strip().lower()
     new_owner_name = payload.get("newOwnerName") or new_owner_email
     current_owner_name = payload.get("currentOwnerName") or "Trưởng nhóm"
@@ -1342,8 +1533,10 @@ async def transfer_qgroup_owner(group_id: str, request: Request):
         if not target:
             raise HTTPException(status_code=404, detail="Không tìm thấy nhóm")
 
-        if target.get("ownerEmail", "").strip().lower() != current_owner_email:
+        actual_owner = str(target.get("ownerEmail") or "").strip().lower()
+        if not is_admin and actual_owner != caller_email:
             raise HTTPException(status_code=403, detail="Chỉ Trưởng nhóm hiện tại mới có quyền nhượng quyền")
+        current_owner_email = actual_owner
 
         target["ownerEmail"] = new_owner_email
         target["ownerName"] = new_owner_name
@@ -1395,10 +1588,11 @@ async def transfer_qgroup_owner(group_id: str, request: Request):
 async def disband_qgroup(
     group_id: str,
     payload_in: Optional[QGroupDisbandRequest] = Body(default=None),
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
 ):
     """Giải tán nhóm hoàn toàn (chỉ Trưởng nhóm mới có quyền)"""
-    payload = await coerce_router_payload(payload_in)
-    owner_email = (payload.get("ownerEmail") or "").strip().lower()
+    caller_email, is_admin = _caller_ctx(user_info)
+    owner_email = caller_email
 
     with QGROUP_LOCK:
         groups = load_server_qgroups()
@@ -1406,7 +1600,7 @@ async def disband_qgroup(
         if not target:
             raise HTTPException(status_code=404, detail="Không tìm thấy nhóm")
 
-        if target.get("ownerEmail", "").strip().lower() != owner_email:
+        if not is_admin and target.get("ownerEmail", "").strip().lower() != caller_email:
             raise HTTPException(status_code=403, detail="Chỉ Trưởng nhóm mới có quyền giải tán nhóm")
 
         target_id = str(target.get("id") or "").strip()
@@ -1429,9 +1623,11 @@ async def disband_qgroup(
 async def leave_qgroup(
     group_id: str,
     payload_in: Optional[QGroupLeaveRequest] = Body(default=None),
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
 ):
+    caller_email, is_admin = _caller_ctx(user_info)
     payload = await coerce_router_payload(payload_in)
-    user_email = (payload.get("userEmail") or "").strip().lower()
+    user_email = caller_email
     user_name = payload.get("userName") or user_email
 
     with QGROUP_LOCK:
@@ -1439,8 +1635,21 @@ async def leave_qgroup(
         target = _find_group(groups, group_id)
         if not target:
             raise HTTPException(status_code=404, detail="Không tìm thấy nhóm")
+        if not is_admin and not _is_group_member(target, user_email):
+            raise HTTPException(status_code=403, detail="Bạn không phải thành viên của nhóm này.")
 
-        members = target.get("members", [])
+        members = _normalize_members(target.get("members"), target.get("ownerEmail"))
+        if not _is_direct_group(target) and _is_group_owner(target, user_email):
+            if len(members) <= 1:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Bạn là Trưởng nhóm duy nhất trong nhóm. Vui lòng giải tán nhóm thay vì rời nhóm.",
+                )
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Trưởng nhóm không thể rời nhóm khi chưa chuyển quyền Trưởng nhóm cho thành viên khác hoặc giải tán nhóm.",
+            )
+
         new_members = [m for m in members if str(m).strip().lower() != user_email]
         target["members"] = new_members
         target["memberCount"] = len(new_members)
@@ -1472,7 +1681,12 @@ async def leave_qgroup(
 
 @router.post("/qgroups/{group_id}/settings")
 @router.post("/documents/qgroups/{group_id}/settings")
-async def update_qgroup_settings(group_id: str, request: Request):
+async def update_qgroup_settings(
+    group_id: str,
+    request: Request,
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
+):
+    caller_email, is_admin = _caller_ctx(user_info)
     payload = await request.json()
     name = payload.get("name")
     department = payload.get("department")
@@ -1485,6 +1699,8 @@ async def update_qgroup_settings(group_id: str, request: Request):
         target = _find_group(groups, group_id)
         if not target:
             raise HTTPException(status_code=404, detail="Không tìm thấy nhóm")
+        if not is_admin and not _is_group_owner(target, caller_email):
+            raise HTTPException(status_code=403, detail="Chỉ Trưởng nhóm mới có quyền thay đổi cài đặt nhóm.")
 
         old_policy = target.get("joinPolicy", "open")
         if name:
@@ -1574,11 +1790,18 @@ def get_dashboard_summary(
 
 @router.get("/qgroups/invitations")
 @router.get("/documents/qgroups/invitations")
-def get_qgroup_invitations(email: Optional[str] = None, type: Optional[str] = None, role: Optional[str] = None):
+def get_qgroup_invitations(
+    email: Optional[str] = None,
+    type: Optional[str] = None,
+    role: Optional[str] = None,
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
+):
+    caller_email, is_admin = _caller_ctx(user_info)
     invs = load_server_invitations()
     query_type = type or role or "received"
-    if email:
-        clean_email = email.strip().lower()
+    eff_email = ((email or "").strip().lower() or None) if is_admin else caller_email
+    if eff_email:
+        clean_email = eff_email.strip().lower()
         if query_type == "sent":
             invs = [
                 i for i in invs
@@ -1601,8 +1824,20 @@ def get_qgroup_invitations(email: Optional[str] = None, type: Optional[str] = No
 
 @router.post("/qgroups/invitations")
 @router.post("/documents/qgroups/invitations")
-async def create_qgroup_invitation(request: Request):
+async def create_qgroup_invitation(
+    request: Request,
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
+):
+    caller_email, is_admin = _caller_ctx(user_info)
     payload = await request.json()
+    inv_gid = str(payload.get("groupId") or "").strip()
+    if inv_gid and not is_admin:
+        groups = load_server_qgroups()
+        grp = _find_group(groups, inv_gid)
+        if grp and not _is_group_member(grp, caller_email):
+            raise HTTPException(status_code=403, detail="Bạn không có quyền gửi lời mời vào nhóm này.")
+    payload["inviterEmail"] = caller_email if not is_admin else str(payload.get("inviterEmail") or caller_email).strip().lower()
+    payload.setdefault("id", f"inv-{int(time.time() * 1000)}-{uuid.uuid4().hex[:6]}")
     invs = load_server_invitations()
     target_email = payload.get("targetEmail", "").strip()
     if target_email.endswith("@gmai.com"):
@@ -1619,18 +1854,59 @@ async def create_qgroup_invitation(request: Request):
     )
     return {"status": "success", "invitation": payload}
 
+
+@router.delete("/qgroups/invitations/{inv_id}")
+@router.delete("/documents/qgroups/invitations/{inv_id}")
+def delete_qgroup_invitation(
+    inv_id: str,
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
+):
+    """Thu hồi lời mời tham gia nhóm Q-Group (chỉ người mời, chủ nhóm hoặc Admin)."""
+    caller_email, is_admin = _caller_ctx(user_info)
+    invs = load_server_invitations()
+    target_inv = next((i for i in invs if str(i.get("id")) == str(inv_id)), None)
+    if not target_inv:
+        raise HTTPException(status_code=404, detail="Không tìm thấy lời mời nhóm")
+    inviter_email = str(target_inv.get("inviterEmail") or "").strip().lower()
+    target_email = str(target_inv.get("targetEmail") or "").strip().lower()
+    allowed = is_admin or caller_email == inviter_email
+    if not allowed:
+        groups = load_server_qgroups()
+        grp = _find_group(groups, str(target_inv.get("groupId") or "").strip())
+        if grp and _is_group_owner(grp, caller_email):
+            allowed = True
+    if not allowed:
+        raise HTTPException(status_code=403, detail="Chỉ người gửi lời mời hoặc Trưởng nhóm mới có quyền thu hồi.")
+    remaining = [i for i in invs if str(i.get("id")) != str(inv_id)]
+    save_server_invitations(
+        remaining,
+        event_payload={"action": "revoked", "invitation": target_inv},
+        target_emails=[inviter_email, target_email],
+        actor_email=caller_email,
+    )
+    return {"status": "success", "deletedId": inv_id, "message": "Đã thu hồi lời mời tham gia nhóm."}
+
+
 @router.post("/qgroups/invitations/{inv_id}/respond")
 @router.post("/documents/qgroups/invitations/{inv_id}/respond")
-async def respond_qgroup_invitation(inv_id: str, request: Request):
+async def respond_qgroup_invitation(
+    inv_id: str,
+    request: Request,
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
+):
+    caller_email, is_admin = _caller_ctx(user_info)
     payload = await request.json()
     action = payload.get("action")
-    user_email = (payload.get("userEmail") or "").strip().lower()
     user_name = payload.get("userName") or "Giảng viên"
 
     invs = load_server_invitations()
     target_inv = next((i for i in invs if i.get("id") == inv_id), None)
     if not target_inv:
         raise HTTPException(status_code=404, detail="Invitation not found")
+    target_email = str(target_inv.get("targetEmail") or "").strip().lower()
+    if not is_admin and caller_email != target_email:
+        raise HTTPException(status_code=403, detail="Chỉ người nhận lời mời mới có quyền phản hồi.")
+    user_email = target_email if is_admin else caller_email
 
     target_inv["status"] = "accepted" if action == "accept" else "rejected"
     save_server_invitations(

@@ -902,23 +902,70 @@ async def exec_forum_list_posts(args: Dict[str, Any], ctx: Dict[str, Any], _user
     return norm_result(True, item_id=first_id, items=out, extra={"count": len(out), "posts": out})
 
 
+def _is_raster_image_att(att: Dict[str, Any], url: str, filename: str) -> bool:
+    t = str(att.get("type") or "").strip().lower()
+    mt = str(att.get("fileType") or att.get("mimeType") or "").strip().lower()
+    if mt == "image/svg+xml" or url.lower().endswith(".svg") or filename.lower().endswith(".svg"):
+        return False
+    if t == "image" or mt.startswith("image/"):
+        return True
+    check_str = (url or filename).lower().split("?", 1)[0]
+    return check_str.endswith((".png", ".jpg", ".jpeg", ".webp", ".gif"))
+
+
 def _extract_forum_media_body(payload: Dict[str, Any]) -> Dict[str, str]:
-    att = payload.get("attachments")
-    first_att = att[0] if isinstance(att, list) and att and isinstance(att[0], dict) else (att if isinstance(att, dict) else {})
+    raw_atts = payload.get("attachments")
+    if isinstance(raw_atts, list):
+        att_list = [a for a in raw_atts if isinstance(a, dict)]
+    elif isinstance(raw_atts, dict):
+        att_list = [raw_atts]
+    else:
+        att_list = []
+
     out: Dict[str, str] = {}
-    img = payload.get("imageUrl") or first_att.get("imageUrl")
+    img = payload.get("imageUrl")
     if isinstance(img, str) and img.strip() and "$IMAGE_" not in img:
         out["imageUrl"] = img.strip()
-    fn = payload.get("attachmentFileName") or first_att.get("attachmentFileName") or first_att.get("fileName") or first_att.get("name")
-    if fn:
-        out["attachmentFileName"] = str(fn).strip()
-    fs = payload.get("attachmentFileSize") or first_att.get("attachmentFileSize") or first_att.get("fileSize") or first_att.get("size")
-    if fs is not None and str(fs).strip():
-        out["attachmentFileSize"] = str(fs).strip()
-    furl = payload.get("attachmentUrl") or payload.get("attachmentDownloadUrl") or first_att.get("attachmentUrl") or first_att.get("fileUrl") or first_att.get("url")
-    if furl:
-        out["attachmentDownloadUrl"] = str(furl).strip()
-        out["attachmentUrl"] = str(furl).strip()
+
+    explicit_doc_url = payload.get("attachmentUrl") or payload.get("attachmentDownloadUrl")
+    if isinstance(explicit_doc_url, str) and explicit_doc_url.strip():
+        out["attachmentDownloadUrl"] = explicit_doc_url.strip()
+        out["attachmentUrl"] = explicit_doc_url.strip()
+    if payload.get("attachmentFileName"):
+        out["attachmentFileName"] = str(payload["attachmentFileName"]).strip()
+    if payload.get("attachmentFileSize") is not None and str(payload.get("attachmentFileSize")).strip():
+        out["attachmentFileSize"] = str(payload["attachmentFileSize"]).strip()
+
+    for item in att_list:
+        cand_url = str(
+            item.get("imageUrl")
+            or item.get("attachmentUrl")
+            or item.get("attachmentDownloadUrl")
+            or item.get("fileUrl")
+            or item.get("url")
+            or ""
+        ).strip()
+        cand_name = str(
+            item.get("attachmentFileName")
+            or item.get("fileName")
+            or item.get("name")
+            or ""
+        ).strip()
+        cand_size = item.get("attachmentFileSize") or item.get("fileSize") or item.get("size")
+        if not cand_url or "$IMAGE_" in cand_url:
+            continue
+        if _is_raster_image_att(item, cand_url, cand_name):
+            if "imageUrl" not in out:
+                out["imageUrl"] = cand_url
+        else:
+            if "attachmentDownloadUrl" not in out:
+                out["attachmentDownloadUrl"] = cand_url
+                out["attachmentUrl"] = cand_url
+                if cand_name and "attachmentFileName" not in out:
+                    out["attachmentFileName"] = cand_name
+                if cand_size is not None and str(cand_size).strip() and "attachmentFileSize" not in out:
+                    out["attachmentFileSize"] = str(cand_size).strip()
+
     if payload.get("videoUrl"):
         out["videoUrl"] = str(payload["videoUrl"]).strip()
     return out
@@ -1027,7 +1074,14 @@ async def _try_exec_forum_backend(
             existing_post=found,
         )
         req_body = {"title": meta_obj["title"], "content": enriched, "tag": str(payload.get("tag") or (meta_obj["tags"][0] if meta_obj.get("tags") else "Thảo luận"))}
-        for k in ("privacy", "imageUrl", "videoUrl"):
+        for k in (
+            "privacy",
+            "imageUrl",
+            "videoUrl",
+            "attachmentFileName",
+            "attachmentFileSize",
+            "attachmentDownloadUrl",
+        ):
             val = payload.get(k) if payload.get(k) is not None else media.get(k)
             if val is not None:
                 req_body[k] = val

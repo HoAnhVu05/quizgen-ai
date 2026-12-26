@@ -19,6 +19,7 @@ import type { QGroup } from '../../types';
 import { resolveChatDisplayInfo } from './chatUtils';
 import { isConversationPinned } from '../../utils/notificationPrefs';
 import { UserAvatar } from '../common/UserAvatar';
+import type { FriendPresenceEntry } from '../../hooks/usePresenceHeartbeat';
 
 export interface ConversationItemProps {
   group: QGroup;
@@ -26,6 +27,7 @@ export interface ConversationItemProps {
   myEmail: string;
   isMenuOpen: boolean;
   hasActiveHuddle?: boolean;
+  presenceEntry?: FriendPresenceEntry | null;
   onSelect: () => void;
   onMenuToggle: (e: React.MouseEvent) => void;
   onViewProfile: () => void;
@@ -66,6 +68,7 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
   myEmail,
   isMenuOpen,
   hasActiveHuddle = false,
+  presenceEntry,
   onSelect,
   onMenuToggle,
   onViewProfile,
@@ -233,8 +236,8 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
           size="xs"
           rounded="rounded-md"
           className="w-5 h-5 text-[9px] shrink-0"
-          showOnlineIndicator
-          isOnline
+          showOnlineIndicator={Boolean(!group.isUnfriended && presenceEntry && !presenceEntry.hidden)}
+          isOnline={Boolean(!group.isUnfriended && presenceEntry?.isOnline)}
         />
         <div className="min-w-0 flex-1 flex items-center gap-1.5">
           <p className="text-xs truncate">{info.displayName}</p>

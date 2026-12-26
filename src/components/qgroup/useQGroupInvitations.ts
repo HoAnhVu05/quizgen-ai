@@ -132,7 +132,7 @@ export function useQGroupInvitations({
     } catch {
       onShowToast('error', 'Lỗi', 'Không thể thu hồi lời mời kết bạn.');
     }
-  }, [onShowToast]);
+  }, [sentGroupInvitations, onShowToast]);
 
   const handleAcceptFriendRequest = useCallback(async (req: FriendRequest) => {
     try {
@@ -192,7 +192,8 @@ export function useQGroupInvitations({
         await fetchQGroups();
         setSelectedGroupId(inv.groupId);
         setShowMobileChat(true);
-        setFilterTab('groups');
+        setFilterTab('all');
+        setIsInvitationsOpen(false);
         onShowToast('success', 'Đã tham gia nhóm', inv.groupName);
       }
     } catch {}
@@ -229,12 +230,21 @@ export function useQGroupInvitations({
         onShowToast('error', 'Lỗi', 'Không thể thu hồi lời mời nhóm.');
         return;
       }
+      const removed = sentGroupInvitations.find((i) => i.id === invId);
       setSentGroupInvitations((prev) => prev.filter((i) => i.id !== invId));
+      if (removed?.groupId && removed?.targetEmail) {
+        const cleanTarget = removed.targetEmail.trim().toLowerCase();
+        setLocallyInvitedGroupMembers((prev) => {
+          const next = new Set(prev);
+          next.delete(`${removed.groupId}:${cleanTarget}`);
+          return next;
+        });
+      }
       onShowToast('info', 'Đã thu hồi', 'Đã thu hồi lời mời tham gia nhóm.');
     } catch {
       onShowToast('error', 'Lỗi', 'Không thể thu hồi lời mời nhóm.');
     }
-  }, [onShowToast]);
+  }, [sentGroupInvitations, onShowToast]);
 
   return {
     groupInvitations,

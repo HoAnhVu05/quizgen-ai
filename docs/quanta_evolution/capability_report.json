@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-26T03:57:50.490182+00:00",
+  "generatedAt": "2026-12-26T05:22:38.002773Z",
   "runner": "scripts/run_quanta_capability_runner.py --merge-shards",
   "shards": [
     {
@@ -132,17 +132,17 @@
     "type": "PASS",
     "set_value": "PASS"
   },
-  "verifiedElementsCount": 1224,
-  "pipelineVerifiedCount": 1224,
-  "pipelineBeFeCount": 1121,
-  "pipelineGuardedCount": 103,
+  "verifiedElementsCount": 1227,
+  "pipelineVerifiedCount": 1227,
+  "pipelineBeFeCount": 104,
+  "pipelineGuardedCount": 1116,
   "observeCount": 0,
   "verifiedElements": {
     "aigen-blueprint-add-section-btn": {
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "exam_6b_steps123",
+      "suite": "exam_generate_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -230,7 +230,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "exam_6b_steps123",
+      "suite": "exam_generate_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -365,8 +365,8 @@
     "aigen-config-add-book-banner-btn": {
       "status": "PASS",
       "action": "click",
-      "observed": "pipeline:clicked|ok",
-      "suite": "exam_6b_steps123",
+      "observed": "pipeline:clicked|library_modal",
+      "suite": "exam_generate",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -390,7 +390,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "exam_6b_steps123",
+      "suite": "exam_generate_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -398,7 +398,7 @@
       "status": "PASS",
       "action": "set_value",
       "observed": "pipeline:updated|ok",
-      "suite": "special_pro_gemini",
+      "suite": "exam_generate",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -406,7 +406,7 @@
       "status": "PASS",
       "action": "set_value",
       "observed": "pipeline:updated|ok",
-      "suite": "special_pro_gemini",
+      "suite": "exam_generate",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -414,7 +414,7 @@
       "status": "PASS",
       "action": "set_value",
       "observed": "pipeline:updated|ok",
-      "suite": "special_pro_gemini",
+      "suite": "exam_generate",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -422,7 +422,7 @@
       "status": "PASS",
       "action": "set_value",
       "observed": "pipeline:updated|ok",
-      "suite": "special_pro_gemini",
+      "suite": "exam_generate",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -430,7 +430,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "exam_6b_steps123",
+      "suite": "exam_generate_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -438,7 +438,7 @@
       "status": "PASS",
       "action": "set_value",
       "observed": "pipeline:updated|ok",
-      "suite": "exam_6b_steps123",
+      "suite": "exam_generate_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -478,7 +478,7 @@
       "status": "PASS",
       "action": "set_value",
       "observed": "pipeline:updated|ok",
-      "suite": "exam_6b_steps123",
+      "suite": "exam_generate_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -486,7 +486,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "exam_6b_steps123",
+      "suite": "exam_generate_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -510,7 +510,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "exam_6b_steps123",
+      "suite": "exam_generate_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -622,7 +622,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "special_empty",
+      "suite": "exam_generate_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -638,7 +638,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "exam_6b_steps123",
+      "suite": "exam_generate_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -694,7 +694,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "exam_6b_steps123",
+      "suite": "exam_generate_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -702,7 +702,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "exam_6b_steps123",
+      "suite": "exam_generate",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -758,7 +758,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "exam_6b_steps123",
+      "suite": "exam_generate",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -782,7 +782,7 @@
       "status": "PASS",
       "action": "type",
       "observed": "pipeline:typed|ok",
-      "suite": "exam_6b_steps123",
+      "suite": "exam_generate",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -798,7 +798,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "exam_6b_steps123",
+      "suite": "exam_generate",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -806,7 +806,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "exam_6b_steps123",
+      "suite": "exam_generate",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -862,7 +862,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "exam_6b_steps123",
+      "suite": "exam_generate",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -1222,7 +1222,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:be_guard_ok+clicked|ok",
-      "suite": "qgroup_modals",
+      "suite": "qgroup_peer",
       "via": "pipeline:be_guard+fe_treerunner",
       "domReadOnly": false
     },
@@ -1290,10 +1290,10 @@
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
-    "copilot-header-minimize-btn": {
+    "copilot-header-options-btn": {
       "status": "PASS",
       "action": "click",
-      "observed": "pipeline:clicked|ok",
+      "observed": "pipeline:clicked|options_menu_opened",
       "suite": "s10_copilot_header",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
@@ -1486,7 +1486,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "special_pro_diagram",
+      "suite": "exam_review_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -1526,7 +1526,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "exam_6b_steps123",
+      "suite": "exam_review_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -2325,8 +2325,8 @@
     "forum-main-feed": {
       "status": "PASS",
       "action": "wait_for",
-      "observed": "pipeline:ready|ok",
-      "suite": "forum_main",
+      "observed": "pipeline:ready",
+      "suite": "chain_bank_to_forum",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -2437,8 +2437,8 @@
     "forum-search-input": {
       "status": "PASS",
       "action": "type",
-      "observed": "pipeline:typed|ok",
-      "suite": "forum_p2_filter",
+      "observed": "pipeline:typed",
+      "suite": "chain_bank_to_forum",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -2502,7 +2502,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:be_guard_ok+clicked|ok",
-      "suite": "special_pro_gemini_err",
+      "suite": "exam_generate_p2",
       "via": "pipeline:be_guard+fe_treerunner",
       "domReadOnly": false
     },
@@ -2566,7 +2566,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "exam_6b_steps123",
+      "suite": "exam_review_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -3845,8 +3845,8 @@
     "public-profile-close-btn": {
       "status": "PASS",
       "action": "click",
-      "observed": "pipeline:clicked|pp_closed",
-      "suite": "public_profile_close",
+      "observed": "pipeline:clicked|ok",
+      "suite": "forum_post_comments",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -3942,7 +3942,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "exam_6b_bank",
+      "suite": "exam_bank_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -3950,7 +3950,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "exam_6b_bank",
+      "suite": "exam_bank_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -4047,6 +4047,14 @@
       "action": "click",
       "observed": "pipeline:clicked|ok",
       "suite": "exam_6b_bank",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
+    "qbank-empty-approved-state": {
+      "status": "PASS",
+      "action": "wait_for",
+      "observed": "pipeline:ready|ok",
+      "suite": "exam_bank",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -4302,7 +4310,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:be_guard_ok+clicked|ok",
-      "suite": "special_pro_bank",
+      "suite": "exam_bank_p2",
       "via": "pipeline:be_guard+fe_treerunner",
       "domReadOnly": false
     },
@@ -4333,8 +4341,8 @@
     "qbank-header-saved-exams-btn": {
       "status": "PASS",
       "action": "click",
-      "observed": "pipeline:clicked|saved_modal",
-      "suite": "exam_6b_bank",
+      "observed": "pipeline:clicked|ok",
+      "suite": "exam_bank_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -4350,7 +4358,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "special_empty",
+      "suite": "exam_bank_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -4366,15 +4374,15 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "special_pro_bank",
+      "suite": "exam_bank_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
     "qbank-header-tab-question_list-btn": {
       "status": "PASS",
       "action": "click",
-      "observed": "pipeline:clicked|list_view",
-      "suite": "exam_6b_bank",
+      "observed": "pipeline:clicked|ok",
+      "suite": "exam_bank_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -4446,7 +4454,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "exam_6b_bank",
+      "suite": "exam_bank_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -4478,15 +4486,15 @@
       "status": "PASS",
       "action": "set_value",
       "observed": "pipeline:updated|ok",
-      "suite": "exam_6b_bank",
+      "suite": "exam_bank",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
     "qbank-list-search-input": {
       "status": "PASS",
-      "action": "set_value",
-      "observed": "pipeline:updated|search_cleared",
-      "suite": "exam_6b_bank",
+      "action": "type",
+      "observed": "pipeline:typed|ok",
+      "suite": "exam_bank",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -4566,7 +4574,7 @@
       "status": "PASS",
       "action": "set_value",
       "observed": "pipeline:updated|ok",
-      "suite": "exam_6b_bank_p2",
+      "suite": "exam_bank_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -4590,7 +4598,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "exam_6b_bank_p2",
+      "suite": "exam_bank_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -4862,7 +4870,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "exam_6b_bank_p2",
+      "suite": "exam_bank_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -5102,7 +5110,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "exam_6b_bank_p2",
+      "suite": "exam_bank",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -5262,7 +5270,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "exam_6b_bank",
+      "suite": "exam_bank_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -5278,7 +5286,7 @@
       "status": "PASS",
       "action": "type",
       "observed": "pipeline:typed|ok",
-      "suite": "exam_6b_bank",
+      "suite": "exam_bank_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -5462,7 +5470,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "exam_6b_bank_p2",
+      "suite": "exam_bank_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -5990,6 +5998,22 @@
       "status": "PASS",
       "action": "type",
       "observed": "pipeline:typed|ok",
+      "suite": "qgroup_peer",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
+    "qgroup-dm-refriend-btn": {
+      "status": "PASS",
+      "action": "click",
+      "observed": "pipeline:be_guard_ok+clicked|ok",
+      "suite": "qgroup_peer",
+      "via": "pipeline:be_guard+fe_treerunner",
+      "domReadOnly": false
+    },
+    "qgroup-dm-unfriended-banner": {
+      "status": "PASS",
+      "action": "wait_for",
+      "observed": "pipeline:ready|ok",
       "suite": "qgroup_peer",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
@@ -7462,7 +7486,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "special_pro_snipper",
+      "suite": "exam_review_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -7510,7 +7534,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "special_pro_imgio",
+      "suite": "exam_review_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -7654,7 +7678,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:be_guard_ok+clicked|ok",
-      "suite": "special_pro_imgerr",
+      "suite": "exam_review_p2",
       "via": "pipeline:be_guard+fe_treerunner",
       "domReadOnly": false
     },
@@ -7670,7 +7694,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "special_pro_snipper",
+      "suite": "exam_review_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -7750,7 +7774,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "special_pro_reader",
+      "suite": "exam_review_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -7790,7 +7814,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "exam_6b_steps123",
+      "suite": "exam_review",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -7846,7 +7870,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "special_pro_imgio",
+      "suite": "exam_review_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -8174,7 +8198,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "special_pro_snipper",
+      "suite": "exam_review_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -8950,7 +8974,7 @@
       "status": "PASS",
       "action": "type",
       "observed": "pipeline:typed|ok",
-      "suite": "exam_6b_steps123",
+      "suite": "exam_upload",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -9078,7 +9102,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "exam_6b_steps123",
+      "suite": "exam_upload_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -9110,7 +9134,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "exam_6b_steps123",
+      "suite": "exam_upload",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -9222,7 +9246,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "exam_6b_steps123",
+      "suite": "exam_upload_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -9230,7 +9254,7 @@
       "status": "PASS",
       "action": "type",
       "observed": "pipeline:typed|ok",
-      "suite": "exam_6b_steps123",
+      "suite": "exam_upload_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -9270,7 +9294,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "special_pro_lineage",
+      "suite": "exam_upload_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -9350,7 +9374,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "exam_6b_steps123",
+      "suite": "exam_upload",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -9390,7 +9414,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "exam_6b_steps123",
+      "suite": "exam_upload_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -9398,7 +9422,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "special_pro_lineage",
+      "suite": "exam_upload_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -9413,8 +9437,8 @@
     "textbook-my-ocr-confirm-item-btn": {
       "status": "PASS",
       "action": "click",
-      "observed": "pipeline:clicked|ok",
-      "suite": "special_pro_ocr",
+      "observed": "pipeline:clicked|ocr_modal",
+      "suite": "exam_upload",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -9462,7 +9486,7 @@
       "status": "PASS",
       "action": "type",
       "observed": "pipeline:typed|ok",
-      "suite": "exam_6b_steps123",
+      "suite": "exam_upload_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -9470,7 +9494,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "exam_6b_steps123",
+      "suite": "exam_upload_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -9494,7 +9518,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "special_pro_abort",
+      "suite": "exam_upload",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -9550,7 +9574,7 @@
       "status": "PASS",
       "action": "set_value",
       "observed": "pipeline:updated|ok",
-      "suite": "exam_6b_steps123",
+      "suite": "exam_upload",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -9582,7 +9606,7 @@
       "status": "PASS",
       "action": "type",
       "observed": "pipeline:typed|ok",
-      "suite": "exam_6b_steps123",
+      "suite": "exam_upload",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -9614,7 +9638,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "exam_6b_steps123",
+      "suite": "exam_upload",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -9622,7 +9646,7 @@
       "status": "PASS",
       "action": "type",
       "observed": "pipeline:typed|ok",
-      "suite": "exam_6b_steps123",
+      "suite": "exam_upload",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -9630,7 +9654,7 @@
       "status": "PASS",
       "action": "type",
       "observed": "pipeline:typed|ok",
-      "suite": "exam_6b_steps123",
+      "suite": "exam_upload",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },

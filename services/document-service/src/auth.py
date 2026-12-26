@@ -18,7 +18,7 @@ security = HTTPBearer(auto_error=False)
 def _is_trusted_gateway(secret_header: Optional[str]) -> bool:
     expected = os.getenv("INTERNAL_GATEWAY_SECRET", "").strip()
     if not expected:
-        return True
+        return False
     if not isinstance(secret_header, str) or not secret_header.strip():
         return False
     return hmac.compare_digest(secret_header.strip(), expected)
@@ -230,3 +230,65 @@ def get_optional_user_info(
         return info if info.get("id") else None
     except Exception:
         return None
+
+
+def require_authenticated_user(
+    credentials: Optional[HTTPAuthorizationCredentials] = Security(security),
+    authorization: Optional[str] = Header(None, alias="Authorization"),
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
+) -> Dict[str, Any]:
+    """
+    Zero-Trust dependency bắt buộc cho mọi route Q-Group, Friends, Forum đột biến.
+    Chỉ chấp nhận Bearer JWT hợp lệ HOẶC X-Internal-Gateway-Secret tin cậy kèm danh tính.
+    Tuyệt đối không fallback về tài khoản giả trong bất kỳ môi trường nào.
+    """
+    trusted_gw = _is_trusted_gateway(x_internal_gateway_secret)
+    uid: Optional[str] = x_user_id.strip() if (trusted_gw and x_user_id and x_user_id.strip()) else None
+    email: Optional[str] = x_user_email.strip().lower() if (trusted_gw and x_user_email and x_user_email.strip()) else None
+    role: Optional[str] = x_user_role.strip().lower() if (trusted_gw and x_user_role and x_user_role.strip()) else None
+
+    token = None
+    if credentials and credentials.credentials:
+        token = credentials.credentials.strip()
+    elif authorization:
+        auth_str = authorization.strip()
+        token = auth_str[7:].strip() if auth_str.lower().startswith("bearer ") else auth_str
+
+    if token:
+        try:
+            payload = decode_jwt_token(token)
+            t_uid = payload.get("id") or payload.get("user_id") or payload.get("sub")
+            if t_uid:
+                uid = str(t_uid)
+            if payload.get("email"):
+                email = str(payload.get("email")).strip().lower()
+            elif payload.get("sub") and "@" in str(payload.get("sub")):
+                email = str(payload.get("sub")).strip().lower()
+            if payload.get("role"):
+                role = str(payload.get("role")).strip().lower()
+        except ValueError as ve:
+            if not trusted_gw:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail=f"Xác thực JWT thất bại: {ve}",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+
+    if not uid and not email:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Yêu cầu xác thực JWT hợp lệ để truy cập tài nguyên này.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    eff_role = (role or "lecturer").strip().lower()
+    return {
+        "id": uid or email,
+        "user_id": uid or email,
+        "email": email or "",
+        "role": eff_role,
+        "is_admin": eff_role in ("admin", "super_admin"),
+    }

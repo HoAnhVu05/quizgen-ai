@@ -5,7 +5,6 @@ import apiClient, { API_BASE } from '../../services/apiClient';
 import { runCommand } from '../../services/quantaCommandRegistry';
 import { UserAvatar } from '../common/UserAvatar';
 import { deduplicateDMsAndChannels, resolveChatDisplayInfo } from '../qgroup/chatUtils';
-import { normalizeAllowlistedAscii } from '../../utils/safeStorageValue';
 import {
   ForumPost,
   getCleanChatName,
@@ -63,10 +62,6 @@ export const ForumShareModal: React.FC<ForumShareModalProps> = ({
     }
 
     const qgroupsUrl = new URL(`${API_BASE}/documents/qgroups`, window.location.origin);
-    const safeMyEmail = normalizeAllowlistedAscii(myEmail || '', 160);
-    if (safeMyEmail) {
-      qgroupsUrl.searchParams.set('user_email', safeMyEmail);
-    }
 
     apiClient
       .fetch(qgroupsUrl.toString())
@@ -81,15 +76,8 @@ export const ForumShareModal: React.FC<ForumShareModalProps> = ({
             prev && deduped.some((g) => g.id === prev) ? prev : deduped[0]?.id || ''
           );
         } else if (available.length === 0) {
-          const fallback = [
-            { id: 'grp-os', name: 'Bộ Môn Mạng & Hệ Điều Hành', memberCount: 12, isDirect: false },
-            { id: 'grp-llct', name: 'Tổ Bộ Môn Lý Luận Chính Trị', memberCount: 8, isDirect: false },
-            { id: 'grp-ktvm', name: 'Tổ Chuyên Môn Kinh Tế Vi Mô', memberCount: 15, isDirect: false },
-            { id: 'dm-hanbich', name: 'ThS. Hân Bích', directPartnerName: 'ThS. Hân Bích', isDirect: true },
-            { id: 'dm-tan', name: 'ThS. Nguyễn Văn Tân', directPartnerName: 'ThS. Nguyễn Văn Tân', isDirect: true },
-          ];
-          setShareTargetGroups(fallback);
-          setSelectedShareGroupId(fallback[0].id);
+          setShareTargetGroups([]);
+          setSelectedShareGroupId('');
         }
       })
       .catch(() => {});
@@ -145,8 +133,10 @@ export const ForumShareModal: React.FC<ForumShareModalProps> = ({
       },
     };
 
+    let sharedOk = false;
+    let shareError = '';
     try {
-      await runCommand('qgroup.sendMessage', {
+      const cmdRes = await runCommand('qgroup.sendMessage', {
         action: 'share_forum_post',
         groupId: selectedShareGroupId,
         targetId: selectedShareGroupId,
@@ -154,7 +144,17 @@ export const ForumShareModal: React.FC<ForumShareModalProps> = ({
         skipVisual: true,
         skipNavigate: true,
       });
-    } catch {}
+      sharedOk = Boolean(cmdRes?.ok);
+      if (!sharedOk) shareError = cmdRes?.error || 'Không thể chia sẻ bài viết tới nhóm đã chọn.';
+    } catch (err: any) {
+      shareError = err?.message || 'Không thể kết nối máy chủ khi chia sẻ bài viết.';
+    }
+
+    if (!sharedOk) {
+      setIsSendingShare(false);
+      onShowToast('error', 'Chia sẻ thất bại', shareError);
+      return;
+    }
 
     // Lưu vào local storage để đồng bộ tức thì
     try {

@@ -12,6 +12,7 @@ import {
   waitForScreenReady,
 } from './helpers';
 import { normalizeProfileDelta } from './accountCommands';
+import { saveUserAvatarSync, clearUserAvatarSync } from '../../utils/avatarHelper';
 import uiVerbs from '../../config/quantaUIVerbs.json';
 
 const INTERACT_VERB_SET = new Set<string>(uiVerbs.interactVerbs || []);
@@ -232,7 +233,17 @@ export function registerUiCommands(register: RegisterFn, run: RunFn): void {
     return await playCommandWithReplay(params?.visualSteps || [], () => {
       const eventName = SYNC_DOMAIN_EVENT_MAP[syncDomain];
       if (syncDomain === 'profile' || syncDomain === 'account') {
-        const normalized = normalizeProfileDelta(deltaPayload);
+        const rawDelta =
+          deltaPayload && typeof deltaPayload === 'object' && deltaPayload.user && typeof deltaPayload.user === 'object'
+            ? { ...deltaPayload, ...deltaPayload.user }
+            : deltaPayload;
+        const normalized = normalizeProfileDelta(rawDelta);
+        const targetEmail = String(normalized.email || rawDelta?.email || '').trim().toLowerCase();
+        if (targetEmail && ('avatarUrl' in normalized || 'avatarUrl' in (rawDelta || {}) || 'avatar_url' in (rawDelta || {}))) {
+          const nextAv = String(normalized.avatarUrl || '').trim();
+          if (nextAv) saveUserAvatarSync(targetEmail, nextAv);
+          else clearUserAvatarSync(targetEmail);
+        }
         dispatchWindowEvent('quanta:profile-sync', {
           updatedProfile: normalized,
           ...(deltaPayload && typeof deltaPayload === 'object' ? deltaPayload : {}),

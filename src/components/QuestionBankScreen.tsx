@@ -32,6 +32,7 @@ import {
   buildExamVariants,
   ExamVariantQuestion,
 } from './questionbank';
+import { EmptyApprovedBankState } from './questionbank/EmptyApprovedBankState';
 import {
   ExportConfigModal,
   ExportActionType,
@@ -1640,30 +1641,11 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
         filteredQuestionsCount={filteredQuestions.length}
       />
 
-      {effectivePool.length === 0 && (
-        <div className="rounded-2xl border border-amber-200 bg-amber-50/80 px-5 py-6 text-center space-y-2">
-          <p className="text-sm font-bold text-amber-900">
-            Chưa có câu hỏi nào đã được chốt duyệt để lập đề thi
-          </p>
-          <p className="text-xs text-amber-800/90 max-w-xl mx-auto">
-            Bước 4 chỉ nhận các câu hỏi ở trạng thái Đã duyệt (approved) hoặc Đã khóa đề (locked_for_exam). Các câu chờ duyệt hoặc đã loại bỏ sẽ không được đưa vào đề thi hay phiếu OMR.
-          </p>
-          {onNavigate && (
-            <button
-              type="button"
-              data-testid="qbank-empty-back-review-btn"
-              onClick={() => onNavigate('review')}
-              className="mt-1 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
-            >
-              Quay lại Bước 3: Kiểm duyệt câu hỏi
-            </button>
-          )}
-        </div>
-      )}
-
       {/* VIEW 1: LIVE A4 EXAM PAPER PREVIEW + OMR SHEET */}
       {viewMode === 'preview_paper' && (
         <PaperPreviewView
+          totalApprovedPoolCount={effectivePool.length}
+          onBackToReview={onNavigate ? () => onNavigate('review') : undefined}
           activeExamCode={activeExamCode}
           availableCodes={availableCodes}
           onSelectExamCode={setActiveExamCode}
@@ -1703,16 +1685,23 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
 
       {/* VIEW 2: ANSWER KEY MATRIX FOR ALL DYNAMIC EXAM CODES */}
       {viewMode === 'answer_key' && (
+        effectivePool.length === 0 ? (
+          <EmptyApprovedBankState onBackToReview={onNavigate ? () => onNavigate('review') : undefined} />
+        ) : (
         <AnswerKeyView
           availableCodes={availableCodes}
           targetExamQuestions={targetExamQuestions}
           examVariants={examVariants}
           onDownloadAnswerKey={handleDownloadAnswerKey}
         />
+        )
       )}
 
       {/* VIEW 3: QUESTION BANK LIST & FILTERS */}
       {viewMode === 'question_list' && (
+        effectivePool.length === 0 ? (
+          <EmptyApprovedBankState onBackToReview={onNavigate ? () => onNavigate('review') : undefined} />
+        ) : (
         <QuestionListView
           searchQuery={searchQuery}
           onSearchQueryChange={setSearchQuery}
@@ -1748,16 +1737,21 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
             setLightboxData({ isOpen: true, url, caption })
           }
         />
+        )
       )}
 
       {/* VIEW 4: EXAM ANALYTICS & BLOOM MATRIX */}
       {viewMode === 'analytics' && (
+        effectivePool.length === 0 ? (
+          <EmptyApprovedBankState onBackToReview={onNavigate ? () => onNavigate('review') : undefined} />
+        ) : (
         <ExamAnalyticsView
           questions={targetExamQuestions}
           examDuration={examDuration}
           subjectName={resolvedSubjectName}
           universityName={universityName}
         />
+        )
       )}
 
       {/* MODAL: KHO ĐỀ THI ĐÃ SINH & LỊCH SỬ ĐÓNG GÓI */}

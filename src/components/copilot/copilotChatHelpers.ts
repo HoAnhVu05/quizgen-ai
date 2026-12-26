@@ -86,46 +86,63 @@ export const readChatFiles = async (
     }
 
     const mime = file.type || '';
-    const isImage = mime.startsWith('image/');
-    const isPdf = mime === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    const lowerName = file.name.toLowerCase();
+    const isImage = mime.startsWith('image/') && !mime.includes('svg') && !lowerName.endsWith('.svg');
+    const isPdf = mime === 'application/pdf' || lowerName.endsWith('.pdf');
+    const isOfficeOrArchive = /\.(docx|doc|xlsx|xls|pptx|ppt|zip)$/i.test(lowerName);
     const isText =
       mime.startsWith('text/') ||
-      /\.(txt|md|csv|json|py|ts|tsx|js|jsx|html|css|xml|yaml|yml)$/i.test(file.name);
+      /\.(txt|md|csv|json|py|ts|tsx|js|jsx|html|css|xml|yaml|yml)$/i.test(lowerName);
 
-    if (!isImage && !isPdf && !isText) {
-      onShowToast?.('warning', 'Định dạng chưa hỗ trợ', `Tệp "${file.name}" không thuộc nhóm Ảnh, PDF hoặc Văn bản.`);
+    if (!isImage && !isPdf && !isOfficeOrArchive && !isText) {
+      onShowToast?.(
+        'warning',
+        'Định dạng chưa hỗ trợ',
+        `Tệp "${file.name}" không thuộc nhóm Ảnh, PDF, Office (DOCX/XLSX/PPTX), ZIP hoặc Văn bản.`
+      );
       continue;
     }
-    const maxBytes = isPdf ? 10 * 1024 * 1024 : 8 * 1024 * 1024;
+    const maxBytes = isPdf || isOfficeOrArchive ? 10 * 1024 * 1024 : 8 * 1024 * 1024;
     if (file.size > maxBytes) {
-      onShowToast?.('warning', 'Tệp quá lớn', `Tệp "${file.name}" vượt quá giới hạn ${isPdf ? '10MB' : '8MB'}.`);
+      onShowToast?.(
+        'warning',
+        'Tệp quá lớn',
+        `Tệp "${file.name}" vượt quá giới hạn ${isPdf || isOfficeOrArchive ? '10MB' : '8MB'}.`
+      );
       continue;
     }
-    if (isText) {
-      const textContent = await new Promise<string>((resolve) => {
+    const readAsDataUrl = () =>
+      new Promise<string>((resolve) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result || ''));
         reader.onerror = () => resolve('');
-        reader.readAsText(file);
+        reader.readAsDataURL(file);
       });
+
+    if (isText) {
+      const [textContent, dataUrl] = await Promise.all([
+        new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => resolve('');
+          reader.readAsText(file);
+        }),
+        readAsDataUrl(),
+      ]);
       nextAttachments.push({
         id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         name: file.name,
         mimeType: mime || 'text/plain',
         size: file.size,
         textContent,
+        ...(dataUrl ? { data: dataUrl } : {}),
       });
     } else {
-      const dataUrl = await new Promise<string>((resolve) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ''));
-        reader.onerror = () => resolve('');
-        reader.readAsDataURL(file);
-      });
+      const dataUrl = await readAsDataUrl();
       nextAttachments.push({
         id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         name: file.name,
-        mimeType: isPdf ? 'application/pdf' : mime,
+        mimeType: isPdf ? 'application/pdf' : mime || 'application/octet-stream',
         size: file.size,
         data: dataUrl,
       });

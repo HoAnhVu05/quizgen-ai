@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db, SessionLocal
 from ..models import DocumentDB
-from ..auth import get_optional_user_info
+from ..auth import get_optional_user_info, require_authenticated_user
 from ..storage_helpers import (
     STORAGE_DIR,
     QGROUP_ATTACHMENTS_DIR,
@@ -39,6 +39,30 @@ logger = logging.getLogger("document-service")
 router = APIRouter()
 
 _FORUM_SSE_SUBSCRIBERS: set = set()
+_FORUM_REDIS_INSTANCE_ID = uuid.uuid4().hex[:12]
+_FORUM_REDIS_SUBSCRIBER_TASK: Optional[asyncio.Task] = None
+MAX_FORUM_UPLOAD_BYTES = 15 * 1024 * 1024
+_FORUM_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
+_FORUM_ALLOWED_EXTS = _FORUM_IMAGE_EXTS | {
+    ".pdf", ".docx", ".doc", ".xlsx", ".xls", ".pptx", ".ppt", ".txt", ".csv", ".zip",
+}
+
+
+def _caller_ctx(user_info: Any) -> tuple[str, bool]:
+    if not isinstance(user_info, dict):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Yêu cầu xác thực JWT hợp lệ.",
+        )
+    email = str(user_info.get("email") or "").strip().lower()
+    role = str(user_info.get("role") or "").strip().lower()
+    is_admin = bool(user_info.get("is_admin")) or role in ("admin", "super_admin")
+    if not email and not is_admin:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Phiên đăng nhập thiếu thông tin email.",
+        )
+    return email, is_admin
 
 
 class ForumPostCreateRequest(BaseModel):
@@ -74,9 +98,15 @@ class ForumPostUpdateRequest(BaseModel):
     title: Optional[str] = None
     content: Optional[str] = None
     tag: Optional[str] = None
+    tags: Optional[List[str]] = None
     privacy: Optional[str] = None
     imageUrl: Optional[str] = None
     videoUrl: Optional[str] = None
+    attachmentFileName: Optional[str] = None
+    attachmentFileSize: Optional[str] = None
+    attachmentDownloadUrl: Optional[str] = None
+    linkUrl: Optional[str] = None
+    linkLabel: Optional[str] = None
 
 
 class ForumUserActionRequest(BaseModel):
@@ -133,25 +163,21 @@ def _sort_posts_newest_first(posts: List[Dict[str, Any]]) -> List[Dict[str, Any]
     )
 
 
+def _forum_redis_url() -> str:
+    return os.getenv("REDIS_URL") or f"redis://{os.getenv('REDIS_HOST', 'localhost')}:{os.getenv('REDIS_PORT', '6379')}/0"
+
+
 def _get_forum_redis_client():
     try:
         import redis as _redis
-        redis_url = os.getenv("REDIS_URL") or f"redis://{os.getenv('REDIS_HOST', 'localhost')}:{os.getenv('REDIS_PORT', '6379')}/0"
-        c = _redis.from_url(redis_url, decode_responses=True, socket_timeout=0.5, socket_connect_timeout=0.5)
+        c = _redis.from_url(_forum_redis_url(), decode_responses=True, socket_timeout=0.5, socket_connect_timeout=0.5)
         c.ping()
         return c
     except Exception:
         return None
 
 
-def _broadcast_forum_event(event_type: str, payload: Dict[str, Any]) -> None:
-    msg = json.dumps({"type": event_type, **payload}, ensure_ascii=False)
-    r_client = _get_forum_redis_client()
-    if r_client is not None:
-        try:
-            r_client.publish("quizgen:forum:events", msg)
-        except Exception:
-            pass
+def _fanout_forum_sse(msg: str) -> None:
     if not _FORUM_SSE_SUBSCRIBERS:
         return
     dead = []
@@ -164,10 +190,85 @@ def _broadcast_forum_event(event_type: str, payload: Dict[str, Any]) -> None:
         _FORUM_SSE_SUBSCRIBERS.discard(q)
 
 
+def _publish_forum_redis_sync(msg: str) -> None:
+    r_client = _get_forum_redis_client()
+    if r_client is None:
+        return
+    try:
+        r_client.publish("quizgen:forum:events", msg)
+    except Exception as exc:
+        logger.debug(f"Forum Redis publish skipped: {exc}")
+
+
+async def _forum_redis_subscriber_loop() -> None:
+    try:
+        import redis.asyncio as aioredis
+    except ImportError:
+        return
+    while True:
+        client = None
+        pubsub = None
+        try:
+            client = aioredis.from_url(_forum_redis_url(), decode_responses=True)
+            pubsub = client.pubsub()
+            await pubsub.subscribe("quizgen:forum:events")
+            async for item in pubsub.listen():
+                if not item or item.get("type") != "message":
+                    continue
+                raw = item.get("data")
+                if not isinstance(raw, str):
+                    continue
+                try:
+                    parsed = json.loads(raw)
+                    if parsed.get("_origin") == _FORUM_REDIS_INSTANCE_ID:
+                        continue
+                    parsed.pop("_origin", None)
+                    _fanout_forum_sse(json.dumps(parsed, ensure_ascii=False))
+                except Exception:
+                    _fanout_forum_sse(raw)
+        except asyncio.CancelledError:
+            break
+        except Exception as exc:
+            logger.debug(f"Forum Redis subscriber retry: {exc}")
+            await asyncio.sleep(5.0)
+        finally:
+            try:
+                if pubsub is not None:
+                    await pubsub.aclose()
+                if client is not None:
+                    await client.aclose()
+            except Exception as exc:
+                logger.debug(f"Forum Redis close error: {exc}")
+
+
+def _ensure_forum_redis_subscriber() -> None:
+    global _FORUM_REDIS_SUBSCRIBER_TASK
+    if _FORUM_REDIS_SUBSCRIBER_TASK is not None and not _FORUM_REDIS_SUBSCRIBER_TASK.done():
+        return
+    try:
+        loop = asyncio.get_running_loop()
+        _FORUM_REDIS_SUBSCRIBER_TASK = loop.create_task(_forum_redis_subscriber_loop())
+    except RuntimeError:
+        pass
+
+
+def _broadcast_forum_event(event_type: str, payload: Dict[str, Any]) -> None:
+    clean_payload = {"type": event_type, **payload}
+    local_msg = json.dumps(clean_payload, ensure_ascii=False)
+    redis_msg = json.dumps({**clean_payload, "_origin": _FORUM_REDIS_INSTANCE_ID}, ensure_ascii=False)
+    _fanout_forum_sse(local_msg)
+    try:
+        loop = asyncio.get_running_loop()
+        loop.create_task(asyncio.to_thread(_publish_forum_redis_sync, redis_msg))
+    except RuntimeError:
+        _publish_forum_redis_sync(redis_msg)
+
+
 @router.get("/forum/stream")
 @router.get("/documents/forum/stream")
 async def stream_forum_events(request: Request):
     """SSE đẩy tức thời bài viết mới, lượt tim và bình luận tới mọi trình duyệt đang mở Diễn đàn."""
+    _ensure_forum_redis_subscriber()
     queue: asyncio.Queue = asyncio.Queue(maxsize=100)
     _FORUM_SSE_SUBSCRIBERS.add(queue)
 
@@ -207,9 +308,20 @@ def get_forum_posts(
     include_hidden: bool = Query(False, description="Bao gồm bài viết đã bị Admin ẩn"),
     offset: int = Query(0, ge=0, description="Vị trí bắt đầu phân trang"),
     limit: Optional[int] = Query(None, ge=1, le=200, description="Giới hạn số bài viết trả về"),
+    user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
 ):
+    caller_role = str(user_info.get("role") or "").strip().lower() if isinstance(user_info, dict) else ""
+    caller_email = str(user_info.get("email") or "").strip().lower() if isinstance(user_info, dict) else ""
+    is_admin = caller_role in ("admin", "super_admin")
     posts = _sort_posts_newest_first(load_server_forum_posts())
-    result = posts if include_hidden else [p for p in posts if not p.get("isHidden")]
+    if include_hidden and is_admin:
+        result = posts
+    else:
+        result = [
+            p for p in posts
+            if (not p.get("isHidden"))
+            or (caller_email and str(p.get("authorEmail") or "").strip().lower() == caller_email)
+        ]
     if tag and tag.lower() != "all":
         result = [p for p in result if str(p.get("tag", "")).lower() == tag.lower()]
     if author_email:
@@ -256,8 +368,16 @@ def get_forum_posts(
     description="Đăng bài viết mới lên Diễn đàn giảng viên.",
 )
 @router.post("/documents/forum/posts")
-async def create_forum_post(payload_in: ForumPostCreateRequest):
+async def create_forum_post(
+    payload_in: ForumPostCreateRequest,
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
+):
+    caller_email, is_admin = _caller_ctx(user_info)
     payload = await coerce_router_payload(payload_in)
+    req_author = str(payload.get("authorEmail") or "").strip().lower()
+    if req_author and req_author != caller_email and not is_admin:
+        raise HTTPException(status_code=403, detail="Không thể đăng bài viết thay cho tài khoản khác.")
+    effective_author = req_author if (is_admin and req_author) else caller_email
     content = str(payload.get("content", "")).strip()
     if not content:
         raise HTTPException(status_code=400, detail="Nội dung bài viết không được để trống")
@@ -296,7 +416,7 @@ async def create_forum_post(payload_in: ForumPostCreateRequest):
     new_post = {
         "id": post_id,
         "title": str(payload.get("title") or "").strip(),
-        "authorEmail": payload.get("authorEmail", "").strip().lower(),
+        "authorEmail": effective_author,
         "authorName": payload.get("authorName", "Giảng viên UTH"),
         "authorTitle": payload.get("authorTitle", "TS."),
         "authorRole": payload.get("authorRole", "Giảng viên"),
@@ -333,7 +453,7 @@ def _require_forum_owner_or_admin(user_info: Optional[Dict[str, Any]], author_em
             detail="Vui lòng đăng nhập để chỉnh sửa hoặc xóa nội dung.",
         )
     caller_role = (user_info.get("role") or "").strip().lower()
-    if caller_role == "admin":
+    if caller_role in ("admin", "super_admin"):
         return
     caller_email = (user_info.get("email") or "").strip().lower()
     target_email = (author_email or "").strip().lower()
@@ -354,9 +474,12 @@ def _require_forum_owner_or_admin(user_info: Optional[Dict[str, Any]], author_em
 async def update_forum_post(
     post_id: str,
     payload_in: ForumPostUpdateRequest,
-    user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
 ):
-    payload = await coerce_router_payload(payload_in)
+    if isinstance(payload_in, BaseModel):
+        payload = payload_in.model_dump(exclude_unset=True)
+    else:
+        payload = await coerce_router_payload(payload_in)
     posts = load_server_forum_posts()
     post = next((p for p in posts if p.get("id") == post_id), None)
     if not post:
@@ -365,16 +488,22 @@ async def update_forum_post(
     
     if "title" in payload and payload["title"] is not None:
         post["title"] = str(payload["title"]).strip()
-    if "content" in payload:
+    if "content" in payload and payload["content"] is not None:
         post["content"] = str(payload["content"]).strip()
-    if "tag" in payload:
-        post["tag"] = payload["tag"]
-    if "privacy" in payload:
-        post["privacy"] = payload["privacy"]
-    if "imageUrl" in payload:
-        post["imageUrl"] = payload["imageUrl"]
-    if "videoUrl" in payload:
-        post["videoUrl"] = payload["videoUrl"]
+    for field in (
+        "tag",
+        "tags",
+        "privacy",
+        "imageUrl",
+        "videoUrl",
+        "attachmentFileName",
+        "attachmentFileSize",
+        "attachmentDownloadUrl",
+        "linkUrl",
+        "linkLabel",
+    ):
+        if field in payload:
+            post[field] = payload[field]
     post["updatedAt"] = _utc_iso_now()
 
     save_server_forum_posts(posts)
@@ -389,7 +518,7 @@ async def update_forum_post(
 @router.delete("/documents/forum/posts/{post_id}")
 def delete_forum_post(
     post_id: str,
-    user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
 ):
     posts = load_server_forum_posts()
     idx = next((i for i, p in enumerate(posts) if p.get("id") == post_id), None)
@@ -411,16 +540,18 @@ def delete_forum_post(
 async def toggle_forum_post_like(
     post_id: str,
     payload_in: Optional[ForumUserActionRequest] = Body(default=None),
-    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
 ):
+    caller_email, is_admin = _caller_ctx(user_info)
     payload = await coerce_router_payload(payload_in)
-    user_email = (payload.get("userEmail") or x_user_email or "").strip().lower()
-    if not user_email:
-        user_email = "guest@uth.edu.vn"
+    req_email = str(payload.get("userEmail") or "").strip().lower()
+    if req_email and req_email != caller_email and not is_admin:
+        raise HTTPException(status_code=403, detail="Không thể thích bài viết thay cho tài khoản khác.")
+    user_email = req_email if (is_admin and req_email) else caller_email
     
     posts = load_server_forum_posts()
     post = next((p for p in posts if p.get("id") == post_id), None)
-    if not post:
+    if not post or (post.get("isHidden") and not is_admin and str(post.get("authorEmail") or "").strip().lower() != caller_email):
         raise HTTPException(status_code=404, detail="Không tìm thấy bài viết")
     
     liked_by = [str(e).strip().lower() for e in (post.get("likedByEmails") or []) if str(e).strip()]
@@ -446,16 +577,18 @@ async def toggle_forum_post_like(
 async def toggle_forum_post_bookmark(
     post_id: str,
     payload_in: Optional[ForumUserActionRequest] = Body(default=None),
-    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
 ):
+    caller_email, is_admin = _caller_ctx(user_info)
     payload = await coerce_router_payload(payload_in)
-    user_email = (payload.get("userEmail") or x_user_email or "").strip().lower()
-    if not user_email:
-        user_email = "guest@uth.edu.vn"
+    req_email = str(payload.get("userEmail") or "").strip().lower()
+    if req_email and req_email != caller_email and not is_admin:
+        raise HTTPException(status_code=403, detail="Không thể lưu bài viết thay cho tài khoản khác.")
+    user_email = req_email if (is_admin and req_email) else caller_email
     
     posts = load_server_forum_posts()
     post = next((p for p in posts if p.get("id") == post_id), None)
-    if not post:
+    if not post or (post.get("isHidden") and not is_admin and str(post.get("authorEmail") or "").strip().lower() != caller_email):
         raise HTTPException(status_code=404, detail="Không tìm thấy bài viết")
     
     bookmarks = post.get("bookmarkedByEmails", [])
@@ -480,8 +613,9 @@ async def toggle_forum_post_bookmark(
 async def add_forum_comment(
     post_id: str,
     payload_in: ForumCommentCreateRequest,
-    x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
 ):
+    caller_email, is_admin = _caller_ctx(user_info)
     payload = await coerce_router_payload(payload_in)
     content = str(payload.get("content", "")).strip()
     if not content:
@@ -489,18 +623,19 @@ async def add_forum_comment(
         
     posts = load_server_forum_posts()
     post = next((p for p in posts if p.get("id") == post_id), None)
-    if not post:
+    if not post or (post.get("isHidden") and not is_admin and str(post.get("authorEmail") or "").strip().lower() != caller_email):
         raise HTTPException(status_code=404, detail="Không tìm thấy bài viết")
-    header_role = x_user_role if isinstance(x_user_role, str) else (getattr(payload_in, "headers", None) or {}).get("x-user-role")
-    is_admin = str(header_role or "").strip().lower() == "admin"
     if post.get("commentsLocked") and not is_admin:
         raise HTTPException(status_code=403, detail="Quản trị viên đã khóa bình luận bài viết này.")
         
     comments = post.get("comments", [])
     comment_id = f"c-{int(time.time() * 1000)}"
+    req_author = str(payload.get("authorEmail") or "").strip().lower()
+    if req_author and req_author != caller_email and not is_admin:
+        raise HTTPException(status_code=403, detail="Không thể bình luận thay cho tài khoản khác.")
     new_comment = {
         "id": comment_id,
-        "authorEmail": (payload.get("authorEmail") or "").strip().lower(),
+        "authorEmail": req_author if (is_admin and req_author) else caller_email,
         "authorName": payload.get("authorName", "Giảng viên"),
         "authorAvatarUrl": payload.get("authorAvatarUrl", ""),
         "authorTitle": payload.get("authorTitle", "ThS."),
@@ -520,7 +655,7 @@ async def update_forum_comment(
     post_id: str,
     comment_id: str,
     payload_in: ForumCommentUpdateRequest,
-    user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
 ):
     payload = await coerce_router_payload(payload_in)
     content = str(payload.get("content", "")).strip()
@@ -554,7 +689,7 @@ async def update_forum_comment(
 def delete_forum_comment(
     post_id: str,
     comment_id: str,
-    user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
 ):
     posts = load_server_forum_posts()
     post = next((p for p in posts if p.get("id") == post_id), None)
@@ -575,27 +710,83 @@ def delete_forum_comment(
 
 @router.post("/forum/upload")
 @router.post("/documents/forum/upload")
-async def upload_forum_attachment(file: UploadFile = File(...)):
+async def upload_forum_attachment(
+    file: UploadFile = File(...),
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
+):
+    _caller_ctx(user_info)
     if not file.filename:
         raise HTTPException(status_code=400, detail="Tên tệp không hợp lệ")
-    
-    clean_name = f"{int(time.time()*1000)}_{file.filename.replace(' ', '_')}"
-    target_path = FORUM_ATTACHMENTS_DIR / clean_name
-    
-    content = await file.read()
-    target_path.write_bytes(content)
-    file_size_mb = f"{len(content) / (1024 * 1024):.1f} MB" if len(content) >= 1024 * 1024 else f"{max(1, len(content) // 1024)} KB"
-    
+
+    raw_name = os.path.basename(file.filename.replace("\\", "/")).strip()
+    if not raw_name:
+        raise HTTPException(status_code=400, detail="Tên tệp không hợp lệ")
+    ext = Path(raw_name).suffix.lower()
+    if ext not in _FORUM_ALLOWED_EXTS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Định dạng tệp '{ext or '(không có)'}' không được hỗ trợ trên Diễn đàn.",
+        )
+
+    clean_name = f"{int(time.time()*1000)}_{uuid.uuid4().hex[:12]}{ext}"
+    base_dir = FORUM_ATTACHMENTS_DIR.resolve()
+    target_path = (base_dir / clean_name).resolve()
+    if os.path.commonpath([str(target_path), str(base_dir)]) != str(base_dir):
+        raise HTTPException(status_code=400, detail="Đường dẫn tệp không hợp lệ.")
+
+    def _write_chunk_sync(fh: Any, chunk: bytes) -> None:
+        fh.write(chunk)
+
+    total_bytes = 0
+    fh = None
+    try:
+        FORUM_ATTACHMENTS_DIR.mkdir(parents=True, exist_ok=True)
+        fh = await asyncio.to_thread(target_path.open, "wb")
+        while True:
+            chunk = await file.read(65536)
+            if not chunk:
+                break
+            total_bytes += len(chunk)
+            if total_bytes > MAX_FORUM_UPLOAD_BYTES:
+                raise HTTPException(
+                    status_code=413,
+                    detail="Dung lượng tệp vượt quá giới hạn 15MB cho Diễn đàn.",
+                )
+            await asyncio.to_thread(_write_chunk_sync, fh, chunk)
+    except HTTPException:
+        if fh is not None:
+            await asyncio.to_thread(fh.close)
+            fh = None
+        if target_path.exists():
+            await asyncio.to_thread(target_path.unlink, missing_ok=True)
+        raise
+    except Exception as exc:
+        if fh is not None:
+            await asyncio.to_thread(fh.close)
+            fh = None
+        if target_path.exists():
+            await asyncio.to_thread(target_path.unlink, missing_ok=True)
+        logger.error(f"Forum upload failed: {exc}")
+        raise HTTPException(status_code=500, detail="Không thể lưu tệp đính kèm.")
+    finally:
+        if fh is not None:
+            await asyncio.to_thread(fh.close)
+
+    file_size_mb = (
+        f"{total_bytes / (1024 * 1024):.1f} MB"
+        if total_bytes >= 1024 * 1024
+        else f"{max(1, total_bytes // 1024)} KB"
+    )
     download_url = f"/api/v1/documents/forum/attachments/{clean_name}"
-    is_image = file.content_type.startswith("image/") if file.content_type else False
-    
+    is_image = ext in _FORUM_IMAGE_EXTS
+
     return {
         "status": "success",
-        "fileName": file.filename,
+        "fileName": raw_name,
         "savedName": clean_name,
         "fileSize": file_size_mb,
         "downloadUrl": download_url,
-        "isImage": is_image
+        "isImage": is_image,
     }
 
 @router.get("/forum/attachments/{file_name}")

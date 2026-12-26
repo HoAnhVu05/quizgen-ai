@@ -234,34 +234,49 @@ def run_exam_bank_suite(
                 _step(executor, page, user_ctx, ledger, "click", "assign-study-cancel-btn", allow_fail_no_record=True, wait_ms=250)
             elif page.locator('[data-testid="assign-study-close-btn"]').is_visible():
                 _step(executor, page, user_ctx, ledger, "click", "assign-study-close-btn", allow_fail_no_record=True, wait_ms=250)
-        # 8c. Empty Step 4 back-to-review button (intercept /questions -> [] + clear storages + reload)
+        # 8c. Empty Step 4 back-to-review button (intercept /questions + /exams/workspace/sync -> [] + clear storages + reload)
         p_key = f"quizgen_pending_review_questions_{uid}"
+        s_key = f"quizgen_saved_exams_{uid}"
         orig_p = page.evaluate("(k) => localStorage.getItem(k)", p_key)
+        orig_s = page.evaluate("(k) => localStorage.getItem(k)", s_key)
         def _empty_qs(route: Any) -> None:
             route.fulfill(status=200, content_type="application/json", body="[]")
+        def _empty_sync(route: Any) -> None:
+            if route.request.method.upper() == "GET":
+                route.fulfill(status=200, content_type="application/json", body='{"questions":[],"examMeta":null,"updatedAtMs":0}')
+            else:
+                route.fulfill(status=200, content_type="application/json", body='{"ok":true}')
         page.route("**/exams/questions*", _empty_qs)
         page.route("**/questions*", _empty_qs)
+        page.route("**/exams/workspace/sync*", _empty_sync)
         try:
             page.evaluate(
-                """({ qk, pk }) => {
+                """({ qk, pk, sk }) => {
                     localStorage.setItem(qk, '[]');
                     localStorage.setItem(pk, '[]');
+                    localStorage.removeItem(sk);
                     sessionStorage.removeItem(pk);
                 }""",
-                {"qk": q_key, "pk": p_key},
+                {"qk": q_key, "pk": p_key, "sk": s_key},
             )
             page.reload(wait_until="domcontentloaded")
             page.wait_for_timeout(1200)
             nav_screen_via_ui(page, "bank")
             page.wait_for_timeout(450)
+            if page.locator('[data-testid="qbank-empty-approved-state"]').is_visible():
+                _step(executor, page, user_ctx, ledger, "wait_for", "qbank-empty-approved-state", allow_fail_no_record=True, wait_ms=120)
             if page.locator('[data-testid="qbank-empty-back-review-btn"]').is_visible():
                 _step(executor, page, user_ctx, ledger, "click", "qbank-empty-back-review-btn", allow_fail_no_record=True, wait_ms=350)
         finally:
             page.unroute("**/exams/questions*", _empty_qs)
             page.unroute("**/questions*", _empty_qs)
+            page.unroute("**/exams/workspace/sync*", _empty_sync)
             page.evaluate(
-                """({ k, v }) => { if (v === null || v === undefined) localStorage.removeItem(k); else localStorage.setItem(k, v); }""",
-                {"k": p_key, "v": orig_p},
+                """({ pk, pv, sk, sv }) => {
+                    if (pv === null || pv === undefined) localStorage.removeItem(pk); else localStorage.setItem(pk, pv);
+                    if (sv === null || sv === undefined) localStorage.removeItem(sk); else localStorage.setItem(sk, sv);
+                }""",
+                {"pk": p_key, "pv": orig_p, "sk": s_key, "sv": orig_s},
             )
     finally:
         page.evaluate(

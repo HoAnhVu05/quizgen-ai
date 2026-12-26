@@ -565,6 +565,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
   const activeJobStorageKey = `quizgen_aigen_active_job_${currentUser?.id || 'guest'}`;
 
   const activeAbortRef = useRef<AbortController | null>(null);
+  const abortReasonRef = useRef<'user_cancelled' | 'unmounted' | 'timeout' | null>(null);
   const activeJobIdRef = useRef<string | null>(null);
   const activeTimersRef = useRef<{ timeoutId?: any; progressTimer?: any; stepTimer2?: any; stepTimer3?: any }>({});
   const [resumableJob, setResumableJob] = useState<{ jobId: string; bookName: string; totalQuestions: number } | null>(() => {
@@ -589,7 +590,8 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
 
   useEffect(() => {
     return () => {
-      activeAbortRef.current?.abort();
+      abortReasonRef.current = 'unmounted';
+      activeAbortRef.current?.abort('unmounted');
       clearActiveGenTimers();
     };
   }, [clearActiveGenTimers]);
@@ -1559,9 +1561,11 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
     const defaultChapter = effChapters[0] || 'Chương tổng hợp';
 
     const controller = new AbortController();
+    abortReasonRef.current = null;
     activeAbortRef.current = controller;
     const timeoutId = setTimeout(() => {
-      controller.abort();
+      abortReasonRef.current = 'timeout';
+      controller.abort('timeout');
     }, 300000);
 
     const progressTimer = setInterval(() => {
@@ -1685,7 +1689,21 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
           if (Date.now() - pollStartedAt > 295000) {
             throw new Error('Quá thời gian chờ sinh đề AI (300 giây). Vui lòng thử giảm số lượng câu mỗi đợt.');
           }
-          await new Promise((resolve) => setTimeout(resolve, 2500));
+          await new Promise<void>((resolve, reject) => {
+            if (controller.signal.aborted) {
+              reject(new DOMException('Aborted', 'AbortError'));
+              return;
+            }
+            const onAbort = () => {
+              clearTimeout(sleepId);
+              reject(new DOMException('Aborted', 'AbortError'));
+            };
+            const sleepId = setTimeout(() => {
+              controller.signal.removeEventListener('abort', onAbort);
+              resolve();
+            }, 2500);
+            controller.signal.addEventListener('abort', onAbort, { once: true });
+          });
           const jobRes = await apiClient.fetch(`${API_BASE}/ai/jobs/${encodeURIComponent(jobId)}`, {
             method: 'GET',
             headers: { 'X-Quanta-Silent': '1' },
@@ -1699,6 +1717,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
           }
           const jobData = await jobRes.json();
           if (jobData?.status === 'cancelled') {
+            abortReasonRef.current = 'user_cancelled';
             throw new DOMException('Aborted', 'AbortError');
           }
           if (jobData?.status === 'completed') {
@@ -1897,6 +1916,20 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
       clearTimeout(stepTimer2);
       clearTimeout(stepTimer3);
 
+      const abortReason = abortReasonRef.current;
+      const isCancelledAbort =
+        abortReason === 'user_cancelled' ||
+        abortReason === 'unmounted' ||
+        (err?.name === 'AbortError' && abortReason !== 'timeout');
+
+      if (isCancelledAbort) {
+        clearActiveGenTimers();
+        activeAbortRef.current = null;
+        abortReasonRef.current = null;
+        setIsGenerating(false);
+        return;
+      }
+
       let msg = '';
       const isNetworkErr =
         err.name === 'TypeError' ||
@@ -1904,7 +1937,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         err.message?.toLowerCase().includes('network') ||
         err.message?.toLowerCase().includes('failed to fetch');
 
-      if (err.name === 'AbortError') {
+      if (err.name === 'AbortError' && abortReason === 'timeout') {
         msg = 'Yêu cầu sinh câu hỏi quá thời gian chờ (Timeout > 5 phút). Vui lòng thử lại với số lượng câu hỏi ít hơn hoặc kiểm tra kết nối mạng.';
       } else if (isNetworkErr) {
         msg = 'Không thể kết nối đến máy chủ AI Gateway. Vui lòng kiểm tra trạng thái mạng hoặc liên hệ quản trị viên.';
@@ -1914,6 +1947,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
 
       clearActiveGenTimers();
       activeAbortRef.current = null;
+      abortReasonRef.current = null;
       setIsGenerating(false);
       // Đợt C3: Luôn hiển thị lỗi 429 TOKEN_QUOTA_EXCEEDED trong modal để giảng viên biết rõ nguyên nhân
       setGenerationError(msg);
@@ -2009,7 +2043,8 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         onUseFallback={handleUseFallbackQuestions}
         onCancel={() => {
           const jid = activeJobIdRef.current || resumableJob?.jobId;
-          activeAbortRef.current?.abort();
+          abortReasonRef.current = 'user_cancelled';
+          activeAbortRef.current?.abort('user_cancelled');
           clearActiveGenTimers();
           activeJobIdRef.current = null;
           setResumableJob(null);
@@ -2022,7 +2057,8 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
           onShowToast('info', 'Đã hủy sinh đề', 'Đã dừng theo dõi và gửi yêu cầu hủy tác vụ sinh câu hỏi.');
         }}
         onClose={() => {
-          activeAbortRef.current?.abort();
+          abortReasonRef.current = 'user_cancelled';
+          activeAbortRef.current?.abort('user_cancelled');
           clearActiveGenTimers();
           setIsGenerating(false);
           setGenerationError(null);
