@@ -53,6 +53,31 @@ export const InlineSourceDocReader: React.FC<InlineSourceDocReaderProps> = ({
   }, [initialPage, docId]);
 
   useEffect(() => {
+    if (!isPdf) {
+      setReaderTab('text');
+      setPdfBlobUrl('');
+    } else {
+      setPdfBlobUrl('');
+    }
+  }, [docId, isPdf]);
+
+  useEffect(() => {
+    if (readerTab !== 'text' || chunks.length === 0 || !chunkListRef.current) return;
+    const targetPage = Math.max(1, Number(initialPage || activePdfPage || 1));
+    const container = chunkListRef.current;
+    const exact = container.querySelector(`[data-chunk-page="${targetPage}"]`) as HTMLElement | null;
+    if (exact) {
+      exact.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    const items = Array.from(container.querySelectorAll('[data-chunk-page]')) as HTMLElement[];
+    const fallback = items.find((el) => Number(el.dataset.chunkPage || '0') >= targetPage);
+    if (fallback) {
+      fallback.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [readerTab, chunks.length, initialPage, activePdfPage]);
+
+  useEffect(() => {
     if (!docId || !isPdf || readerTab !== 'pdf') return;
     let revokedUrl = '';
     let cancelled = false;
@@ -310,6 +335,7 @@ export const InlineSourceDocReader: React.FC<InlineSourceDocReaderProps> = ({
                 <div
                   key={c.id}
                   data-chunk-id={c.id}
+                  data-chunk-page={c.pageNumber}
                   className={`p-3 rounded-xl border text-xs leading-relaxed ${
                     c.pageNumber === activePdfPage
                       ? 'bg-teal-50/70 border-[#008689]/40'

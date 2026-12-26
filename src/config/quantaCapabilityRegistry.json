@@ -1826,7 +1826,9 @@
         "assign-study-result-policy-select",
         "assign-study-submit-btn",
         "assign-study-title-input",
-        "generate-exam-start-btn"
+        "generate-exam-start-btn",
+        "aigen-progress-cancel-btn",
+        "aigen-job-resume-btn"
       ],
       "verifiedByRunner": true,
       "runnerCase": "exam_generate_suite",
@@ -1991,7 +1993,10 @@
         "snipper-image-upload-label",
         "snipper-local-file-input",
         "snipper-local-file-label",
-        "snipper-reopen-doc-btn"
+        "snipper-reopen-doc-btn",
+        "review-approve-all-modal",
+        "review-approve-all-confirm-btn",
+        "review-approve-all-cancel-btn"
       ],
       "verifiedByRunner": true,
       "runnerCase": "exam_review_suite",
@@ -2231,7 +2236,13 @@
         "qbank-struct-sec-dynamic-controls",
         "qbank-struct-show-all-sections-btn",
         "qbank-structure-close-x-btn",
-        "qbank-structure-modal"
+        "qbank-structure-modal",
+        "qbank-header-export-omr-btn",
+        "qbank-header-save-exam-btn",
+        "qbank-header-assign-group-btn",
+        "qbank-export-modal-omr-mode-shared-btn",
+        "qbank-export-modal-omr-mode-per-variant-btn",
+        "qbank-empty-back-review-btn"
       ],
       "verifiedByRunner": true,
       "runnerCase": "exam_bank_suite",

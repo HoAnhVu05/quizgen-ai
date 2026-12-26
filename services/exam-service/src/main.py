@@ -1242,27 +1242,89 @@ def export_pdf(req: ExportPdfRequest, db: Session = Depends(get_db)):
 @app.post("/export/omr")
 @app.post("/exams/export/omr")
 @app.post("/api/v1/exams/export/omr")
-def export_omr_sheet(req: ExportOmrRequest):
-    """Xuất riêng Phiếu trả lời trắc nghiệm OMR 50 câu chuẩn thi đại học (PDF vector)."""
+def export_omr_sheet(
+    req: ExportOmrRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Xuất riêng Phiếu trả lời trắc nghiệm OMR động chuẩn 2025 (PDF hoặc DOCX, đồng bộ 100%)."""
+    role = _assert_exam_staff_access(current_user, "xuất phiếu OMR")
+    req_qs = list(req.questions) if req.questions else None
+    req_qids = req.selectedQuestionIds or req.selected_question_ids
+    subj = req.get_subject()
+    exam_id = req.get_exam_id()
+    if exam_id and not req_qs:
+        exam_row = db.query(ExamDB).filter(ExamDB.id == exam_id).first()
+        if not exam_row:
+            raise HTTPException(status_code=404, detail="Không tìm thấy đề thi theo examId.")
+        owner_aliases = _resolve_exam_owner_aliases(current_user)
+        if role == "lecturer" and str(exam_row.user_id) not in owner_aliases:
+            raise HTTPException(status_code=403, detail="Bạn không có quyền xuất phiếu OMR cho đề thi của giảng viên khác.")
+        snap = getattr(exam_row, "questions_snapshot", None)
+        if isinstance(snap, str):
+            try:
+                snap = json.loads(snap or "[]")
+            except Exception:
+                snap = []
+        if isinstance(snap, list) and snap:
+            req_qs = snap
+        if not req_qids and exam_row.selected_question_ids:
+            req_qids = exam_row.selected_question_ids
+        if not (req.subjectName or req.subject) and exam_row.subject:
+            subj = exam_row.subject
+
+    resolved_qs = _resolve_questions(req_qs, req_qids, db) if (req_qs or req_qids) else []
+    fmt = req.get_format()
+    exam_code = req.get_code()
+    exam_std = req.get_exam_standard()
+    part_mode = req.get_part_numbering_mode()
+    shared_blank = req.get_shared_blank_code()
+    ts = _vn_now().strftime("%Y%m%d_%H%M%S")
+    if fmt == "docx":
+        docx_bytes = WordExamExporter.generate_omr_50_docx(
+            university=req.get_university(),
+            faculty=req.get_faculty(),
+            subject=subj,
+            exam_code=exam_code,
+            questions=resolved_qs or None,
+            exam_standard=exam_std,
+            part_numbering_mode=part_mode,
+            shared_blank_code=shared_blank,
+        )
+        filename = f"Phieu_Tra_Loi_OMR_{exam_code or 'Chung'}_{ts}.docx"
+        return Response(
+            content=docx_bytes,
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
     pdf_bytes = PDFExamExporter.generate_omr_50_pdf(
         university=req.get_university(),
         faculty=req.get_faculty(),
-        subject=req.get_subject(),
-        exam_code=req.get_code()
+        subject=subj,
+        exam_code=exam_code,
+        questions=resolved_qs or None,
+        exam_standard=exam_std,
+        part_numbering_mode=part_mode,
+        shared_blank_code=shared_blank,
     )
-    filename = f"Phieu_Tra_Loi_OMR_50_Cau_{req.get_code()}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
+    filename = f"Phieu_Tra_Loi_OMR_{exam_code or 'Chung'}_{ts}.pdf"
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
 @app.post("/export/bundle")
 @app.post("/exams/bundle")
 @app.post("/exams/export/bundle")
 @app.post("/api/v1/exams/export/bundle")
-def export_exam_bundle(req: ExportBundleRequest, db: Session = Depends(get_db)):
-    """Đóng gói toàn bộ tài nguyên khảo thí (PDF, DOCX, OMR 50 câu, Ma trận đáp án, LMS QTI 2.1) thành file ZIP."""
+def export_exam_bundle(
+    req: ExportBundleRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Đóng gói toàn bộ tài nguyên khảo thí (PDF, DOCX, OMR động, Ma trận đáp án, LMS QTI 2.1 nếu bật) thành file ZIP."""
+    _assert_exam_staff_access(current_user, "xuất trọn bộ gói đề thi")
     questions = _resolve_questions(req.questions, req.selectedQuestionIds, db)
     if not questions:
         raise HTTPException(status_code=400, detail="Danh sách câu hỏi không được rỗng.")
@@ -1280,7 +1342,8 @@ def export_exam_bundle(req: ExportBundleRequest, db: Session = Depends(get_db)):
         shuffle_options=req.shuffleOptions if req.shuffleOptions is not None else True,
         include_answer_key=req.includeAnswerKey if req.includeAnswerKey is not None else True,
         include_explanation=req.includeExplanation if req.includeExplanation is not None else True,
-        include_omr_sheet=req.includeOmrSheet if req.includeOmrSheet is not None else True
+        include_omr_sheet=req.includeOmrSheet if req.includeOmrSheet is not None else True,
+        include_qti=_is_qti_export_enabled(),
     )
 
     filename = f"Bo_De_Thi_Khao_Thi_{_vn_now().strftime('%Y%m%d_%H%M%S')}.zip"
@@ -1321,7 +1384,12 @@ def _is_qti_export_enabled() -> bool:
 @app.post("/export/qti")
 @app.post("/exams/export/qti")
 @app.post("/api/v1/exams/export/qti")
-def export_qti(req: ExportQtiRequest, db: Session = Depends(get_db)):
+def export_qti(
+    req: ExportQtiRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _assert_exam_staff_access(current_user, "xuất gói LMS QTI 2.1")
     if not _is_qti_export_enabled():
         raise HTTPException(
             status_code=403,
@@ -1383,9 +1451,12 @@ def _split_separated_variant_parts(
 @app.post("/exams/export")
 def unified_export(
     req: UnifiedExportRequest,
-    current_user_id: str = Depends(get_current_user_id),
+    current_user: Dict[str, Any] = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
+    role = _assert_exam_staff_access(current_user, "xuất đề thi")
+    current_user_id = str(current_user.get("user_id") or "")
+    owner_aliases = _resolve_exam_owner_aliases(current_user)
     req_questions = req.questions
     req_qids = req.selectedQuestionIds or req.selected_question_ids
     target_exam_id = req.get_exam_id()
@@ -1394,6 +1465,8 @@ def unified_export(
         exam_row = db.query(ExamDB).filter(ExamDB.id == target_exam_id).first()
         if not exam_row:
             raise HTTPException(status_code=404, detail="Không tìm thấy bản ghi đề thi theo exam_id.")
+        if role == "lecturer" and str(exam_row.user_id) not in owner_aliases:
+            raise HTTPException(status_code=403, detail="Bạn không có quyền xuất đề thi của giảng viên khác.")
         if not req_questions:
             snap = getattr(exam_row, "questions_snapshot", None)
             if isinstance(snap, str):
@@ -1443,8 +1516,9 @@ def unified_export(
     include_answer_key = req.get_include_answer_key()
     include_explanation = req.get_include_explanation()
     include_omr = req.get_include_omr_sheet()
+    omr_mode = req.get_omr_mode()
 
-    exam_standard = (req.config or {}).get("examStandard") or (req.config or {}).get("exam_standard")
+    exam_standard = req.get_exam_standard()
     part_numbering_mode = (req.config or {}).get("partNumberingMode") or (req.config or {}).get("part_numbering_mode") or "restart"
     exam_language = (req.config or {}).get("examLanguage") or (req.config or {}).get("exam_language")
     export_part_scope = str((req.config or {}).get("exportPartScope") or (req.config or {}).get("export_part_scope") or "all").strip()
@@ -1484,6 +1558,31 @@ def unified_export(
 
     code_label = selected_variants[0]["examCode"] if len(selected_variants) == 1 else f"{len(selected_variants)}_MaDe"
 
+    if export_fmt in ("omr", "omr_pdf", "omr_docx"):
+        omr_code = "" if (len(selected_variants) > 1 and omr_mode == "single_shared") else selected_variants[0]["examCode"]
+        shared_blank = len(selected_variants) > 1 and omr_mode == "single_shared"
+        if export_fmt == "omr_docx":
+            omr_bytes = WordExamExporter.generate_omr_50_docx(
+                university=university_name, faculty=faculty_name, subject=subject_name,
+                exam_code=omr_code, questions=questions, exam_standard=exam_standard,
+                part_numbering_mode=part_numbering_mode, shared_blank_code=shared_blank,
+            )
+            return Response(
+                content=omr_bytes,
+                media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                headers={"Content-Disposition": f'attachment; filename="Phieu_Tra_Loi_OMR_{code_label}_{timestamp}.docx"'},
+            )
+        omr_bytes = PDFExamExporter.generate_omr_50_pdf(
+            university=university_name, faculty=faculty_name, subject=subject_name,
+            exam_code=omr_code, questions=questions, exam_standard=exam_standard,
+            part_numbering_mode=part_numbering_mode, shared_blank_code=shared_blank,
+        )
+        return Response(
+            content=omr_bytes,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f'attachment; filename="Phieu_Tra_Loi_OMR_{code_label}_{timestamp}.pdf"'},
+        )
+
     if export_fmt in ("zip", "bundle"):
         zip_bytes = ExamBundleExporter.generate_exam_bundle_zip(
             exam_title=exam_title,
@@ -1498,7 +1597,13 @@ def unified_export(
             shuffle_options=req.shuffleOptions if req.shuffleOptions is not None else True,
             include_answer_key=include_answer_key,
             include_explanation=include_explanation,
-            include_omr_sheet=include_omr
+            include_omr_sheet=include_omr,
+            exam_standard=exam_standard,
+            part_numbering_mode=part_numbering_mode,
+            exam_language=exam_language,
+            paper_meta=paper_meta,
+            omr_mode=omr_mode,
+            include_qti=_is_qti_export_enabled(),
         )
         filename = f"Bo_De_Thi_{exam_code}_{timestamp}.zip"
         return Response(
@@ -1512,6 +1617,7 @@ def unified_export(
         if is_sep_zip:
             zip_buf = io.BytesIO()
             with zipfile.ZipFile(zip_buf, "w", zipfile.ZIP_DEFLATED) as zf:
+                per_var_omr = bool(include_omr and omr_mode == "per_variant")
                 for variant in selected_variants:
                     v_code = str(variant["examCode"])
                     v_qs = variant["questions"]
@@ -1522,7 +1628,7 @@ def unified_export(
                             exam_title=exam_title, subject=subject_name, exam_code=v_code, questions=p1_qs,
                             university=university_name, faculty=faculty_name, duration_minutes=duration_minutes,
                             include_answer_key=include_answer_key, include_explanation=include_explanation,
-                            include_omr_sheet=include_omr, exam_standard=exam_standard,
+                            include_omr_sheet=per_var_omr, exam_standard=exam_standard,
                             part_numbering_mode=part_numbering_mode, exam_language=exam_language, paper_meta=single_meta,
                         )
                         p2_pdf = PDFExamExporter.generate_pdf(
@@ -1539,10 +1645,18 @@ def unified_export(
                         exam_title=exam_title, subject=subject_name, exam_code=v_code, questions=v_qs,
                         university=university_name, faculty=faculty_name, duration_minutes=duration_minutes,
                         include_answer_key=include_answer_key, include_explanation=include_explanation,
-                        include_omr_sheet=include_omr, exam_standard=exam_standard,
+                        include_omr_sheet=per_var_omr, exam_standard=exam_standard,
                         part_numbering_mode=part_numbering_mode, exam_language=exam_language, paper_meta=paper_meta,
                     )
                     zf.writestr(f"De_Thi_MaDe_{v_code}.pdf", v_pdf)
+                if include_omr and omr_mode == "single_shared" and has_machine_scorable_omr(selected_variants[0]["questions"], exam_standard):
+                    shared_pdf_omr = PDFExamExporter.generate_omr_50_pdf(
+                        university=university_name, faculty=faculty_name, subject=subject_name,
+                        exam_code="" if len(selected_variants) > 1 else str(selected_variants[0]["examCode"]),
+                        questions=selected_variants[0]["questions"], exam_standard=exam_standard,
+                        part_numbering_mode=part_numbering_mode, shared_blank_code=len(selected_variants) > 1,
+                    )
+                    zf.writestr("Phieu_Tra_Loi_OMR.pdf", shared_pdf_omr)
             zip_buf.seek(0)
             filename = f"Bo_De_PDF_{code_label}_{timestamp}.zip"
             return Response(
@@ -1565,6 +1679,7 @@ def unified_export(
             part_numbering_mode=part_numbering_mode,
             exam_language=exam_language,
             paper_meta=paper_meta,
+            omr_mode=omr_mode,
         )
         filename = f"De_Thi_{code_label}_{timestamp}.pdf"
         return Response(
@@ -1623,6 +1738,7 @@ def unified_export(
         if is_sep_zip:
             zip_buf = io.BytesIO()
             with zipfile.ZipFile(zip_buf, "w", zipfile.ZIP_DEFLATED) as zf:
+                per_var_omr = bool(include_omr and omr_mode == "per_variant")
                 for variant in selected_variants:
                     v_code = str(variant["examCode"])
                     v_qs = variant["questions"]
@@ -1633,7 +1749,7 @@ def unified_export(
                             exam_title=exam_title, subject=subject_name, exam_code=v_code, questions=p1_qs,
                             university=university_name, faculty=faculty_name, duration_minutes=duration_minutes,
                             include_answer_key=include_answer_key, include_explanation=include_explanation,
-                            include_omr_sheet=include_omr, exam_standard=exam_standard,
+                            include_omr_sheet=per_var_omr, exam_standard=exam_standard,
                             part_numbering_mode=part_numbering_mode, exam_language=exam_language, paper_meta=single_meta,
                         )
                         p2_docx = WordExamExporter.generate_docx(
@@ -1650,10 +1766,18 @@ def unified_export(
                         exam_title=exam_title, subject=subject_name, exam_code=v_code, questions=v_qs,
                         university=university_name, faculty=faculty_name, duration_minutes=duration_minutes,
                         include_answer_key=include_answer_key, include_explanation=include_explanation,
-                        include_omr_sheet=include_omr, exam_standard=exam_standard,
+                        include_omr_sheet=per_var_omr, exam_standard=exam_standard,
                         part_numbering_mode=part_numbering_mode, exam_language=exam_language, paper_meta=paper_meta,
                     )
                     zf.writestr(f"De_Thi_MaDe_{v_code}.docx", v_docx)
+                if include_omr and omr_mode == "single_shared" and has_machine_scorable_omr(selected_variants[0]["questions"], exam_standard):
+                    shared_docx_omr = WordExamExporter.generate_omr_50_docx(
+                        university=university_name, faculty=faculty_name, subject=subject_name,
+                        exam_code="" if len(selected_variants) > 1 else str(selected_variants[0]["examCode"]),
+                        questions=selected_variants[0]["questions"], exam_standard=exam_standard,
+                        part_numbering_mode=part_numbering_mode, shared_blank_code=len(selected_variants) > 1,
+                    )
+                    zf.writestr("Phieu_Tra_Loi_OMR.docx", shared_docx_omr)
             zip_buf.seek(0)
             filename = f"Bo_De_Word_{code_label}_{timestamp}.zip"
             return Response(
@@ -1676,6 +1800,7 @@ def unified_export(
             part_numbering_mode=part_numbering_mode,
             exam_language=exam_language,
             paper_meta=paper_meta,
+            omr_mode=omr_mode,
         )
         filename = f"De_Thi_{code_label}_{timestamp}.docx"
         return Response(
@@ -1695,8 +1820,14 @@ def save_exam_record(
     current_user: Dict[str, Any] = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
+    role = _assert_exam_staff_access(current_user, "lưu đề thi vào Kho Đề")
+    owner_aliases = _resolve_exam_owner_aliases(current_user)
     eid = payload.id or f"exam-{uuid.uuid4().hex[:8]}"
-    user_id = payload.get_user_id() or current_user["user_id"]
+    # Không tin userId giả mạo từ client khi không phải admin/super_admin
+    if role in ("admin", "super_admin"):
+        user_id = payload.get_user_id() or current_user["user_id"]
+    else:
+        user_id = str(current_user["user_id"])
     title = payload.get_title()
     subject = payload.get_subject()
     faculty = payload.get_faculty()
@@ -1716,6 +1847,8 @@ def save_exam_record(
         resolved_questions = [by_id[qid] for qid in q_ids if qid in by_id]
 
     existing_exam = db.query(ExamDB).filter(ExamDB.id == eid).first()
+    if existing_exam and role == "lecturer" and str(existing_exam.user_id) not in owner_aliases:
+        raise HTTPException(status_code=403, detail="Bạn không có quyền ghi đè đề thi của giảng viên khác.")
     if not resolved_questions and existing_exam and existing_exam.questions_snapshot:
         existing_snap = existing_exam.questions_snapshot
         if isinstance(existing_snap, str):
@@ -2323,7 +2456,8 @@ def download_saved_exam(
     if not exam:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài thi với ID tương ứng.")
 
-    if role == "lecturer" and exam.user_id != current_user["user_id"]:
+    owner_aliases = _resolve_exam_owner_aliases(current_user)
+    if role == "lecturer" and str(exam.user_id) not in owner_aliases:
         raise HTTPException(status_code=403, detail="Bạn không có quyền tải đề thi của giảng viên khác.")
 
     snap = getattr(exam, "questions_snapshot", None)
@@ -2353,7 +2487,8 @@ def download_saved_exam(
             base_exam_code=int(exam_code) if exam_code.isdigit() else 101,
             include_answer_key=True,
             include_explanation=True,
-            include_omr_sheet=True
+            include_omr_sheet=True,
+            include_qti=_is_qti_export_enabled(),
         )
         filename = f"Bo_De_Thi_{exam_id}_{timestamp}.zip"
         return Response(content=zip_bytes, media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{filename}"'})
@@ -2375,6 +2510,11 @@ def download_saved_exam(
         return Response(content=pdf_bytes, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
     elif export_fmt == "qti":
+        if not _is_qti_export_enabled():
+            raise HTTPException(
+                status_code=403,
+                detail="Phân hệ Xuất QTI LMS hiện đang tạm đóng bởi Quản trị viên."
+            )
         zip_bytes = QTIExporter.export_qti21_package_zip(title=exam.title, questions=questions)
         filename = f"Goi_LMS_QTI_2.1_{exam_code}_{timestamp}.zip"
         return Response(content=zip_bytes, media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{filename}"'})
@@ -2413,22 +2553,21 @@ def delete_saved_exam(
     if not exam:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài thi cần xóa.")
 
-    if role == "lecturer" and exam.user_id != current_user["user_id"]:
+    owner_aliases = _resolve_exam_owner_aliases(current_user)
+    if role == "lecturer" and str(exam.user_id) not in owner_aliases:
         raise HTTPException(status_code=403, detail="Bạn không có quyền xóa đề thi của giảng viên khác.")
 
-    try:
-        exam_audit = ExamAuditLogDB(
-            id=f"exam-audit-{datetime.now(timezone.utc).replace(tzinfo=None).strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:4]}",
-            exam_id=exam_id,
-            user_id=current_user["user_id"],
-            action="delete",
-            details={"title": exam.title, "subject": exam.subject},
-            performed_at=datetime.now(timezone.utc).replace(tzinfo=None)
-        )
-        db.add(exam_audit)
-    except Exception:
-        pass
-
+    # Đợt C3: Ghi nhật ký xóa sang bảng độc lập `SystemActivityDB` (tránh lỗi FK CASCADE trên `exam_audit_logs.exam_id`)
+    db.add(SystemActivityDB(
+        id=f"act-del-{uuid.uuid4().hex[:8]}",
+        user_id=str(current_user["user_id"]),
+        action_type="delete_exam",
+        title=f"Xóa gói đề thi: {exam.title or exam_id}",
+        detail=f"{exam.subject or 'Đề thi'} (ID: {exam_id})",
+        icon_name="Trash2",
+        badge_color="text-rose-400 bg-rose-500/10 border-rose-500/20",
+        created_at=datetime.now(timezone.utc).replace(tzinfo=None),
+    ))
     db.delete(exam)
     db.commit()
     return {"status": "success", "message": f"Đã xóa thành công bài thi {exam_id}."}

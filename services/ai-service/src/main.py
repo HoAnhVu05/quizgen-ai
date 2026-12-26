@@ -15,16 +15,24 @@ import re
 import sqlite3
 
 logger = logging.getLogger("ai-service")
-_BACKGROUND_TASKS: set[asyncio.Task] = set()
-
-
-def _spawn_background_task(coro) -> None:
-    """Spawn a tracked background asyncio task so it is not garbage-collected prematurely."""
-    task = asyncio.create_task(coro)
-    _BACKGROUND_TASKS.add(task)
-    task.add_done_callback(_BACKGROUND_TASKS.discard)
+_BACKGROUND_TASKS: dict[str, asyncio.Task] = {}
+_CANCELLED_JOBS: set[str] = set()
 from uuid import uuid4
 from typing import List, Dict, Any, Optional
+
+
+def _spawn_background_task(coro, job_id: Optional[str] = None) -> asyncio.Task:
+    """Spawn a tracked background asyncio task so it can be cancelled cleanly by `job_id`."""
+    task = asyncio.create_task(coro)
+    key = job_id or f"anon-{id(task)}"
+    _BACKGROUND_TASKS[key] = task
+
+    def _cleanup(_t: asyncio.Task) -> None:
+        if _BACKGROUND_TASKS.get(key) is _t:
+            _BACKGROUND_TASKS.pop(key, None)
+
+    task.add_done_callback(_cleanup)
+    return task
 from datetime import datetime, timedelta, timezone
 
 try:
@@ -36,7 +44,7 @@ except Exception:
 from fastapi import FastAPI, HTTPException, Depends, Header, Query, Request
 from fastapi.responses import StreamingResponse, FileResponse, Response
 from sqlalchemy.orm import Session
-from sqlalchemy import select
+from sqlalchemy import or_, select
 import httpx
 
 # Load .env file (both local and root directory)
@@ -116,6 +124,8 @@ DOCUMENT_SERVICE_URL = os.getenv("DOCUMENT_SERVICE_URL", "http://127.0.0.1:8002"
 def startup_db():
     try:
         Base.metadata.create_all(bind=engine)
+        from .models import ensure_generation_jobs_schema
+        ensure_generation_jobs_schema(engine)
         ensure_ai_memory_schema(engine)
         ensure_observatory_schema(engine)
         db = SessionLocal()
@@ -394,23 +404,36 @@ async def _execute_generation_job(
 
     # 3. Kích hoạt sinh câu hỏi bằng LLM Gemini hoặc Fallback ma trận chuẩn / Blueprint
     try:
-        generator.last_prompt_tokens = 0
-        generator.last_completion_tokens = 0
-        questions = await generator.generate_questions_from_context(
-            chunks=retrieved_chunks,
-            bloom_matrix=bloom_matrix,
-            document_id=document_id,
-            chapter_name=primary_chapter,
-            textbook_name=textbook_name,
-            images=req.get_images(),
-            pedagogical_prompt=req.get_pedagogical_prompt(),
-            domain=req.get_domain(),
-            blueprint=blueprint
-        )
+        run_metrics, metrics_tok = generator.begin_run_metrics()
+        try:
+            if job_id in _CANCELLED_JOBS:
+                raise asyncio.CancelledError(f"Job {job_id} was cancelled before generation.")
+            questions = await generator.generate_questions_from_context(
+                chunks=retrieved_chunks,
+                bloom_matrix=bloom_matrix,
+                document_id=document_id,
+                chapter_name=primary_chapter,
+                textbook_name=textbook_name,
+                images=req.get_images(),
+                pedagogical_prompt=req.get_pedagogical_prompt(),
+                domain=req.get_domain(),
+                blueprint=blueprint
+            )
+            p_tok = int(run_metrics.get("prompt_tokens") or 0)
+            c_tok = int(run_metrics.get("completion_tokens") or 0)
+            critic_audit = dict(run_metrics.get("critic_audit") or {})
+        finally:
+            generator.end_run_metrics(metrics_tok)
+
+        if job_id in _CANCELLED_JOBS:
+            job.status = "cancelled"
+            job.error_message = "Đã hủy sinh đề theo yêu cầu của giảng viên."
+            job.completed_at = datetime.now(timezone.utc).replace(tzinfo=None)
+            db.commit()
+            _CANCELLED_JOBS.discard(job_id)
+            raise asyncio.CancelledError(f"Job {job_id} cancelled after generation.")
 
         # Cập nhật kết quả Job & token LLM thực tế vào DB
-        p_tok = int(getattr(generator, "last_prompt_tokens", 0) or 0)
-        c_tok = int(getattr(generator, "last_completion_tokens", 0) or 0)
         if p_tok + c_tok == 0 and len(questions) > 0:
             chunks_len = sum(len((c.get("text") or c.get("text_snippet") or "")) for c in (retrieved_chunks or []))
             p_tok = max(350, chunks_len // 4)
@@ -419,6 +442,11 @@ async def _execute_generation_job(
         job.total_generated = len(questions)
         job.prompt_tokens = p_tok
         job.completion_tokens = c_tok
+        job.result_json = json.dumps(questions, ensure_ascii=False)
+        job.pedagogical_prompt = (req.get_pedagogical_prompt() or "").strip() or None
+        job.domain = (req.get_domain() or "auto").strip()
+        if blueprint:
+            job.blueprint_json = json.dumps(blueprint, ensure_ascii=False)
         if getattr(generator, "model_name", None):
             job.model_version = generator.model_name
         job.completed_at = datetime.now(timezone.utc).replace(tzinfo=None)
@@ -442,7 +470,6 @@ async def _execute_generation_job(
                 if isinstance(im, dict) and (im.get("url") or im.get("image_url") or im.get("id")):
                     available_imgs_set.add(str(im.get("url") or im.get("image_url") or im.get("id")))
 
-        critic_audit = getattr(generator, "last_critic_audit", None) or {}
         fallback_count = int(critic_audit.get("fallbackCount") or sum(1 for q in questions if q.get("isFallback")))
         critic_flagged = int(critic_audit.get("criticFlaggedCount") or sum(1 for q in questions if q.get("needsReview")))
         critic_passed = int(critic_audit.get("criticPassedCount") or max(0, len(questions) - critic_flagged))
@@ -547,6 +574,10 @@ def _prepare_generation_preflight(
         bloom_matrix=bloom_matrix,
         total_requested=total_req,
         status="processing",
+        pedagogical_prompt=(req.get_pedagogical_prompt() or "").strip() or None,
+        domain=(req.get_domain() or "auto").strip(),
+        blueprint_json=json.dumps(blueprint, ensure_ascii=False) if blueprint else None,
+        is_deleted=0,
         created_at=datetime.now(timezone.utc).replace(tzinfo=None)
     )
     db.add(job)
@@ -586,7 +617,23 @@ async def generate_questions_async(
         bg_db = SessionLocal()
         try:
             res_payload = await _execute_generation_job(req, effective_user_id, job_id, rate_limit_max, remaining, bg_db)
+            if job_id in _CANCELLED_JOBS:
+                _CANCELLED_JOBS.discard(job_id)
+                cache.set_json(f"ai:gen_job:{job_id}", {"status": "cancelled", "error": "Đã hủy sinh đề theo yêu cầu."}, ttl=3600)
+                return
             cache.set_json(f"ai:gen_job:{job_id}", {"status": "completed", "result": res_payload}, ttl=3600)
+        except asyncio.CancelledError:
+            _CANCELLED_JOBS.discard(job_id)
+            try:
+                j_row = bg_db.query(AIGenerationJobDB).filter(AIGenerationJobDB.id == job_id).first()
+                if j_row and j_row.status not in ("cancelled", "completed"):
+                    j_row.status = "cancelled"
+                    j_row.error_message = "Đã hủy sinh đề theo yêu cầu của giảng viên."
+                    j_row.completed_at = datetime.now(timezone.utc).replace(tzinfo=None)
+                    bg_db.commit()
+            except Exception:
+                bg_db.rollback()
+            cache.set_json(f"ai:gen_job:{job_id}", {"status": "cancelled", "error": "Đã hủy sinh đề theo yêu cầu."}, ttl=3600)
         except HTTPException as he:
             cache.set_json(f"ai:gen_job:{job_id}", {"status": "failed", "error": he.detail, "statusCode": he.status_code}, ttl=3600)
         except Exception as exc:
@@ -594,7 +641,7 @@ async def generate_questions_async(
         finally:
             bg_db.close()
 
-    _spawn_background_task(_bg_runner())
+    _spawn_background_task(_bg_runner(), job_id=job_id)
     return {
         "success": True,
         "jobId": job_id,
@@ -633,17 +680,19 @@ async def regenerate_question_endpoint(
             "caption": current_q.get("imageCaption") or current_q.get("image_caption")
         }
 
-    generator.last_prompt_tokens = 0
-    generator.last_completion_tokens = 0
-    new_q = await generator.regenerate_single_question(
-        question_id=question_id,
-        current_question=current_q,
-        chunk_context=chunk_context,
-        bloom_level=bloom_lvl,
-        image_context=img_ctx
-    )
-    rp = int(getattr(generator, "last_prompt_tokens", 0) or 0) or estimate_tokens_from_text(json.dumps(current_q, ensure_ascii=False), 120)
-    rc = int(getattr(generator, "last_completion_tokens", 0) or 0) or estimate_tokens_from_text(json.dumps(new_q, ensure_ascii=False), 80)
+    run_metrics, metrics_tok = generator.begin_run_metrics()
+    try:
+        new_q = await generator.regenerate_single_question(
+            question_id=question_id,
+            current_question=current_q,
+            chunk_context=chunk_context,
+            bloom_level=bloom_lvl,
+            image_context=img_ctx
+        )
+        rp = int(run_metrics.get("prompt_tokens") or 0) or estimate_tokens_from_text(json.dumps(current_q, ensure_ascii=False), 120)
+        rc = int(run_metrics.get("completion_tokens") or 0) or estimate_tokens_from_text(json.dumps(new_q, ensure_ascii=False), 80)
+    finally:
+        generator.end_run_metrics(metrics_tok)
     record_ai_token_usage(
         db=db,
         user_id=effective_user_id,
@@ -658,18 +707,38 @@ async def regenerate_question_endpoint(
         "question": new_q
     }
 
+def _assert_job_owner(
+    job: AIGenerationJobDB,
+    effective_user_id: str,
+    x_user_role: Optional[str] = None,
+) -> None:
+    role_l = str(x_user_role or "").strip().lower()
+    if role_l in ("admin", "super_admin"):
+        return
+    if not effective_user_id or str(job.user_id or "") != str(effective_user_id):
+        raise HTTPException(status_code=403, detail="Bạn không có quyền truy cập lịch sử sinh đề của người dùng khác.")
+
+
 @app.get("/history")
 @app.get("/jobs")
 def get_generation_history(
     limit: int = 30,
     user_id: Optional[str] = Depends(get_optional_user_id),
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
     db: Session = Depends(get_db)
 ):
-    """Tra cứu danh sách lịch sử các đợt sinh câu hỏi AI"""
-    query = db.query(AIGenerationJobDB)
-    if user_id and user_id not in ["lec-001", "usr-adm-quizgen"]:
-        query = query.filter(AIGenerationJobDB.user_id == user_id)
-    jobs = query.order_by(AIGenerationJobDB.created_at.desc()).limit(limit).all()
+    """Tra cứu danh sách lịch sử các đợt sinh câu hỏi AI (lọc owner & loại bản soft-delete)."""
+    eff_limit = max(1, min(100, int(limit or 30)))
+    role_l = str(x_user_role or "").strip().lower()
+    query = db.query(AIGenerationJobDB).filter(
+        or_(AIGenerationJobDB.is_deleted == 0, AIGenerationJobDB.is_deleted.is_(None))
+    )
+    if role_l not in ("admin", "super_admin"):
+        effective_uid, _ = resolve_canonical_user(user_id, x_user_id, x_user_email)
+        query = query.filter(AIGenerationJobDB.user_id == effective_uid)
+    jobs = query.order_by(AIGenerationJobDB.created_at.desc()).limit(eff_limit).all()
 
     doc_names_map: Dict[str, str] = {}
     try:
@@ -683,8 +752,15 @@ def get_generation_history(
     except Exception:
         pass
 
-    return [
-        {
+    out = []
+    for job in jobs:
+        bp_obj = None
+        if getattr(job, "blueprint_json", None):
+            try:
+                bp_obj = json.loads(job.blueprint_json)
+            except Exception:
+                bp_obj = None
+        out.append({
             "id": job.id,
             "jobId": job.id,
             "userId": job.user_id,
@@ -692,36 +768,155 @@ def get_generation_history(
             "documentName": doc_names_map.get(str(job.document_id or ""), f"Tài liệu #{job.document_id}"),
             "chapters": job.chapters or [],
             "bloomMatrix": job.bloom_matrix or {},
+            "pedagogicalPrompt": getattr(job, "pedagogical_prompt", None) or "",
+            "domain": getattr(job, "domain", None) or "auto",
+            "blueprint": bp_obj,
+            "hasQuestions": bool(getattr(job, "result_json", None)),
             "totalRequested": job.total_requested,
             "totalGenerated": job.total_generated,
             "status": job.status,
             "errorMessage": job.error_message,
             "createdAt": job.created_at.isoformat() if job.created_at else None,
             "completedAt": job.completed_at.isoformat() if job.completed_at else None,
-        }
-        for job in jobs
-    ]
+        })
+    return out
+
+
+@app.post("/jobs/{job_id}/cancel")
+@app.post("/ai/jobs/{job_id}/cancel")
+def cancel_generation_job(
+    job_id: str,
+    user_id: Optional[str] = Depends(get_optional_user_id),
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+    db: Session = Depends(get_db),
+):
+    """Hủy tác vụ sinh đề đang chạy (check owner, hủy asyncio task và cập nhật DB + cache)."""
+    job = db.query(AIGenerationJobDB).filter(AIGenerationJobDB.id == job_id).first()
+    if not job:
+        raise HTTPException(status_code=404, detail=f"Không tìm thấy Job {job_id}")
+    effective_uid, _ = resolve_canonical_user(user_id, x_user_id, x_user_email)
+    _assert_job_owner(job, effective_uid, x_user_role)
+    if job.status in ("completed", "failed"):
+        return {"ok": True, "jobId": job_id, "status": job.status, "message": "Tác vụ đã kết thúc trước đó."}
+    _CANCELLED_JOBS.add(job_id)
+    bg_task = _BACKGROUND_TASKS.get(job_id)
+    if bg_task and not bg_task.done():
+        bg_task.cancel()
+    job.status = "cancelled"
+    job.error_message = "Đã hủy sinh đề theo yêu cầu của giảng viên."
+    job.completed_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    db.commit()
+    cache.set_json(f"ai:gen_job:{job_id}", {"status": "cancelled", "error": job.error_message}, ttl=3600)
+    return {"ok": True, "jobId": job_id, "status": "cancelled", "message": "Đã hủy tác vụ sinh đề thành công."}
+
+
+@app.get("/jobs/{job_id}/questions")
+@app.get("/ai/jobs/{job_id}/questions")
+def get_job_questions(
+    job_id: str,
+    user_id: Optional[str] = Depends(get_optional_user_id),
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+    db: Session = Depends(get_db),
+):
+    """Tải lại danh sách câu hỏi bền vững của 1 đợt sinh từ DB `result_json` (fallback cache)."""
+    job = db.query(AIGenerationJobDB).filter(AIGenerationJobDB.id == job_id).first()
+    if not job:
+        raise HTTPException(status_code=404, detail=f"Không tìm thấy Job {job_id}")
+    effective_uid, _ = resolve_canonical_user(user_id, x_user_id, x_user_email)
+    _assert_job_owner(job, effective_uid, x_user_role)
+    questions: List[Any] = []
+    if getattr(job, "result_json", None):
+        try:
+            parsed = json.loads(job.result_json)
+            if isinstance(parsed, list):
+                questions = parsed
+            elif isinstance(parsed, dict) and isinstance(parsed.get("questions"), list):
+                questions = parsed["questions"]
+        except Exception:
+            questions = []
+    if not questions:
+        cached_job = cache.get_json(f"ai:gen_job:{job_id}") or {}
+        res = cached_job.get("result") if isinstance(cached_job, dict) else None
+        if isinstance(res, dict) and isinstance(res.get("questions"), list):
+            questions = res["questions"]
+    return {
+        "ok": True,
+        "jobId": job_id,
+        "status": job.status,
+        "questions": questions,
+        "totalGenerated": len(questions),
+    }
+
+
+@app.delete("/history/{job_id}")
+@app.delete("/ai/history/{job_id}")
+def delete_generation_history(
+    job_id: str,
+    user_id: Optional[str] = Depends(get_optional_user_id),
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+    db: Session = Depends(get_db),
+):
+    """Xóa mềm lịch sử sinh đề (soft-delete giữ nguyên dòng `prompt_tokens`/`completion_tokens` cho `token_quota`)."""
+    job = db.query(AIGenerationJobDB).filter(AIGenerationJobDB.id == job_id).first()
+    if not job:
+        raise HTTPException(status_code=404, detail=f"Không tìm thấy bản ghi lịch sử {job_id}")
+    effective_uid, _ = resolve_canonical_user(user_id, x_user_id, x_user_email)
+    _assert_job_owner(job, effective_uid, x_user_role)
+    job.is_deleted = 1
+    db.commit()
+    return {"ok": True, "jobId": job_id, "deleted": True}
+
 
 @app.get("/jobs/{job_id}")
-def get_job_status(job_id: str, db: Session = Depends(get_db)):
-    """Tra cứu trạng thái tiến trình Job sinh đề (kèm kết quả nếu chạy qua /generate-async)."""
+def get_job_status(
+    job_id: str,
+    user_id: Optional[str] = Depends(get_optional_user_id),
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+    db: Session = Depends(get_db),
+):
+    """Tra cứu trạng thái tiến trình Job sinh đề (kèm owner check và fallback DB `result_json`)."""
     cached_job = cache.get_json(f"ai:gen_job:{job_id}")
     job = db.query(AIGenerationJobDB).filter(AIGenerationJobDB.id == job_id).first()
     if not job and not cached_job:
         raise HTTPException(status_code=404, detail=f"Không tìm thấy Job {job_id}")
+    if job:
+        effective_uid, _ = resolve_canonical_user(user_id, x_user_id, x_user_email)
+        _assert_job_owner(job, effective_uid, x_user_role)
+    eff_status = job.status if (job and job.status == "cancelled") else ((cached_job or {}).get("status") or (job.status if job else "processing"))
     payload: Dict[str, Any] = {
         "jobId": job.id if job else job_id,
-        "status": (cached_job or {}).get("status") or (job.status if job else "processing"),
+        "status": eff_status,
         "documentId": job.document_id if job else None,
         "totalRequested": job.total_requested if job else 0,
         "totalGenerated": job.total_generated if job else 0,
-        "errorMessage": (cached_job or {}).get("error") or (job.error_message if job else None),
+        "errorMessage": (job.error_message if (job and job.status == "cancelled") else ((cached_job or {}).get("error") or (job.error_message if job else None))),
         "statusCode": (cached_job or {}).get("statusCode"),
         "createdAt": job.created_at.isoformat() if (job and job.created_at) else None,
         "completedAt": job.completed_at.isoformat() if (job and job.completed_at) else None,
     }
     if cached_job and cached_job.get("result") is not None:
         payload["result"] = cached_job["result"]
+    elif job and job.status == "completed" and getattr(job, "result_json", None):
+        try:
+            qs_db = json.loads(job.result_json)
+            if isinstance(qs_db, list):
+                payload["result"] = {
+                    "success": True,
+                    "jobId": job.id,
+                    "questions": qs_db,
+                    "totalGenerated": len(qs_db),
+                    "documentId": job.document_id,
+                }
+        except Exception:
+            pass
     return payload
 
 def _resolve_chat_user_id(

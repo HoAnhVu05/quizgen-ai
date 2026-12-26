@@ -497,8 +497,15 @@ def _update_doc_progress(
                 if run_id and doc.active_run_id and doc.active_run_id != run_id:
                     break
                 eff_status = status
-                eff_progress = progress
+                eff_progress = int(progress)
                 eff_err = error_message
+                _active_sts = ("uploading", "screening", "extracting", "embedding")
+                if (
+                    eff_status.lower() in _active_sts
+                    and str(doc.status or "").lower() in _active_sts
+                    and (not run_id or not doc.active_run_id or doc.active_run_id == run_id)
+                ):
+                    eff_progress = max(int(doc.progress or 0), eff_progress)
                 if eff_status == "ready":
                     chunk_cnt = db.query(DocumentChunkDB).filter_by(document_id=document_id).count()
                     if chunk_cnt <= 0:
@@ -1108,9 +1115,11 @@ def process_document_pipeline(
         cache.set_upload_progress(document_id, progress=25, status="extracting", stage="parsing_file", run_id=eff_run_id)
         _update_doc_progress(document_id, progress=25, status="extracting", run_id=eff_run_id)
         last_db_write = [time.monotonic()]
+        high_water = [25]
 
         def _parse_progress(pct: int, stage: str) -> None:
-            safe_pct = max(25, min(48, int(pct)))
+            safe_pct = max(high_water[0], min(48, int(pct)))
+            high_water[0] = safe_pct
             cache.set_upload_progress(document_id, progress=safe_pct, status="extracting", stage=stage, run_id=eff_run_id)
             now_m = time.monotonic()
             if (now_m - last_db_write[0]) >= 3.0 or safe_pct >= 48:
@@ -2407,13 +2416,44 @@ def get_document_progress(document_id: str, db: Session = Depends(get_db)):
             "ocrMeta": _parse_ocr_meta(getattr(doc, "ocr_meta_json", None)),
         "similarMeta": (lambda r: json.loads(r) if isinstance(r, str) and r.strip().startswith("{") else None)(getattr(doc, "similar_meta_json", None)),
         }
-    cached = cache.get_upload_progress(document_id)
-    if cached and cached.get("status") != "error":
+    if doc.status in ("quarantined", "appealing", "rejected_final"):
         return {
-            **cached,
-            "documentId": cached.get("document_id") or document_id,
-            "totalPages": cached.get("total_pages", 0)
+            "documentId": doc.id,
+            "document_id": doc.id,
+            "progress": int(doc.progress or 0),
+            "status": doc.status,
+            "stage": doc.status,
+            "totalPages": doc.total_pages,
+            "total_pages": doc.total_pages,
+            "chaptersCount": doc.chapters_count,
+            "chapters_count": doc.chapters_count,
+            "errorMessage": doc.error_message,
+            "error_message": doc.error_message,
+            "ocrMeta": _parse_ocr_meta(getattr(doc, "ocr_meta_json", None)),
+            "similarMeta": (lambda r: json.loads(r) if isinstance(r, str) and r.strip().startswith("{") else None)(getattr(doc, "similar_meta_json", None)),
+            **w_fields,
         }
+    cached = cache.get_upload_progress(document_id)
+    _active_sts = ("uploading", "screening", "extracting", "embedding")
+    if cached and cached.get("status") != "error":
+        c_run = str(cached.get("run_id") or "")
+        d_run = str(getattr(doc, "active_run_id", "") or "")
+        run_ok = (not c_run) or (not d_run) or (c_run == d_run)
+        if run_ok:
+            merged_prog = (
+                max(int(doc.progress or 0), int(cached.get("progress") or 0))
+                if str(doc.status or "").lower() in _active_sts
+                and str(cached.get("status") or "").lower() in _active_sts
+                else int(cached.get("progress") or doc.progress or 0)
+            )
+            return {
+                **cached,
+                "progress": merged_prog,
+                "documentId": cached.get("document_id") or document_id,
+                "totalPages": cached.get("total_pages") or doc.total_pages or 0,
+                "chaptersCount": cached.get("chapters_count") or doc.chapters_count or 0,
+                **w_fields,
+            }
     return {
         "documentId": doc.id,
         "document_id": doc.id,
@@ -3074,6 +3114,23 @@ def list_documents(
     docs = q_ordered.all() if group_by_lineage else (q_ordered.limit(eff_limit).all() if eff_limit is not None else q_ordered.all())
     worker_job_map = _latest_worker_job_map(db, [d.id for d in docs])
 
+    _active_sts = ("uploading", "screening", "extracting", "embedding")
+
+    def _live_doc_progress(d: DocumentDB) -> int:
+        db_prog = int(getattr(d, "progress", 0) or 0)
+        if str(getattr(d, "status", "") or "").lower() not in _active_sts:
+            return db_prog
+        try:
+            cached = cache.get_upload_progress(d.id)
+            if cached and str(cached.get("status") or "").lower() in _active_sts:
+                c_run = str(cached.get("run_id") or "")
+                d_run = str(getattr(d, "active_run_id", "") or "")
+                if (not c_run) or (not d_run) or (c_run == d_run):
+                    return max(db_prog, int(cached.get("progress") or 0))
+        except Exception as exc:
+            logger.debug("[DocumentService] Live progress cache overlay skipped for %s: %s", d.id, exc)
+        return db_prog
+
     def _serialize_list_doc(d: DocumentDB) -> Dict[str, Any]:
         ver_num = int(getattr(d, "version_number", 1) or 1)
         return {
@@ -3084,7 +3141,7 @@ def list_documents(
             "totalPages": d.total_pages,
             "chaptersCount": d.chapters_count,
             "status": d.status,
-            "progress": d.progress,
+            "progress": _live_doc_progress(d),
             "errorMessage": getattr(d, "error_message", None),
             "scanLanguage": getattr(d, "scan_language", "auto") or "auto",
             "moderationStatus": getattr(d, "moderation_status", None),
@@ -3119,7 +3176,12 @@ def list_documents(
         }
 
     if group_by_lineage:
-        grouped = group_documents_by_lineage(docs, _serialize_list_doc, _parse_ocr_meta)
+        grouped = group_documents_by_lineage(
+            docs,
+            _serialize_list_doc,
+            _parse_ocr_meta,
+            get_live_progress_fn=_live_doc_progress,
+        )
         return grouped[:eff_limit] if eff_limit is not None else grouped
     return [_serialize_list_doc(d) for d in docs]
 

@@ -1962,7 +1962,7 @@ const AppContent: React.FC = () => {
       return next;
     });
     try {
-      await runCommand('exam.review', {
+      const cmdRes = await runCommand('exam.review', {
         action: 'patch_question',
         questionId: updated.id,
         userId: currentUser?.id,
@@ -1971,15 +1971,22 @@ const AppContent: React.FC = () => {
           questionType: updated.questionType,
           answerMode: updated.answerMode,
           points: updated.points,
+          sectionId: updated.sectionId,
           sectionTitle: updated.sectionTitle,
+          sectionOrder: updated.sectionOrder,
+          examStandard: updated.examStandard,
+          passageData: updated.passageData,
           options: updated.options,
           correctAnswerId: updated.correctAnswerId,
+          correctAnswerIds: updated.correctAnswerIds,
           shortAnswer: updated.shortAnswer,
           sampleAnswer: updated.sampleAnswer,
           essayRubric: updated.essayRubric,
           statements: updated.statements,
           matchingPairs: updated.matchingPairs,
           answerLines: updated.answerLines,
+          answerLineSpacing: updated.answerLineSpacing,
+          answerLineWidthPct: updated.answerLineWidthPct,
           explanation: updated.explanation,
           bloomLevel: updated.bloomLevel,
           confidenceScore: updated.confidenceScore,
@@ -1990,6 +1997,9 @@ const AppContent: React.FC = () => {
           imageUrl: updated.imageUrl,
           imageCaption: updated.imageCaption,
           imageWidthPct: updated.imageWidthPct,
+          imagePositionPct: updated.imagePositionPct,
+          imageAlign: updated.imageAlign,
+          imageOffsetPct: updated.imageOffsetPct,
           hasFormula: updated.hasFormula,
         },
         skipVisual: true,
@@ -1997,8 +2007,19 @@ const AppContent: React.FC = () => {
         silentSync: true,
         skipStorageSync: true,
       });
-    } catch (err) {
-      // Local state đã cập nhật
+      if (!cmdRes.ok) {
+        handleShowToast(
+          'warning',
+          'Chưa đồng bộ được lên máy chủ',
+          cmdRes.error || 'Thay đổi câu hỏi đã lưu cục bộ nhưng chưa đồng bộ lên cơ sở dữ liệu.',
+        );
+      }
+    } catch (err: any) {
+      handleShowToast(
+        'warning',
+        'Lỗi đồng bộ câu hỏi',
+        err?.message || 'Thay đổi đã lưu cục bộ nhưng chưa gửi được lên máy chủ.',
+      );
     }
   };
 
@@ -2795,6 +2816,7 @@ const AppContent: React.FC = () => {
                 onGenerateSuccess={handleGenerateSuccess}
                 onShowToast={handleShowToast}
                 currentUser={currentUser}
+                subscriptionInfo={subscriptionInfo}
               />
             )}
 

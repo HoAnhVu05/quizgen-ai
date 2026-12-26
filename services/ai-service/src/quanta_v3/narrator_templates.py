@@ -341,6 +341,8 @@ def _describe_target_step(step: Dict[str, Any], step_out: Dict[str, Any]) -> tup
             q_cnt = delta.get("questionCount") or step_out.get("questionCount")
             c_part = f" ({q_cnt} câu)" if q_cnt else ""
             return (f"exam:save:{delta.get('examId') or raw_t}", "exam", f"lưu đề thi{t_part}{c_part} vào Kho Đề")
+        if fmt == "omr":
+            return (f"exam:export:omr:{raw_t}", "exam", f"xuất **Phiếu tô trắc nghiệm OMR** cho đề{t_part}")
         return (f"exam:export:{fmt}:{raw_t}", "exam", f"xuất đề thi{t_part} định dạng **{fmt.upper()}**")
 
     if tool == "studyGroup.manage":
@@ -539,6 +541,11 @@ def build_fast_phase3_reply(exec_res: Any, fallback_fn: Callable[[Any], str]) ->
         if fmt_raw == "save" or bank_act == "save":
             title_seg = "đề thi" if is_generic_title else f"đề thi **{raw_title}**"
             return f"Dạ em đã lưu {title_seg}{f' ({q_cnt} câu)' if q_cnt else ''} vào Kho Đề thi chính thức ạ."
+        if fmt_raw == "omr":
+            title_seg = "đề thi" if is_generic_title else f"đề **{raw_title}**"
+            if str(last_out.get("url") or delta.get("downloadUrl") or "").strip():
+                return f"Dạ em đã chuẩn bị **Phiếu tô trắc nghiệm OMR**{f' ({q_cnt} câu)' if q_cnt else ''} cho {title_seg} xong rồi ạ. Thầy/Cô bấm nút tải xuống ngay bên dưới nhé."
+            return f"Dạ em đang mở Bước 4 Ngân hàng Đề để chuẩn bị xuất **Phiếu tô trắc nghiệm OMR** cho {title_seg} ạ."
         if str(last_out.get("url") or delta.get("downloadUrl") or "").strip():
             title_seg = "tệp đề thi" if is_generic_title else f"tệp đề thi **{raw_title}**"
             return f"Dạ em đã chuẩn bị {title_seg}{f' ({q_cnt} câu)' if q_cnt else ''} định dạng **{fmt}** xong rồi ạ. Thầy/Cô bấm nút tải xuống ngay bên dưới nhé."

@@ -1170,11 +1170,11 @@ async def exec_exam_export(args: Dict[str, Any], ctx: Dict[str, Any], _user_mess
         fmt = "qti"
     if bank_action == "save":
         fmt = "save"
-    if fmt not in ("docx", "pdf", "qti", "bundle", "print", "save"):
+    if fmt not in ("docx", "pdf", "qti", "bundle", "print", "save", "omr"):
         return norm_result(
             False,
             error=f"UNSUPPORTED_EXPORT_FORMAT:{fmt}",
-            extra={"hint": f"Định dạng '{fmt}' không hợp lệ. Chỉ hỗ trợ: docx, pdf, qti, bundle, print, save."},
+            extra={"hint": f"Định dạng '{fmt}' không hợp lệ. Chỉ hỗ trợ: docx, pdf, omr, qti, bundle, print, save."},
         )
     if fmt == "save":
         uid_sv = str(ctx.get("userId") or ctx.get("userEmail") or "").strip()
@@ -1357,6 +1357,7 @@ async def exec_exam_export(args: Dict[str, Any], ctx: Dict[str, Any], _user_mess
             "includeAnswerKey": parse_bool_arg(args.get("includeAnswerKey") if args.get("includeAnswerKey") is not None else args.get("include_answer_key"), None),
             "includeExplanation": parse_bool_arg(args.get("includeExplanation") if args.get("includeExplanation") is not None else args.get("include_explanation"), None),
             "includeOmrSheet": parse_bool_arg(args.get("includeOmrSheet") if args.get("includeOmrSheet") is not None else args.get("include_omr_sheet"), None),
+            "omrMode": str(args.get("omrMode") or args.get("omr_mode") or "").strip().lower() or None,
             "examStandard": args.get("examStandard") or args.get("exam_standard"),
             "partScope": args.get("partScope") or args.get("exportPartScope"),
         }.items()
@@ -1431,6 +1432,8 @@ async def exec_exam_export(args: Dict[str, Any], ctx: Dict[str, Any], _user_mess
             export_config["examStandard"] = str(export_overrides["examStandard"])
         if "partScope" in export_overrides:
             export_config["exportPartScope"] = str(export_overrides["partScope"])
+        if "omrMode" in export_overrides:
+            export_config["omrMode"] = str(export_overrides["omrMode"])
         export_payload = {
             "examTitle": title,
             "title": title,
@@ -1445,16 +1448,17 @@ async def exec_exam_export(args: Dict[str, Any], ctx: Dict[str, Any], _user_mess
             "includeAnswerKey": bool(export_overrides["includeAnswerKey"]) if "includeAnswerKey" in export_overrides else True,
             "includeExplanation": bool(export_overrides["includeExplanation"]) if "includeExplanation" in export_overrides else False,
             "includeOmrSheet": bool(export_overrides["includeOmrSheet"]) if "includeOmrSheet" in export_overrides else bool(ws_meta.get("includeOmrDefault", True)),
+            **({"omrMode": str(export_overrides["omrMode"])} if "omrMode" in export_overrides else {}),
             **({"config": export_config} if export_config else {}),
             **({"examCodeCount": int(export_overrides["codeCount"])} if "codeCount" in export_overrides else {}),
         }
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with httpx.AsyncClient(timeout=20.0) as client:
             resp = await client.post(f"{exam_service_url()}/exams/export", json=export_payload, headers=headers)
             if resp.status_code == 200 and resp.content:
                 disp = resp.headers.get("content-disposition", "")
                 file_name = disp.split("filename=")[-1].strip('"\' ') if "filename=" in disp else ""
                 if not file_name:
-                    ext = ".pdf" if fmt == "pdf" else (".zip" if fmt in ("qti", "zip", "bundle") else ".docx")
+                    ext = ".pdf" if fmt in ("pdf", "omr") else (".zip" if fmt in ("qti", "zip", "bundle") else ".docx")
                     file_name = f"{slugify_vietnamese_filename(title)}{ext}"
                 disk_name = f"{uuid.uuid4().hex[:12]}_{file_name}"
                 await asyncio.to_thread(write_bytes_sync, os.path.join(CHAT_EXPORTS_DIR, disk_name), resp.content)

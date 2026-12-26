@@ -32,8 +32,37 @@ class AIGenerationJobDB(Base):
     prompt_tokens = Column(Integer, default=0)
     completion_tokens = Column(Integer, default=0)
     error_message = Column(Text, nullable=True)
+    result_json = Column(Text, nullable=True)
+    pedagogical_prompt = Column(Text, nullable=True)
+    domain = Column(String(100), nullable=True)
+    blueprint_json = Column(Text, nullable=True)
+    is_deleted = Column(Integer, nullable=False, default=0)
     created_at = Column(DateTime, default=_utc_now, index=True)
     completed_at = Column(DateTime, nullable=True)
+
+
+def ensure_generation_jobs_schema(bind_engine) -> None:
+    """Idempotent runtime column migration for `generation_jobs` (PostgreSQL + SQLite)."""
+    from sqlalchemy import inspect as sa_inspect, text as sa_text
+    insp = sa_inspect(bind_engine)
+    tbl_name = "generation_jobs"
+    schema = SCHEMA_NAME or None
+    try:
+        cols = {c["name"] for c in insp.get_columns(tbl_name, schema=schema)}
+    except Exception:
+        return
+    full_tbl = f"{schema}.{tbl_name}" if schema else tbl_name
+    additions = [
+        ("result_json", "TEXT"),
+        ("pedagogical_prompt", "TEXT"),
+        ("domain", "VARCHAR(100)"),
+        ("blueprint_json", "TEXT"),
+        ("is_deleted", "INTEGER NOT NULL DEFAULT 0"),
+    ]
+    with bind_engine.begin() as conn:
+        for col_name, col_ddl in additions:
+            if col_name not in cols:
+                conn.execute(sa_text(f"ALTER TABLE {full_tbl} ADD COLUMN {col_name} {col_ddl}"))
 
 
 class AIJobQuestionDB(Base):
@@ -230,3 +259,57 @@ class GenerateRequest(BaseModel):
 
     def get_domain(self) -> str:
         return (self.domain or self.domain_mode or "auto").strip()
+
+    @classmethod
+    def _validate_non_negative_int_map(cls, raw: Optional[Dict[str, Any]], label: str) -> None:
+        import math
+        if not isinstance(raw, dict):
+            return
+        for k, v in raw.items():
+            if v is None:
+                continue
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+                raise ValueError(f"{label}.{k} phải là số hữu hạn hợp lệ.")
+            if v < 0:
+                raise ValueError(f"{label}.{k} không được là số âm.")
+
+    def model_post_init(self, __context: Any) -> None:
+        self._validate_non_negative_int_map(self.bloom_matrix, "bloom_matrix")
+        self._validate_non_negative_int_map(self.bloomMatrix, "bloomMatrix")
+        bm = self.get_bloom_matrix()
+        bm_total = sum(int(v or 0) for v in bm.values())
+        bp = self.get_blueprint()
+        bp_total = 0
+        if isinstance(bp, dict) and isinstance(bp.get("sections"), list):
+            import math
+            for idx, sec in enumerate(bp["sections"]):
+                if not isinstance(sec, dict):
+                    continue
+                cnt = sec.get("totalQuestions") if sec.get("totalQuestions") is not None else sec.get("total_questions")
+                if cnt is not None:
+                    if isinstance(cnt, bool) or not isinstance(cnt, (int, float)) or not math.isfinite(cnt) or cnt < 0:
+                        raise ValueError(f"blueprint.sections[{idx}].totalQuestions không hợp lệ.")
+                    bp_total += int(cnt)
+                spq = sec.get("scorePerQuestion") if sec.get("scorePerQuestion") is not None else sec.get("score_per_question")
+                if spq is not None and (isinstance(spq, bool) or not isinstance(spq, (int, float)) or not math.isfinite(spq) or spq < 0):
+                    raise ValueError(f"blueprint.sections[{idx}].scorePerQuestion không hợp lệ.")
+                sec_bloom = sec.get("bloom") or sec.get("bloomDistribution") or sec.get("customBloom") or sec.get("bloomRatio")
+                if isinstance(sec_bloom, dict) and sec.get("useCustomBloom", True) and sec_bloom:
+                    self._validate_non_negative_int_map(sec_bloom, f"blueprint.sections[{idx}].bloom")
+                    b_sum = sum(int(v or 0) for v in sec_bloom.values())
+                    is_pct = bool(sec.get("bloomMode") in ("percent", "custom_percent") or sec.get("isPercent"))
+                    if b_sum > 0 and b_sum != 100 and is_pct:
+                        raise ValueError(f"Tỷ lệ Bloom ở phần {idx + 1} phải có tổng đúng 100% (hiện tại {b_sum}%).")
+        is_custom_bp = bool(
+            isinstance(bp, dict)
+            and bp.get("sections")
+            and (
+                bp.get("isCustom")
+                or bp.get("is_custom")
+                or len(bp.get("sections", [])) > 1
+                or any(isinstance(s, dict) and s.get("questionType") != "SINGLE_CHOICE" for s in bp.get("sections", []))
+            )
+        )
+        eff_total = bp_total if ((is_custom_bp and bp_total > 0) or (bm_total == 0 and bp_total > 0)) else bm_total
+        if eff_total < 1 or eff_total > 80:
+            raise ValueError(f"Tổng số câu hỏi yêu cầu phải nằm trong khoảng 1..80 (hiện tại: {eff_total}).")

@@ -216,14 +216,53 @@ def run_exam_bank_suite(
             _step(executor, page, user_ctx, ledger, "click", "qbank-export-modal-merge-single-btn", allow_fail_no_record=True, wait_ms=100)
             _step(executor, page, user_ctx, ledger, "click", "qbank-export-modal-merge-zip-btn", allow_fail_no_record=True, wait_ms=100)
             _step(executor, page, user_ctx, ledger, "click", "qbank-export-modal-select-all-btn", allow_fail_no_record=True, wait_ms=100)
+            _step(executor, page, user_ctx, ledger, "set_value", "qbank-export-modal-omr-checkbox", value=True, checked=True)
+            _step(executor, page, user_ctx, ledger, "click", "qbank-export-modal-omr-mode-per-variant-btn", allow_fail_no_record=True, wait_ms=150)
+            _step(executor, page, user_ctx, ledger, "click", "qbank-export-modal-omr-mode-shared-btn", allow_fail_no_record=True, wait_ms=150)
             _step(executor, page, user_ctx, ledger, "click", "qbank-export-modal-select-current-btn", allow_fail_no_record=True, wait_ms=100)
             _step(executor, page, user_ctx, ledger, "set_value", "qbank-export-modal-answerkey-checkbox", value=True, checked=True)
             _step(executor, page, user_ctx, ledger, "set_value", "qbank-export-modal-explanation-checkbox", value=True, checked=True)
-            _step(executor, page, user_ctx, ledger, "set_value", "qbank-export-modal-omr-checkbox", value=True, checked=True)
             _step(executor, page, user_ctx, ledger, "click", "qbank-export-modal-cancel-btn", wait_ms=180)
         rec("exam_bank_export_modal", ok_exp and ok_hdr, f"exportModal={ok_exp}")
         from quanta_exam_bank_part2_suite import run_exam_bank_part2_suite
         results.extend(run_exam_bank_part2_suite(executor, page, user_ctx, ledger, sweeper))
+        # 8b. Đợt C3 header buttons: Save Exam, Export OMR PDF, Assign to Group (after part2 keeps fixture order intact)
+        _step(executor, page, user_ctx, ledger, "click", "qbank-header-save-exam-btn", allow_fail_no_record=True, wait_ms=500)
+        _step(executor, page, user_ctx, ledger, "click", "qbank-header-export-omr-btn", allow_fail_no_record=True, wait_ms=650)
+        if _step(executor, page, user_ctx, ledger, "click", "qbank-header-assign-group-btn", allow_fail_no_record=True, wait_ms=650):
+            if page.locator('[data-testid="assign-study-cancel-btn"]').is_visible():
+                _step(executor, page, user_ctx, ledger, "click", "assign-study-cancel-btn", allow_fail_no_record=True, wait_ms=250)
+            elif page.locator('[data-testid="assign-study-close-btn"]').is_visible():
+                _step(executor, page, user_ctx, ledger, "click", "assign-study-close-btn", allow_fail_no_record=True, wait_ms=250)
+        # 8c. Empty Step 4 back-to-review button (intercept /questions -> [] + clear storages + reload)
+        p_key = f"quizgen_pending_review_questions_{uid}"
+        orig_p = page.evaluate("(k) => localStorage.getItem(k)", p_key)
+        def _empty_qs(route: Any) -> None:
+            route.fulfill(status=200, content_type="application/json", body="[]")
+        page.route("**/exams/questions*", _empty_qs)
+        page.route("**/questions*", _empty_qs)
+        try:
+            page.evaluate(
+                """({ qk, pk }) => {
+                    localStorage.setItem(qk, '[]');
+                    localStorage.setItem(pk, '[]');
+                    sessionStorage.removeItem(pk);
+                }""",
+                {"qk": q_key, "pk": p_key},
+            )
+            page.reload(wait_until="domcontentloaded")
+            page.wait_for_timeout(1200)
+            nav_screen_via_ui(page, "bank")
+            page.wait_for_timeout(450)
+            if page.locator('[data-testid="qbank-empty-back-review-btn"]').is_visible():
+                _step(executor, page, user_ctx, ledger, "click", "qbank-empty-back-review-btn", allow_fail_no_record=True, wait_ms=350)
+        finally:
+            page.unroute("**/exams/questions*", _empty_qs)
+            page.unroute("**/questions*", _empty_qs)
+            page.evaluate(
+                """({ k, v }) => { if (v === null || v === undefined) localStorage.removeItem(k); else localStorage.setItem(k, v); }""",
+                {"k": p_key, "v": orig_p},
+            )
     finally:
         page.evaluate(
             """({ key, prev }) => {

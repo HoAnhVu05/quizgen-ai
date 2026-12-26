@@ -112,6 +112,7 @@ _ATOMIC_SPEC: Dict[str, Dict[Tuple[str, str], Tuple[Tuple[str, Optional[str]], .
         ("POST", "/questions/{question_id}/review"): (("exam.reviewAction", "approve"), ("exam.reviewAction", "reject")),
         ("POST", "/questions/batch-approve"): (("exam.reviewAction", "approve_all"),), ("POST", "/generate-variants"): (("exam.reviewAction", "generate_variants"),),
         ("POST", "/export/unified"): (("exam.export", None),), ("POST", "/export"): (("exam.export", None),), ("POST", "/exams/export"): (("exam.export", None),),
+        ("POST", "/export/omr"): (("exam.export", None),), ("POST", "/exams/export/omr"): (("exam.export", None),),
         ("GET", "/exams"): (("exam.list", None),), ("GET", "/api/v1/exams"): (("exam.list", None),),
         ("GET", "/exams/analytics"): (("exam.list", "analytics"),), ("GET", "/analytics/bloom"): (("exam.list", "bloom"),),
         ("GET", "/questions/statistics/bloom"): (("exam.list", "bloom"),), ("GET", "/analytics/dashboard"): (("exam.list", "dashboard"),),
@@ -197,6 +198,9 @@ _EXEMPT_SPEC: Dict[str, Dict[str, Tuple[Tuple[str, str], ...]]] = {
     "ai": {
         "chat_runtime": (
             ("GET", "/presets"), ("GET", "/token-quota"), ("GET", "/history"), ("GET", "/jobs/{job_id}"),
+            ("POST", "/jobs/{job_id}/cancel"), ("POST", "/ai/jobs/{job_id}/cancel"),
+            ("GET", "/jobs/{job_id}/questions"), ("GET", "/ai/jobs/{job_id}/questions"),
+            ("DELETE", "/history/{job_id}"), ("DELETE", "/ai/history/{job_id}"),
             ("POST", "/generate"), ("POST", "/generate-async"), ("POST", "/regenerate-question/{question_id}"),
             ("POST", "/chat"), ("POST", "/chat/stream"), ("GET", "/chat/history"), ("DELETE", "/chat/history"),
             ("GET", "/chat/memory"), ("PUT", "/chat/memory"), ("DELETE", "/chat/memory"), ("POST", "/chat/feedback"),

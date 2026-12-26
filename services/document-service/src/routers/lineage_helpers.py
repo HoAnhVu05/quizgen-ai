@@ -277,6 +277,7 @@ def group_documents_by_lineage(
     docs: Sequence[DocumentDB],
     serialize_doc_fn: Callable[[DocumentDB], Dict[str, Any]],
     parse_ocr_meta_fn: Callable[[Any], Optional[Dict[str, Any]]],
+    get_live_progress_fn: Optional[Callable[[DocumentDB], int]] = None,
 ) -> List[Dict[str, Any]]:
     """Gom các phiên bản cùng `lineage_id` thành 1 thẻ đại diện kèm `versionCount` & `pendingVersion`."""
     groups: Dict[str, List[DocumentDB]] = {}
@@ -306,12 +307,13 @@ def group_documents_by_lineage(
                 pending_candidates,
                 key=lambda x: (int(getattr(x, "version_number", 1) or 1), getattr(x, "created_at", None) or datetime.min),
             )
+            p_prog = int(get_live_progress_fn(p_doc)) if get_live_progress_fn else int(p_doc.progress or 0)
             pending_info = {
                 "id": p_doc.id,
                 "name": p_doc.name,
                 "versionNumber": int(getattr(p_doc, "version_number", 1) or 1),
                 "status": p_doc.status,
-                "progress": int(p_doc.progress or 0),
+                "progress": p_prog,
                 "errorMessage": getattr(p_doc, "error_message", None),
                 "similarMeta": parse_similar_meta(getattr(p_doc, "similar_meta_json", None)),
                 "ocrMeta": parse_ocr_meta_fn(getattr(p_doc, "ocr_meta_json", None)),

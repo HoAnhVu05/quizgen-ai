@@ -16,11 +16,17 @@ import base64
 import io
 import re
 import asyncio
+import contextvars
 import hashlib
 import threading
+
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Dict, Any, Optional, Tuple
+
+_RUN_METRICS_VAR: contextvars.ContextVar[Optional[Dict[str, Any]]] = contextvars.ContextVar(
+    "quizgen_generator_run_metrics", default=None
+)
 
 if hasattr(sys.stdout, "reconfigure"):
     try:
@@ -264,6 +270,43 @@ class QuestionGenerator:
         self.last_critic_audit: Dict[str, Any] = {}
         self._init_model()
 
+    def begin_run_metrics(self) -> Tuple[Dict[str, Any], contextvars.Token]:
+        """Khởi tạo bộ đếm token & critic audit cô lập theo từng request/coroutine (chống race condition)."""
+        bucket: Dict[str, Any] = {
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "critic_audit": {},
+            "lock": threading.Lock(),
+        }
+        tok = _RUN_METRICS_VAR.set(bucket)
+        return bucket, tok
+
+    def end_run_metrics(self, token: contextvars.Token) -> None:
+        try:
+            _RUN_METRICS_VAR.reset(token)
+        except Exception:
+            pass
+
+    def _add_run_tokens(self, prompt_tok: int, completion_tok: int) -> None:
+        p = int(prompt_tok or 0)
+        c = int(completion_tok or 0)
+        bucket = _RUN_METRICS_VAR.get()
+        if bucket is not None:
+            with bucket["lock"]:
+                bucket["prompt_tokens"] += p
+                bucket["completion_tokens"] += c
+        else:
+            self.last_prompt_tokens = int(getattr(self, "last_prompt_tokens", 0) or 0) + p
+            self.last_completion_tokens = int(getattr(self, "last_completion_tokens", 0) or 0) + c
+
+    def _set_run_critic_audit(self, audit: Dict[str, Any]) -> None:
+        bucket = _RUN_METRICS_VAR.get()
+        if bucket is not None:
+            with bucket["lock"]:
+                bucket["critic_audit"] = dict(audit or {})
+        else:
+            self.last_critic_audit = audit
+
     def refresh_keys_if_changed(self, force: bool = False) -> List[str]:
         """Tự động nạp nóng .env khi có key mới thêm/bớt mà không cần khởi động lại service."""
         now_m = time.monotonic()
@@ -435,8 +478,7 @@ class QuestionGenerator:
                         self.model_name = cand
                     usage = getattr(res, "usage_metadata", None)
                     if usage is not None:
-                        self.last_prompt_tokens = int(getattr(self, "last_prompt_tokens", 0) or 0) + int(getattr(usage, "prompt_token_count", 0) or 0)
-                        self.last_completion_tokens = int(getattr(self, "last_completion_tokens", 0) or 0) + int(getattr(usage, "candidates_token_count", 0) or 0)
+                        self._add_run_tokens(getattr(usage, "prompt_token_count", 0), getattr(usage, "candidates_token_count", 0))
                     return res
                 except Exception as e:
                     last_err = e
@@ -514,8 +556,7 @@ class QuestionGenerator:
                         yielded_any = True
                         yield chunk
                     if last_usage is not None:
-                        self.last_prompt_tokens = int(getattr(self, "last_prompt_tokens", 0) or 0) + int(getattr(last_usage, "prompt_token_count", 0) or 0)
-                        self.last_completion_tokens = int(getattr(self, "last_completion_tokens", 0) or 0) + int(getattr(last_usage, "candidates_token_count", 0) or 0)
+                        self._add_run_tokens(getattr(last_usage, "prompt_token_count", 0), getattr(last_usage, "candidates_token_count", 0))
                     return
                 except Exception as e:
                     if yielded_any:
@@ -1526,7 +1567,7 @@ YÊU CẦU SỐ LƯỢNG NGHIÊM NGẶT:
             parse_json_fn=self._parse_json_safely,
         )
         critic_audit["fallbackCount"] = sum(1 for q in verified_bp if q.get("isFallback"))
-        self.last_critic_audit = critic_audit
+        self._set_run_critic_audit(critic_audit)
         return verified_bp
 
     async def generate_questions_from_context(
@@ -1754,7 +1795,7 @@ LƯU Ý QUAN TRỌNG:
                         parse_json_fn=self._parse_json_safely,
                     )
                     critic_audit["fallbackCount"] = sum(1 for q in verified_std if q.get("isFallback"))
-                    self.last_critic_audit = critic_audit
+                    self._set_run_critic_audit(critic_audit)
                     return verified_std
             except Exception as e:
                 print(f"[AI GENERATOR] Warning in parallel batch: {e}, falling back to single batch.")
@@ -1798,7 +1839,7 @@ LƯU Ý QUAN TRỌNG:
                 parse_json_fn=self._parse_json_safely,
             )
             critic_audit["fallbackCount"] = sum(1 for q in verified_single if q.get("isFallback"))
-            self.last_critic_audit = critic_audit
+            self._set_run_critic_audit(critic_audit)
             return verified_single
         except Exception as exc:
             raise RuntimeError(f"Lỗi khi gọi mô hình Gemini AI: {str(exc)}")

@@ -27,6 +27,12 @@ EXPLICIT_UI_ONLY_EXEMPTIONS = {
     "profile-security-new-password-input": "User password field; AI must never read or type raw passwords.",
     "profile-security-confirm-password-input": "User password field; AI must never read or type raw passwords.",
     "profile-security-change-password-btn": "Password mutation trigger; must be clicked directly by the user for security.",
+    "aigen-progress-cancel-btn": "In-flight generation abort button; calls POST /ai/jobs/{id}/cancel directly from the modal UI.",
+    "aigen-job-resume-btn": "Resume polling banner button after page reload; UI state restoration only.",
+    "qbank-empty-back-review-btn": "Pure navigation button returning lecturer from empty Step 4 to Step 3 review workspace.",
+    "review-approve-all-cancel-btn": "Cancel button closing the flagged-question confirmation modal in Step 3.",
+    "qbank-export-modal-omr-mode-shared-btn": "UI export-modal toggle selecting single shared blank-code OMR sheet (passed as omrMode to exam.export).",
+    "qbank-export-modal-omr-mode-per-variant-btn": "UI export-modal toggle selecting per-variant OMR sheets (passed as omrMode to exam.export).",
 }
 
 # Verified mapping: aiCallable=false testId -> (kind, target, sub_op_or_method)
@@ -43,6 +49,7 @@ BACKED_AI_CALLABLE_FALSE: dict[str, tuple[str, str, str]] = {
     # Generate & Review (5)
     "generate-exam-start-btn": ("v3_tool", "exam.generate", ""),
     "review-batch-approve-btn": ("v3_tool", "exam.reviewAction", "approve_all"),
+    "review-approve-all-confirm-btn": ("v3_tool", "exam.reviewAction", "approve_all"),
     "review-decision-approve-btn": ("v3_tool", "exam.reviewAction", "approve"),
     "review-decision-reject-btn": ("v3_tool", "exam.reviewAction", "reject"),
     "review-editor-save-btn": ("v3_tool", "exam.reviewAction", "patch_question"),
@@ -51,6 +58,9 @@ BACKED_AI_CALLABLE_FALSE: dict[str, tuple[str, str, str]] = {
     "qbank-header-download-key-btn": ("v3_tool", "exam.export", ""),
     "qbank-header-export-docx-btn": ("v3_tool", "exam.export", ""),
     "qbank-header-export-pdf-btn": ("v3_tool", "exam.export", ""),
+    "qbank-header-export-omr-btn": ("v3_tool", "exam.export", ""),
+    "qbank-header-save-exam-btn": ("v3_tool", "exam.export", ""),
+    "qbank-header-assign-group-btn": ("v3_tool", "studyGroup.manage", "assign_exam"),
     "qbank-header-export-qti-btn": ("v3_tool", "exam.export", ""),
     "qbank-saved-export-docx-btn": ("v3_tool", "exam.export", ""),
     "qbank-saved-export-pdf-btn": ("v3_tool", "exam.export", ""),

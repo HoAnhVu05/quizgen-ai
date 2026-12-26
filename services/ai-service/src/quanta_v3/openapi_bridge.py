@@ -245,6 +245,8 @@ ATOMIC_HANDLED_ROUTES: Dict[str, Set[Tuple[str, str]]] = {
         ("POST", "/export/unified"),
         ("POST", "/export"),
         ("POST", "/exams/export"),
+        ("POST", "/export/omr"),
+        ("POST", "/exams/export/omr"),
         ("GET", "/exams"),
         ("GET", "/api/v1/exams"),
         ("GET", "/exams/analytics"),

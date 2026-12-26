@@ -684,21 +684,26 @@ class ReportLabExamExporter:
         exam_code: str = "101",
         questions: Optional[List[Dict[str, Any]]] = None,
         exam_standard: Optional[str] = None,
+        part_numbering_mode: str = "restart",
+        shared_blank_code: Optional[bool] = None,
     ) -> bytes:
-        """Sinh riêng tệp PDF Phiếu OMR (mặc định 1 kiểu A-B-C-D; dùng OMR 2025 khi có câu OMR_2025)."""
+        """Sinh riêng tệp PDF Phiếu OMR động từ nguồn sự thật duy nhất `omr_sheet_builder`."""
         font_name = cls.setup_fonts()
-        buf = io.BytesIO()
-        c = rl_canvas.Canvas(buf, pagesize=RL_A4)
-        _, _, ordered_qs, _, _ = partition_exam_questions(questions or [], exam_standard) if questions else ([], [], [], False, False)
-        if ordered_qs and has_multipart_omr_types(ordered_qs, exam_standard):
-            omr_lang = detect_exam_language(ordered_qs, subject, "")
-            cls.draw_dynamic_omr_canvas(c, font_name, ordered_qs, university, faculty, subject, exam_code, exam_standard=exam_standard, exam_lang=omr_lang)
-        else:
-            cls.draw_omr_50_canvas(c, font_name, university, faculty, subject, exam_code)
-        c.showPage()
-        c.save()
-        buf.seek(0)
-        return buf.getvalue()
+        try:
+            from .omr_sheet_builder import build_omr_pdf_bytes
+        except ImportError:
+            from exporters.omr_sheet_builder import build_omr_pdf_bytes
+        return build_omr_pdf_bytes(
+            font_name=font_name,
+            university=university,
+            faculty=faculty,
+            subject=subject,
+            exam_code=exam_code,
+            questions=questions,
+            exam_standard=exam_standard,
+            part_numbering_mode=part_numbering_mode,
+            shared_blank_code=shared_blank_code,
+        )
 
     @classmethod
     def generate_pdf(
@@ -1714,6 +1719,8 @@ class PDFExamExporter:
         exam_code: str = "101",
         questions: Optional[List[Dict[str, Any]]] = None,
         exam_standard: Optional[str] = None,
+        part_numbering_mode: str = "restart",
+        shared_blank_code: Optional[bool] = None,
     ) -> bytes:
         if REPORTLAB_AVAILABLE:
             try:
@@ -1724,6 +1731,8 @@ class PDFExamExporter:
                     exam_code=exam_code,
                     questions=questions,
                     exam_standard=exam_standard,
+                    part_numbering_mode=part_numbering_mode,
+                    shared_blank_code=shared_blank_code,
                 )
             except Exception as err:
                 print(f"[PDF-EXPORTER] ReportLab OMR warning: {err}")
@@ -1824,13 +1833,21 @@ class PDFExamExporter:
         part_numbering_mode: str = "restart",
         exam_language: Optional[str] = None,
         paper_meta: Optional[Dict[str, Any]] = None,
+        omr_mode: str = "single_shared",
     ) -> bytes:
+        eff_omr_mode = "per_variant" if str(omr_mode or "").strip().lower() == "per_variant" else "single_shared"
+        valid_variants = [v for v in (variants or []) if v.get("questions")]
+        if not valid_variants:
+            raise ValueError("Không có dữ liệu mã đề hợp lệ để xuất PDF.")
+        attach_shared_omr = bool(
+            include_omr_sheet
+            and eff_omr_mode == "single_shared"
+            and has_machine_scorable_omr(valid_variants[0]["questions"], exam_standard)
+        )
         chunks: List[bytes] = []
-        for variant in variants:
+        for variant in valid_variants:
             v_code = str(variant.get("examCode") or variant.get("exam_code") or "101")
             v_qs = variant.get("questions") or []
-            if not v_qs:
-                continue
             chunks.append(
                 cls.generate_pdf(
                     exam_title=exam_title,
@@ -1842,15 +1859,26 @@ class PDFExamExporter:
                     duration_minutes=duration_minutes,
                     include_answer_key=include_answer_key,
                     include_explanation=include_explanation,
-                    include_omr_sheet=include_omr_sheet,
+                    include_omr_sheet=bool(include_omr_sheet and eff_omr_mode == "per_variant"),
                     exam_standard=exam_standard,
                     part_numbering_mode=part_numbering_mode,
                     exam_language=exam_language,
                     paper_meta=paper_meta,
                 )
             )
-        if not chunks:
-            raise ValueError("Không có dữ liệu mã đề hợp lệ để xuất PDF.")
+        if attach_shared_omr:
+            shared_code = "" if len(valid_variants) > 1 else str(valid_variants[0].get("examCode") or valid_variants[0].get("exam_code") or "101")
+            omr_bytes = cls.generate_omr_50_pdf(
+                university=university,
+                faculty=faculty,
+                subject=subject,
+                exam_code=shared_code,
+                questions=valid_variants[0]["questions"],
+                exam_standard=exam_standard,
+                part_numbering_mode=part_numbering_mode,
+                shared_blank_code=len(valid_variants) > 1,
+            )
+            chunks.append(omr_bytes)
         if len(chunks) == 1:
             return chunks[0]
         if REPORTLAB_AVAILABLE:

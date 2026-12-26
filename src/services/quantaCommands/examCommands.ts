@@ -964,6 +964,8 @@ export function registerExamCommands(register: RegisterFn): void {
     const exportBtnId =
       fmt === 'pdf'
         ? 'qbank-header-export-pdf-btn'
+        : fmt === 'omr'
+        ? 'qbank-header-export-omr-btn'
         : fmt === 'qti' || fmt === 'bundle'
         ? 'qbank-header-export-qti-btn'
         : fmt === 'print'
@@ -1024,7 +1026,7 @@ export function registerExamCommands(register: RegisterFn): void {
           const resolvedFilename =
             params?.filename ||
             (cdMatch?.[1] ? decodeURIComponent(cdMatch[1]) : undefined) ||
-            `QuizGen_AI_DeThi.${fmt === 'qti' || fmt === 'bundle' ? 'zip' : fmt}`;
+            `QuizGen_AI_DeThi.${fmt === 'qti' || fmt === 'bundle' ? 'zip' : fmt === 'omr' ? 'pdf' : fmt}`;
 
           if (!silentSync) {
             dispatchWindowEvent('quanta:qbank-action', {
@@ -1040,6 +1042,7 @@ export function registerExamCommands(register: RegisterFn): void {
               includeAnswerKey: delta?.includeAnswerKey ?? params?.includeAnswerKey,
               includeExplanation: delta?.includeExplanation ?? params?.includeExplanation,
               includeOmrSheet: delta?.includeOmrSheet ?? params?.includeOmrSheet,
+              omrMode: delta?.omrMode ?? params?.omrMode,
               examStandard: delta?.examStandard ?? params?.examStandard,
               partScope: delta?.partScope ?? params?.partScope,
               format: fmt,
@@ -1092,6 +1095,7 @@ export function registerExamCommands(register: RegisterFn): void {
             includeAnswerKey: delta?.includeAnswerKey ?? params?.includeAnswerKey,
             includeExplanation: delta?.includeExplanation ?? params?.includeExplanation,
             includeOmrSheet: delta?.includeOmrSheet ?? params?.includeOmrSheet,
+            omrMode: delta?.omrMode ?? params?.omrMode,
             examStandard: delta?.examStandard ?? params?.examStandard,
             partScope: delta?.partScope ?? params?.partScope,
             format: fmt,

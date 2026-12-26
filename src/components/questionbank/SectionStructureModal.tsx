@@ -19,6 +19,17 @@ import {
   ShuffleMode,
 } from '../../types/examPaperConfig';
 import { resolveQuestionAnswerMode } from '../../utils/examPartitionUtils';
+
+export function distribute10Points<T extends { points?: number }>(items: T[]): T[] {
+  if (!Array.isArray(items) || items.length === 0) return items;
+  if (items.length === 1) return [{ ...items[0], points: 10 }];
+  const base = Math.round((10 / items.length) * 100) / 100;
+  const last = Math.round((10 - base * (items.length - 1)) * 100) / 100;
+  return items.map((q, idx) => ({
+    ...q,
+    points: idx === items.length - 1 ? Math.max(0.01, last) : base,
+  }));
+}
 import {
   computeExamPointsSummary,
   convertQuestionType,
@@ -267,6 +278,7 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
     const targetQ = draftQuestions[toIdx];
     const updatedMoved: Question = {
       ...moved,
+      sectionId: targetQ.sectionId,
       sectionTitle: targetQ.sectionTitle,
       sectionOrder: targetQ.sectionOrder,
     };
@@ -322,8 +334,7 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
 
   const handleDistribute10Points = () => {
     if (draftQuestions.length === 0) return;
-    const perQ = Math.round((10 / draftQuestions.length) * 100) / 100;
-    const updated = draftQuestions.map((q) => ({ ...q, points: perQ }));
+    const updated = distribute10Points(draftQuestions);
     setDraftPaperConfig((prev) => ({ ...prev, showPoints: true }));
     setDraftQuestions(updated);
   };
