@@ -528,7 +528,8 @@ def record_verified_episode(
         SessionLocal, _, QuantaEpisodicMemoryDB = _import_db_models()
         db = SessionLocal()
         try:
-            if db.query(QuantaEpisodicMemoryDB).filter(QuantaEpisodicMemoryDB.id == ep_id).first() is None:
+            existing_ep = db.query(QuantaEpisodicMemoryDB).filter(QuantaEpisodicMemoryDB.id == ep_id).first()
+            if existing_ep is None:
                 plan_sum = json.dumps(expected_plan, ensure_ascii=False)[:2000] if expected_plan else _episode_tool_signature(called_list)
                 src = "admin_fixed" if (note or episode["resolutionStatus"].upper() == "FIXED") else "auto_verified"
                 db.add(QuantaEpisodicMemoryDB(
@@ -547,6 +548,10 @@ def record_verified_episode(
                     created_at=datetime.now(timezone.utc).replace(tzinfo=None),
                     updated_at=datetime.now(timezone.utc).replace(tzinfo=None),
                 ))
+                db.commit()
+            elif str(existing_ep.status or "").upper() == "REVOKED":
+                existing_ep.status = "ACTIVE"
+                existing_ep.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
                 db.commit()
         except Exception:
             db.rollback()

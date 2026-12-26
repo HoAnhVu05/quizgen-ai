@@ -268,6 +268,7 @@ export function useTextbookDocuments({
   const [scanLanguage, setScanLanguage] = useState<string>('auto');
   const [uploadGuardStatus, setUploadGuardStatus] = useState<UploadGuardStatus | null>(null);
   const [lineageModalBook, setLineageModalBook] = useState<TextbookFile | null>(null);
+  const [lineageRefreshTick, setLineageRefreshTick] = useState(0);
   const [ocrConfirmBook, setOcrConfirmBook] = useState<TextbookFile | null>(null);
   const [isSubmittingOcrConfirm, setIsSubmittingOcrConfirm] = useState(false);
   const [retryingDocId, setRetryingDocId] = useState<string | null>(null);
@@ -323,7 +324,7 @@ export function useTextbookDocuments({
   const maxUploadMb = activeTierPolicy.max_mb || (isEnterprise ? 80 : isPro ? (sysMaxUploadMb || 50) : 15);
   const maxDocsLimit = isExemptRole ? 999999 : (activeTierPolicy.max_docs || (isPro ? 999999 : 3));
   const activeDocsCount = textbooks.filter(
-    (t) => !['error', 'cancelled', 'awaiting_ocr_confirm', 'quarantined', 'rejected_final'].includes(t.status)
+    (t) => !['error', 'cancelled', 'awaiting_ocr_confirm', 'awaiting_lineage_confirm', 'quarantined', 'rejected_final'].includes(t.status)
   ).length;
   const userStorageKey = currentUser?.id ? `quizgen_uploaded_documents_${currentUser.id}` : 'quizgen_uploaded_documents';
   const fetchDocumentsPromiseRef = useRef<Promise<void> | null>(null);
@@ -701,7 +702,7 @@ export function useTextbookDocuments({
     }
     if (validFiles.length === 0) return;
 
-    if (maxDocsLimit < 999999) {
+    if (!opts?.parentDocumentId && maxDocsLimit < 999999) {
       const remainingQuota = Math.max(0, maxDocsLimit - activeDocsCount);
       if (remainingQuota <= 0) {
         onShowToast('warning', 'Đã Đạt Hạn Mức Gói Hiện Tại', `Tài khoản chỉ cho phép lưu trữ tối đa ${maxDocsLimit} giáo trình. Vui lòng nâng cấp lên PRO!`);
@@ -868,15 +869,20 @@ export function useTextbookDocuments({
     }
   };
 
-  const handleToggleShare = async (book: TextbookFile) => {
+  const handleToggleShare = async (book: TextbookFile, applyScope: 'lineage' | 'version' = 'lineage') => {
     try {
-      const targetState = !book.isShared;
+      const readyCnt = Number(book.readyVersionCount ?? book.versionCount ?? 1);
+      const sharedCnt = Number(book.sharedVersionCount ?? (book.isShared ? readyCnt : 0));
+      const targetState = applyScope === 'lineage' && readyCnt > 1 && sharedCnt > 0 && sharedCnt < readyCnt
+        ? true
+        : !book.isShared;
       const cmdRes = await runCommand('doc.manage', {
         action: 'toggle_share',
         documentId: book.id,
         documentName: book.name,
         isShared: targetState,
         sharingScope: targetState ? 'department' : 'private',
+        applyScope,
         authorName: currentUser?.fullName || 'Giảng viên',
         userId: currentUser?.id,
         userEmail: currentUser?.email,
@@ -889,6 +895,7 @@ export function useTextbookDocuments({
       const resData = cmdRes.data;
       onShowToast('success', targetState ? 'Đã Chia Sẻ Lên Thư Viện' : 'Đã Chuyển Về Riêng Tư', resData?.message || 'Cập nhật thành công.');
       await fetchDocuments(true);
+      setLineageRefreshTick((t) => t + 1);
     } catch (err: any) {
       onShowToast('error', 'Lỗi chia sẻ', err.message || 'Không thể thay đổi quyền chia sẻ.');
     }
@@ -926,6 +933,15 @@ export function useTextbookDocuments({
       setOcrConfirmBook((prev) => (prev?.id === id ? null : prev));
       if (scope === 'lineage') {
         setLineageModalBook(null);
+      } else {
+        setLineageRefreshTick((t) => t + 1);
+        setLineageModalBook((prev) => {
+          if (!prev) return null;
+          if (prev.id !== id) return prev;
+          const lin = prev.lineageId || prev.id;
+          const sibling = textbooks.find((b) => b.id !== id && (b.lineageId === lin || b.id === lin));
+          return sibling || null;
+        });
       }
       setDeleteModalState(null);
       try {
@@ -1201,9 +1217,10 @@ export function useTextbookDocuments({
 
   const handleSendDirectEmailShare = async (
     e: React.FormEvent,
-    opts?: { attachFile?: boolean; recipientEmails?: string[] }
+    opts?: { attachFile?: boolean; recipientEmails?: string[]; targetBook?: TextbookFile }
   ) => {
     e.preventDefault();
+    const effBook = opts?.targetBook || selectedBookForEmail;
     const parsedEmails = (opts?.recipientEmails && opts.recipientEmails.length > 0
       ? opts.recipientEmails
       : targetColleagueEmail.split(/[,;\s]+/)
@@ -1211,12 +1228,12 @@ export function useTextbookDocuments({
       .map((s) => s.trim())
       .filter(Boolean);
     const uniqueEmails = Array.from(new Set(parsedEmails.map((s) => s.toLowerCase())));
-    if (uniqueEmails.length === 0 || !selectedBookForEmail) return;
+    if (uniqueEmails.length === 0 || !effBook) return;
     try {
       const cmdRes = await runCommand('doc.manage', {
         action: 'share_email',
-        documentId: selectedBookForEmail.id,
-        documentName: selectedBookForEmail.name,
+        documentId: effBook.id,
+        documentName: effBook.name,
         recipientEmail: uniqueEmails[0],
         recipientEmails: uniqueEmails,
         message: shareEmailMessage.trim(),
@@ -1229,10 +1246,11 @@ export function useTextbookDocuments({
       const payload = cmdRes.data;
       const sentList: string[] = Array.isArray(payload?.sent) ? payload.sent : uniqueEmails;
       const failedList: any[] = Array.isArray(payload?.failed) ? payload.failed : [];
+      const verTag = effBook.versionNumber ? ` (v${effBook.versionNumber})` : '';
       const summaryMsg =
         sentList.length === 1
-          ? `Đã gửi "${selectedBookForEmail.name}" đến ${sentList[0]}. ${payload?.note || ''}`.trim()
-          : `Đã gửi "${selectedBookForEmail.name}" tới ${sentList.length}/${uniqueEmails.length} email.${failedList.length > 0 ? ` (${failedList.length} email lỗi)` : ''}`;
+          ? `Đã gửi "${effBook.name}"${verTag} đến ${sentList[0]}. ${payload?.note || ''}`.trim()
+          : `Đã gửi "${effBook.name}"${verTag} tới ${sentList.length}/${uniqueEmails.length} email.${failedList.length > 0 ? ` (${failedList.length} email lỗi)` : ''}`;
       onShowToast('success', 'Đã gửi email thành công', summaryMsg);
       setIsShareEmailModalOpen(false);
       setTargetColleagueEmail('');
@@ -1367,7 +1385,7 @@ export function useTextbookDocuments({
     deleteModalState, setDeleteModalState, isDeletingBook,
     fileInputRef, isEnterprise, isPro, planName,
     maxUploadMb, maxDocsLimit, activeDocsCount, scanLanguage, setScanLanguage, uploadGuardStatus,
-    lineageModalBook, setLineageModalBook,
+    lineageModalBook, setLineageModalBook, lineageRefreshTick, setLineageRefreshTick,
     ocrConfirmBook, setOcrConfirmBook, isSubmittingOcrConfirm, retryingDocId,
     fetchDocuments, fetchUploadGuardStatus, handleUploadFiles, handleAbortUpload, handleConfirmOcr, handleCancelProcessing, handleRetryScan,
     handleSubmitAppeal, handleToggleShare,

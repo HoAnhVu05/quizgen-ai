@@ -285,9 +285,10 @@ def get_moderation_overview():
     if d_conn:
         with d_conn:
             for dr in d_conn.execute(
-                "SELECT id, user_id, name, total_pages, status, is_shared, sharing_scope, is_approved, created_at "
+                "SELECT id, user_id, name, total_pages, status, is_shared, sharing_scope, is_approved, "
+                "lineage_id, version_number, is_active_version, created_at "
                 "FROM documents WHERE COALESCE(status, 'ready') NOT IN ("
-                "'screening', 'awaiting_ocr_confirm', 'cancelled', 'quarantined', 'appealing', 'rejected_final'"
+                "'screening', 'awaiting_ocr_confirm', 'awaiting_lineage_confirm', 'cancelled', 'quarantined', 'appealing', 'rejected_final'"
                 ") "
                 "ORDER BY created_at DESC LIMIT 50"
             ).fetchall():
@@ -324,12 +325,17 @@ def moderate_document(doc_id: str, req: ModerationActionRequest, db: Session = D
         doc_name = row["name"]
         if req.action == "approve":
             d_conn.execute(
-                "UPDATE documents SET is_approved = 1, is_shared = 1, approved_by = ? WHERE id = ?",
+                "UPDATE documents SET is_approved = 1, is_shared = 1, "
+                "sharing_scope = CASE WHEN COALESCE(sharing_scope, 'private') IN ('', 'private') THEN 'department' ELSE sharing_scope END, "
+                "approved_by = ? WHERE id = ?",
                 (req.actor_email or "Admin", safe_doc_id),
             )
             d_conn.commit()
         elif req.action == "unapprove":
-            d_conn.execute("UPDATE documents SET is_approved = 0, is_shared = 0 WHERE id = ?", (safe_doc_id,))
+            d_conn.execute(
+                "UPDATE documents SET is_approved = 0, is_shared = 0, sharing_scope = 'private' WHERE id = ?",
+                (safe_doc_id,),
+            )
             d_conn.commit()
         elif req.action == "delete":
             deleted_via_service = False
@@ -353,9 +359,27 @@ def moderate_document(doc_id: str, req: ModerationActionRequest, db: Session = D
                 deleted_via_service = False
 
             if not deleted_via_service:
+                meta_row = d_conn.execute(
+                    "SELECT lineage_id, is_active_version FROM documents WHERE id = ?",
+                    (safe_doc_id,),
+                ).fetchone()
+                eff_lineage = (meta_row["lineage_id"] if meta_row and meta_row["lineage_id"] else safe_doc_id)
+                was_active = bool(meta_row and int(meta_row["is_active_version"] or 0) == 1)
                 d_conn.execute("DELETE FROM document_chunks WHERE document_id = ?", (safe_doc_id,))
                 d_conn.execute("DELETE FROM document_chapters WHERE document_id = ?", (safe_doc_id,))
                 d_conn.execute("DELETE FROM documents WHERE id = ?", (safe_doc_id,))
+                if was_active and eff_lineage:
+                    next_sib = d_conn.execute(
+                        "SELECT id FROM documents WHERE (lineage_id = ? OR id = ?) AND LOWER(COALESCE(status, '')) = 'ready' "
+                        "ORDER BY COALESCE(version_number, 1) DESC, created_at DESC LIMIT 1",
+                        (eff_lineage, eff_lineage),
+                    ).fetchone()
+                    if next_sib:
+                        d_conn.execute(
+                            "UPDATE documents SET is_active_version = CASE WHEN id = ? THEN 1 ELSE 0 END "
+                            "WHERE lineage_id = ? OR id = ?",
+                            (next_sib["id"], eff_lineage, eff_lineage),
+                        )
                 d_conn.commit()
 
     db.add(AdminAuditLogDB(

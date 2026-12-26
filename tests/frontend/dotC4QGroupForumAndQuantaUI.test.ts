@@ -22,11 +22,12 @@ describe('Đợt C4 — Quanta Copilot UI, Multimodal, Unfriended DM & C3 Hotfix
 
   it('CopilotMessageList renders transparent Like/Dislike without focus-within sticky lock', () => {
     const src = readSrc('src/components/copilot/CopilotMessageList.tsx');
+    const fbSrc = readSrc('src/components/copilot/CopilotFeedbackControls.tsx');
     expect(src).not.toContain('bg-emerald-500 text-white');
     expect(src).not.toContain('bg-rose-500 text-white');
     expect(src).not.toContain('focus-within:opacity-100');
-    expect(src).toContain('e.currentTarget.blur()');
-    expect(src).toContain('bg-transparent border-0');
+    expect(fbSrc).toContain('e.currentTarget.blur()');
+    expect(fbSrc).toContain('bg-transparent border-0');
 
     const html = renderToStaticMarkup(
       React.createElement(
@@ -64,8 +65,9 @@ describe('Đợt C4 — Quanta Copilot UI, Multimodal, Unfriended DM & C3 Hotfix
       )
     );
     expect(html).toContain('copilot-msg-thumbs-up-btn-bot-1');
-    expect(html).toContain('text-emerald-600');
+    expect(html).toContain('text-slate-700');
     expect(html).not.toContain('bg-emerald-500');
+    expect(html).not.toContain('text-emerald-600');
   });
 
   it('CopilotMessageList renders image-only user message outside #008689 bubble', () => {

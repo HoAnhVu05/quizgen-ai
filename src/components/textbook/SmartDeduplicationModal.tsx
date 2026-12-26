@@ -52,6 +52,37 @@ export const SmartDeduplicationModal: React.FC<SmartDeduplicationModalProps> = (
   const sim = duplicateInfo.similarMeta || null;
   const isSimilarContent = duplicateInfo.type === 'similar_content' && Boolean(sim && duplicateInfo.pendingDocumentId && onResolveSimilar);
   const targetPendingId = duplicateInfo.pendingDocumentId || '';
+  const isNearIdentical = Boolean(sim && sim.jaccardPct >= 95);
+  const isNewEdition = Boolean(sim && sim.containmentPct >= 70 && sim.jaccardPct < 95);
+  const pageDiff = sim ? Number(sim.newPageCount || 0) - Number(sim.matchedPageCount || 0) : 0;
+  const pageDiffLabel = pageDiff > 0 ? ` (+${pageDiff} trang)` : pageDiff < 0 ? ` (${pageDiff} trang)` : '';
+  const roundedContain = sim ? Math.round(sim.containmentPct) : 0;
+  const roundedJaccard = sim ? Math.round(sim.jaccardPct) : 0;
+  const roundedSim = sim ? Math.round(sim.similarityPct) : 0;
+  const dedupTitle =
+    isSimilarContent && sim
+      ? isNearIdentical
+        ? `Phát hiện giáo trình gần như giống hệt (~${roundedJaccard}%)`
+        : isNewEdition
+        ? 'Phát hiện phiên bản mới của giáo trình đã có'
+        : `Phát hiện giáo trình tương đồng (~${roundedSim}%)`
+      : isExact
+      ? 'Phát hiện Giáo trình Trùng lặp (SHA-256)'
+      : 'Phát hiện Giáo trình Trùng tên / Phiên bản mới';
+  const dedupBadge =
+    isSimilarContent && sim
+      ? isNearIdentical
+        ? `Giống ~${roundedJaccard}%`
+        : `Chứa ${roundedContain}% bản cũ`
+      : 'Sẵn sàng sử dụng';
+  const dedupSubtitle =
+    isSimilarContent && sim
+      ? isNewEdition
+        ? `Tệp mới chứa hầu hết nội dung của bản v${sim.matchedVersionNumber} kèm phần nội dung bổ sung/chỉnh sửa (độ giống tổng thể ~${roundedJaccard}%).`
+        : `Tệp mới "${duplicateInfo.newFileName || 'Tải lên'}" có nội dung gần giống sách gốc v${sim.matchedVersionNumber}.`
+      : isExact
+      ? 'Hệ thống đã nhận diện nội dung tệp khớp 100% với tài liệu đã có.'
+      : 'Tài liệu cùng tên đã có trong kho dữ liệu của Thầy/Cô.';
 
   return (
     <div
@@ -68,18 +99,10 @@ export const SmartDeduplicationModal: React.FC<SmartDeduplicationModalProps> = (
             </div>
             <div>
               <h3 className="text-base font-bold text-slate-800">
-                {isSimilarContent && sim
-                  ? `Phát hiện nội dung trùng lặp ~${sim.similarityPct.toFixed(1)}%`
-                  : isExact
-                  ? 'Phát hiện Giáo trình Trùng lặp (SHA-256)'
-                  : 'Phát hiện Giáo trình Trùng tên / Phiên bản mới'}
+                {dedupTitle}
               </h3>
               <p className="text-xs text-amber-800 mt-0.5">
-                {isSimilarContent && sim
-                  ? `Tệp mới "${duplicateInfo.newFileName || 'Tải lên'}" có nội dung gần giống sách gốc v${sim.matchedVersionNumber}.`
-                  : isExact
-                  ? 'Hệ thống đã nhận diện nội dung tệp khớp 100% với tài liệu đã có.'
-                  : 'Tài liệu cùng tên đã có trong kho dữ liệu của Thầy/Cô.'}
+                {dedupSubtitle}
               </p>
             </div>
           </div>
@@ -112,24 +135,34 @@ export const SmartDeduplicationModal: React.FC<SmartDeduplicationModalProps> = (
                   </span>
                 )}
               </div>
-              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 shrink-0">
-                {isSimilarContent && sim ? `Trùng ~${sim.similarityPct.toFixed(1)}%` : 'Sẵn sàng sử dụng'}
+              <span
+                className={`text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
+                  isSimilarContent
+                    ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                    : 'bg-emerald-100 text-emerald-800'
+                }`}
+              >
+                {dedupBadge}
               </span>
             </div>
 
             {isSimilarContent && sim ? (
               <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200/80 text-[11px] text-slate-600">
                 <div>
-                  <span className="text-slate-400 block text-[10px]">Bản cũ:</span>
-                  <span className="font-semibold text-slate-700">{sim.matchedPageCount} trang (v{sim.matchedVersionNumber})</span>
+                  <span className="text-slate-400 block text-[10px]">Bản cũ (v{sim.matchedVersionNumber}):</span>
+                  <span className="font-semibold text-slate-700">{sim.matchedPageCount} trang</span>
                 </div>
                 <div>
                   <span className="text-slate-400 block text-[10px]">Bản mới:</span>
-                  <span className="font-semibold text-slate-700">{sim.newPageCount} trang</span>
+                  <span className="font-semibold text-slate-700">
+                    {sim.newPageCount} trang{pageDiffLabel}
+                  </span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block text-[10px]">Containment / Jaccard:</span>
-                  <span className="font-semibold text-amber-700">{sim.containmentPct.toFixed(0)}% / {sim.jaccardPct.toFixed(0)}%</span>
+                  <span className="text-slate-400 block text-[10px]">Mức khớp nội dung:</span>
+                  <span className="font-semibold text-amber-700">
+                    Chứa {roundedContain}% bản cũ · Tổng thể {roundedJaccard}%
+                  </span>
                 </div>
               </div>
             ) : (

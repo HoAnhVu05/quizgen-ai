@@ -492,33 +492,52 @@ def record_observatory_turn(
         return None
 
 
+_DOWN_NOTE_RE = re.compile(r"\s*\|\s*User bấm 👎[^|]*", re.IGNORECASE)
+
+
 def record_user_feedback(db: Session, user_id: str, trace_id: str, vote: str, reason: str = "") -> Dict[str, Any]:
     ensure_observatory_schema()
     clean_vote = (vote or "").strip().lower()
-    if clean_vote not in ("up", "down"):
-        raise ValueError("vote phải là 'up' hoặc 'down'")
+    if clean_vote == "none":
+        clean_vote = ""
+    if clean_vote not in ("up", "down", ""):
+        raise ValueError("vote phải là 'up', 'down' hoặc 'none'")
     row = db.query(QuantaTurnTraceDB).filter(QuantaTurnTraceDB.id == trace_id).first()
     if not row:
         raise KeyError("Không tìm thấy trace_id tương ứng")
     if str(row.user_id) != str(user_id):
         raise PermissionError("Không có quyền đánh giá lượt chat của tài khoản khác")
 
+    prev_vote = str(row.user_feedback or "").strip().lower()
     row.user_feedback = clean_vote
-    row.feedback_reason = (reason or "").strip()[:255]
-    if clean_vote == "down":
+    row.feedback_reason = "" if clean_vote == "" else (reason or "").strip()[:255]
+    if clean_vote == "":
+        if row.fail_category == "user_rejected":
+            has_tool_errors = bool(row.tool_errors)
+            has_incident = bool(getattr(row, "incident_triggered", False))
+            if not has_tool_errors and not has_incident:
+                row.verdict = "PASS"
+                row.fail_category = ""
+                if int(row.auto_score or 0) <= 20:
+                    row.auto_score = 90
+            cleaned_note = _DOWN_NOTE_RE.sub("", f" | {row.diagnosis_note or ''}").strip(" |")
+            row.diagnosis_note = cleaned_note
+        if prev_vote == "up" and not bool(getattr(row, "frozen_in_gate", False)):
+            _revoke_episode_by_trace_id(str(row.id))
+    elif clean_vote == "down":
         row.verdict = "FAIL"
         row.fail_category = row.fail_category or "user_rejected"
         row.auto_score = min(int(row.auto_score or 100), 20)
-        if row.feedback_reason:
-            row.diagnosis_note = f"{row.diagnosis_note or ''} | User bấm 👎 ({row.feedback_reason})".strip(" |")
-        else:
-            row.diagnosis_note = f"{row.diagnosis_note or ''} | User bấm 👎 đánh giá chưa đạt".strip(" |")
+        base_note = _DOWN_NOTE_RE.sub("", f" | {row.diagnosis_note or ''}").strip(" |")
+        suffix = f"User bấm 👎 ({row.feedback_reason})" if row.feedback_reason else "User bấm 👎 đánh giá chưa đạt"
+        row.diagnosis_note = f"{base_note} | {suffix}".strip(" |")
         _revoke_episode_by_trace_id(str(row.id))
     else:
         if row.fail_category == "user_rejected" or row.verdict == "SUSPECT":
             row.verdict = "PASS"
             row.fail_category = ""
             row.auto_score = max(int(row.auto_score or 85), 95)
+            row.diagnosis_note = _DOWN_NOTE_RE.sub("", f" | {row.diagnosis_note or ''}").strip(" |")
     db.commit()
     if clean_vote == "up" and row.verdict == "PASS":
         _record_episode_from_trace(_serialize_trace(row), auto_promote=True)

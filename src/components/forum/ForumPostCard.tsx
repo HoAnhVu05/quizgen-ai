@@ -287,7 +287,14 @@ export const ForumPostCard: React.FC<ForumPostCardProps> = ({
               )}
             </div>
             <div className="truncate">
-              <div className="font-bold text-slate-900 truncate text-xs">{post.attachmentFileName}</div>
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="font-bold text-slate-900 truncate text-xs">{post.attachmentFileName}</span>
+                {post.versionNumber && (
+                  <span className="shrink-0 px-1.5 py-0.2 rounded bg-teal-50 border border-teal-200 text-[9px] font-bold text-[#008689] font-mono">
+                    v{post.versionNumber}
+                  </span>
+                )}
+              </div>
               <div className="text-[10px] text-slate-400 font-mono">
                 {post.attachmentFileSize || 'Tài liệu'} • Sẵn sàng tải về máy
               </div>

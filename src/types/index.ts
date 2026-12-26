@@ -295,6 +295,8 @@ export interface PendingVersionInfo {
   versionNumber: number;
   status: string;
   progress: number;
+  stage?: string;
+  statusDetail?: string;
   errorMessage?: string | null;
   similarMeta?: SimilarMatchMeta | null;
   ocrMeta?: OcrPreflightMeta | null;
@@ -313,8 +315,11 @@ export interface TextbookFile {
   ocrMeta?: OcrPreflightMeta;
   similarMeta?: SimilarMatchMeta | null;
   versionCount?: number;
+  readyVersionCount?: number;
+  sharedVersionCount?: number;
   latestVersionNumber?: number;
   pendingVersion?: PendingVersionInfo | null;
+  pendingVersions?: PendingVersionInfo[];
   scanLanguage?: string;
   moderationStatus?: string;
   moderationCategory?: string;
@@ -386,6 +391,9 @@ export interface QGroupAttachment {
   waveform?: number[];
   authorName?: string;
   localPreviewUrl?: string;
+  versionNumber?: number;
+  lineageId?: string;
+  versionNote?: string;
 }
 
 export type QGroupMessageDeliveryStatus =

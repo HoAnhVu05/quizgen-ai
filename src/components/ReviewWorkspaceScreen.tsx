@@ -384,11 +384,11 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
       ['none', 'null', 'undefined', 'manual-studio', 'manual', 'local', 'chunk-1', 'chunk-2', 'chunk-3'].includes(cidLower) ||
       cidLower.startsWith('chunk-quanta-') ||
       ['chunk-nlp-215', 'chunk-micro-42', 'chunk-rag-218', 'chunk-cobb-78', 'chunk-opt-94'].includes(cidLower);
+    const needsChunkDocCheck = Boolean(activeQuestion && cid && !isSyntheticChunk && !evidenceCache[cid]?.documentId);
     if (
       !activeQuestion ||
-      activeQuestion.sourceEvidence ||
       isSyntheticChunk ||
-      evidenceCache[cid]
+      (!needsChunkDocCheck && (activeQuestion.sourceEvidence || evidenceCache[cid]))
     ) {
       return;
     }
@@ -434,8 +434,8 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
   const handleOpenSourceDocument = async () => {
     if (!activeQuestion) return;
     const cached = evidenceCache[activeQuestion.sourceChunkId];
-    let targetDocId = activeQuestion.documentId || cached?.documentId || '';
-    const targetPage = Number(activeQuestion.pageNumber || cached?.pageNumber || 1) || 1;
+    let targetDocId = cached?.documentId || activeQuestion.documentId || '';
+    const targetPage = Number(cached?.pageNumber || activeQuestion.pageNumber || 1) || 1;
 
     if (!targetDocId) {
       try {
@@ -2369,12 +2369,12 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
             {(isDocSplitExpanded || isFullscreenSplit) && (() => {
               const tName = normalizeVietnameseLegacyFont(activeQuestion.textbookName || '').toLowerCase().trim();
               const resolvedId =
-                activeQuestion.documentId ||
                 evidenceCache[activeQuestion.sourceChunkId]?.documentId ||
+                activeQuestion.documentId ||
                 resolvedDocIdsByName[tName] ||
                 '';
               const targetPage = Number(
-                activeQuestion.pageNumber || evidenceCache[activeQuestion.sourceChunkId]?.pageNumber || 1
+                evidenceCache[activeQuestion.sourceChunkId]?.pageNumber || activeQuestion.pageNumber || 1
               ) || 1;
               if (!resolvedId) {
                 return (

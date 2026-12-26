@@ -143,6 +143,7 @@ INTERNAL_ERR_CODE_VI_MAP: Dict[str, str] = {
     "MISSING_ISSUE_DETAILS": "Thầy/Cô vui lòng mô tả chi tiết sự cố (tối thiểu 15 ký tự) để lập phiếu hỗ trợ ạ.",
     "MISSING_JOIN_CODE": "Thầy/Cô vui lòng cung cấp mã tham gia lớp học tập ạ.",
     "MISSING_MANUAL_GRADES": "Chưa có dữ liệu điểm chấm thủ công để lưu.",
+    "MISSING_MEDIA_ATTACHMENT": "Em chưa tìm thấy ảnh hoặc tệp đính kèm trong hội thoại gần đây. Thầy/Cô gửi lại ảnh hoặc tệp giúp em nhé ạ.",
     "MISSING_MEMBER_EMAIL": "Thầy/Cô vui lòng cung cấp email thành viên cần thao tác ạ.",
     "MISSING_MEMBER_ID": "Chưa xác định được thành viên lớp học tập cần thao tác.",
     "MISSING_MESSAGE_CONTENT": "Thầy/Cô vui lòng nhập nội dung tin nhắn trước khi gửi ạ.",

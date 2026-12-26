@@ -76,8 +76,23 @@ export function registerDocAndSupportCommands(register: RegisterFn): void {
       view: 'preview',
     };
     const action = actionAlias[rawAction] || rawAction;
+    if (rawAction === 'share') {
+      if (params?.isShared === false || params?.is_shared === false || String(params?.sharingScope || params?.sharing_scope || '').toLowerCase() === 'private') {
+        // Explicit private request wins even when action alias is 'share'
+      }
+    }
     const effectiveIsShared =
-      rawAction === 'unshare' ? false : rawAction === 'share' ? true : params?.isShared;
+      rawAction === 'unshare'
+        ? false
+        : typeof params?.isShared === 'boolean'
+        ? params.isShared
+        : typeof params?.is_shared === 'boolean'
+        ? params.is_shared
+        : String(params?.sharingScope || params?.sharing_scope || '').toLowerCase() === 'private'
+        ? false
+        : rawAction === 'share'
+        ? true
+        : undefined;
     const user = getCurrentUserFromStorage();
     const alreadyExecuted = Boolean(params?.alreadyExecutedByBackend);
     const skipVisual = Boolean(params?.skipVisual);
@@ -177,6 +192,7 @@ export function registerDocAndSupportCommands(register: RegisterFn): void {
               body: JSON.stringify({
                 is_shared: targetState,
                 sharing_scope: params?.sharingScope || params?.sharing_scope || (targetState ? 'department' : 'private'),
+                apply_scope: String(params?.applyScope || params?.apply_scope || 'lineage').toLowerCase() === 'version' ? 'version' : 'lineage',
                 author_name: params?.authorName || params?.author_name || user.fullName || 'Giảng viên',
               }),
             });

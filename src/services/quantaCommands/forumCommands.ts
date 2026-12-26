@@ -58,6 +58,12 @@ function extractForumMediaFields(params: any): Partial<ForumPost> {
   if (attachmentFileName) out.attachmentFileName = String(attachmentFileName).trim();
   if (attachmentFileSize) out.attachmentFileSize = String(attachmentFileSize).trim();
   if (attachmentUrl) out.attachmentUrl = String(attachmentUrl).trim();
+  const docId = params?.documentId ?? firstAtt?.documentId;
+  const lineageId = params?.lineageId ?? firstAtt?.lineageId;
+  const verNum = params?.versionNumber ?? firstAtt?.versionNumber;
+  if (docId) out.documentId = String(docId).trim();
+  if (lineageId) out.lineageId = String(lineageId).trim();
+  if (verNum !== undefined && verNum !== null && Number.isFinite(Number(verNum))) out.versionNumber = Number(verNum);
   if (linkUrl) out.linkUrl = String(linkUrl).trim();
   if (linkLabel) out.linkLabel = String(linkLabel).trim();
   return out;

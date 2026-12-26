@@ -15,7 +15,7 @@ import unicodedata
 import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Callable, List, Dict, Optional, Any
+from typing import Callable, List, Dict, Optional, Any, Literal
 import uuid
 from uuid import uuid4
 
@@ -1633,14 +1633,27 @@ def process_document_pipeline(
                             .filter(or_(DocumentDB.lineage_id == ready_doc.lineage_id, DocumentDB.id == ready_doc.lineage_id))
                             .all()
                         )
-                        any_shared = next((s for s in siblings if s.id != ready_doc.id and int(getattr(s, "is_shared", 0) or 0) == 1), None)
-                        if any_shared and not int(getattr(ready_doc, "is_shared", 0) or 0):
-                            ready_doc.is_shared = 1
-                            ready_doc.sharing_scope = getattr(any_shared, "sharing_scope", "department") or "department"
-                            ready_doc.is_approved = int(getattr(any_shared, "is_approved", 0) or 0)
-                        for sib in siblings:
-                            sib.is_active_version = 1 if sib.id == ready_doc.id else 0
-                        db_lin.commit()
+                        prev_active = max(
+                            [s for s in siblings if s.id != ready_doc.id and int(getattr(s, "is_active_version", 0) or 0) == 1],
+                            key=lambda s: (int(getattr(s, "version_number", 1) or 1), getattr(s, "created_at", None) or datetime.min),
+                            default=None,
+                        )
+                        if prev_active is None:
+                            prev_active = max(
+                                [s for s in siblings if s.id != ready_doc.id and str(getattr(s, "status", "") or "").lower() == "ready"],
+                                key=lambda s: (int(getattr(s, "version_number", 1) or 1), getattr(s, "created_at", None) or datetime.min),
+                                default=None,
+                            )
+                        prev_scope = str(getattr(prev_active, "sharing_scope", "private") or "private").strip().lower() if prev_active else "private"
+                        prev_is_public = bool(prev_active and int(getattr(prev_active, "is_shared", 0) or 0) == 1 and prev_scope != "private")
+                        if str(getattr(ready_doc, "status", "") or "").lower() == "ready":
+                            if prev_is_public:
+                                ready_doc.is_shared = 1
+                                ready_doc.sharing_scope = prev_scope
+                                ready_doc.is_approved = int(getattr(prev_active, "is_approved", 0) or 0)
+                            for sib in siblings:
+                                sib.is_active_version = 1 if sib.id == ready_doc.id else 0
+                            db_lin.commit()
                 except Exception as lin_err:
                     db_lin.rollback()
                     logger.warning(f"[Lineage] Active version promotion warning for {document_id}: {lin_err}")
@@ -1837,6 +1850,7 @@ def _precheck_upload_sync(
     user_id: str,
     claimed_role: str,
     caller_email: Optional[str],
+    parent_document_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     plan_tier = get_user_plan_tier(user_id, caller_email)
     real_role = check_upload_allowed(user_id, claimed_role, cache, plan_tier)
@@ -1854,12 +1868,19 @@ def _precheck_upload_sync(
     try:
         from .routers.lineage_dedup import count_distinct_user_lineages, resolve_scope_user_ids
         scope_uids = resolve_scope_user_ids(user_id, caller_email, real_role, AUTH_DB_PATH)
-        current_doc_count = count_distinct_user_lineages(db_pre, scope_uids)
-        if current_doc_count >= max_allowed_docs:
-            raise HTTPException(
-                status_code=status.HTTP_402_PAYMENT_REQUIRED,
-                detail=f"Tài khoản gói {plan_tier} đã đạt giới hạn tối đa {max_allowed_docs} giáo trình (hiện có: {current_doc_count} tài liệu). Vui lòng nâng cấp lên Gói PRO để nạp giáo trình không giới hạn!"
-            )
+        clean_parent_id = parent_document_id.strip() if isinstance(parent_document_id, str) and parent_document_id.strip() else None
+        is_valid_new_version = False
+        if clean_parent_id:
+            p_doc = db_pre.execute(select(DocumentDB).filter_by(id=clean_parent_id)).scalar_one_or_none()
+            if p_doc and (p_doc.user_id in scope_uids or real_role in EXEMPT_ROLES):
+                is_valid_new_version = True
+        if not is_valid_new_version:
+            current_doc_count = count_distinct_user_lineages(db_pre, scope_uids)
+            if current_doc_count >= max_allowed_docs:
+                raise HTTPException(
+                    status_code=status.HTTP_402_PAYMENT_REQUIRED,
+                    detail=f"Tài khoản gói {plan_tier} đã đạt giới hạn tối đa {max_allowed_docs} giáo trình (hiện có: {current_doc_count} tài liệu). Vui lòng nâng cấp lên Gói PRO để nạp giáo trình không giới hạn!"
+                )
 
         pending_ocr_waits = db_pre.query(DocumentDB).filter(
             DocumentDB.user_id == user_id,
@@ -2060,7 +2081,9 @@ def _finalize_upload_from_disk_sync(
             parent_doc = db_fin.execute(select(DocumentDB).filter_by(id=clean_parent_id)).scalar_one_or_none()
             if not parent_doc:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy giáo trình gốc để nối Đời sách.")
-            if parent_doc.user_id != user_id and real_role != "admin":
+            from .routers.lineage_dedup import resolve_scope_user_ids
+            scope_uids = resolve_scope_user_ids(user_id, None, real_role, AUTH_DB_PATH)
+            if parent_doc.user_id not in scope_uids and real_role != "admin":
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="Chỉ chủ sở hữu tệp gốc mới có quyền cập nhật phiên bản mới vào Đời sách này.",
@@ -2217,7 +2240,7 @@ async def upload_document(
     claimed_role = ((user_info or {}).get("role") or "").strip().lower()
     caller_email = ((user_info or {}).get("email") or "").strip().lower() or None
 
-    pre = await asyncio.to_thread(_precheck_upload_sync, user_id, claimed_role, caller_email)
+    pre = await asyncio.to_thread(_precheck_upload_sync, user_id, claimed_role, caller_email, parent_document_id)
     plan_tier = pre["plan_tier"]
     real_role = pre["real_role"]
     max_upload_mb = pre["max_upload_mb"]
@@ -2532,9 +2555,9 @@ def _assert_doc_read_permission(
     user_info: Optional[Dict[str, Any]],
     require_auth_for_private_in_prod: bool = False,
 ) -> None:
-    is_shared_doc = bool(getattr(doc, "is_shared", 0)) or (
-        str(getattr(doc, "sharing_scope", "private") or "private").strip().lower() != "private"
-    )
+    doc_scope = str(getattr(doc, "sharing_scope", "private") or "private").strip().lower()
+    doc_status = str(getattr(doc, "status", "ready") or "ready").strip().lower()
+    is_shared_doc = bool(getattr(doc, "is_shared", 0)) and doc_scope != "private" and doc_status == "ready"
     uid, is_staff, is_owner = _is_doc_owner_or_staff(doc, user_info)
     if is_staff or is_owner or is_shared_doc:
         return
@@ -3116,20 +3139,27 @@ def list_documents(
 
     _active_sts = ("uploading", "screening", "extracting", "embedding")
 
-    def _live_doc_progress(d: DocumentDB) -> int:
+    def _live_doc_meta(d: DocumentDB) -> Dict[str, Any]:
         db_prog = int(getattr(d, "progress", 0) or 0)
         if str(getattr(d, "status", "") or "").lower() not in _active_sts:
-            return db_prog
+            return {"progress": db_prog, "stage": "", "statusDetail": ""}
         try:
             cached = cache.get_upload_progress(d.id)
             if cached and str(cached.get("status") or "").lower() in _active_sts:
                 c_run = str(cached.get("run_id") or "")
                 d_run = str(getattr(d, "active_run_id", "") or "")
                 if (not c_run) or (not d_run) or (c_run == d_run):
-                    return max(db_prog, int(cached.get("progress") or 0))
+                    return {
+                        "progress": max(db_prog, int(cached.get("progress") or 0)),
+                        "stage": str(cached.get("stage") or ""),
+                        "statusDetail": str(cached.get("status_detail") or ""),
+                    }
         except Exception as exc:
             logger.debug("[DocumentService] Live progress cache overlay skipped for %s: %s", d.id, exc)
-        return db_prog
+        return {"progress": db_prog, "stage": "", "statusDetail": ""}
+
+    def _live_doc_progress(d: DocumentDB) -> int:
+        return int(_live_doc_meta(d).get("progress") or 0)
 
     def _serialize_list_doc(d: DocumentDB) -> Dict[str, Any]:
         ver_num = int(getattr(d, "version_number", 1) or 1)
@@ -3181,6 +3211,7 @@ def list_documents(
             _serialize_list_doc,
             _parse_ocr_meta,
             get_live_progress_fn=_live_doc_progress,
+            get_live_meta_fn=_live_doc_meta,
         )
         return grouped[:eff_limit] if eff_limit is not None else grouped
     return [_serialize_list_doc(d) for d in docs]
@@ -3192,6 +3223,7 @@ class DocumentShareRequest(BaseModel):
     is_shared: Optional[bool] = None
     sharing_scope: Optional[str] = None
     author_name: Optional[str] = None
+    apply_scope: Literal["lineage", "version"] = "lineage"
 
 
 @app.post("/{document_id}/share")
@@ -3229,6 +3261,14 @@ def toggle_document_share(
     else:
         target_shared = not bool(doc.is_shared)
     req_scope = payload_data.get("sharing_scope") or payload_data.get("sharingScope")
+    raw_apply_scope = str(payload_data.get("apply_scope") or payload_data.get("applyScope") or "lineage").strip().lower()
+    apply_scope = "version" if raw_apply_scope == "version" else "lineage"
+    if target_shared:
+        eff_scope = str(req_scope or "department").strip().lower()
+        if not eff_scope or eff_scope == "private":
+            eff_scope = "department"
+    else:
+        eff_scope = "private"
 
     # Cấp 1: Kiểm duyệt tự động trước khi chia sẻ vào Thư viện dùng chung
     if target_shared:
@@ -3250,13 +3290,15 @@ def toggle_document_share(
                 detail="Tên tài liệu chứa từ khóa thử nghiệm hoặc không phù hợp tiêu chuẩn học thuật. Vui lòng đổi tên tài liệu rõ ràng trước khi chia sẻ."
             )
 
-    doc.is_shared = 1 if target_shared else 0
-    doc.sharing_scope = req_scope or ("department" if target_shared else "private")
     if payload_data.get("author_name") or payload_data.get("authorName"):
         doc.author_name = payload_data.get("author_name") or payload_data.get("authorName")
 
-    # Đợt C2: Thu hồi chia sẻ -> đồng bộ private cho TOÀN BỘ phiên bản cùng Đời sách (tránh lộ v1 công khai)
-    if not target_shared:
+    updated_count = 0
+    if apply_scope == "version":
+        doc.is_shared = 1 if target_shared else 0
+        doc.sharing_scope = eff_scope
+        updated_count = 1
+    else:
         eff_lineage = getattr(doc, "lineage_id", None) or doc.id
         siblings = (
             db.query(DocumentDB)
@@ -3264,8 +3306,15 @@ def toggle_document_share(
             .all()
         )
         for sib in siblings:
-            sib.is_shared = 0
-            sib.sharing_scope = "private"
+            if target_shared:
+                if str(getattr(sib, "status", "") or "").lower() == "ready":
+                    sib.is_shared = 1
+                    sib.sharing_scope = eff_scope
+                    updated_count += 1
+            else:
+                sib.is_shared = 0
+                sib.sharing_scope = "private"
+                updated_count += 1
 
     db.commit()
     db.refresh(doc)
@@ -3275,10 +3324,16 @@ def toggle_document_share(
         "document_id": doc.id,
         "is_shared": bool(doc.is_shared),
         "sharingScope": doc.sharing_scope,
+        "applyScope": apply_scope,
+        "updatedCount": updated_count,
         "authorName": doc.author_name,
         "isApproved": bool(getattr(doc, "is_approved", 0)),
         "approvedBy": getattr(doc, "approved_by", None),
-        "message": "Đã kiểm duyệt Cấp 1 thành công & Chia sẻ giáo trình lên Ngân hàng Dùng chung!" if doc.is_shared else "Đã chuyển giáo trình về chế độ Riêng tư."
+        "message": (
+            f"Đã chia sẻ {'phiên bản này' if apply_scope == 'version' else f'{updated_count} phiên bản sẵn sàng'} lên Thư viện Dùng chung!"
+            if doc.is_shared
+            else f"Đã chuyển {'phiên bản này' if apply_scope == 'version' else 'toàn bộ đời sách'} về chế độ Riêng tư."
+        ),
     }
 
 
@@ -4468,17 +4523,17 @@ async def share_document_via_email(
     if not user_info or not (user_info.get("user_id") or user_info.get("id") or user_info.get("email")):
         raise HTTPException(status_code=401, detail="Vui lòng đăng nhập để chia sẻ giáo trình qua email.")
 
-    is_shared_doc = bool(getattr(doc, "is_shared", 0)) or (
-        str(getattr(doc, "sharing_scope", "private") or "private").strip().lower() != "private"
-    )
+    doc_scope = str(getattr(doc, "sharing_scope", "private") or "private").strip().lower()
+    doc_status = str(getattr(doc, "status", "ready") or "ready").strip().lower()
+    is_shared_doc = bool(getattr(doc, "is_shared", 0)) and doc_scope != "private" and doc_status == "ready"
     sender_email = ((user_info or {}).get("email") or "").strip()
     if not is_shared_doc:
         _assert_doc_read_permission(doc, user_info, require_auth_for_private_in_prod=True)
 
-    if doc.status in ("quarantined", "appealing", "rejected_final"):
+    if str(getattr(doc, "status", "") or "").lower() != "ready":
         raise HTTPException(
             status_code=400,
-            detail="Tài liệu đang bị cách ly hoặc chưa qua kiểm duyệt quy chuẩn, không thể chạy lại tự động — vui lòng dùng luồng Khiếu nại/Duyệt Admin.",
+            detail="Phiên bản giáo trình này chưa ở trạng thái sẵn sàng (ready) nên chưa thể gửi chia sẻ qua email.",
         )
 
     target_path = doc.file_path if (doc.file_path and os.path.exists(doc.file_path)) else None
@@ -4504,6 +4559,7 @@ async def share_document_via_email(
             is_shared=is_shared_doc,
             attach_file=bool(payload.attach_file),
             file_path=target_path,
+            version_number=int(getattr(doc, "version_number", 1) or 1),
         )
         if not result.get("sent"):
             raise HTTPException(status_code=502, detail="Không thể gửi email tới bất kỳ người nhận nào qua SMTP.")

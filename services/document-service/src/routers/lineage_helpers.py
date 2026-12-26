@@ -278,8 +278,9 @@ def group_documents_by_lineage(
     serialize_doc_fn: Callable[[DocumentDB], Dict[str, Any]],
     parse_ocr_meta_fn: Callable[[Any], Optional[Dict[str, Any]]],
     get_live_progress_fn: Optional[Callable[[DocumentDB], int]] = None,
+    get_live_meta_fn: Optional[Callable[[DocumentDB], Dict[str, Any]]] = None,
 ) -> List[Dict[str, Any]]:
-    """Gom các phiên bản cùng `lineage_id` thành 1 thẻ đại diện kèm `versionCount` & `pendingVersion`."""
+    """Gom các phiên bản cùng `lineage_id` thành 1 thẻ đại diện kèm `versionCount`, `readyVersionCount`, `sharedVersionCount` & `pendingVersions`."""
     groups: Dict[str, List[DocumentDB]] = {}
     for d in docs:
         eff_lin = getattr(d, "lineage_id", None) or d.id
@@ -292,37 +293,56 @@ def group_documents_by_lineage(
         ts = getattr(item, "created_at", None) or datetime.min
         return (is_active and is_ready, is_ready, ver, ts)
 
+    def _is_public_ready(item: DocumentDB) -> bool:
+        st = str(getattr(item, "status", "") or "").lower()
+        scope = str(getattr(item, "sharing_scope", "private") or "private").strip().lower()
+        return st == "ready" and bool(getattr(item, "is_shared", 0)) and scope != "private"
+
     results: List[tuple[datetime, Dict[str, Any]]] = []
     for _lin, items in groups.items():
         rep = max(items, key=_rep_score)
         max_ver = max(int(getattr(x, "version_number", 1) or 1) for x in items)
         newest_ts = max((getattr(x, "created_at", None) or datetime.min) for x in items)
-        pending_candidates = [
-            x for x in items
-            if x.id != rep.id and str(getattr(x, "status", "") or "").lower() in PENDING_SIBLING_STATUSES
-        ]
-        pending_info = None
-        if pending_candidates:
-            p_doc = max(
-                pending_candidates,
-                key=lambda x: (int(getattr(x, "version_number", 1) or 1), getattr(x, "created_at", None) or datetime.min),
+        ready_count = sum(1 for x in items if str(getattr(x, "status", "") or "").lower() == "ready")
+        shared_count = sum(1 for x in items if _is_public_ready(x))
+        pending_candidates = sorted(
+            [
+                x for x in items
+                if x.id != rep.id and str(getattr(x, "status", "") or "").lower() in PENDING_SIBLING_STATUSES
+            ],
+            key=lambda x: (int(getattr(x, "version_number", 1) or 1), getattr(x, "created_at", None) or datetime.min),
+            reverse=True,
+        )
+        pending_versions: List[Dict[str, Any]] = []
+        for p_doc in pending_candidates:
+            live_meta = get_live_meta_fn(p_doc) if get_live_meta_fn else {}
+            if not isinstance(live_meta, dict):
+                live_meta = {}
+            p_prog = int(
+                live_meta.get("progress")
+                if live_meta.get("progress") is not None
+                else (get_live_progress_fn(p_doc) if get_live_progress_fn else int(p_doc.progress or 0))
             )
-            p_prog = int(get_live_progress_fn(p_doc)) if get_live_progress_fn else int(p_doc.progress or 0)
-            pending_info = {
+            pending_versions.append({
                 "id": p_doc.id,
                 "name": p_doc.name,
                 "versionNumber": int(getattr(p_doc, "version_number", 1) or 1),
                 "status": p_doc.status,
                 "progress": p_prog,
+                "stage": str(live_meta.get("stage") or ""),
+                "statusDetail": str(live_meta.get("statusDetail") or ""),
                 "errorMessage": getattr(p_doc, "error_message", None),
                 "similarMeta": parse_similar_meta(getattr(p_doc, "similar_meta_json", None)),
                 "ocrMeta": parse_ocr_meta_fn(getattr(p_doc, "ocr_meta_json", None)),
                 "uploadedAt": p_doc.created_at.strftime("%d/%m/%Y, %H:%M") if p_doc.created_at else "Hôm nay",
-            }
+            })
         payload = serialize_doc_fn(rep)
         payload["versionCount"] = len(items)
+        payload["readyVersionCount"] = ready_count
+        payload["sharedVersionCount"] = shared_count
         payload["latestVersionNumber"] = max_ver
-        payload["pendingVersion"] = pending_info
+        payload["pendingVersions"] = pending_versions
+        payload["pendingVersion"] = pending_versions[0] if pending_versions else None
         results.append((newest_ts, payload))
 
     results.sort(key=lambda pair: pair[0], reverse=True)

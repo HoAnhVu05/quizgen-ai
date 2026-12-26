@@ -17,12 +17,12 @@
 | `exam.export` | ✔ | ✔ | ✔ (0 enum) | ✔ (3/3) | ✔ (31 mã) | ✔ (1 action) | ✔ (exam.export) |
 | `exam.generate` | ✔ | Ngoại lệ (chỉ sinh nháp) | ✔ (0 enum) | ✔ (4/6) | ✔ (31 mã) | ✔ (2 action) | ✔ (exam.generate) |
 | `exam.reviewAction` | ✔ | ✔ | ✔ (3 enum) | ✔ (30/30) | ✔ (31 mã) | ✔ (10 action) | ✔ (exam.review) |
-| `forum.managePost` | ✔ | ✔ | ✔ (2 enum) | ✔ (26/27) | ✔ (51 mã) | ✔ (9 action) | ✔ (forum.managePost) |
+| `forum.managePost` | ✔ | ✔ | ✔ (2 enum) | ✔ (26/27) | ✔ (52 mã) | ✔ (9 action) | ✔ (forum.managePost) |
 | `payment.manage` | ✔ | ✔ | ✔ (0 enum) | ✔ (6/9) | ✔ (33 mã) | ✔ (3 action) | ✔ (payment.manage) |
-| `qgroup.chatManage` | ✔ | ✔ | ✔ (3 enum) | ✔ (30/30) | ✔ (51 mã) | ✔ (10 action) | ✔ (qgroup.chatManage) |
-| `qgroup.friend` | ✔ | ✔ | ✔ (2 enum) | ✔ (10/12) | ✔ (51 mã) | ✔ (4 action) | ✔ (qgroup.friend) |
-| `qgroup.group` | ✔ | ✔ | ✔ (4 enum) | ✔ (30/33) | ✔ (51 mã) | ✔ (11 action) | ✔ (qgroup.group) |
-| `qgroup.sendMessage` | ✔ | ✔ | ✔ (0 enum) | ✔ (3/3) | ✔ (51 mã) | ✔ (4 action) | ✔ (qgroup.sendMessage) |
+| `qgroup.chatManage` | ✔ | ✔ | ✔ (3 enum) | ✔ (30/30) | ✔ (52 mã) | ✔ (10 action) | ✔ (qgroup.chatManage) |
+| `qgroup.friend` | ✔ | ✔ | ✔ (2 enum) | ✔ (10/12) | ✔ (52 mã) | ✔ (4 action) | ✔ (qgroup.friend) |
+| `qgroup.group` | ✔ | ✔ | ✔ (4 enum) | ✔ (30/33) | ✔ (52 mã) | ✔ (11 action) | ✔ (qgroup.group) |
+| `qgroup.sendMessage` | ✔ | ✔ | ✔ (0 enum) | ✔ (3/3) | ✔ (52 mã) | ✔ (4 action) | ✔ (qgroup.sendMessage) |
 | `studyGroup.manage` | ✔ | ✔ | ✔ (13 enum) | ✔ (70/75) | ✔ (34 mã) | ✔ (25 action) | ✔ (studyGroup.manage) |
 | `support.prepareTicket` | ✔ | ✔ | ✔ (2 enum) | ✔ (12/18) | ✔ (26 mã) | ✔ (6 action) | ✔ (support.ticket) |
 | `ui.openView` | ✔ | ✔ | ✔ (0 enum) | ✔ (4/6) | ✔ (26 mã) | ✔ (10 action) | Ngoại lệ (ui.openView) |
@@ -36,8 +36,8 @@
 | `doc.readPages` | ✔ | ✔ (readOnly) | ✔ (28 mã) | ✔ (SERVICE_UNAVAILABLE) |
 | `doc.searchRag` | ✔ | ✔ (readOnly) | ✔ (28 mã) | ✔ (SERVICE_UNAVAILABLE) |
 | `exam.list` | ✔ | ✔ (readOnly) | ✔ (31 mã) | ✔ (SERVICE_UNAVAILABLE) |
-| `forum.listPosts` | ✔ | ✔ (readOnly) | ✔ (51 mã) | ✔ (SERVICE_UNAVAILABLE) |
-| `qgroup.findContacts` | ✔ | ✔ (readOnly) | ✔ (51 mã) | ✔ (SERVICE_UNAVAILABLE) |
+| `forum.listPosts` | ✔ | ✔ (readOnly) | ✔ (52 mã) | ✔ (SERVICE_UNAVAILABLE) |
+| `qgroup.findContacts` | ✔ | ✔ (readOnly) | ✔ (52 mã) | ✔ (SERVICE_UNAVAILABLE) |
 | `studyGroup.list` | ✔ | ✔ (readOnly) | ✔ (34 mã) | ✔ (SERVICE_UNAVAILABLE) |
 | `web.search` | ✔ | ✔ (readOnly) | ✔ (26 mã) | ✔ (SERVICE_UNAVAILABLE) |
 

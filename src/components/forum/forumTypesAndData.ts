@@ -19,6 +19,9 @@ export interface ForumPost {
   attachmentFileName?: string;
   attachmentFileSize?: string;
   attachmentUrl?: string;
+  documentId?: string;
+  lineageId?: string;
+  versionNumber?: number;
   videoUrl?: string;
   linkUrl?: string;
   linkLabel?: string;
@@ -262,6 +265,9 @@ export const serializeForServer = (post: ForumPost) => {
     linkUrl: post.linkUrl,
     linkLabel: post.linkLabel,
     attachmentUrl: post.attachmentUrl,
+    documentId: post.documentId,
+    lineageId: post.lineageId,
+    versionNumber: post.versionNumber,
     authorAvatarUrl: post.authorAvatarUrl,
     authorTitle: post.authorTitle,
   };
@@ -282,6 +288,9 @@ export const serializeForServer = (post: ForumPost) => {
     attachmentFileName: post.attachmentFileName || null,
     attachmentFileSize: post.attachmentFileSize || null,
     attachmentDownloadUrl: post.attachmentUrl || null,
+    documentId: post.documentId || null,
+    lineageId: post.lineageId || null,
+    versionNumber: post.versionNumber ?? null,
     videoUrl: post.linkUrl || null,
     likes: post.likes || 0,
     comments: Array.isArray(post.comments) ? post.comments : [],
@@ -330,6 +339,9 @@ export const parseServerPost = (sp: any, userEmail?: string): ForumPost => {
     attachmentFileName: sp.attachmentFileName || meta.attachmentFileName,
     attachmentFileSize: sp.attachmentFileSize || meta.attachmentFileSize,
     attachmentUrl: sp.attachmentDownloadUrl || sp.attachmentUrl || meta.attachmentUrl,
+    documentId: sp.documentId || meta.documentId,
+    lineageId: sp.lineageId || meta.lineageId,
+    versionNumber: sp.versionNumber ?? meta.versionNumber,
     videoUrl: sp.videoUrl || meta.videoUrl,
     linkUrl: meta.linkUrl || sp.videoUrl,
     linkLabel: meta.linkLabel,

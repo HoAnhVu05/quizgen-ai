@@ -489,7 +489,13 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                           {book.size} • Tải lên: {book.uploadedAt}
                         </div>
                         {book.pendingVersion && (
-                          <div className="mt-1 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-[10px] font-semibold text-amber-800">
+                          <button
+                            type="button"
+                            data-testid={`textbook-my-pending-chip-${book.id}-btn`}
+                            onClick={() => onOpenLineage?.(book)}
+                            title="Bấm để mở Đời sách, xem tiến trình và thao tác cho phiên bản mới"
+                            className="mt-1 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 border border-amber-200 text-[10px] font-semibold text-amber-800 cursor-pointer transition-colors"
+                          >
                             <Clock className="w-3 h-3 shrink-0" />
                             <span>
                               Bản v{book.pendingVersion.versionNumber}:{' '}
@@ -501,7 +507,7 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                                 ? 'Lỗi xử lý'
                                 : `Đang xử lý (${book.pendingVersion.progress || 0}%)`}
                             </span>
-                          </div>
+                          </button>
                         )}
                       </div>
                     </div>
@@ -511,38 +517,57 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                     {book.totalPages} trang · {book.chaptersCount} chương
                   </td>
 
-                  {/* Privacy Column */}
+                  {/* Privacy Column — 2-level share: outer button controls whole lineage */}
                   <td className="py-3.5 px-4">
-                    {['uploading', 'screening', 'awaiting_ocr_confirm', 'awaiting_lineage_confirm', 'cancelled', 'quarantined', 'appealing', 'rejected_final'].includes(book.status) ? (
+                    {['uploading', 'screening', 'awaiting_ocr_confirm', 'awaiting_lineage_confirm', 'error', 'cancelled', 'quarantined', 'appealing', 'rejected_final'].includes(book.status) ? (
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-slate-100 text-slate-500 border border-slate-200">
                         <Lock className="w-3 h-3" />
                         <span>Riêng tư (Chờ kiểm duyệt)</span>
                       </span>
-                    ) : (
-                      <button
-                        data-testid={`textbook-my-toggle-share-btn-${book.id}`}
-                        data-doc-id={book.id}
-                        onClick={() => void handleToggleShare(book)}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${
-                          book.isShared
-                            ? 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100'
-                            : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
-                        }`}
-                        title={book.isShared ? 'Bấm để chuyển về chế độ Riêng tư' : 'Bấm để chia sẻ lên Thư Viện Giáo Trình'}
-                      >
-                        {book.isShared ? (
-                          <>
-                            <Globe className="w-3 h-3 text-blue-600" />
-                            <span>Đã Chia Sẻ Thư Viện</span>
-                          </>
-                        ) : (
-                          <>
-                            <Lock className="w-3 h-3 text-slate-500" />
-                            <span>🔒 Riêng Tư</span>
-                          </>
-                        )}
-                      </button>
-                    )}
+                    ) : (() => {
+                      const readyCnt = Number(book.readyVersionCount ?? book.versionCount ?? 1);
+                      const sharedCnt = Number(book.sharedVersionCount ?? (book.isShared ? readyCnt : 0));
+                      const isPartial = readyCnt > 1 && sharedCnt > 0 && sharedCnt < readyCnt;
+                      const isAllShared = sharedCnt > 0 && sharedCnt >= readyCnt;
+                      return (
+                        <button
+                          data-testid={`textbook-my-toggle-share-btn-${book.id}`}
+                          data-doc-id={book.id}
+                          onClick={() => void handleToggleShare(book)}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${
+                            isAllShared
+                              ? 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100'
+                              : isPartial
+                              ? 'bg-teal-50 text-[#008689] border-teal-200 hover:bg-teal-100'
+                              : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
+                          }`}
+                          title={
+                            isPartial
+                              ? 'Một số phiên bản đang chia sẻ. Bấm để chia sẻ toàn bộ hoặc mở Đời sách để chỉnh từng bản'
+                              : isAllShared
+                              ? 'Bấm để chuyển toàn bộ Đời sách về chế độ Riêng tư'
+                              : 'Bấm để chia sẻ toàn bộ bản sẵn sàng lên Thư Viện Giáo Trình'
+                          }
+                        >
+                          {isAllShared ? (
+                            <>
+                              <Globe className="w-3 h-3 text-blue-600" />
+                              <span>Đã chia sẻ Thư viện</span>
+                            </>
+                          ) : isPartial ? (
+                            <>
+                              <Globe className="w-3 h-3 text-[#008689]" />
+                              <span>Thư viện ({sharedCnt}/{readyCnt} bản)</span>
+                            </>
+                          ) : (
+                            <>
+                              <Lock className="w-3 h-3 text-slate-500" />
+                              <span>Riêng tư</span>
+                            </>
+                          )}
+                        </button>
+                      );
+                    })()}
                   </td>
 
                   <td className="py-3.5 px-5 min-w-[180px]">
