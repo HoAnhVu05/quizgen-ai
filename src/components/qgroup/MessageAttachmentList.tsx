@@ -47,7 +47,7 @@ export const MessageAttachmentList: React.FC<MessageAttachmentListProps> = ({
         return (
           <div key={attKey}>
             {attItem.type === 'image' && resolvedUrl ? (
-              <div className="relative group inline-block max-w-sm rounded-2xl overflow-hidden border border-slate-200/80 bg-slate-50/50 shadow-xs transition-all hover:border-teal-400">
+              <div className="relative group inline-block max-w-sm rounded-2xl overflow-hidden border border-slate-200/80 bg-slate-50/50 shadow-sm transition-all hover:border-teal-400">
                 <img
                   src={resolvedUrl}
                   alt={attItem.name || 'Ảnh đính kèm'}
@@ -86,7 +86,7 @@ export const MessageAttachmentList: React.FC<MessageAttachmentListProps> = ({
                 )}
               </div>
             ) : attItem.type === 'video' && resolvedUrl ? (
-              <div className="relative rounded-2xl overflow-hidden border border-slate-200 bg-black shadow-2xs">
+              <div className="relative rounded-2xl overflow-hidden border border-slate-200 bg-black shadow-sm">
                 <div className="relative">
                   <video src={resolvedUrl} controls className="max-h-72 w-full" />
                   {isUploading && (
@@ -127,7 +127,7 @@ export const MessageAttachmentList: React.FC<MessageAttachmentListProps> = ({
                     });
                   }
                 }}
-                className="p-3 rounded-2xl bg-white border border-slate-200 hover:border-teal-500 hover:shadow-xs flex items-center justify-between gap-3 cursor-pointer group transition-all"
+                className="p-3 rounded-2xl bg-white border border-slate-200 hover:border-teal-500 hover:shadow-sm flex items-center justify-between gap-3 cursor-pointer group transition-all"
                 title={isUploading ? 'Đang tải tệp lên...' : `Bấm để mở xem tệp ${attItem.name}`}
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -181,7 +181,7 @@ export const MessageAttachmentList: React.FC<MessageAttachmentListProps> = ({
                     <div className="flex items-center gap-1.5 min-w-0">
                       <p className="text-xs font-bold text-slate-900 truncate">{attItem.name}</p>
                       {attItem.versionNumber && (
-                        <span className="shrink-0 px-1.5 py-0.2 rounded bg-teal-50 border border-teal-200 text-[9px] font-bold text-[#008689] font-mono">
+                        <span className="shrink-0 px-1.5 py-0.5 rounded bg-teal-50 border border-teal-200 text-[9px] font-bold text-[#008689] font-mono">
                           v{attItem.versionNumber}
                         </span>
                       )}

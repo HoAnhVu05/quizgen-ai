@@ -48,7 +48,7 @@ export const AdminGlobalFilterBar: React.FC<AdminGlobalFilterBarProps> = ({
               onClick={() => onChangeTimeRange(opt.id)}
               className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 timeRange === opt.id
-                  ? 'bg-white text-[#008689] shadow-2xs border border-teal-200'
+                  ? 'bg-white text-[#008689] shadow-sm border border-teal-200'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >

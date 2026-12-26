@@ -64,7 +64,7 @@ export const ForumCommentSection: React.FC<ForumCommentSectionProps> = ({
                       email={cm.authorEmail || `${cm.authorName.toLowerCase().replace(/\s+/g, '')}@uth.edu.vn`}
                       size="xs"
                       rounded="rounded-md"
-                      className="cursor-pointer hover:opacity-90 transition-opacity shadow-2xs shrink-0"
+                      className="cursor-pointer hover:opacity-90 transition-opacity shadow-sm shrink-0"
                       title={`Xem hồ sơ của ${cm.authorName}`}
                       onClick={() =>
                         openUserProfile(
@@ -176,7 +176,7 @@ export const ForumCommentSection: React.FC<ForumCommentSectionProps> = ({
           email={currentUser?.email}
           size="xs"
           rounded="rounded-md"
-          className="shadow-2xs shrink-0"
+          className="shadow-sm shrink-0"
         />
         <input
           type="text"
@@ -197,7 +197,7 @@ export const ForumCommentSection: React.FC<ForumCommentSectionProps> = ({
           data-testid="forum-comment-submit-btn"
           onClick={onAddComment}
           disabled={!replyDraft.trim()}
-          className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white text-xs font-semibold rounded-lg shadow-2xs transition-colors flex items-center gap-1 cursor-pointer"
+          className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors flex items-center gap-1 cursor-pointer"
         >
           <Send className="w-3 h-3" />
           <span className="hidden sm:inline">Gửi</span>

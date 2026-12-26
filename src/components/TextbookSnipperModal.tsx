@@ -344,7 +344,7 @@ export const TextbookSnipperModal: React.FC<TextbookSnipperModalProps> = ({
   const currentDoc = documents.find((d) => d.id === selectedDocId);
 
   return (
-    <div data-testid="snipper-modal" className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/75 backdrop-blur-xs select-none animate-in fade-in duration-100">
+    <div data-testid="snipper-modal" className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/75 backdrop-blur-sm select-none animate-in fade-in duration-100">
       <div className="relative w-full max-w-5xl h-[92vh] bg-slate-900 rounded-2xl shadow-2xl border border-slate-800 flex flex-col overflow-hidden text-slate-100">
         {/* Top Header */}
         <div className="h-12 px-4 bg-slate-900 border-b border-slate-800 flex items-center justify-between shrink-0">
@@ -505,7 +505,7 @@ export const TextbookSnipperModal: React.FC<TextbookSnipperModalProps> = ({
                       height: cropRect.height,
                     }}
                   >
-                    <span className="absolute -top-5 left-0 px-1 py-0.2 rounded bg-teal-600 text-white text-[10px] font-mono">
+                    <span className="absolute -top-5 left-0 px-1 py-0.5 rounded bg-teal-600 text-white text-[10px] font-mono">
                       {Math.round(cropRect.width)} x {Math.round(cropRect.height)}
                     </span>
                   </div>
@@ -584,7 +584,7 @@ export const TextbookSnipperModal: React.FC<TextbookSnipperModalProps> = ({
               type="button"
               onClick={handleApplyCrop}
               disabled={isProcessing || !imageSrc}
-              className="px-4 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold shadow-xs flex items-center gap-1.5 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              className="px-4 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold shadow-sm flex items-center gap-1.5 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             >
               {isProcessing ? (
                 <>

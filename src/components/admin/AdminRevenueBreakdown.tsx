@@ -48,7 +48,7 @@ export const AdminRevenueBreakdown: React.FC<AdminRevenueBreakdownProps> = ({
   return (
     <div className="space-y-4">
       {/* Action Bar for Revenue Section */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-2xl bg-[#008689]/10 text-[#008689] flex items-center justify-center font-bold">
             <BarChart3 className="w-5 h-5" />
@@ -67,7 +67,7 @@ export const AdminRevenueBreakdown: React.FC<AdminRevenueBreakdownProps> = ({
           data-testid="admin-revenue-export-excel-btn"
           onClick={() => exportPaymentsToExcel(orders)}
           disabled={orders.length === 0}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors shadow-2xs disabled:opacity-50 shrink-0"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors shadow-sm disabled:opacity-50 shrink-0"
         >
           <Download className="w-3.5 h-3.5" />
           <span>Xuất Báo Cáo Excel (.xlsx)</span>
@@ -77,7 +77,7 @@ export const AdminRevenueBreakdown: React.FC<AdminRevenueBreakdownProps> = ({
       {/* 3 Metric Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* AOV Card */}
-        <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-xs space-y-2">
+        <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-2">
           <div className="flex items-center justify-between text-xs text-slate-500">
             <span className="font-semibold">Giá Trị Đơn Trung Bình (AOV)</span>
             <DollarSign className="w-4 h-4 text-emerald-600" />
@@ -92,7 +92,7 @@ export const AdminRevenueBreakdown: React.FC<AdminRevenueBreakdownProps> = ({
         </div>
 
         {/* Success Rate Card */}
-        <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-xs space-y-2">
+        <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-2">
           <div className="flex items-center justify-between text-xs text-slate-500">
             <span className="font-semibold">Tỷ Lệ Thanh Toán Thành Công</span>
             <TrendingUp className="w-4 h-4 text-sky-600" />
@@ -112,7 +112,7 @@ export const AdminRevenueBreakdown: React.FC<AdminRevenueBreakdownProps> = ({
         </div>
 
         {/* Cancelled & Expired Orders Card */}
-        <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-xs space-y-2">
+        <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-2">
           <div className="flex items-center justify-between text-xs text-slate-500">
             <span className="font-semibold">Đơn Hủy / Hết Hạn Quét QR</span>
             <Ban className="w-4 h-4 text-rose-500" />

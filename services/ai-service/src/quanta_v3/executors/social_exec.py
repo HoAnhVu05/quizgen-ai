@@ -1990,6 +1990,7 @@ async def _resolve_qgroup_id(
     *,
     allow_discoverable_study: bool = False,
     exclude_study_channels: bool = False,
+    allow_unfriended: bool = False,
 ) -> tuple[str, str, Optional[Dict[str, Any]], str]:
     target_id = str(args.get("targetId") or args.get("groupId") or "").strip()
     target_email = str(args.get("targetEmail") or "").strip().lower()
@@ -2006,6 +2007,7 @@ async def _resolve_qgroup_id(
             target_email=target_email,
             allow_discoverable_study=allow_discoverable_study,
             exclude_study_channels=exclude_study_channels,
+            allow_unfriended=allow_unfriended,
         )
         if q_err:
             return res_id or target_id, target_name, grp, q_err
@@ -2063,7 +2065,9 @@ async def exec_qgroup_chat_manage(args: Dict[str, Any], ctx: Dict[str, Any], use
         eff_tid = str(args.get("targetId") or args.get("groupId") or "").strip()
         eff_tname = str(args.get("targetName") or args.get("groupName") or "").strip()
         if not eff_tid and (eff_tname or args.get("targetEmail")):
-            eff_tid, eff_tname, _, q_err = await _resolve_qgroup_id(ctx, email, args)
+            eff_tid, eff_tname, _, q_err = await _resolve_qgroup_id(
+                ctx, email, args, allow_unfriended=(op != "start_huddle"),
+            )
             if q_err:
                 return norm_result(False, item_id=eff_tid, error=q_err)
         if not eff_tid:
@@ -2085,7 +2089,9 @@ async def exec_qgroup_chat_manage(args: Dict[str, Any], ctx: Dict[str, Any], use
             mute_res["action"]["data"]["v3Command"] = new_cmd
         return mute_res
 
-    target_id, target_name, _, q_err = await _resolve_qgroup_id(ctx, email, args)
+    target_id, target_name, _, q_err = await _resolve_qgroup_id(
+        ctx, email, args, allow_unfriended=(op != "start_huddle"),
+    )
     if not target_id and not q_err:
         return norm_result(False, error="MISSING_QGROUP_TARGET")
     if q_err:

@@ -1,26 +1,22 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  GraduationCap,
-  Building2,
-  BookOpen,
-  FileText,
-  Shuffle,
-  FolderOpen,
-  Download,
-  FileSpreadsheet,
-  KeyRound,
   Archive,
-  Loader2,
-  Eye,
-  ListChecks,
   BarChart3,
-  Plus,
-  X,
+  ChevronDown,
+  Download,
+  Eye,
+  FileSpreadsheet,
+  FolderOpen,
+  KeyRound,
+  ListChecks,
+  Loader2,
   Save,
-  Send,
   ScanLine,
+  Send,
 } from 'lucide-react';
 import { SavedExamItem } from './types';
+import { Button } from '../common/Button';
+import { ExamMetadataPopover } from './ExamMetadataPopover';
 
 interface ExamStudioHeaderProps {
   universityName: string;
@@ -55,459 +51,280 @@ interface ExamStudioHeaderProps {
   filteredQuestionsCount: number;
 }
 
-export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
-  universityName,
-  onUniversityNameChange,
-  facultyName,
-  onFacultyNameChange,
-  subjectName,
-  onSubjectNameChange,
-  subjects,
-  examTitle,
-  onExamTitleChange,
-  examCodeCount,
-  onExamCodeCountChange,
-  availableCodes,
-  onCustomCodesChange,
-  examDuration,
-  onExamDurationChange,
-  onReshuffleCodes,
-  savedExams,
-  onOpenExamHistory,
-  targetQuestionsCount,
-  isExporting,
-  onExport,
-  onExportOmr,
-  onSaveExam,
-  onAssignToGroup,
-  isSavingExam = false,
-  onDownloadAnswerKey,
-  viewMode,
-  onViewModeChange,
-  availableCodesCount,
-  filteredQuestionsCount,
-}) => {
-  const [durationInput, setDurationInput] = React.useState<string>(String(examDuration || 60));
+export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = (props) => {
+  const {
+    savedExams,
+    onOpenExamHistory,
+    targetQuestionsCount,
+    isExporting,
+    onExport,
+    onExportOmr,
+    onSaveExam,
+    onAssignToGroup,
+    isSavingExam = false,
+    onDownloadAnswerKey,
+    viewMode,
+    onViewModeChange,
+    availableCodesCount,
+    filteredQuestionsCount,
+    examDuration,
+  } = props;
 
-  React.useEffect(() => {
+  const [durationInput, setDurationInput] = useState<string>(String(examDuration || 60));
+  const [openMenu, setOpenMenu] = useState<'save' | 'export' | null>(null);
+  const menuHostRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
     setDurationInput(String(examDuration || 60));
   }, [examDuration]);
 
-  const presetDurations = [15, 30, 45, 60, 90, 120];
-  const hasPresetMatch = presetDurations.includes(examDuration);
-
-  const handleAddCustomCode = () => {
-    if (availableCodes.length >= 12) return;
-    let candidateNum = 101 + availableCodes.length;
-    while (availableCodes.includes(String(candidateNum))) {
-      candidateNum += 1;
-    }
-    onCustomCodesChange([...availableCodes, String(candidateNum)]);
-  };
-
-  const handleUpdateCodeAt = (idx: number, rawVal: string) => {
-    const clean = rawVal.slice(0, 16);
-    const next = [...availableCodes];
-    next[idx] = clean;
-    onCustomCodesChange(next);
-  };
-
-  const handleCommitCodeAt = (idx: number) => {
-    const cur = (availableCodes[idx] || '').trim();
-    const fallback = String(101 + idx);
-    const desired = cur || fallback;
-    const isDuplicate = availableCodes.some((c, i) => i !== idx && c.trim() === desired);
-    const next = [...availableCodes];
-    next[idx] = isDuplicate ? `${desired}-${idx + 1}` : desired;
-    onCustomCodesChange(next);
-  };
-
-  const handleRemoveCodeAt = (idx: number) => {
-    if (availableCodes.length <= 1) return;
-    onCustomCodesChange(availableCodes.filter((_, i) => i !== idx));
-  };
+  useEffect(() => {
+    const onOutside = (e: MouseEvent) => {
+      if (menuHostRef.current && !menuHostRef.current.contains(e.target as Node)) {
+        setOpenMenu(null);
+      }
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpenMenu(null);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    window.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      window.removeEventListener('keydown', onEsc);
+    };
+  }, []);
 
   return (
-    <div data-testid="qbank-studio-header" className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-3.5 no-print">
-      {/* Hàng trên: Cụm form thông tin (trái) + 5 Nút chức năng thu gọn (phải) */}
-      <div className="flex flex-col 2xl:flex-row 2xl:items-start justify-between gap-3 pb-3 border-b border-slate-100">
-        {/* Cụm Form Thông Tin (Góc Trên Bên Trái) */}
-        <div className="flex-1 min-w-0 bg-slate-50/70 p-2.5 rounded-xl border border-slate-200/80 space-y-2">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-[1.1fr_1fr_1fr_1.15fr_1.35fr_1.45fr] gap-2">
-            {/* 1. Tên trường / Học viện */}
-            <div className="flex flex-col gap-1 min-w-0">
-              <label className="text-[10px] font-bold text-slate-700 flex items-center gap-1 truncate">
-                <GraduationCap className="w-3 h-3 text-[#008689] shrink-0" />
-                <span className="truncate">Trường / Học viện:</span>
-              </label>
-              <input
-                data-testid="qbank-header-university-input"
-                type="text"
-                value={universityName}
-                onChange={(e) => onUniversityNameChange(e.target.value)}
-                placeholder="VD: TRƯỜNG ĐH GIAO THÔNG VẬN TẢI TP.HCM"
-                className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#008689] focus:ring-1 focus:ring-[#008689] bg-white transition-all shadow-2xs"
-              />
-            </div>
-
-            {/* 2. Tên Khoa / Viện */}
-            <div className="flex flex-col gap-1 min-w-0">
-              <label className="text-[10px] font-bold text-slate-700 flex items-center gap-1 truncate">
-                <Building2 className="w-3 h-3 text-[#008689] shrink-0" />
-                <span className="truncate">Khoa / Viện:</span>
-              </label>
-              <input
-                data-testid="qbank-header-faculty-input"
-                type="text"
-                value={facultyName}
-                onChange={(e) => onFacultyNameChange(e.target.value)}
-                placeholder="VD: KHOA CÔNG NGHỆ THÔNG TIN"
-                className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#008689] focus:ring-1 focus:ring-[#008689] bg-white transition-all shadow-2xs"
-              />
-            </div>
-
-            {/* 3. Tên học phần / Môn */}
-            <div className="flex flex-col gap-1 min-w-0">
-              <label className="text-[10px] font-bold text-slate-700 flex items-center justify-between">
-                <span className="flex items-center gap-1 truncate">
-                  <BookOpen className="w-3 h-3 text-[#008689] shrink-0" />
-                  <span className="truncate">Học phần / Môn:</span>
-                </span>
-                {subjects.length > 0 && (
-                  <span className="text-[9px] text-slate-400 font-normal shrink-0">
-                    (chọn/sửa)
-                  </span>
-                )}
-              </label>
-              <div className="relative">
-                <input
-                  data-testid="qbank-header-subject-input"
-                  type="text"
-                  list="exam-subject-datalist"
-                  value={subjectName}
-                  onChange={(e) => onSubjectNameChange(e.target.value)}
-                  placeholder="VD: Kinh tế vi mô"
-                  className="w-full h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#008689] focus:ring-1 focus:ring-[#008689] bg-white transition-all shadow-2xs"
-                />
-                <datalist id="exam-subject-datalist">
-                  {subjects.map((s) => (
-                    <option key={s} value={s.replace(/\.[^/.]+$/, '')}>
-                      {s.replace(/\.[^/.]+$/, '')}
-                    </option>
-                  ))}
-                </datalist>
-              </div>
-            </div>
-
-            {/* 4. Tiêu đề kỳ thi */}
-            <div className="flex flex-col gap-1 min-w-0">
-              <label className="text-[10px] font-bold text-slate-700 flex items-center gap-1 truncate">
-                <FileText className="w-3 h-3 text-[#008689] shrink-0" />
-                <span className="truncate">Tiêu đề kỳ thi:</span>
-              </label>
-              <input
-                data-testid="qbank-header-exam-title-input"
-                type="text"
-                value={examTitle}
-                onChange={(e) => onExamTitleChange(e.target.value)}
-                placeholder="VD: ĐỀ THI KẾT THÚC HỌC PHẦN"
-                className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#008689] focus:ring-1 focus:ring-[#008689] bg-white transition-all shadow-2xs"
-              />
-            </div>
-
-            {/* 5. Thời lượng (phút) */}
-            <div className="flex flex-col gap-1 min-w-0">
-              <label className="text-[10px] font-bold text-slate-700 truncate">
-                Thời lượng (phút):
-              </label>
-              <div className="flex items-center rounded-xl border border-slate-200 bg-slate-50 overflow-hidden focus-within:border-[#008689] focus-within:bg-white shadow-2xs h-8 min-w-0">
-                <input
-                  data-testid="qbank-header-duration-input"
-                  type="number"
-                  min={1}
-                  max={360}
-                  value={durationInput}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    setDurationInput(raw);
-                    const n = Number(raw);
-                    if (raw.trim() !== '' && Number.isFinite(n) && n >= 1) {
-                      onExamDurationChange(Math.min(360, Math.round(n)));
-                    }
-                  }}
-                  onBlur={() => {
-                    const n = Number(durationInput);
-                    const clamped = Number.isFinite(n) && n >= 1 ? Math.min(360, Math.round(n)) : (examDuration || 60);
-                    onExamDurationChange(clamped);
-                    setDurationInput(String(clamped));
-                  }}
-                  title="Nhập số phút kiểm tra tùy ý (1–360 phút)"
-                  className="min-w-0 flex-1 bg-transparent px-2.5 py-2 text-xs font-bold text-slate-800 outline-none"
-                />
-                <select
-                  data-testid="qbank-header-duration-select"
-                  value={hasPresetMatch ? examDuration : 'custom'}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    if (v !== 'custom') {
-                      const num = Number(v);
-                      onExamDurationChange(num);
-                      setDurationInput(String(num));
-                    }
-                  }}
-                  title="Chọn nhanh mốc thời gian phổ biến"
-                  className="w-[68px] shrink-0 bg-slate-100/80 border-l border-slate-200 px-1.5 py-2 text-xs font-semibold text-slate-700 outline-none cursor-pointer"
-                >
-                  {presetDurations.map((m) => (
-                    <option key={m} value={m}>{m}p</option>
-                  ))}
-                  {!hasPresetMatch && (
-                    <option value="custom">{examDuration}p</option>
-                  )}
-                </select>
-              </div>
-            </div>
-
-            {/* 6. Số mã đề & Nút Trộn mã (luôn cùng hàng, không rớt xuống dưới) */}
-            <div className="flex flex-col gap-1 min-w-0">
-              <label className="text-[10px] font-bold text-slate-700 flex items-center justify-between">
-                <span className="truncate">Số mã đề &amp; Trộn:</span>
-                <span className="text-[10px] text-[#008689] font-bold shrink-0">{availableCodes.length} mã</span>
-              </label>
-              <div className="flex items-center gap-1 flex-nowrap min-w-0">
-                <select
-                  data-testid="qbank-header-code-count-select"
-                  value={[1, 2, 4, 6, 8].includes(examCodeCount) ? examCodeCount : 'custom'}
-                  onChange={(e) => {
-                    const n = Number(e.target.value);
-                    if (Number.isFinite(n) && n > 0) onExamCodeCountChange(n);
-                  }}
-                  className="flex-1 min-w-0 h-8 px-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 bg-white focus:outline-none focus:border-[#008689] shadow-2xs cursor-pointer"
-                >
-                  <option value={1}>1 mã</option>
-                  <option value={2}>2 mã</option>
-                  <option value={4}>4 mã</option>
-                  <option value={6}>6 mã</option>
-                  <option value={8}>8 mã</option>
-                  {![1, 2, 4, 6, 8].includes(examCodeCount) && (
-                    <option value="custom">{examCodeCount} mã</option>
-                  )}
-                </select>
-                <button
-                  data-testid="qbank-header-reshuffle-btn"
-                  type="button"
-                  onClick={onReshuffleCodes}
-                  title={`Xáo trộn lại câu hỏi và các phương án A-B-C-D cho ${availableCodes.length} mã đề`}
-                  className="h-8 inline-flex items-center gap-1 px-2.5 rounded-lg bg-[#e6f4f4] hover:bg-[#d5ecec] border border-[#008689]/25 text-[#008689] font-bold text-[11px] transition-colors shrink-0 shadow-2xs cursor-pointer whitespace-nowrap"
-                >
-                  <Shuffle className="w-3 h-3" />
-                  <span>Trộn mã</span>
-                </button>
-              </div>
-            </div>
+    <div
+      data-testid="qbank-studio-header"
+      className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-4 no-print"
+    >
+      {/* Top Row: Step 4 Studio Title + KEPT 3-Button Action Cluster with A11y */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="space-y-1 min-w-0">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold uppercase tracking-wider bg-purple-50 text-purple-700 border border-purple-200 shadow-sm">
+            <FileSpreadsheet className="w-3.5 h-3.5 text-purple-600" />
+            <span>Bước 4/4 • Ngân Hàng &amp; Xuất Bản Đề Thi</span>
           </div>
-
-          {/* Hàng chỉnh tên từng mã đề trực tiếp & + Thêm mã */}
-          <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-200/70">
-            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wide mr-0.5 shrink-0">
-              Tên các mã đề:
-            </span>
-            {availableCodes.map((code, idx) => (
-              <div
-                key={`code-chip-${idx}`}
-                className="inline-flex items-center rounded-md bg-white border border-slate-200 focus-within:border-[#008689] shadow-2xs overflow-hidden"
-              >
-                <input
-                  data-testid={`qbank-header-code-input-${idx}`}
-                  type="text"
-                  value={code}
-                  onChange={(e) => handleUpdateCodeAt(idx, e.target.value)}
-                  onBlur={() => handleCommitCodeAt(idx)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      (e.target as HTMLInputElement).blur();
-                    }
-                  }}
-                  title="Bấm để đặt tên mã đề tùy ý (VD: 101, A, TTHCM-01...)"
-                  className="w-16 sm:w-20 px-2 py-0.5 text-[11px] font-bold text-slate-800 bg-transparent focus:outline-none text-center"
-                />
-                {availableCodes.length > 1 && (
-                  <button
-                    data-testid={`qbank-header-code-del-${idx}-btn`}
-                    type="button"
-                    onClick={() => handleRemoveCodeAt(idx)}
-                    title={`Xóa mã đề ${code}`}
-                    className="px-1 py-0.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 border-l border-slate-100 cursor-pointer"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                )}
-              </div>
-            ))}
-            {availableCodes.length < 12 && (
-              <button
-                data-testid="qbank-header-add-code-btn"
-                type="button"
-                onClick={handleAddCustomCode}
-                title="Thêm 1 mã đề mới (tối đa 12 mã)"
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-dashed border-[#008689]/50 bg-teal-50/50 hover:bg-teal-100/70 text-[#008689] text-[11px] font-bold transition-colors cursor-pointer"
-              >
-                <Plus className="w-3 h-3" />
-                <span>Thêm mã</span>
-              </button>
-            )}
-          </div>
+          <h2 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight truncate">
+            {props.examTitle || 'ĐỀ THI KẾT THÚC HỌC PHẦN'}
+          </h2>
         </div>
 
-        {/* Nhóm Nút Chức Năng (Góc Trên Bên Phải): Kho Đề / Lưu / Giao lớp + 5 nút xuất file */}
-        <div className="flex flex-wrap items-center gap-2 shrink-0 2xl:self-center">
-          {/* Cột tác vụ quản lý đề */}
-          <div className="flex flex-col gap-1.5">
-            <button
-              data-testid="qbank-header-saved-exams-btn"
-              type="button"
-              onClick={onOpenExamHistory}
-              className="h-7 inline-flex items-center justify-center gap-1.5 px-2.5 rounded-md text-[10.5px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 transition-colors shadow-2xs whitespace-nowrap cursor-pointer"
-              title="Xem và chọn các đề thi đã lưu / đã sinh trước đó để in"
-            >
-              <FolderOpen className="w-3.5 h-3.5 text-slate-600" />
-              <span>Kho Đề Đã Sinh{savedExams.length > 0 ? ` (${savedExams.length})` : ''}</span>
-            </button>
-            <div className="flex items-center gap-1.5">
-              {onSaveExam && (
-                <button
-                  data-testid="qbank-header-save-exam-btn"
-                  type="button"
-                  onClick={onSaveExam}
-                  disabled={isSavingExam || targetQuestionsCount === 0}
-                  title={targetQuestionsCount === 0 ? 'Chưa có câu hỏi để lưu đề' : 'Lưu đề thi hiện tại vào Kho Đề trên máy chủ'}
-                  className="h-7 flex-1 px-2.5 rounded-md text-[10.5px] font-bold bg-sky-600 hover:bg-sky-700 text-white transition-colors shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
+        {/* KEPT from Wave 1: EXACTLY 3 Clean Hierarchical Buttons with A11y */}
+        <div ref={menuHostRef} className="flex flex-wrap items-center gap-2 shrink-0">
+          {/* 1. Secondary: Kho Đề Đã Sinh */}
+          <Button
+            variant="secondary"
+            size="md"
+            data-testid="qbank-header-saved-exams-btn"
+            onClick={onOpenExamHistory}
+            leftIcon={<FolderOpen className="w-4 h-4 text-slate-600" />}
+          >
+            Kho Đề Đã Sinh{savedExams.length > 0 ? ` (${savedExams.length})` : ''}
+          </Button>
+
+          {/* 2. Secondary Dropdown: Lưu / Giao lớp */}
+          {(onSaveExam || onAssignToGroup) && (
+            <div className="relative">
+              <Button
+                variant="secondary"
+                size="md"
+                data-testid="qbank-header-save-assign-menu-btn"
+                aria-expanded={openMenu === 'save'}
+                aria-haspopup="menu"
+                disabled={isSavingExam}
+                isLoading={isSavingExam}
+                onClick={() => setOpenMenu((m) => (m === 'save' ? null : 'save'))}
+                leftIcon={<Save className="w-4 h-4 text-[#008689]" />}
+                rightIcon={<ChevronDown className="w-3.5 h-3.5 text-slate-500" />}
+              >
+                Lưu / Giao lớp
+              </Button>
+              {openMenu === 'save' && (
+                <div
+                  data-testid="qbank-save-assign-menu"
+                  role="menu"
+                  aria-label="Lưu và giao đề thi"
+                  className="absolute right-0 mt-1.5 w-52 rounded-xl bg-white border border-slate-200 shadow-lg p-1.5 z-popover space-y-0.5"
                 >
-                  {isSavingExam ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
-                  <span>Lưu Đề</span>
-                </button>
-              )}
-              {onAssignToGroup && (
-                <button
-                  data-testid="qbank-header-assign-group-btn"
-                  type="button"
-                  onClick={onAssignToGroup}
-                  disabled={isSavingExam || targetQuestionsCount === 0}
-                  title={targetQuestionsCount === 0 ? 'Chưa có câu hỏi để giao lớp' : 'Lưu đề và giao bài thi tới Lớp Học Tập Q-Group'}
-                  className="h-7 flex-1 px-2.5 rounded-md text-[10.5px] font-bold bg-indigo-600 hover:bg-indigo-700 text-white transition-colors shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
-                >
-                  <Send className="w-3 h-3" />
-                  <span>Giao Lớp</span>
-                </button>
+                  {onSaveExam && (
+                    <button
+                      data-testid="qbank-header-save-exam-btn"
+                      role="menuitem"
+                      type="button"
+                      disabled={isSavingExam || targetQuestionsCount === 0}
+                      onClick={() => {
+                        setOpenMenu(null);
+                        onSaveExam();
+                      }}
+                      className="w-full h-9 px-3 rounded-lg text-left text-xs font-semibold text-slate-800 hover:bg-teal-50 hover:text-[#006d70] flex items-center gap-2 disabled:opacity-40 cursor-pointer"
+                    >
+                      {isSavingExam ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4 text-[#008689]" />}
+                      <span>Lưu Đề vào Kho</span>
+                    </button>
+                  )}
+                  {onAssignToGroup && (
+                    <button
+                      data-testid="qbank-header-assign-group-btn"
+                      role="menuitem"
+                      type="button"
+                      disabled={isSavingExam || targetQuestionsCount === 0}
+                      onClick={() => {
+                        setOpenMenu(null);
+                        onAssignToGroup();
+                      }}
+                      className="w-full h-9 px-3 rounded-lg text-left text-xs font-semibold text-slate-800 hover:bg-teal-50 hover:text-[#006d70] flex items-center gap-2 disabled:opacity-40 cursor-pointer"
+                    >
+                      <Send className="w-4 h-4 text-[#008689]" />
+                      <span>Giao bài tới Lớp học</span>
+                    </button>
+                  )}
+                </div>
               )}
             </div>
-          </div>
+          )}
 
-          {/* Lưới 3x2 / 2x2 cho các nút xuất file */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-            {/* Hàng trên: Tải Đề Word, Tải Đề PDF, Phiếu OMR */}
-            <button
-              data-testid="qbank-header-export-docx-btn"
-              type="button"
-              onClick={() => onExport('docx')}
-              disabled={isExporting !== null || targetQuestionsCount === 0}
-              title={targetQuestionsCount === 0 ? 'Chưa có câu hỏi để xuất đề thi' : 'Tải đề thi định dạng Microsoft Word (.docx)'}
-              className="h-7 px-2.5 rounded-md text-[10.5px] font-bold bg-[#008689] hover:bg-[#007073] text-white transition-colors shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
+          {/* 3. Single Primary Brand Teal Dropdown: Xuất bản & In đề */}
+          <div className="relative">
+            <Button
+              variant="primary"
+              size="md"
+              data-testid="qbank-header-export-menu-btn"
+              aria-expanded={openMenu === 'export'}
+              aria-haspopup="menu"
+              disabled={isExporting !== null}
+              isLoading={isExporting !== null}
+              onClick={() => setOpenMenu((m) => (m === 'export' ? null : 'export'))}
+              leftIcon={<Download className="w-4 h-4" />}
+              rightIcon={<ChevronDown className="w-3.5 h-3.5" />}
             >
-              {isExporting === 'docx' ? (
-                <Loader2 className="w-3 h-3 animate-spin" />
-              ) : (
-                <Download className="w-3 h-3" />
-              )}
-              <span>Tải Đề Word</span>
-            </button>
-
-            <button
-              data-testid="qbank-header-export-pdf-btn"
-              type="button"
-              onClick={() => onExport('pdf')}
-              disabled={isExporting !== null || targetQuestionsCount === 0}
-              title={targetQuestionsCount === 0 ? 'Chưa có câu hỏi để xuất đề thi' : 'Tải đề thi PDF in ấn chuẩn A4 kèm phiếu tô OMR'}
-              className="h-7 px-2.5 rounded-md text-[10.5px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
-            >
-              {isExporting === 'pdf' ? (
-                <Loader2 className="w-3 h-3 animate-spin" />
-              ) : (
-                <FileSpreadsheet className="w-3 h-3" />
-              )}
-              <span>Tải Đề PDF</span>
-            </button>
-
-            {onExportOmr && (
-              <button
-                data-testid="qbank-header-export-omr-btn"
-                type="button"
-                onClick={onExportOmr}
-                disabled={isExporting !== null || targetQuestionsCount === 0}
-                title={targetQuestionsCount === 0 ? 'Chưa có câu hỏi để xuất phiếu OMR' : 'Tải riêng phiếu tô trả lời trắc nghiệm OMR chuẩn A4 (.pdf)'}
-                className="h-7 px-2.5 rounded-md text-[10.5px] font-bold bg-teal-700 hover:bg-teal-800 text-white transition-colors shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
+              Xuất bản &amp; In đề
+            </Button>
+            {openMenu === 'export' && (
+              <div
+                data-testid="qbank-export-menu"
+                role="menu"
+                aria-label="Xuất bản và in đề thi"
+                className="absolute right-0 mt-1.5 w-60 rounded-xl bg-white border border-slate-200 shadow-lg p-1.5 z-popover space-y-0.5"
               >
-                {isExporting === 'omr' ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                ) : (
-                  <ScanLine className="w-3 h-3" />
+                <button
+                  data-testid="qbank-header-export-docx-btn"
+                  role="menuitem"
+                  type="button"
+                  disabled={isExporting !== null || targetQuestionsCount === 0}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    onExport('docx');
+                  }}
+                  className="w-full h-9 px-3 rounded-lg text-left text-xs font-semibold text-slate-800 hover:bg-teal-50 hover:text-[#006d70] flex items-center gap-2.5 disabled:opacity-40 cursor-pointer"
+                >
+                  <Download className="w-4 h-4 text-[#008689]" />
+                  <span>Tải Đề Word (.docx)</span>
+                </button>
+                <button
+                  data-testid="qbank-header-export-pdf-btn"
+                  role="menuitem"
+                  type="button"
+                  disabled={isExporting !== null || targetQuestionsCount === 0}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    onExport('pdf');
+                  }}
+                  className="w-full h-9 px-3 rounded-lg text-left text-xs font-semibold text-slate-800 hover:bg-teal-50 hover:text-[#006d70] flex items-center gap-2.5 disabled:opacity-40 cursor-pointer"
+                >
+                  <FileSpreadsheet className="w-4 h-4 text-[#008689]" />
+                  <span>Tải Đề PDF chuẩn A4</span>
+                </button>
+                {onExportOmr && (
+                  <button
+                    data-testid="qbank-header-export-omr-btn"
+                    role="menuitem"
+                    type="button"
+                    disabled={isExporting !== null || targetQuestionsCount === 0}
+                    onClick={() => {
+                      setOpenMenu(null);
+                      onExportOmr();
+                    }}
+                    className="w-full h-9 px-3 rounded-lg text-left text-xs font-semibold text-slate-800 hover:bg-teal-50 hover:text-[#006d70] flex items-center gap-2.5 disabled:opacity-40 cursor-pointer"
+                  >
+                    <ScanLine className="w-4 h-4 text-[#008689]" />
+                    <span>Tải Phiếu tô OMR</span>
+                  </button>
                 )}
-                <span>Phiếu OMR</span>
-              </button>
+                <div className="my-1 border-t border-slate-100" role="separator" />
+                <button
+                  data-testid="qbank-header-download-key-btn"
+                  role="menuitem"
+                  type="button"
+                  disabled={targetQuestionsCount === 0}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    onDownloadAnswerKey();
+                  }}
+                  className="w-full h-9 px-3 rounded-lg text-left text-xs font-semibold text-slate-800 hover:bg-teal-50 hover:text-[#006d70] flex items-center gap-2.5 disabled:opacity-40 cursor-pointer"
+                >
+                  <KeyRound className="w-4 h-4 text-slate-600" />
+                  <span>Tải Bảng Đáp Án</span>
+                </button>
+                <button
+                  data-testid="qbank-header-export-qti-btn"
+                  role="menuitem"
+                  type="button"
+                  disabled={isExporting !== null || targetQuestionsCount === 0}
+                  title={targetQuestionsCount === 0 ? 'Chưa có câu hỏi để xuất gói LMS' : undefined}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    onExport('qti');
+                  }}
+                  className="w-full h-9 px-3 rounded-lg text-left text-xs font-semibold text-slate-800 hover:bg-teal-50 hover:text-[#006d70] flex items-center gap-2.5 disabled:opacity-40 cursor-pointer"
+                >
+                  <Archive className="w-4 h-4 text-slate-600" />
+                  <span>Xuất Gói LMS (QTI 2.1)</span>
+                </button>
+              </div>
             )}
-
-            {/* Hàng dưới: Tải Bảng Đáp Án & Xuất Gói LMS */}
-            <button
-              data-testid="qbank-header-download-key-btn"
-              type="button"
-              onClick={onDownloadAnswerKey}
-              disabled={targetQuestionsCount === 0}
-              title={targetQuestionsCount === 0 ? 'Chưa có câu hỏi để tải đáp án' : 'Tải bảng đáp án chấm thi tổng hợp cho tất cả mã đề'}
-              className="h-7 px-2.5 rounded-md text-[10.5px] font-bold bg-amber-500 hover:bg-amber-600 text-white transition-colors shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
-            >
-              <KeyRound className="w-3 h-3 text-white" />
-              <span>Tải Bảng Đáp Án</span>
-            </button>
-
-            <button
-              data-testid="qbank-header-export-qti-btn"
-              type="button"
-              onClick={() => onExport('qti')}
-              disabled={isExporting !== null || targetQuestionsCount === 0}
-              title={targetQuestionsCount === 0 ? 'Chưa có câu hỏi để xuất gói LMS' : 'Xuất gói câu hỏi Canvas / Moodle LMS QTI 2.1 (.zip)'}
-              className="h-7 px-2.5 rounded-md text-[10.5px] font-bold bg-purple-600 hover:bg-purple-700 text-white transition-colors shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
-            >
-              {isExporting === 'qti' ? (
-                <Loader2 className="w-3 h-3 animate-spin" />
-              ) : (
-                <Archive className="w-3 h-3" />
-              )}
-              <span>Xuất Gói LMS</span>
-            </button>
           </div>
         </div>
       </div>
 
+      {/* Inline Metadata Panel (always visible per KT-1 II.9) */}
+      <ExamMetadataPopover
+        universityName={props.universityName}
+        onUniversityNameChange={props.onUniversityNameChange}
+        facultyName={props.facultyName}
+        onFacultyNameChange={props.onFacultyNameChange}
+        subjectName={props.subjectName}
+        onSubjectNameChange={props.onSubjectNameChange}
+        subjects={props.subjects}
+        examTitle={props.examTitle}
+        onExamTitleChange={props.onExamTitleChange}
+        examCodeCount={props.examCodeCount}
+        onExamCodeCountChange={props.onExamCodeCountChange}
+        availableCodes={props.availableCodes}
+        onCustomCodesChange={props.onCustomCodesChange}
+        examDuration={props.examDuration}
+        onExamDurationChange={props.onExamDurationChange}
+        durationInput={durationInput}
+        setDurationInput={setDurationInput}
+        onReshuffleCodes={props.onReshuffleCodes}
+      />
+
       {/* Chế độ hiển thị & đối soát: 4 View Tabs */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-1">
         <span className="text-xs text-slate-500 font-medium">
-          Chế độ hiển thị & đối soát:
+          Chế độ hiển thị &amp; đối soát:
         </span>
 
         <div className="flex flex-wrap items-center bg-slate-100 p-1 rounded-xl border border-slate-200 max-w-full">
           {[
             { id: 'preview_paper', label: 'Xem Tờ Đề Thi A4 & OMR', icon: Eye },
             { id: 'answer_key', label: `Bảng Đáp Án (${availableCodesCount} Mã Đề)`, icon: KeyRound },
-            {
-              id: 'question_list',
-              label: `Kho Câu Hỏi (${filteredQuestionsCount})`,
-              icon: ListChecks,
-            },
-            {
-              id: 'analytics',
-              label: 'Ma Trận & Chuẩn Bloom',
-              icon: BarChart3,
-            },
+            { id: 'question_list', label: `Kho Câu Hỏi (${filteredQuestionsCount})`, icon: ListChecks },
+            { id: 'analytics', label: 'Ma Trận & Chuẩn Bloom', icon: BarChart3 },
           ].map((tab) => {
             const Icon = tab.icon;
             const isAct = viewMode === tab.id;
@@ -515,14 +332,15 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
               <button
                 data-testid={`qbank-header-tab-${tab.id}-btn`}
                 key={tab.id}
+                type="button"
                 onClick={() => onViewModeChange(tab.id as typeof viewMode)}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   isAct
-                    ? 'bg-white text-[#008689] shadow-xs'
+                    ? 'bg-white text-purple-700 shadow-sm'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <Icon className="w-3.5 h-3.5" />
+                <Icon className={`w-3.5 h-3.5 ${isAct ? 'text-purple-600' : 'text-slate-500'}`} />
                 <span>{tab.label}</span>
               </button>
             );

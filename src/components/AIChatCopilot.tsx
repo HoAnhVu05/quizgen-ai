@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useTheme } from '../context/ThemeContext';
+import { SUPPORT_CONFIG } from '../config/supportConfig';
 import { AIChatCopilotProps, SCREEN_LABELS, getUserHonorific } from './copilot/types';
 import { useDraggableFab } from './copilot/useDraggableFab';
 import { useCopilotDocuments } from './copilot/useCopilotDocuments';
@@ -31,7 +32,6 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
   const [sebExamActive, setSebExamActive] = useState(
     () => typeof document !== 'undefined' && document.body.dataset.sebExamActive === 'true'
   );
-  const [isWide, setIsWide] = useState(false);
   const [dodgeSide, setDodgeSide] = useState<'left' | 'right' | null>(null);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [showMemoryPanel, setShowMemoryPanel] = useState(false);
@@ -39,9 +39,13 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
   const [dismissedQuestionId, setDismissedQuestionId] = useState<string | null>(null);
   const [pendingRecoveryPrompt, setPendingRecoveryPrompt] = useState<string | null>(null);
 
+  const panelRef = useRef<HTMLDivElement>(null);
+  const chatContainerRef = useRef<HTMLDivElement>(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const isUserScrolledUpRef = useRef(false);
+
   const effectiveActiveQuestion =
     activeQuestion && activeQuestion.id !== dismissedQuestionId ? activeQuestion : null;
-
   const screenLabel = SCREEN_LABELS[currentScreen] || 'Không gian làm việc';
   const cleanTitle = currentUser?.academicTitle ? currentUser.academicTitle.trim().replace(/\.+$/, '') : '';
   const userName = cleanTitle && currentUser?.fullName
@@ -50,17 +54,16 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
   const userHonorific = getUserHonorific(currentUser);
 
   const { fabElementRef, snapSide, isCurrentlyDragging, fabStyle, handlePointerDown } =
-    useDraggableFab({
-      currentScreen,
-      onOpenChat: () => {
-        setIsOpen(true);
-      },
-    });
+    useDraggableFab({ currentScreen, onOpenChat: () => setIsOpen(true) });
 
   const snapSideRef = useRef<'left' | 'right'>(snapSide);
+  useEffect(() => { snapSideRef.current = snapSide; }, [snapSide]);
+
   useEffect(() => {
-    snapSideRef.current = snapSide;
-  }, [snapSide]);
+    if (panelRef.current) {
+      (panelRef.current as HTMLDivElement & { inert: boolean }).inert = !isOpen;
+    }
+  }, [isOpen]);
 
   useEffect(() => {
     const onDodgePanel = () => {
@@ -68,13 +71,9 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
     };
     const onWorkflowUpdate = (ev: Event) => {
       const st = String((ev as CustomEvent<any>)?.detail?.status || '');
-      if (st === 'completed' || st === 'failed' || st === 'aborted') {
-        setDodgeSide(null);
-      }
+      if (st === 'completed' || st === 'failed' || st === 'aborted') setDodgeSide(null);
     };
-    const onAbortWorkflow = () => {
-      setDodgeSide(null);
-    };
+    const onAbortWorkflow = () => setDodgeSide(null);
     window.addEventListener('quanta:dodge-panel', onDodgePanel);
     window.addEventListener('quanta:workflow-update', onWorkflowUpdate);
     window.addEventListener('quanta:abort-workflow', onAbortWorkflow);
@@ -86,143 +85,67 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
   }, []);
 
   const effectiveSide = dodgeSide ?? snapSide;
-
   const { uploadedBooks, activeBook } = useCopilotDocuments(isOpen, currentScreen);
-
-  const {
-    messages,
-    setMessages,
-    inputMessage,
-    setInputMessage,
-    isLoading,
-    streamStatus,
-    streamingBotMsgId,
-    pendingAttachments,
-    setPendingAttachments,
-    academicMemory,
-    hasMoreHistory,
-    isLoadingOlder,
-    textareaRef,
-    loadAcademicMemory,
-    handleLoadOlderHistory,
-    handleResetAcademicMemory,
-    handleAddChatFiles,
-    handleStopStreaming,
-    handleSendMessage,
-    handleClearHistory,
-  } = useCopilotChat({
-    isOpen,
-    currentScreen,
-    screenLabel,
-    currentUser,
-    userHonorific,
-    userName,
-    activeBook,
-    uploadedBooks,
-    effectiveActiveQuestion,
-    questions,
-    onShowToast,
+  const chat = useCopilotChat({
+    isOpen, currentScreen, screenLabel, currentUser, userHonorific, userName,
+    activeBook, uploadedBooks, effectiveActiveQuestion, questions, onShowToast,
   });
-
-  const {
-    handleSubmitSupportTicket,
-    handlePatchQuestion,
-    handleImportExam,
-    handleAutoGenerateExam,
-    handleSelectDisambiguation,
-    processStructuredOrFallbackActions,
-  } = useCopilotActions({
-    currentScreen,
-    screenLabel,
-    currentUser,
-    userHonorific,
-    activeBook,
-    activeQuestion,
-    messages,
-    setMessages,
-    handleSendMessage,
-    onNavigate,
-    onGenerateSuccess,
-    onUpdateQuestion,
-    onShowToast,
+  const actions = useCopilotActions({
+    currentScreen, screenLabel, currentUser, userHonorific, activeBook, activeQuestion,
+    messages: chat.messages, setMessages: chat.setMessages, handleSendMessage: chat.handleSendMessage,
+    onNavigate, onGenerateSuccess, onUpdateQuestion, onShowToast,
   });
-
-  const chatContainerRef = useRef<HTMLDivElement>(null);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-  const isUserScrolledUpRef = useRef(false);
 
   const handleChatScroll = useCallback(() => {
     const el = chatContainerRef.current;
     if (!el) return;
-    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-    isUserScrolledUpRef.current = distanceFromBottom > 120;
+    isUserScrolledUpRef.current = el.scrollHeight - el.scrollTop - el.clientHeight > 120;
   }, []);
 
   const scrollToBottom = useCallback((behavior: ScrollBehavior = 'smooth') => {
     if (chatContainerRef.current) {
-      chatContainerRef.current.scrollTo({
-        top: chatContainerRef.current.scrollHeight,
-        behavior,
-      });
+      chatContainerRef.current.scrollTo({ top: chatContainerRef.current.scrollHeight, behavior });
     }
     messagesEndRef.current?.scrollIntoView({ behavior, block: 'end' });
   }, []);
 
   useEffect(() => {
-    if (isOpen) {
-      void QuantaTreeRunner.preloadMap();
-    }
-  }, [isOpen]);
-
-  useEffect(() => {
-    if (isOpen) {
-      isUserScrolledUpRef.current = false;
-      const instantScroll = () => {
-        if (chatContainerRef.current) {
-          chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
-        }
-        messagesEndRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
-      };
-
-      instantScroll();
-      const raf = requestAnimationFrame(instantScroll);
-      const t1 = setTimeout(instantScroll, 40);
-      const t2 = setTimeout(instantScroll, 120);
-      const t3 = setTimeout(instantScroll, 320);
-
-      return () => {
-        cancelAnimationFrame(raf);
-        clearTimeout(t1);
-        clearTimeout(t2);
-        clearTimeout(t3);
-      };
-    }
+    if (!isOpen) return;
+    void QuantaTreeRunner.preloadMap();
+    isUserScrolledUpRef.current = false;
+    const instantScroll = () => {
+      if (chatContainerRef.current) chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
+      messagesEndRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
+    };
+    instantScroll();
+    const raf = requestAnimationFrame(instantScroll);
+    const t1 = setTimeout(instantScroll, 40);
+    const t2 = setTimeout(instantScroll, 120);
+    const t3 = setTimeout(instantScroll, 320);
+    return () => { cancelAnimationFrame(raf); clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); };
   }, [isOpen]);
 
   useEffect(() => {
     const onRecoveryWake = (ev: Event) => {
       const detail = (ev as CustomEvent<{ incident: QuantaIncidentReport; attempt: number; autoOpenCopilot?: boolean }>).detail;
       if (!detail?.incident) return;
-      const wakePrompt = buildRecoveryWakePrompt(detail.incident, detail.attempt || 1);
-      if (detail.autoOpenCopilot) {
-        setIsOpen(true);
-      }
-      setPendingRecoveryPrompt(wakePrompt);
+      if (detail.autoOpenCopilot) setIsOpen(true);
+      setPendingRecoveryPrompt(buildRecoveryWakePrompt(detail.incident, detail.attempt || 1));
     };
     window.addEventListener('quanta:recovery-wake', onRecoveryWake);
     return () => window.removeEventListener('quanta:recovery-wake', onRecoveryWake);
   }, []);
 
   useEffect(() => {
-    if (!pendingRecoveryPrompt || isLoading) return;
+    if (!pendingRecoveryPrompt || chat.isLoading) return;
     const prompt = pendingRecoveryPrompt;
     setPendingRecoveryPrompt(null);
-    void handleSendMessage(processStructuredOrFallbackActions, prompt);
-  }, [pendingRecoveryPrompt, isLoading, handleSendMessage, processStructuredOrFallbackActions]);
+    void chat.handleSendMessage(actions.processStructuredOrFallbackActions, prompt);
+  }, [pendingRecoveryPrompt, chat.isLoading, chat.handleSendMessage, actions.processStructuredOrFallbackActions]);
 
   useEffect(() => {
     if (!isOpen) return;
-    const lastMsg = messages[messages.length - 1];
+    const lastMsg = chat.messages[chat.messages.length - 1];
     if (lastMsg?.role === 'user') {
       isUserScrolledUpRef.current = false;
       const raf = requestAnimationFrame(() => scrollToBottom('auto'));
@@ -232,7 +155,7 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
       const timer = setTimeout(() => scrollToBottom('smooth'), 40);
       return () => clearTimeout(timer);
     }
-  }, [messages, isLoading, isOpen, scrollToBottom]);
+  }, [chat.messages, chat.isLoading, isOpen, scrollToBottom]);
 
   const handleCopy = (id: string, text: string) => {
     void navigator.clipboard?.writeText(text);
@@ -253,47 +176,35 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
   return (
     <>
       {!sebExamActive && (
-      <CopilotFab
-        fabElementRef={fabElementRef}
-        fabStyle={fabStyle}
-        snapSide={snapSide}
-        isCurrentlyDragging={isCurrentlyDragging}
-        isOpen={isOpen}
-        activeThemeId={activeThemeId}
-        isMaintenanceMode={isMaintenanceMode}
-        onPointerDown={handlePointerDown}
-      />
+        <CopilotFab
+          fabElementRef={fabElementRef}
+          fabStyle={fabStyle}
+          snapSide={snapSide}
+          isCurrentlyDragging={isCurrentlyDragging}
+          isOpen={isOpen}
+          activeThemeId={activeThemeId}
+          isMaintenanceMode={isMaintenanceMode}
+          onPointerDown={handlePointerDown}
+        />
       )}
 
       <div
+        ref={panelRef}
+        aria-hidden={!isOpen}
         data-quanta-copilot-panel="true"
-        onDragOver={(e) => {
-          e.preventDefault();
-          if (!isDraggingFile) setIsDraggingFile(true);
-        }}
-        onDragLeave={(e) => {
-          if (e.currentTarget.contains(e.relatedTarget as Node)) return;
-          setIsDraggingFile(false);
-        }}
+        onDragOver={(e) => { e.preventDefault(); if (!isDraggingFile) setIsDraggingFile(true); }}
+        onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setIsDraggingFile(false); }}
         onDrop={(e) => {
           e.preventDefault();
           setIsDraggingFile(false);
-          if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-            void handleAddChatFiles(e.dataTransfer.files);
-          }
+          if (e.dataTransfer.files?.length) void chat.handleAddChatFiles(e.dataTransfer.files);
         }}
         onTransitionEnd={(e) => {
-          if (e.target !== e.currentTarget) return;
-          if (isOpen) {
-            if (chatContainerRef.current) {
-              chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
-            }
-            messagesEndRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
-          }
+          if (e.target !== e.currentTarget || !isOpen) return;
+          if (chatContainerRef.current) chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
+          messagesEndRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
         }}
-        className={`fixed z-[260] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] inset-x-3 bottom-3 sm:inset-x-auto sm:bottom-6 ${
-          isWide ? 'sm:w-[540px]' : 'sm:w-96'
-        } ${
+        className={`fixed z-[260] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] inset-x-3 bottom-3 sm:inset-x-auto sm:bottom-6 sm:w-96 ${
           effectiveSide === 'left'
             ? 'sm:left-6 sm:right-auto origin-bottom-left'
             : 'sm:right-6 sm:left-auto origin-bottom-right'
@@ -303,116 +214,104 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
       >
         <CopilotHeader
           screenLabel={screenLabel}
-          isWide={isWide}
           showMemoryPanel={showMemoryPanel}
-          academicMemory={academicMemory}
+          academicMemory={chat.academicMemory}
           isDraggingFile={isDraggingFile}
           effectiveActiveQuestion={effectiveActiveQuestion}
           onToggleMemoryPanel={() => {
             const next = !showMemoryPanel;
             setShowMemoryPanel(next);
-            if (next) void loadAcademicMemory();
+            if (next) void chat.loadAcademicMemory();
           }}
-          onResetMemory={() => void handleResetAcademicMemory()}
-          onToggleWide={() => setIsWide((prev) => !prev)}
-          onClearHistory={() => void handleClearHistory()}
+          onResetMemory={() => void chat.handleResetAcademicMemory()}
+          onClearHistory={() => void chat.handleClearHistory()}
           onClose={() => setIsOpen(false)}
           onDismissQuestion={(id) => setDismissedQuestionId(id)}
         />
 
         {isMaintenanceMode ? (
-            <div className="flex-1 flex items-center justify-center bg-slate-50/50 overflow-y-auto">
-              <ModuleMaintenanceNotice
-                moduleName="Quanta AI Copilot"
-                compact
-                actionSlot={
-                  <button
-                    type="button"
-                    data-testid="maintenance-copilot-close-btn"
-                    onClick={() => setIsOpen(false)}
-                    className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
-                  >
-                    Đóng trợ lý
-                  </button>
+          <div className="flex-1 flex items-center justify-center bg-slate-50/50 overflow-y-auto">
+            <ModuleMaintenanceNotice
+              moduleName="Quanta AI Copilot"
+              compact
+              actionSlot={
+                <button
+                  type="button"
+                  data-testid="maintenance-copilot-close-btn"
+                  onClick={() => setIsOpen(false)}
+                  className="h-9 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
+                >
+                  Đóng trợ lý
+                </button>
+              }
+            />
+          </div>
+        ) : (
+          <>
+            <CopilotMessageList
+              chatContainerRef={chatContainerRef}
+              messagesEndRef={messagesEndRef}
+              messages={chat.messages}
+              isLoading={chat.isLoading}
+              streamStatus={chat.streamStatus}
+              streamingBotMsgId={chat.streamingBotMsgId}
+              copiedId={copiedId}
+              hasMoreHistory={chat.hasMoreHistory}
+              isLoadingOlder={chat.isLoadingOlder}
+              onLoadOlderHistory={() => void chat.handleLoadOlderHistory()}
+              onScroll={handleChatScroll}
+              onMediaLoad={() => { if (!isUserScrolledUpRef.current) scrollToBottom('auto'); }}
+              onCopy={handleCopy}
+              onRetryMessage={(msg) => {
+                if (chat.isLoading || !msg?.content?.trim()) return;
+                isUserScrolledUpRef.current = false;
+                void chat.handleSendMessage(actions.processStructuredOrFallbackActions, msg.content, msg.attachments);
+              }}
+              onSelectSuggestion={(action) => {
+                if (/(?:zalo|hotline|\b0364591363\b)/i.test(action) || action.includes(SUPPORT_CONFIG.zaloPhone)) {
+                  void navigator.clipboard?.writeText(SUPPORT_CONFIG.zaloPhone);
+                  if (typeof window !== 'undefined') window.open(SUPPORT_CONFIG.zaloUrl, '_blank', 'noopener,noreferrer');
+                  onShowToast?.('info', 'Zalo hỗ trợ kỹ thuật', `Đã mở Zalo ${SUPPORT_CONFIG.zaloPhone} và sao chép số hotline.`);
+                  return;
                 }
-              />
-            </div>
-          ) : (
-            <>
-              <CopilotMessageList
-                chatContainerRef={chatContainerRef}
-                messagesEndRef={messagesEndRef}
-                messages={messages}
-                isLoading={isLoading}
-                streamStatus={streamStatus}
-                streamingBotMsgId={streamingBotMsgId}
-                copiedId={copiedId}
-                hasMoreHistory={hasMoreHistory}
-                isLoadingOlder={isLoadingOlder}
-                onLoadOlderHistory={() => void handleLoadOlderHistory()}
-                onScroll={handleChatScroll}
-                onMediaLoad={() => {
-                  if (!isUserScrolledUpRef.current) scrollToBottom('auto');
-                }}
-                onCopy={handleCopy}
-                onRetryMessage={(msg) => {
-                  if (isLoading || !msg?.content?.trim()) return;
-                  isUserScrolledUpRef.current = false;
-                  void handleSendMessage(
-                    processStructuredOrFallbackActions,
-                    msg.content,
-                    msg.attachments
-                  );
-                }}
-                onSelectSuggestion={(action) => {
-                  if (/(?:zalo|hotline|\b0364591363\b)/i.test(action)) {
-                    void navigator.clipboard?.writeText('0364591363');
-                    if (typeof window !== 'undefined') {
-                      window.open('https://zalo.me/0364591363', '_blank', 'noopener,noreferrer');
-                    }
-                    onShowToast?.('info', 'Zalo hỗ trợ kỹ thuật', 'Đã mở Zalo 0364591363 và sao chép số hotline.');
-                    return;
-                  }
-                  const emailMatch = action.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
-                  if (emailMatch) {
-                    const email = emailMatch[0];
-                    void navigator.clipboard?.writeText(email);
-                    if (typeof window !== 'undefined') {
-                      window.location.href = `mailto:${email}`;
-                    }
-                    onShowToast?.('info', 'Email hỗ trợ', `Đã sao chép ${email} và mở ứng dụng gửi thư.`);
-                    return;
-                  }
-                  isUserScrolledUpRef.current = false;
-                  void handleSendMessage(processStructuredOrFallbackActions, action);
-                }}
-                onNavigate={onNavigate}
-                onSubmitTicket={handleSubmitSupportTicket}
-                onAutoGenerateExam={handleAutoGenerateExam}
-                onPatchQuestion={handlePatchQuestion}
-                onImportExam={handleImportExam}
-                onSelectDisambiguation={handleSelectDisambiguation}
-              />
+                const emailMatch = action.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+                if (emailMatch) {
+                  const email = emailMatch[0];
+                  void navigator.clipboard?.writeText(email);
+                  if (typeof window !== 'undefined') window.location.href = `mailto:${email}`;
+                  onShowToast?.('info', 'Email hỗ trợ', `Đã sao chép ${email} và mở ứng dụng gửi thư.`);
+                  return;
+                }
+                isUserScrolledUpRef.current = false;
+                void chat.handleSendMessage(actions.processStructuredOrFallbackActions, action);
+              }}
+              onNavigate={onNavigate}
+              onSubmitTicket={actions.handleSubmitSupportTicket}
+              onAutoGenerateExam={actions.handleAutoGenerateExam}
+              onPatchQuestion={actions.handlePatchQuestion}
+              onImportExam={actions.handleImportExam}
+              onSelectDisambiguation={actions.handleSelectDisambiguation}
+            />
 
-              <CopilotInputBar
-                inputMessage={inputMessage}
-                setInputMessage={setInputMessage}
-                pendingAttachments={pendingAttachments}
-                onRemoveAttachment={(id) => setPendingAttachments((prev) => prev.filter((p) => p.id !== id))}
-                onAddFiles={(files) => void handleAddChatFiles(files)}
-                isLoading={isLoading}
-                textareaRef={textareaRef}
-                onSend={() => {
-                  isUserScrolledUpRef.current = false;
-                  void handleSendMessage(processStructuredOrFallbackActions);
-                }}
-                onStopStreaming={() => {
-                  setPendingRecoveryPrompt(null);
-                  handleStopStreaming();
-                }}
-              />
-            </>
-          )}
+            <CopilotInputBar
+              inputMessage={chat.inputMessage}
+              setInputMessage={chat.setInputMessage}
+              pendingAttachments={chat.pendingAttachments}
+              onRemoveAttachment={(id) => chat.setPendingAttachments((prev) => prev.filter((p) => p.id !== id))}
+              onAddFiles={(files) => void chat.handleAddChatFiles(files)}
+              isLoading={chat.isLoading}
+              textareaRef={chat.textareaRef}
+              onSend={() => {
+                isUserScrolledUpRef.current = false;
+                void chat.handleSendMessage(actions.processStructuredOrFallbackActions);
+              }}
+              onStopStreaming={() => {
+                setPendingRecoveryPrompt(null);
+                chat.handleStopStreaming();
+              }}
+            />
+          </>
+        )}
       </div>
     </>
   );

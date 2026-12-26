@@ -571,7 +571,7 @@ export const ForumComposerModal: React.FC<ForumComposerModalProps> = ({
               type="submit"
               data-testid="forum-post-submit"
               disabled={!newTitle.trim() || !newContent.trim() || isUploadingFile || isSubmitting}
-              className="px-4 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-semibold rounded-lg text-xs shadow-2xs transition-colors cursor-pointer"
+              className="px-4 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-semibold rounded-lg text-xs shadow-sm transition-colors cursor-pointer"
             >
               {isUploadingFile ? 'Đang tải tệp...' : isSubmitting ? 'Đang đăng...' : 'Đăng chủ đề'}
             </button>

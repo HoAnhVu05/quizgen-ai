@@ -269,7 +269,7 @@ export const SavedExamsModal: React.FC<SavedExamsModalProps> = ({
                 <div
                   key={exam.id}
                   data-exam-id={exam.id}
-                  className="p-4 rounded-2xl border border-slate-200 hover:border-[#008689] bg-white transition-all space-y-2.5 shadow-2xs"
+                  className="p-4 rounded-2xl border border-slate-200 hover:border-[#008689] bg-white transition-all space-y-2.5 shadow-sm"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
@@ -355,7 +355,7 @@ export const SavedExamsModal: React.FC<SavedExamsModalProps> = ({
                         data-testid={`qbank-saved-load-${exam.id}-btn`}
                         type="button"
                         onClick={() => void onLoadExam(exam)}
-                        className="w-8 h-8 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
+                        className="w-8 h-8 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white flex items-center justify-center shadow-sm transition-colors cursor-pointer"
                         title="Mở trên bản in A4"
                         aria-label="Mở trên bản in A4"
                       >

@@ -95,7 +95,7 @@ export const CircularUploadProgress: React.FC<CircularUploadProgressProps> = ({
         </span>
       </div>
       {stage && (
-        <span className="mt-1 px-2 py-0.5 rounded-full bg-slate-900/70 text-[10px] font-medium text-white/95 shadow-xs">
+        <span className="mt-1 px-2 py-0.5 rounded-full bg-slate-900/70 text-[10px] font-medium text-white/95 shadow-sm">
           {stage}
         </span>
       )}

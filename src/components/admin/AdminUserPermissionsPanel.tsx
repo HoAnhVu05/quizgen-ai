@@ -121,7 +121,7 @@ export const AdminUserPermissionsPanel: React.FC<AdminUserPermissionsPanelProps>
             data-testid="admin-user-perm-save-btn"
             onClick={handleSave}
             disabled={saving}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#008689] hover:bg-teal-800 text-white text-xs font-bold shadow-xs cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#008689] hover:bg-teal-800 text-white text-xs font-bold shadow-sm cursor-pointer disabled:opacity-50"
           >
             {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
             <span>Lưu quyền riêng</span>

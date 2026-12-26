@@ -74,7 +74,7 @@ export const FriendModal: React.FC<FriendModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-fade-in"
       onClick={onClose}
     >
       <div
@@ -129,7 +129,7 @@ export const FriendModal: React.FC<FriendModalProps> = ({
                 {selectedFriendsToInvite.map((m) => (
                   <span
                     key={m.email}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white text-[#008689] border border-teal-300 text-xs font-semibold shadow-2xs animate-scale-up"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white text-[#008689] border border-teal-300 text-xs font-semibold shadow-sm animate-scale-up"
                   >
                     <UserAvatar
                       name={m.fullName}
@@ -216,13 +216,13 @@ export const FriendModal: React.FC<FriendModalProps> = ({
                     email={friendLookedUpUser.email}
                     size="md"
                     rounded="rounded-xl"
-                    className="w-10 h-10 shrink-0 shadow-2xs"
+                    className="w-10 h-10 shrink-0 shadow-sm"
                   />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
                       <span className="font-bold text-xs text-slate-900 truncate">{friendLookedUpUser.fullName}</span>
                       {friendLookedUpUser.academicTitle && (
-                        <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-white text-slate-700 border border-slate-200 shrink-0">
+                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-white text-slate-700 border border-slate-200 shrink-0">
                           {friendLookedUpUser.academicTitle}
                         </span>
                       )}
@@ -258,7 +258,7 @@ export const FriendModal: React.FC<FriendModalProps> = ({
                         data-testid="qgroup-friend-lookedup-accept-btn"
                         type="button"
                         onClick={() => void onAcceptFriendRequest(cardState.req)}
-                        className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-xs cursor-pointer transition-colors flex items-center gap-1.5"
+                        className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-sm cursor-pointer transition-colors flex items-center gap-1.5"
                       >
                         <Check className="w-3.5 h-3.5" />
                         <span>Chấp nhận kết bạn</span>
@@ -279,7 +279,7 @@ export const FriendModal: React.FC<FriendModalProps> = ({
                                   prev.filter((x) => x.email.toLowerCase() !== friendLookedUpUser.email.toLowerCase())
                                 )
                               }
-                              className="px-2.5 py-1.5 rounded-lg bg-[#008689] text-white font-semibold text-xs flex items-center gap-1 shadow-2xs cursor-pointer transition-colors"
+                              className="px-2.5 py-1.5 rounded-lg bg-[#008689] text-white font-semibold text-xs flex items-center gap-1 shadow-sm cursor-pointer transition-colors"
                               title="Đã chọn (Bấm để hủy chọn)"
                             >
                               <Check className="w-3.5 h-3.5" />
@@ -300,7 +300,7 @@ export const FriendModal: React.FC<FriendModalProps> = ({
                             data-testid="qgroup-friend-lookedup-add-btn"
                             type="button"
                             onClick={() => void onSendFriendRequest(friendLookedUpUser.email)}
-                            className="px-3 py-1.5 rounded-lg bg-[#008689] hover:bg-[#007073] text-white font-semibold text-xs shadow-xs cursor-pointer transition-colors flex items-center gap-1.5"
+                            className="px-3 py-1.5 rounded-lg bg-[#008689] hover:bg-[#007073] text-white font-semibold text-xs shadow-sm cursor-pointer transition-colors flex items-center gap-1.5"
                           >
                             <UserPlus className="w-3.5 h-3.5" />
                             <span>Kết bạn</span>
@@ -364,7 +364,7 @@ export const FriendModal: React.FC<FriendModalProps> = ({
                 data-testid="qgroup-friend-batch-send-btn"
                 type="button"
                 onClick={() => void onBatchSendFriendRequests()}
-                className="px-4 py-2 rounded-lg bg-[#008689] hover:bg-[#007073] text-white font-semibold text-xs cursor-pointer transition-colors flex items-center gap-1.5 shadow-xs"
+                className="px-4 py-2 rounded-lg bg-[#008689] hover:bg-[#007073] text-white font-semibold text-xs cursor-pointer transition-colors flex items-center gap-1.5 shadow-sm"
                 title="Gửi lời mời kết bạn tới tất cả đồng nghiệp đã chọn"
               >
                 <UserPlus className="w-3.5 h-3.5" />

@@ -1448,7 +1448,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
 
       {/* ── MODAL: CHỈNH SỬA GIÁ & CẤU HÌNH GÓI CƯỚC (ADMIN) ── */}
       {editingPlan && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-lg w-full max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             {/* Modal Header (Fixed Top) */}
             <div className="shrink-0 px-5 sm:px-6 py-3.5 bg-gradient-to-r from-slate-900 to-slate-800 text-white flex items-center justify-between">
@@ -1779,7 +1779,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                   type="submit"
                   data-testid="admin-plan-edit-submit-btn"
                   disabled={isSavingPlan}
-                  className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-[#008689] hover:bg-[#006f72] flex items-center gap-1.5 shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
+                  className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-[#008689] hover:bg-[#006f72] flex items-center gap-1.5 shadow-sm transition-colors disabled:opacity-50 cursor-pointer"
                 >
                   {isSavingPlan ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
                   <span>Lưu thay đổi &amp; Cập nhật CSDL</span>
@@ -1794,7 +1794,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
       {showLockModal && targetUserForLock && (
         <div
           data-testid="admin-lock-user-modal"
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
         >
           <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-lg p-6 space-y-4 shadow-2xl">
             {/* Modal Header */}
@@ -1961,7 +1961,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                   type="submit"
                   data-testid="admin-lock-submit-btn"
                   disabled={isSubmittingLock}
-                  className="px-5 py-2 rounded-xl bg-[#da1c2d] hover:bg-[#b81725] text-white font-bold transition-all shadow-xs disabled:opacity-50 flex items-center gap-1.5"
+                  className="px-5 py-2 rounded-xl bg-[#da1c2d] hover:bg-[#b81725] text-white font-bold transition-all shadow-sm disabled:opacity-50 flex items-center gap-1.5"
                 >
                   <Lock className="w-3.5 h-3.5" />
                   <span>{isSubmittingLock ? 'Đang thực thi khóa...' : 'Xác Nhận Khóa Tài Khoản'}</span>
@@ -1974,7 +1974,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
 
       {/* ── CREATE USER MODAL (100% REAL auth.db) ── */}
       {showAddUserModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-md p-6 space-y-4 shadow-xl">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2 text-[#da1c2d] font-bold text-sm">
@@ -2110,7 +2110,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
             <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 bg-slate-50/80 shrink-0 space-y-2.5">
               <div className="flex items-start sm:items-center justify-between gap-2.5">
                 <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
-                  <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-br from-[#008689] to-[#006f72] text-white flex items-center justify-center font-black text-sm sm:text-base shadow-xs shrink-0">
+                  <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-br from-[#008689] to-[#006f72] text-white flex items-center justify-center font-black text-sm sm:text-base shadow-sm shrink-0">
                     {selectedUserDetails.user.fullName ? selectedUserDetails.user.fullName.slice(0, 2).toUpperCase() : 'ND'}
                   </div>
                   <div className="min-w-0 flex-1">
@@ -2160,19 +2160,19 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                 {/* Right: Sleek mini-metrics & close button (always pinned top-right) */}
                 <div className="flex items-center gap-2 shrink-0">
                   <div className="hidden lg:flex items-center gap-1.5 text-xs">
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-slate-200 text-slate-700 font-semibold shadow-2xs">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-slate-200 text-slate-700 font-semibold shadow-sm">
                       <FileText className="w-3.5 h-3.5 text-[#008689]" />
                       <span>{selectedUserDetails.stats.totalDocuments} files</span>
                     </span>
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-slate-200 text-slate-700 font-semibold shadow-2xs">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-slate-200 text-slate-700 font-semibold shadow-sm">
                       <Sparkles className="w-3.5 h-3.5 text-amber-500" />
                       <span>{selectedUserDetails.stats.totalQuestions} câu hỏi</span>
                     </span>
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-slate-200 text-slate-700 font-semibold shadow-2xs">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-slate-200 text-slate-700 font-semibold shadow-sm">
                       <Database className="w-3.5 h-3.5 text-indigo-600" />
                       <span>{selectedUserDetails.stats.totalExams} bộ đề</span>
                     </span>
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-slate-200 text-slate-700 font-semibold shadow-2xs">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-slate-200 text-slate-700 font-semibold shadow-sm">
                       <KeyRound className="w-3.5 h-3.5 text-rose-500" />
                       <span>{selectedUserDetails.stats.totalLogins} lượt</span>
                     </span>
@@ -2240,7 +2240,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                         onClick={() => setUserDetailsTab(t.id as any)}
                         className={`shrink-0 md:w-full flex items-center justify-between gap-2 px-3 md:px-3.5 py-2 md:py-2.5 rounded-xl text-xs font-bold transition-all text-left whitespace-nowrap cursor-pointer ${
                           isActive
-                            ? 'bg-[#008689] text-white shadow-xs'
+                            ? 'bg-[#008689] text-white shadow-sm'
                             : 'text-slate-600 bg-white md:bg-transparent border md:border-0 border-slate-200/80 hover:text-slate-900 hover:bg-slate-200/60'
                         }`}
                       >
@@ -2412,9 +2412,9 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
               {userDetailsTab === 'subscriptions' && (
                 <div className="space-y-4">
                   {/* Current Active Subscription Card */}
-                  <div className="p-4 rounded-xl bg-gradient-to-br from-amber-500/10 via-amber-500/5 to-white border border-amber-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                  <div className="p-4 rounded-xl bg-gradient-to-br from-amber-500/10 via-amber-500/5 to-white border border-amber-200/80 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center font-bold shadow-xs">
+                      <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center font-bold shadow-sm">
                         <Crown className="w-5 h-5 text-amber-100" />
                       </div>
                       <div>
@@ -2568,7 +2568,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                             <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                               <span className="font-mono font-bold text-slate-700">#{idx + 1} ({q.id})</span>
-                              <span className={`px-2 py-0.2 rounded font-bold text-[10px] uppercase ${
+                              <span className={`px-2 py-0.5 rounded font-bold text-[10px] uppercase ${
                                 q.bloomLevel === 'Nhận biết'
                                   ? 'bg-sky-50 text-sky-700 border border-sky-200'
                                   : q.bloomLevel === 'Thông hiểu'
@@ -2714,7 +2714,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                         <div key={log.id} className="p-3 flex items-start justify-between gap-3 hover:bg-slate-50 transition-colors">
                           <div className="space-y-0.5">
                             <div className="flex items-center gap-2">
-                              <span className={`text-[10px] font-bold px-2 py-0.2 rounded uppercase font-mono ${
+                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase font-mono ${
                                 log.severity === 'critical'
                                   ? 'bg-rose-50 text-[#da1c2d] border border-rose-200'
                                   : log.severity === 'warning'
@@ -2746,7 +2746,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
                 type="button"
                 data-testid="admin-user-details-footer-close-btn"
                 onClick={() => setSelectedUserDetails(null)}
-                className="w-full sm:w-auto shrink-0 whitespace-nowrap px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition-all shadow-xs cursor-pointer"
+                className="w-full sm:w-auto shrink-0 whitespace-nowrap px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition-all shadow-sm cursor-pointer"
               >
                 Đóng Cửa Sổ
               </button>
@@ -2811,7 +2811,7 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
       {/* ── MODAL XÁC NHẬN THAO TÁC QUẢN TRỊ ── */}
       {confirmAction && (
         <div
-          className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4"
           data-testid="admin-confirm-modal"
         >
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-5 space-y-4">

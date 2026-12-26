@@ -130,7 +130,7 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
     >
       {/* Channel Welcome Card */}
       {activeGroup.isDirect ? (
-        <div className="p-4 sm:p-5 rounded-xl bg-white border border-slate-200 text-left space-y-3 max-w-xl mb-4 shadow-2xs">
+        <div className="p-4 sm:p-5 rounded-xl bg-white border border-slate-200 text-left space-y-3 max-w-xl mb-4 shadow-sm">
           <div className="flex items-center gap-3">
             <UserAvatar
               avatarUrl={activeInfo.avatarUrl}
@@ -138,7 +138,7 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
               email={activeInfo.partnerEmail}
               size="md"
               rounded="rounded-lg"
-              className="cursor-pointer hover:opacity-90 transition-opacity shadow-2xs shrink-0"
+              className="cursor-pointer hover:opacity-90 transition-opacity shadow-sm shrink-0"
               title={`Xem hồ sơ của ${activeInfo.displayName}`}
               onClick={() => handleOpenUserProfile(activeInfo.partnerEmail, activeInfo.displayName)}
             />
@@ -173,7 +173,7 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
           </div>
         </div>
       ) : (
-        <div className="p-4 sm:p-5 rounded-xl bg-white border border-slate-200 text-left space-y-2.5 max-w-xl mb-4 shadow-2xs">
+        <div className="p-4 sm:p-5 rounded-xl bg-white border border-slate-200 text-left space-y-2.5 max-w-xl mb-4 shadow-sm">
           <div className="w-9 h-9 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center font-bold text-sm border border-slate-200">
             <Hash className="w-5 h-5 text-slate-600" />
           </div>
@@ -208,7 +208,7 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
         const dateDividerEl = showDateDivider && curDate ? (
           <div key={`date-sep-${curDate.dateKey}-${msg.id}`} className="flex items-center gap-3 my-3 px-2 select-none">
             <div className="flex-1 h-px bg-slate-200/80" />
-            <span className="px-3 py-0.5 rounded-full bg-white border border-slate-200 text-[11px] font-semibold text-slate-500 shadow-2xs">
+            <span className="px-3 py-0.5 rounded-full bg-white border border-slate-200 text-[11px] font-semibold text-slate-500 shadow-sm">
               {curDate.label}
             </span>
             <div className="flex-1 h-px bg-slate-200/80" />
@@ -224,7 +224,7 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
               <React.Fragment key={msg.id}>
                 {dateDividerEl}
                 <div className="flex justify-center my-3 px-2">
-                <div className="max-w-md w-full p-3.5 rounded-2xl bg-amber-50/95 border border-amber-300 shadow-xs space-y-2.5">
+                <div className="max-w-md w-full p-3.5 rounded-2xl bg-amber-50/95 border border-amber-300 shadow-sm space-y-2.5">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-extrabold text-amber-950 flex items-center gap-1.5 uppercase tracking-wide text-[11px]">
                       <Shield className="w-3.5 h-3.5 text-amber-700" />
@@ -248,7 +248,7 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
                             'approve'
                           )
                         }
-                        className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer shadow-xs transition-all"
+                        className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer shadow-sm transition-all"
                       >
                         <Check className="w-3.5 h-3.5" />
                         <span>Duyệt ngay</span>

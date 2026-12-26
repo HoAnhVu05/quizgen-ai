@@ -261,7 +261,7 @@ export const StudentCopilot: React.FC<{ currentUser: UserProfile; currentScreen?
                   className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
                     m.role === 'user'
                       ? 'bg-[#008689] text-white whitespace-pre-wrap'
-                      : 'bg-white border border-slate-200 text-slate-800 shadow-2xs'
+                      : 'bg-white border border-slate-200 text-slate-800 shadow-sm'
                   }`}
                 >
                   {m.role === 'user' ? m.content : <QuantaMarkdownRenderer content={m.content} />}

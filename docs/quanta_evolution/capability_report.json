@@ -108,7 +108,7 @@
       "passed": 3,
       "failed": 0,
       "total": 3,
-      "durationSec": 0.0,
+      "durationSec": 0,
       "geminiCalls": 0,
       "overallStatus": "PASS"
     }
@@ -132,7 +132,7 @@
     "type": "PASS",
     "set_value": "PASS"
   },
-  "verifiedElementsCount": 1234,
+  "verifiedElementsCount": 1235,
   "pipelineVerifiedCount": 1234,
   "pipelineBeFeCount": 0,
   "pipelineGuardedCount": 0,
@@ -1290,23 +1290,7 @@
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
-    "copilot-header-options-btn": {
-      "status": "PASS",
-      "action": "click",
-      "observed": "pipeline:clicked|options_menu_opened",
-      "suite": "s10_copilot_header",
-      "via": "pipeline:ui.interact",
-      "domReadOnly": false
-    },
     "copilot-header-visual-mode-btn": {
-      "status": "PASS",
-      "action": "click",
-      "observed": "pipeline:clicked|ok",
-      "suite": "s10_copilot_header",
-      "via": "pipeline:ui.interact",
-      "domReadOnly": false
-    },
-    "copilot-header-wide-btn": {
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
@@ -10009,6 +9993,30 @@
       "suite": "public_profile_unfriend_ok",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
+    },
+    "qbank-header-save-assign-menu-btn": {
+      "status": "PASS",
+      "action": "click",
+      "observed": "pipeline:clicked|{\"ok\": true, \"ariaExpanded\": \"true\", \"ariaHasPopup\": \"menu\", \"role\": \"menu\", \"items\": 2}",
+      "suite": "kt1_exam_bank_menus",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
+    "qbank-header-export-menu-btn": {
+      "status": "PASS",
+      "action": "click",
+      "observed": "pipeline:clicked|{\"ok\": true, \"ariaExpanded\": \"true\", \"ariaHasPopup\": \"menu\", \"role\": \"menu\", \"items\": 5}",
+      "suite": "kt1_exam_bank_menus",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
+    "auth-locked-alert-confirm-btn": {
+      "status": "PASS",
+      "action": "click",
+      "observed": "pipeline:be_guard_ok+clicked|locked_modal_closed",
+      "suite": "kt15_locked_account_modal",
+      "via": "pipeline:be_guard+fe_treerunner",
+      "domReadOnly": false
     }
   },
   "cleanupOk": true,
@@ -10139,7 +10147,7 @@
       "capabilityId": "chain-dashboard-to-generate",
       "category": "cross_screen_chain",
       "status": "PASS",
-      "durationMs": 958.0,
+      "durationMs": 958,
       "startScreen": "dashboard",
       "emittedCommandIds": [
         "ui.openView",
@@ -11087,7 +11095,7 @@
       "capabilityId": "exam_6b_special",
       "category": "special_accounts",
       "status": "PASS",
-      "durationMs": 1412.0,
+      "durationMs": 1412,
       "startScreen": "empty",
       "emittedCommandIds": [],
       "verbsCovered": [],
@@ -11207,7 +11215,7 @@
       "capabilityId": "exam_6b_special",
       "category": "special_pro",
       "status": "PASS",
-      "durationMs": 4413.0,
+      "durationMs": 4413,
       "startScreen": "pro",
       "emittedCommandIds": [],
       "verbsCovered": [],
@@ -11267,7 +11275,7 @@
       "capabilityId": "exam_6b_special",
       "category": "special_pro",
       "status": "PASS",
-      "durationMs": 6031.0,
+      "durationMs": 6031,
       "startScreen": "pro",
       "emittedCommandIds": [],
       "verbsCovered": [],
@@ -11339,7 +11347,7 @@
       "capabilityId": "community_forum",
       "category": "forum",
       "status": "PASS",
-      "durationMs": 5281.0,
+      "durationMs": 5281,
       "startScreen": "forum",
       "emittedCommandIds": [
         "ui.interact"
@@ -11519,7 +11527,7 @@
       "capabilityId": "shared_shell_profile_billing",
       "category": "shell_profile_billing",
       "status": "PASS",
-      "durationMs": 5656.0,
+      "durationMs": 5656,
       "startScreen": "dashboard",
       "emittedCommandIds": [
         "ui.interact"
@@ -11695,7 +11703,7 @@
       "capabilityId": "shared.copilot.bridge",
       "category": "shared_preview_copilot",
       "status": "PASS",
-      "durationMs": 7929.0,
+      "durationMs": 7929,
       "startScreen": "review",
       "domCheck": "Bridge HUD + clear + maintenance (5)",
       "reason": ""
@@ -11717,7 +11725,7 @@
       "capabilityId": "auth_login_register",
       "category": "auth",
       "status": "PASS",
-      "durationMs": 717.0,
+      "durationMs": 717,
       "startScreen": "login",
       "emittedCommandIds": [],
       "verbsCovered": [],
@@ -11789,7 +11797,7 @@
       "capabilityId": "auth_login_register",
       "category": "auth",
       "status": "PASS",
-      "durationMs": 68204.0,
+      "durationMs": 68204,
       "startScreen": "login",
       "emittedCommandIds": [],
       "verbsCovered": [],
@@ -11801,7 +11809,7 @@
       "capabilityId": "auth_login_register",
       "category": "auth",
       "status": "PASS",
-      "durationMs": 4412.0,
+      "durationMs": 4412,
       "startScreen": "register",
       "emittedCommandIds": [],
       "verbsCovered": [],

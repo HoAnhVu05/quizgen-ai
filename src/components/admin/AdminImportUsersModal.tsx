@@ -120,12 +120,12 @@ export const AdminImportUsersModal: React.FC<AdminImportUsersModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-150">
       <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-4xl overflow-hidden flex flex-col max-h-[90vh]">
         {/* Header */}
         <div className="bg-gradient-to-r from-teal-50 via-sky-50 to-emerald-50 px-6 py-5 border-b border-slate-200/80 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-[#008689] text-white flex items-center justify-center shadow-xs">
+            <div className="w-10 h-10 rounded-2xl bg-[#008689] text-white flex items-center justify-center shadow-sm">
               <FileSpreadsheet className="w-5 h-5" />
             </div>
             <div>
@@ -202,7 +202,7 @@ export const AdminImportUsersModal: React.FC<AdminImportUsersModalProps> = ({
                     type="button"
                     data-testid="admin-import-users-template-btn"
                     onClick={downloadUserImportTemplate}
-                    className="w-full py-2 px-3 rounded-xl bg-white hover:bg-slate-100 text-[#008689] border border-teal-200 font-bold flex items-center justify-center gap-2 transition-all shadow-2xs"
+                    className="w-full py-2 px-3 rounded-xl bg-white hover:bg-slate-100 text-[#008689] border border-teal-200 font-bold flex items-center justify-center gap-2 transition-all shadow-sm"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>Tải File Mẫu (.xlsx)</span>
@@ -220,7 +220,7 @@ export const AdminImportUsersModal: React.FC<AdminImportUsersModalProps> = ({
                       Hỗ trợ định dạng .xlsx, .xls, .csv. Hệ thống sẽ tự động quét lỗi trước khi ghi DB.
                     </p>
                   </div>
-                  <label className="w-full py-2 px-3 rounded-xl bg-[#008689] hover:bg-[#007376] text-white font-bold flex items-center justify-center gap-2 transition-all shadow-xs cursor-pointer">
+                  <label className="w-full py-2 px-3 rounded-xl bg-[#008689] hover:bg-[#007376] text-white font-bold flex items-center justify-center gap-2 transition-all shadow-sm cursor-pointer">
                     <Upload className="w-3.5 h-3.5" />
                     <span>{file ? 'Thay đổi file khác' : 'Chọn File Excel Tải Lên'}</span>
                     <input
@@ -310,7 +310,7 @@ export const AdminImportUsersModal: React.FC<AdminImportUsersModalProps> = ({
                     </div>
                   </div>
 
-                  <div className="border border-slate-200 rounded-2xl overflow-hidden max-h-60 overflow-y-auto bg-white shadow-2xs">
+                  <div className="border border-slate-200 rounded-2xl max-h-60 overflow-y-auto overflow-x-auto bg-white shadow-sm">
                     <table className="w-full text-left border-collapse text-[11px]">
                       <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200 sticky top-0 z-10">
                         <tr>

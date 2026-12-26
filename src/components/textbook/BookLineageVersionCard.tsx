@@ -93,7 +93,7 @@ export const BookLineageVersionCard: React.FC<BookLineageVersionCardProps> = ({
       }`}
     >
       <span
-        className={`absolute -left-[19px] top-4 w-3.5 h-3.5 rounded-full border-2 border-white shadow-2xs ${
+        className={`absolute -left-[19px] top-4 w-3.5 h-3.5 rounded-full border-2 border-white shadow-sm ${
           ver.isActiveVersion ? 'bg-[#008689]' : isProcessing ? 'bg-amber-400' : 'bg-slate-300'
         }`}
       />

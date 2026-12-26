@@ -233,7 +233,7 @@ const ROLES: RoleConfig[] = [
     bgActive: 'bg-rose-50/80',
     badgeClass: 'bg-rose-50 text-[#da1c2d] border-rose-200',
     defaultEmail: 'quizgen.ai.team@gmail.com',
-    defaultPass: 'Admin@123456',
+    defaultPass: '',
     defaultName: 'Ban Quản trị QuizGen AI',
     defaultTitle: 'Admin',
     defaultDept: 'Ban Quản trị Hệ thống QuizGen AI',
@@ -1819,7 +1819,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
                     type="button"
                     data-testid="login-locked-support-btn"
                     onClick={() => setShowUnlockSupportModal(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-rose-300 text-[#da1c2d] hover:bg-rose-100 font-bold text-[11px] cursor-pointer shadow-2xs"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-rose-300 text-[#da1c2d] hover:bg-rose-100 font-bold text-[11px] cursor-pointer shadow-sm"
                   >
                     <Send className="w-3.5 h-3.5" />
                     <span>Gửi hỗ trợ mở khóa tài khoản</span>

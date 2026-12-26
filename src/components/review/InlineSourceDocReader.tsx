@@ -31,7 +31,7 @@ export const InlineSourceDocReader: React.FC<InlineSourceDocReaderProps> = ({
   onToggleFullscreen,
 }) => {
   const isPdf = useMemo(() => (docName || '').toLowerCase().endsWith('.pdf'), [docName]);
-  const [readerTab, setReaderTab] = useState<'pdf' | 'text'>(isPdf ? 'pdf' : 'text');
+  const [readerTab, setReaderTab] = useState<'pdf' | 'text'>(() => (isPdf ? 'pdf' : 'text'));
   const [pageInput, setPageInput] = useState<string>(String(initialPage || 1));
   const [activePdfPage, setActivePdfPage] = useState<number>(initialPage || 1);
   const [pageJumpNonce, setPageJumpNonce] = useState<number>(0);
@@ -241,7 +241,7 @@ export const InlineSourceDocReader: React.FC<InlineSourceDocReaderProps> = ({
             data-testid="review-reader-fullscreen-btn"
             type="button"
             onClick={onToggleFullscreen || onOpenFullModal}
-            className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer inline-flex items-center gap-1.5 transition-colors ${
+            className={`px-2.5 py-1 rounded-lg border text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 transition-colors ${
               isFullscreen
                 ? 'bg-slate-900 hover:bg-slate-800 text-white border-slate-900'
                 : 'bg-white border-slate-200 hover:bg-teal-50 text-slate-700 hover:text-[#008689]'

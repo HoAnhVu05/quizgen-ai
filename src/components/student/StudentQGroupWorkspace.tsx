@@ -587,7 +587,7 @@ export const StudentQGroupWorkspace: React.FC<StudentQGroupWorkspaceProps> = ({
                 type="button"
                 data-testid="student-qgroup-empty-join-btn"
                 onClick={() => setIsJoinClassOpen(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#007375] text-white text-xs font-bold cursor-pointer shadow-xs"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#007375] text-white text-xs font-bold cursor-pointer shadow-sm"
               >
                 <Plus className="w-4 h-4" />
                 <span>Tham gia Lớp bằng mã</span>

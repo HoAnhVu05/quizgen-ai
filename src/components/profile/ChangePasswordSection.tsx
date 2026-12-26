@@ -260,7 +260,7 @@ export const ChangePasswordSection: React.FC<ChangePasswordSectionProps> = ({
           data-testid="profile-security-change-password-btn"
           onClick={() => void handleSubmit()}
           disabled={isSaving}
-          className="px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-[#008689] hover:bg-[#006d70] shadow-2xs transition-all cursor-pointer disabled:opacity-50"
+          className="px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-[#008689] hover:bg-[#006d70] shadow-sm transition-all cursor-pointer disabled:opacity-50"
         >
           {isSaving ? 'Đang cập nhật...' : 'Cập nhật mật khẩu'}
         </button>

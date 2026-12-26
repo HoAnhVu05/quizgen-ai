@@ -34,15 +34,15 @@ export const AdminSoftDeleteModal: React.FC<AdminSoftDeleteModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-150">
       <form
         onSubmit={handleSubmit}
         className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden flex flex-col"
       >
         <div className="bg-gradient-to-r from-amber-50 to-rose-50 px-6 py-4 border-b border-slate-200 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center shadow-xs">
-              <Trash2 className="w-4.5 h-4.5" />
+            <div className="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center shadow-sm">
+              <Trash2 className="w-[18px] h-[18px]" />
             </div>
             <div>
               <h4 className="font-bold text-slate-900 text-sm">Đưa tài khoản vào Thùng rác</h4>
@@ -105,7 +105,7 @@ export const AdminSoftDeleteModal: React.FC<AdminSoftDeleteModalProps> = ({
             type="submit"
             data-testid="admin-soft-delete-submit-btn"
             disabled={isSubmitting}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs transition-colors shadow-xs disabled:opacity-50 cursor-pointer"
+            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
           >
             <Trash2 className="w-3.5 h-3.5" />
             <span>{isSubmitting ? 'Đang xử lý...' : 'Chuyển vào Thùng rác'}</span>

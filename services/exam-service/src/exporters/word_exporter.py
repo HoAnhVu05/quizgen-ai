@@ -159,14 +159,10 @@ class WordExamExporter:
             w_px, h_px = pil_img.size
 
             buf = io.BytesIO()
-            if pil_img.format not in ("PNG", "JPEG", "JPG"):
-                if pil_img.mode in ("RGBA", "LA", "P"):
-                    pil_img.save(buf, format="PNG")
-                else:
-                    pil_img.convert("RGB").save(buf, format="JPEG", quality=95)
-                buf.seek(0)
-            else:
-                buf = io.BytesIO(raw_bytes)
+            pil_img.load()
+            clean_mode = "RGBA" if pil_img.mode in ("RGBA", "LA", "P") else "RGB"
+            pil_img.convert(clean_mode).save(buf, format="PNG")
+            buf.seek(0)
 
             return buf, float(w_px), float(h_px)
         except Exception:
@@ -219,7 +215,24 @@ class WordExamExporter:
         p_img.paragraph_format.space_before = Pt(4)
         p_img.paragraph_format.space_after = Pt(2)
         r_img = p_img.add_run()
-        r_img.add_picture(stream, width=Inches(calc_w), height=Inches(calc_h))
+        try:
+            r_img.add_picture(stream, width=Inches(calc_w), height=Inches(calc_h))
+        except Exception:
+            try:
+                from PIL import Image as PILImage, ImageDraw
+                cap_hint = str(
+                    q.get("imageCaption") or q.get("image_caption") or q.get("caption") or "So do minh hoa"
+                ).strip()[:44]
+                ph_img = PILImage.new("RGB", (560, 160), color="#F8FAFC")
+                draw = ImageDraw.Draw(ph_img)
+                draw.rectangle([(2, 2), (557, 157)], outline="#CBD5E1", width=2)
+                draw.text((280, 80), cap_hint or "So do minh hoa", fill="#1E293B", anchor="mm")
+                ph_buf = io.BytesIO()
+                ph_img.save(ph_buf, format="PNG")
+                ph_buf.seek(0)
+                r_img.add_picture(ph_buf, width=Inches(min(calc_w, 5.2)), height=Inches(1.5))
+            except Exception:
+                return
 
         caption = (
             q.get("imageCaption") or

@@ -531,7 +531,7 @@ export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
             return (
               <div
                 key={item.chunkId || idx}
-                className="p-4 bg-white border border-slate-200/80 rounded-2xl shadow-2xs space-y-2.5"
+                className="p-4 bg-white border border-slate-200/80 rounded-2xl shadow-sm space-y-2.5"
               >
                 <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
                   <span className="text-[11px] font-bold text-[#008689] truncate">{item.chapter}</span>
@@ -587,7 +587,7 @@ export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
                 type="button"
                 data-testid="textbook-inspect-load-more-btn"
                 onClick={() => setVisibleCount((prev) => prev + CHUNK_PAGE_BATCH)}
-                className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold shadow-2xs transition-colors cursor-pointer"
+                className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold shadow-sm transition-colors cursor-pointer"
               >
                 Xem thêm đoạn ({filteredItems.length - visibleCount} đoạn còn lại)
               </button>

@@ -102,7 +102,7 @@ export const QuantaTraceList: React.FC<QuantaTraceListProps> = ({
   return (
     <div className="space-y-4">
       {/* Filter Toolbar */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs flex flex-wrap items-center gap-2.5">
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-sm flex flex-wrap items-center gap-2.5">
         <div className="relative flex-1 min-w-[220px]">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
@@ -195,7 +195,7 @@ export const QuantaTraceList: React.FC<QuantaTraceListProps> = ({
       </div>
 
       {/* Trace Table */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
         {traces.length === 0 ? (
           <div className="p-10 text-center text-xs text-slate-500">
             Chưa có lượt chat nào khớp bộ lọc hiện tại.
@@ -309,7 +309,7 @@ export const QuantaTraceList: React.FC<QuantaTraceListProps> = ({
 
       {/* Trace Waterfall Modal */}
       {selectedTrace && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
           <div
             data-testid="admin-obs-trace-modal"
             className="bg-white rounded-2xl border border-slate-200 max-w-3xl w-full max-h-[88vh] flex flex-col shadow-2xl overflow-hidden"

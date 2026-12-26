@@ -161,7 +161,7 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
   };
 
   return (
-    <div data-testid="qbank-detail-modal" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
+    <div data-testid="qbank-detail-modal" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-150">
       <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
         {/* Header */}
         <div className="bg-slate-50/80 px-6 py-4 border-b border-slate-200 flex items-center justify-between">
@@ -622,7 +622,7 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
                 data-testid="qbank-detail-save-btn"
                 type="button"
                 onClick={handleSave}
-                className="px-4 py-1.5 rounded-xl text-xs font-bold bg-[#008689] hover:bg-[#007376] text-white flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
+                className="px-4 py-1.5 rounded-xl text-xs font-bold bg-[#008689] hover:bg-[#007376] text-white flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
               >
                 <Save className="w-3.5 h-3.5" />
                 <span>Lưu Thay Đổi</span>

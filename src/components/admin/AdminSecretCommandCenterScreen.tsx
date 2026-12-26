@@ -863,7 +863,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
           if (isUser) {
             return (
               <div key={msg.id} className="flex flex-col items-end space-y-1.5 max-w-[85%] ml-auto min-w-0">
-                <div className="bg-[#18181b] border border-zinc-800 text-zinc-100 rounded-2xl px-4 py-3 text-[13px] leading-relaxed font-sans shadow-xs break-words [overflow-wrap:anywhere] max-w-full whitespace-pre-wrap select-text">
+                <div className="bg-[#18181b] border border-zinc-800 text-zinc-100 rounded-2xl px-4 py-3 text-[13px] leading-relaxed font-sans shadow-sm break-words [overflow-wrap:anywhere] max-w-full whitespace-pre-wrap select-text">
                   {msg.text}
 
                   {msg.imageUrl && (
@@ -918,7 +918,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
                       {liveActions.slice(-12).map((act) => (
                         <div key={act.id} className="flex items-start gap-2 py-0.5">
                           <span
-                            className={`px-1 py-0.2 rounded text-[9px] font-bold shrink-0 ${
+                            className={`px-1 py-0.5 rounded text-[9px] font-bold shrink-0 ${
                               act.category === 'code'
                                 ? 'bg-amber-950/80 text-amber-300 border border-amber-900/60'
                                 : act.category === 'terminal'
@@ -1004,7 +1004,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
                   liveActions.slice(-15).map((act) => (
                     <div key={act.id} className="flex items-start gap-2 py-0.5">
                       <span
-                        className={`px-1 py-0.2 rounded text-[9px] font-bold shrink-0 ${
+                        className={`px-1 py-0.5 rounded text-[9px] font-bold shrink-0 ${
                           act.category === 'code'
                             ? 'bg-amber-950/80 text-amber-300 border border-amber-900/60'
                             : act.category === 'terminal'
@@ -1285,12 +1285,12 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
                       <div className="flex items-center gap-2 mb-1">
                         <span className="text-[10px] font-mono text-zinc-500">{s.formattedTime}</span>
                         {s.isCurrent && (
-                          <span className="px-1.5 py-0.2 rounded text-[9px] font-mono font-medium bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
+                          <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-medium bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
                             ĐANG MỞ TRÊN LAPTOP
                           </span>
                         )}
                         {isSelected && !s.isCurrent && (
-                          <span className="px-1.5 py-0.2 rounded text-[9px] font-mono font-medium bg-blue-500/20 text-blue-400 border border-blue-500/40">
+                          <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-medium bg-blue-500/20 text-blue-400 border border-blue-500/40">
                             ĐANG CHỌN
                           </span>
                         )}
@@ -1385,7 +1385,7 @@ export const AdminSecretCommandCenterScreen: React.FC<AdminSecretCommandCenterSc
 
       {pendingDeleteSession && (
         <div
-          className="fixed inset-0 z-[260] flex items-center justify-center bg-black/75 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-[260] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
           data-testid="admin-secret-delete-modal"
         >
           <div className="bg-zinc-900 border border-zinc-800 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">

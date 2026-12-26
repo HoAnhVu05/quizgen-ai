@@ -34,6 +34,7 @@ EXPLICIT_UI_ONLY_EXEMPTIONS = {
     "qbank-export-modal-omr-mode-shared-btn": "UI export-modal toggle selecting single shared blank-code OMR sheet (passed as omrMode to exam.export).",
     "qbank-export-modal-omr-mode-per-variant-btn": "UI export-modal toggle selecting per-variant OMR sheets (passed as omrMode to exam.export).",
     "qgroup-dm-refriend-btn": "Re-send friend request banner button on an unfriended 1-1 DM thread; delegates to friend-request API.",
+    "auth-locked-alert-confirm-btn": "UI-only confirmation button dismissing the locked-account alert modal; no backend mutation.",
 }
 
 # Verified mapping: aiCallable=false testId -> (kind, target, sub_op_or_method)
@@ -288,14 +289,20 @@ class TestUILedgerCoverage(unittest.TestCase):
         errors: list[str] = []
 
         qbank_txt = (ROOT / "src/components/QuestionBankScreen.tsx").read_text(encoding="utf-8")
+        qbank_hooks_path = ROOT / "src/components/questionbank/useQuestionBankQuantaHooks.ts"
+        qbank_listener_txt = (
+            qbank_hooks_path.read_text(encoding="utf-8")
+            if qbank_hooks_path.exists() and "quanta:qbank-action" in qbank_hooks_path.read_text(encoding="utf-8")
+            else qbank_txt
+        )
         m_qbank = re.search(
             r"useEffect\(\s*\(\)\s*=>\s*\{\s*const onQBankAction[\s\S]*?window\.addEventListener\('quanta:qbank-action'[\s\S]*?\}\s*(,?)\s*(?:\[[^\]]*\])?\s*\);",
-            qbank_txt,
+            qbank_listener_txt,
         )
         if not m_qbank:
-            errors.append("QuestionBankScreen.tsx: missing quanta:qbank-action useEffect block")
+            errors.append("QuestionBankScreen.tsx / useQuestionBankQuantaHooks.ts: missing quanta:qbank-action useEffect block")
         elif ", [" not in m_qbank.group(0) and ",[" not in m_qbank.group(0):
-            errors.append("QuestionBankScreen.tsx: quanta:qbank-action useEffect is missing dependency array -> re-subscribes every render")
+            errors.append("QuestionBankScreen.tsx / useQuestionBankQuantaHooks.ts: quanta:qbank-action useEffect is missing dependency array -> re-subscribes every render")
 
         sidebar_txt = (ROOT / "src/components/Sidebar.tsx").read_text(encoding="utf-8")
         m_billing = re.search(r"const handleOpenBilling\s*=\s*\(([^)]*)\)\s*=>\s*\{[\s\S]*?\};", sidebar_txt)

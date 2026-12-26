@@ -43,7 +43,7 @@ def _make_wait_review_step(step_id: str = "s3") -> Dict[str, Any]:
 
 
 def _make_wait_bank_step(fmt: str, step_id: str = "s6") -> Dict[str, Any]:
-    sel = {"pdf": "qbank-header-export-pdf-btn", "qti": "qbank-header-export-qti-btn", "print": "qbank-preview-print-btn"}.get(fmt, "qbank-header-export-docx-btn")
+    sel = {"print": "qbank-preview-print-btn"}.get(fmt, "qbank-header-export-menu-btn")
     return {"id": step_id, "tool": "ui.openView", "args": {"actionType": "wait_for", "targetScreen": "bank", "selector": f'[data-testid="{sel}"]', "timeoutMs": 120000, "intentSummary": "Chờ mở Bước 4 Ngân hàng Đề & nút Xuất đề"}}
 
 

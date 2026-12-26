@@ -114,9 +114,9 @@ export const MultiDocFocusShowcase: React.FC<MultiDocFocusShowcaseProps> = ({
   return (
     <div className="space-y-3">
       {/* Focused Textbook Showcase Card */}
-      <div className="p-4 rounded-2xl bg-gradient-to-r from-teal-50/80 via-white to-cyan-50/30 border border-teal-200 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="p-4 rounded-2xl bg-gradient-to-r from-teal-50/80 via-white to-cyan-50/30 border border-teal-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex items-start gap-3 min-w-0 flex-1">
-          <div className="w-11 h-11 rounded-2xl bg-[#008689] text-white flex items-center justify-center shrink-0 shadow-xs">
+          <div className="w-11 h-11 rounded-2xl bg-[#008689] text-white flex items-center justify-center shrink-0 shadow-sm">
             <BookOpen className="w-5 h-5" />
           </div>
           <div className="min-w-0">
@@ -245,7 +245,7 @@ export const MultiDocFocusShowcase: React.FC<MultiDocFocusShowcaseProps> = ({
                   myDocuments.some((d) => d.id === focusedBookId) ? 'my' : 'shared'
                 )
               }
-              className="px-3 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white font-bold text-xs flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+              className="px-3 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
               title="Chọn thêm giáo trình khác để kết hợp sinh đề"
             >
               <Library className="w-3.5 h-3.5" />
@@ -264,7 +264,7 @@ export const MultiDocFocusShowcase: React.FC<MultiDocFocusShowcaseProps> = ({
                 );
               }
             }}
-            className="px-3 py-1.5 rounded-xl bg-white border border-teal-200 hover:bg-teal-50 text-[#008689] font-bold text-xs flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+            className="px-3 py-1.5 rounded-xl bg-white border border-teal-200 hover:bg-teal-50 text-[#008689] font-bold text-xs flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
             title="Xem trước tệp giáo trình học liệu gốc (PDF/Word)"
           >
             <Eye className="w-3.5 h-3.5 text-[#008689]" />
@@ -292,7 +292,7 @@ export const MultiDocFocusShowcase: React.FC<MultiDocFocusShowcaseProps> = ({
                   data-doc-id={bId}
                   onClick={() => onFocusBook(bId)}
                   title="Bấm để hiển thị giáo trình này lên khung phía trên"
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-semibold border transition-all cursor-pointer shadow-2xs ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-semibold border transition-all cursor-pointer shadow-sm ${
                     isFocused
                       ? 'bg-teal-50 text-[#006d70] border-[#008689] ring-2 ring-[#008689]/20'
                       : 'bg-white text-teal-800 border-teal-200 hover:border-[#008689]/60'
@@ -301,7 +301,7 @@ export const MultiDocFocusShowcase: React.FC<MultiDocFocusShowcaseProps> = ({
                   <span className="max-w-[160px] truncate">
                     {doc?.name || (isLoadingDocuments ? 'Đang tải...' : 'Giáo trình đã chọn')}
                   </span>
-                  <span className="shrink-0 px-1 py-0.2 rounded bg-teal-100/80 text-[#008689] text-[10px] font-bold font-mono">
+                  <span className="shrink-0 px-1 py-0.5 rounded bg-teal-100/80 text-[#008689] text-[10px] font-bold font-mono">
                     v{doc?.versionNumber || 1}
                   </span>
                   {onRemoveBook && selectedBooks.length > 1 && (

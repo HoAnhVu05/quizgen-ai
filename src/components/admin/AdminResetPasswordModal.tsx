@@ -126,13 +126,13 @@ export const AdminResetPasswordModal: React.FC<AdminResetPasswordModalProps> = (
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
       <div
         className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden flex flex-col max-h-[90vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-linear-to-r from-teal-50/70 via-white to-slate-50">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-gradient-to-r from-teal-50/70 via-white to-slate-50">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-xl bg-teal-600 text-white shadow-md shadow-teal-600/20">
               <KeyRound className="w-5 h-5" />
@@ -172,7 +172,7 @@ export const AdminResetPasswordModal: React.FC<AdminResetPasswordModalProps> = (
               name={user.fullName}
               email={user.email}
               size="md"
-              className="ring-2 ring-white shadow-2xs"
+              className="ring-2 ring-white shadow-sm"
             />
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2">
@@ -230,7 +230,7 @@ export const AdminResetPasswordModal: React.FC<AdminResetPasswordModalProps> = (
                 }}
                 placeholder="Nhập mật khẩu mới (tối thiểu 6 ký tự)..."
                 disabled={isSubmitting}
-                className="w-full px-3.5 py-2.5 pr-20 text-sm font-mono bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-teal-500 focus:border-teal-500 transition-all text-slate-800 placeholder-slate-400 shadow-2xs"
+                className="w-full px-3.5 py-2.5 pr-20 text-sm font-mono bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-teal-500 focus:border-teal-500 transition-all text-slate-800 placeholder-slate-400 shadow-sm"
                 autoFocus
               />
 
@@ -338,7 +338,7 @@ export const AdminResetPasswordModal: React.FC<AdminResetPasswordModalProps> = (
               type="submit"
               data-testid="admin-reset-pwd-submit-btn"
               disabled={isSubmitting || !newPassword}
-              className="inline-flex items-center gap-2 px-5 py-2 text-xs font-bold text-white bg-linear-to-r from-teal-600 to-[#008689] hover:from-teal-700 hover:to-teal-800 rounded-xl shadow-md shadow-teal-600/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              className="inline-flex items-center gap-2 px-5 py-2 text-xs font-bold text-white bg-gradient-to-r from-teal-600 to-[#008689] hover:from-teal-700 hover:to-teal-800 rounded-xl shadow-md shadow-teal-600/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               {isSubmitting ? (
                 <>

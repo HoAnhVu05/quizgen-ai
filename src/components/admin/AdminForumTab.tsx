@@ -344,7 +344,7 @@ export const AdminForumTab: React.FC<AdminForumTabProps> = ({
         disabled={busyKey === 'toggle-forum-feature'}
         onClick={handleToggleForumFeature}
         title={forumEnabled ? 'Diễn đàn: Đang Mở (Bấm để tạm đóng)' : 'Diễn đàn: Đang Đóng (Bấm để mở lại)'}
-        className={`w-9 h-9 rounded-xl border inline-flex items-center justify-center transition-colors cursor-pointer shadow-2xs ${
+        className={`w-9 h-9 rounded-xl border inline-flex items-center justify-center transition-colors cursor-pointer shadow-sm ${
           forumEnabled
             ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
             : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
@@ -359,7 +359,7 @@ export const AdminForumTab: React.FC<AdminForumTabProps> = ({
         onClick={loadData}
         disabled={loading}
         title="Làm mới danh sách bài viết"
-        className="w-9 h-9 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 inline-flex items-center justify-center cursor-pointer shadow-2xs"
+        className="w-9 h-9 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 inline-flex items-center justify-center cursor-pointer shadow-sm"
       >
         <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
       </button>
@@ -369,7 +369,7 @@ export const AdminForumTab: React.FC<AdminForumTabProps> = ({
         data-testid="admin-forum-new-post-btn"
         onClick={() => setShowCreateModal(true)}
         title="Đăng bài / Thông báo mới"
-        className="w-9 h-9 rounded-xl bg-[#008689] hover:bg-[#006e70] text-white inline-flex items-center justify-center shadow-xs cursor-pointer"
+        className="w-9 h-9 rounded-xl bg-[#008689] hover:bg-[#006e70] text-white inline-flex items-center justify-center shadow-sm cursor-pointer"
       >
         <Plus className="w-4 h-4" />
       </button>
@@ -381,7 +381,7 @@ export const AdminForumTab: React.FC<AdminForumTabProps> = ({
       {headerActionsSlot ? (
         createPortal(actionButtons, headerActionsSlot)
       ) : (
-        <div className="bg-white border border-slate-200 rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
+        <div className="bg-white border border-slate-200 rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-sm">
           <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 flex items-center gap-2 min-w-0">
             <MessageSquare className="w-4 h-4 text-[#008689] shrink-0" />
             <span className="truncate">Quản lý Diễn đàn học thuật</span>
@@ -430,7 +430,7 @@ export const AdminForumTab: React.FC<AdminForumTabProps> = ({
                   data-testid={`admin-forum-filter-${tab.id}-btn`}
                   onClick={() => setFilter(tab.id)}
                   className={`flex-1 py-1 rounded-lg font-bold transition-all cursor-pointer ${
-                    filter === tab.id ? 'bg-white text-[#008689] shadow-2xs' : 'text-slate-600'
+                    filter === tab.id ? 'bg-white text-[#008689] shadow-sm' : 'text-slate-600'
                   }`}
                 >
                   {tab.label}
@@ -655,7 +655,7 @@ export const AdminForumTab: React.FC<AdminForumTabProps> = ({
                           <div className="flex items-center gap-1.5 text-[11px]">
                             <span className="font-bold text-slate-800">{c.authorName || c.authorEmail}</span>
                             {c.authorRole === 'Ban Quản Trị' && (
-                              <span className="px-1.5 py-0.2 rounded bg-teal-100 text-[#008689] text-[9px] font-bold">Admin</span>
+                              <span className="px-1.5 py-0.5 rounded bg-teal-100 text-[#008689] text-[9px] font-bold">Admin</span>
                             )}
                             <span className="text-slate-400">• {c.timestamp || ''}</span>
                           </div>

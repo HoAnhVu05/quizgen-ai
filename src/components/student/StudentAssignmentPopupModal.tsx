@@ -41,7 +41,7 @@ export const StudentAssignmentPopupModal: React.FC<StudentAssignmentPopupModalPr
   return (
     <div
       data-testid="student-assignment-popup-modal"
-      className="fixed inset-0 z-[260] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
+      className="fixed inset-0 z-[260] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in"
     >
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-lg w-full overflow-hidden">
         <div

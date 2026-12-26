@@ -323,8 +323,9 @@ V3_TOOLS: Dict[str, Dict[str, Any]] = {
         "readOnly": False,
         "domains": ["docs_generate"],
         "description": (
-            "Sinh đề Bước 2 (`ui_workflow` mặc định; `blueprint` khi dựng ma trận). "
-            "Xem đề cũ: `exam.list`/`ui.openView`."
+            "Sinh đề Bước 2 (`ui_workflow`/`blueprint`). "
+            "Chia Bloom: truyền đủ `know`,`understand`,`apply`,`analyze` (tổng=100), không chỉ ghi `pedagogicalPrompt`. "
+            "Xem đề: `exam.list`/`ui.openView`."
         ),
         "schema": _obj(
             {
@@ -332,32 +333,33 @@ V3_TOOLS: Dict[str, Dict[str, Any]] = {
                 "bookName": _s("Tên giáo trình"),
                 "topicQuery": _s("Môn/chủ đề thuần"),
                 "chapterTitle": _s("Tên chương/phạm vi"),
-                "questionCount": _i("Tổng số câu"),
-                "bloomRatio": _s("VD '40/30/20/10'"),
-                "know": _i("% Nhận biết"),
-                "understand": _i("% Thông hiểu"),
-                "apply": _i("% Vận dụng"),
-                "analyze": _i("% Phân tích"),
-                "pedagogicalPrompt": _s("Chỉ dẫn sư phạm"),
-                "mode": _s("Mặc định ui_workflow", enum=["ui_workflow", "blueprint"]),
-                "mcqCount": _i("Số câu MCQ 4 chọn 1"),
-                "essayCount": _i("Số câu tự luận"),
-                "trueFalseCount": _i("Số câu Đúng/Sai"),
-                "shortAnswerCount": _i("Số câu trả lời ngắn"),
-                "matchingCount": _i("Số câu ghép đôi"),
+                "questionCount": _i("Số câu"),
+                "bloomRatio": _s("'40/30/20/10'"),
+                "know": _i("%Biết"),
+                "understand": _i("%Hiểu"),
+                "apply": _i("%VD"),
+                "analyze": _i("%PT"),
+                "pedagogicalPrompt": _s("Ghi chú"),
+                "mode": _s("ui_workflow", enum=["ui_workflow", "blueprint"]),
+                "mcqCount": _i("MCQ"),
+                "essayCount": _i("TL"),
+                "trueFalseCount": _i("Đ/S"),
+                "shortAnswerCount": _i("TLN"),
+                "matchingCount": _i("Ghép"),
                 "sections": _arr(
                     _obj(
                         {
-                            "title": _s("Tên phần"),
-                            "questionType": _s("Loại câu", enum=["SINGLE_CHOICE", "MULTIPLE_RESPONSE", "TRUE_FALSE_GROUP", "SHORT_ANSWER", "MATCHING", "ESSAY"]),
-                            "answerMode": _s("Chế độ trả lời", enum=["MCQ_OMR", "OMR_2025", "WRITTEN"]),
-                            "totalQuestions": _i("Số câu phần này"),
-                            "scorePerQuestion": Schema(type=T.NUMBER, description="Điểm/câu"),
-                            "instruction": _s("Hướng dẫn"),
+                            "title": _s("Tên"),
+                            "questionType": _s("Loại", enum=["SINGLE_CHOICE", "MULTIPLE_RESPONSE", "TRUE_FALSE_GROUP", "SHORT_ANSWER", "MATCHING", "ESSAY"]),
+                            "answerMode": _s("Chế độ", enum=["MCQ_OMR", "OMR_2025", "WRITTEN"]),
+                            "totalQuestions": _i("Số câu"),
+                            "scorePerQuestion": Schema(type=T.NUMBER, description="Điểm"),
+                            "instruction": _s("HD"),
+                            "bloomDistribution": _obj({"know": Schema(type=T.INTEGER), "understand": Schema(type=T.INTEGER), "apply": Schema(type=T.INTEGER), "analyze": Schema(type=T.INTEGER)}),
                         },
                         required=["questionType", "totalQuestions"],
                     ),
-                    desc="Cấu trúc đa phần tùy biến",
+                    desc="Đa phần",
                 ),
                 "examStandard": _s("Chuẩn đề", enum=["UNIVERSITY_ABCD", "THPT_2025", "GENERAL_PAPER"]),
                 "domain": _s("Lĩnh vực", enum=["auto", "stem", "language", "social", "medical"]),
@@ -369,8 +371,8 @@ V3_TOOLS: Dict[str, Dict[str, Any]] = {
         "readOnly": False,
         "domains": ["review_bank_export"],
         "description": (
-            "Duyệt/sửa Bước 3 & Ngân hàng Đề Bước 4 (không xuất file — dùng `exam.export`). "
-            "Khi `patch_question` đổi `bloomLevel`, viết lại nội dung/đáp án khớp mức mới trừ khi user chỉ đòi đổi nhãn."
+            "Duyệt/sửa Bước 3-4 (xuất file: `exam.export`). "
+            "`patch_question` đổi `bloomLevel`: viết lại nội dung khớp mức mới trừ khi user chỉ đòi đổi nhãn."
         ),
         "schema": _obj(
             {
@@ -510,7 +512,8 @@ V3_TOOLS: Dict[str, Dict[str, Any]] = {
         "readOnly": False,
         "domains": ["qgroup"],
         "description": (
-            "Quản lý hội thoại/tin/Huddle Q-Group (`qg-*`, `dm-*`): mute/pin/hide/clear/mark_read/start_huddle. "
+            "Quản lý chat/tin/Huddle Q-Group (`qg-*`,`dm-*`). "
+            "Gọi/video/Huddle: `action='start_huddle'`+`targetId`, không dùng `ui.openView`. "
             "Lớp SV: `studyGroup.manage` (`sgrp-*`). Chung 'nhóm X': tra `qgroup.findContacts`+`studyGroup.list`."
         ),
         "schema": _obj(
@@ -654,8 +657,8 @@ V3_TOOLS: Dict[str, Dict[str, Any]] = {
         "readOnly": False,
         "domains": ["study_groups"],
         "description": (
-            "Quản lý lớp học tập SV (`sgrp-*`): CRUD/lưu trữ/ghim, duyệt SV, `invite_lecturer` (chỉ GV, KHÔNG SV), thông báo/chat/bài giao/giám sát/chấm thi; hỗ trợ `scope='all_groups'`. "
-            "KHÔNG dùng cho Q-Group (`qg-*` -> `qgroup.sendMessage`, `qgroup.chatManage`, `qgroup.group`). Nói chung 'nhóm X': tra `studyGroup.list` + `qgroup.findContacts` trước."
+            "Lớp SV (`sgrp-*`): CRUD/ghim/duyệt SV/`invite_lecturer`(chỉ GV, KHÔNG SV)/TB/chat/bài giao/chấm (`scope='all_groups'`). "
+            "Q-Group (`qg-*`): `qgroup.sendMessage`/`qgroup.chatManage`/`qgroup.group`. Chung 'nhóm X': tra `studyGroup.list`+`qgroup.findContacts`."
         ),
         "schema": _obj(
             {
