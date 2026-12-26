@@ -261,7 +261,7 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in select-none"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in select-none"
       onClick={onClose}
     >
       <div
@@ -271,7 +271,7 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
         {/* Header Modal */}
         <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-teal-50/70 via-white to-cyan-50/40">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-[#008689] text-white flex items-center justify-center font-bold shadow-xs shrink-0">
+            <div className="w-10 h-10 rounded-2xl bg-[#008689] text-white flex items-center justify-center font-bold shadow-sm shrink-0">
               <BookOpen className="w-5 h-5 text-white" />
             </div>
             <div className="min-w-0">
@@ -307,7 +307,7 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Tìm kiếm theo tên giáo trình, tác giả, bộ môn..."
-              className="w-full pl-10 pr-9 py-2 rounded-xl border border-slate-200/90 bg-white text-xs sm:text-sm text-slate-900 placeholder-slate-400 outline-none focus:border-[#008689] focus:ring-2 focus:ring-[#008689]/20 transition-all shadow-2xs"
+              className="w-full pl-10 pr-9 py-2 rounded-xl border border-slate-200/90 bg-white text-xs sm:text-sm text-slate-900 placeholder-slate-400 outline-none focus:border-[#008689] focus:ring-2 focus:ring-[#008689]/20 transition-all shadow-sm"
               autoFocus
             />
             {searchQuery && (
@@ -338,7 +338,7 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
           >
             <span>Tất cả</span>
             <span
-              className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+              className={`px-1.5 py-0.5 rounded-full text-[10px] ${
                 activeTab === 'all' ? 'bg-[#008689] text-white' : 'bg-slate-200 text-slate-600'
               }`}
             >
@@ -359,7 +359,7 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
             <Library className="w-3.5 h-3.5" />
             <span>Thư viện mở UTH</span>
             <span
-              className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+              className={`px-1.5 py-0.5 rounded-full text-[10px] ${
                 activeTab === 'shared' ? 'bg-[#008689] text-white' : 'bg-slate-200 text-slate-600'
               }`}
             >
@@ -380,7 +380,7 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
             <User className="w-3.5 h-3.5" />
             <span>Giáo trình của tôi</span>
             <span
-              className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+              className={`px-1.5 py-0.5 rounded-full text-[10px] ${
                 activeTab === 'my' ? 'bg-[#008689] text-white' : 'bg-slate-200 text-slate-600'
               }`}
             >
@@ -432,7 +432,7 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
                     onClose();
                     onNavigateUpload();
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#008689] hover:bg-teal-700 text-white font-semibold text-xs transition-colors cursor-pointer shadow-xs"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#008689] hover:bg-teal-700 text-white font-semibold text-xs transition-colors cursor-pointer shadow-sm"
                 >
                   <UploadCloud className="w-3.5 h-3.5" />
                   <span>Tải lên giáo trình mới</span>
@@ -480,7 +480,7 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
                       onShowToast('info', 'Đã đính kèm giáo trình', tb.name);
                     }
                   }}
-                  className="p-3 sm:p-3.5 rounded-2xl border border-slate-200/90 hover:border-[#008689] bg-white hover:bg-teal-50/20 cursor-pointer transition-all flex items-center justify-between gap-3 group shadow-2xs hover:shadow-xs"
+                  className="p-3 sm:p-3.5 rounded-2xl border border-slate-200/90 hover:border-[#008689] bg-white hover:bg-teal-50/20 cursor-pointer transition-all flex items-center justify-between gap-3 group shadow-sm hover:shadow-sm"
                 >
                   <div className="flex items-center gap-3 min-w-0 flex-1">
                     <div
@@ -498,16 +498,16 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
                         <span className="font-bold text-xs sm:text-sm text-slate-900 group-hover:text-[#008689] transition-colors truncate">
                           {tb.name}
                         </span>
-                        <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-slate-100 text-slate-700 border border-slate-200 font-mono">
+                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-100 text-slate-700 border border-slate-200 font-mono">
                           v{tb.versionNumber || 1}
                         </span>
                         {tb.isApproved && (
-                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                             <CheckCircle2 className="w-2.5 h-2.5" /> Chuẩn HĐKH
                           </span>
                         )}
                         <span
-                          className={`px-1.5 py-0.2 rounded text-[9px] font-bold ${
+                          className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
                             tb.scope === 'shared'
                               ? 'bg-teal-50 text-teal-700 border border-teal-200'
                               : 'bg-indigo-50 text-indigo-700 border border-indigo-200'

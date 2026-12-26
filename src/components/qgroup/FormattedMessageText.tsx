@@ -89,7 +89,7 @@ export const FormattedMessageText: React.FC<{ text: string }> = ({ text }) => {
             className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 mx-0.5 rounded-md font-semibold text-xs transition-colors cursor-pointer select-text ${
               isBroadcast
                 ? 'bg-amber-100 text-amber-900 ring-1 ring-amber-300 font-bold'
-                : 'bg-teal-100/90 text-teal-800 ring-1 ring-teal-300 hover:bg-teal-200 shadow-2xs'
+                : 'bg-teal-100/90 text-teal-800 ring-1 ring-teal-300 hover:bg-teal-200 shadow-sm'
             }`}
           >
             {val}
@@ -142,7 +142,7 @@ export const FormattedMessageText: React.FC<{ text: string }> = ({ text }) => {
           return (
             <div
               key={idx}
-              className="my-2 rounded-xl overflow-hidden bg-slate-900 border border-slate-800 text-slate-100 shadow-xs"
+              className="my-2 rounded-xl overflow-hidden bg-slate-900 border border-slate-800 text-slate-100 shadow-sm"
             >
               <div className="flex items-center justify-between px-3 py-1.5 bg-slate-800/90 border-b border-slate-700/60 text-[11px] font-mono">
                 <span className="uppercase font-semibold tracking-wider text-teal-400">

@@ -502,7 +502,7 @@ export const SecretCommandAuthModal: React.FC<SecretCommandAuthModalProps> = ({
               setSuccessMsg(null);
             }}
             className={`flex-1 py-2 rounded-lg font-medium transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-              activeTab === 'biometric' ? 'bg-zinc-800 text-white shadow-xs' : 'text-zinc-400 hover:text-zinc-200'
+              activeTab === 'biometric' ? 'bg-zinc-800 text-white shadow-sm' : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
             <Fingerprint className="w-3.5 h-3.5" />
@@ -517,7 +517,7 @@ export const SecretCommandAuthModal: React.FC<SecretCommandAuthModalProps> = ({
               setSuccessMsg(null);
             }}
             className={`flex-1 py-2 rounded-lg font-medium transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-              activeTab === 'camera' ? 'bg-zinc-800 text-white shadow-xs' : 'text-zinc-400 hover:text-zinc-200'
+              activeTab === 'camera' ? 'bg-zinc-800 text-white shadow-sm' : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
             <Camera className="w-3.5 h-3.5" />
@@ -533,7 +533,7 @@ export const SecretCommandAuthModal: React.FC<SecretCommandAuthModalProps> = ({
               setPinDigits(['', '', '', '', '', '']);
             }}
             className={`flex-1 py-2 rounded-lg font-medium transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-              activeTab === 'pin' ? 'bg-zinc-800 text-white shadow-xs' : 'text-zinc-400 hover:text-zinc-200'
+              activeTab === 'pin' ? 'bg-zinc-800 text-white shadow-sm' : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
             <KeyRound className="w-3.5 h-3.5" />
@@ -610,7 +610,7 @@ export const SecretCommandAuthModal: React.FC<SecretCommandAuthModalProps> = ({
 
               {/* Angle guidance badge when enrolling */}
               {isEnrollingMode ? (
-                <div className="absolute top-2 left-2 right-2 px-2 py-1 bg-black/75 backdrop-blur-xs rounded-lg text-center z-10">
+                <div className="absolute top-2 left-2 right-2 px-2 py-1 bg-black/75 backdrop-blur-sm rounded-lg text-center z-10">
                   <span className="text-[11px] font-medium text-white">
                     Góc {currentAngleStep}/3: {angleLabels[currentAngleStep].title}
                   </span>
@@ -631,7 +631,7 @@ export const SecretCommandAuthModal: React.FC<SecretCommandAuthModalProps> = ({
 
                   {/* Face ID Verified Overlay */}
                   {isAuthenticating && (
-                    <div className="absolute inset-0 bg-black/60 backdrop-blur-xs flex flex-col items-center justify-center space-y-1.5 z-20 animate-in zoom-in-95 duration-200">
+                    <div className="absolute inset-0 bg-black/60 backdrop-blur-sm flex flex-col items-center justify-center space-y-1.5 z-20 animate-in zoom-in-95 duration-200">
                       <div className="w-11 h-11 rounded-full bg-emerald-500/20 border border-emerald-400/80 flex items-center justify-center text-emerald-400 shadow-[0_0_15px_rgba(52,211,153,0.4)]">
                         <CheckCircle2 className="w-6 h-6" />
                       </div>

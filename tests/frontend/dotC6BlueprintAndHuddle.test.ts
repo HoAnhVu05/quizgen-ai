@@ -110,18 +110,19 @@ describe('Dot C6 [SCRUM-275] — Blueprint bloomRatio, appendMode & atomic start
     expect(calls[3].params.elementId).toBe('qgroup-header-huddle-btn');
   });
 
-  it('App.tsx handleGenerateSuccess supports append merge with unique IDs and localStorage persistence', () => {
-    const appSrc = readFileSync(resolve(__dirname, '../../src/App.tsx'), 'utf-8');
-    expect(appSrc).toContain('opts?: { append?: boolean }');
-    expect(appSrc).toContain('const existingIds = new Set(questions.map');
-    expect(appSrc).toContain('return [...questions, ...appended];');
-    expect(appSrc).toContain('localStorage.setItem(userKey, JSON.stringify(mergedQuestions))');
+  it('useWorkspaceQuestionsSync handleGenerateSuccess supports append merge with unique IDs and localStorage persistence', () => {
+    const wsSrc = readFileSync(resolve(__dirname, '../../src/hooks/useWorkspaceQuestionsSync.ts'), 'utf-8');
+    expect(wsSrc).toContain('opts?: { append?: boolean }');
+    expect(wsSrc).toContain('const existingIds = new Set(questions.map');
+    expect(wsSrc).toContain('return [...questions, ...newQuestions.map');
+    expect(wsSrc).toContain('localStorage.setItem(getUserQuestionStorageKey(uid), JSON.stringify(next))');
+    expect(wsSrc).toContain('persistQuestions(merged)');
   });
 
-  it('AIGenerationScreen.tsx passes effBloomRatioPct to blueprint and forwards { append: true } on appendMode', () => {
-    const aiSrc = readFileSync(resolve(__dirname, '../../src/components/AIGenerationScreen.tsx'), 'utf-8');
+  it('useAIGenerationJob passes effBloomRatioPct to blueprint and forwards { append: true } on appendMode', () => {
+    const aiSrc = readFileSync(resolve(__dirname, '../../src/components/aigen/useAIGenerationJob.ts'), 'utf-8');
     expect(aiSrc).toContain('const shouldAppend = Boolean(overrideObj?.appendMode);');
     expect(aiSrc).toContain('effBloomRatioPct');
-    expect(aiSrc).toContain("onGenerateSuccess(mappedQuestions, undefined, shouldAppend ? { append: true } : undefined);");
+    expect(aiSrc).toContain("p.onGenerateSuccess(mappedQuestions, undefined, shouldAppend ? { append: true } : undefined);");
   });
 });

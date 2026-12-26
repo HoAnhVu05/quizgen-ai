@@ -149,7 +149,7 @@ export const AdminLecturerProofModal: React.FC<AdminLecturerProofModalProps> = (
             data-testid="admin-proof-approve-btn"
             disabled={Boolean(submitting)}
             onClick={() => void handleAction('approve')}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#007375] text-white text-xs font-bold shadow-xs cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#007375] text-white text-xs font-bold shadow-sm cursor-pointer disabled:opacity-50"
           >
             {submitting === 'approve' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
             <span>Phê duyệt &amp; Mở đăng nhập</span>

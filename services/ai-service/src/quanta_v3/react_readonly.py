@@ -187,7 +187,8 @@ async def _build_react_sys_instruction(
                 f"HIỆN TRẠNG DỮ LIỆU THẬT KHI SỰ CỐ NỔ RA: giáo trình={int((snap_ro.get('documentsSummary') or {}).get('count') or 0)}, "
                 f"câu hỏi Bước 3={int(snap_ro.get('step3QuestionsCount') or 0)}, câu hỏi Bước 4={int(snap_ro.get('step4QuestionsCount') or 0)}, đề thi đã lưu={int((snap_ro.get('examsSummary') or {}).get('count') or 0)}.\n"
                 "QUY TẮC CHẨN ĐOÁN SỰ CỐ: Đọc kỹ `Lý do lỗi` / `Thông báo lỗi hiển thị trên DOM`; gọi tool kiểm tra đúng thực thể của bước lỗi (`exam.list` nếu liên quan đề thi/xuất đề, `doc.list` nếu tài liệu, `billing.read` nếu thanh toán). "
-                "TUYỆT ĐỐI KHÔNG tự quy kết nút giao diện bị khóa (`disabled`) là do gói FREE khi dữ liệu nguồn đang trống (0 câu hỏi/0 đề) hoặc DOM đã ghi rõ lý do khác.\n"
+                "TUYỆT ĐỐI KHÔNG tự quy kết nút giao diện bị khóa (`disabled`) là do gói FREE khi dữ liệu nguồn đang trống (0 câu hỏi/0 đề) hoặc DOM đã ghi rõ lý do khác. "
+                "TUYỆT ĐỐI KHÔNG đổ lỗi cho hạn mức Token khi `exhausted=False` / `remainingTokens > 0` hoặc lỗi HTTP `500` ở các API không tiêu thụ AI token (như `/exams/export`, `/documents/`, `/qgroups/`); phải báo thẳng là lỗi xử lý ở dịch vụ tương ứng và hướng dẫn thử lại hoặc gửi phiếu hỗ trợ.\n"
             )
     ui_facts = _build_closed_world_ui_facts(message, screen, user_role=str(ctx.get("userRole") or ctx.get("role") or ""))
     time_line = format_vietnam_time_context().get("promptLine", "")

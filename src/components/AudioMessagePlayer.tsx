@@ -363,7 +363,7 @@ export const AudioMessagePlayer: React.FC<AudioMessagePlayerProps> = ({ attachme
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="p-3 rounded-2xl bg-gradient-to-r from-teal-50/80 to-slate-50 border border-teal-200/80 shadow-2xs max-w-sm w-full select-none"
+      className="p-3 rounded-2xl bg-gradient-to-r from-teal-50/80 to-slate-50 border border-teal-200/80 shadow-sm max-w-sm w-full select-none"
     >
       {resolvedAudioUrl && (
         <audio
@@ -380,7 +380,7 @@ export const AudioMessagePlayer: React.FC<AudioMessagePlayerProps> = ({ attachme
           data-testid="audio-player-toggle-btn"
           type="button"
           onClick={togglePlay}
-          className="w-10 h-10 rounded-full bg-teal-600 hover:bg-teal-700 active:scale-95 text-white flex items-center justify-center shrink-0 shadow-xs cursor-pointer transition-all"
+          className="w-10 h-10 rounded-full bg-teal-600 hover:bg-teal-700 active:scale-95 text-white flex items-center justify-center shrink-0 shadow-sm cursor-pointer transition-all"
           title={isPlaying ? 'Tạm dừng' : 'Phát ghi âm'}
         >
           {isPlaying ? (

@@ -126,7 +126,7 @@ export const AdminSystemTokenSection: React.FC<AdminSystemTokenSectionProps> = (
 
       {/* 4 System Token KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
           <div className="text-[11px] font-bold text-slate-400 uppercase">Token Đang Tính (Chu Kỳ)</div>
           <div className="text-2xl font-black text-slate-900 mt-1 tabular-nums">
             {(summary.totalEffectiveTokensUsed ?? summary.totalSystemTokensUsed ?? 0).toLocaleString('vi-VN')}
@@ -140,7 +140,7 @@ export const AdminSystemTokenSection: React.FC<AdminSystemTokenSectionProps> = (
             </div>
           )}
         </div>
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
           <div className="text-[11px] font-bold text-slate-400 uppercase">Tổng Hạn Mức Cấp Phát</div>
           <div className="text-2xl font-black text-[#008689] mt-1 tabular-nums">
             {(summary.totalAllocatedQuota || 0).toLocaleString('vi-VN')}
@@ -149,7 +149,7 @@ export const AdminSystemTokenSection: React.FC<AdminSystemTokenSectionProps> = (
             Mức sử dụng chung: <strong>{summary.systemUsagePercent || 0}%</strong> ({summary.totalUsersTracked || 0} tài khoản)
           </div>
         </div>
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
           <div className="text-[11px] font-bold text-slate-400 uppercase">Lượt AI & Vector RAG</div>
           <div className="text-2xl font-black text-indigo-700 mt-1 tabular-nums">
             {summary.totalAiJobs || 0} <span className="text-sm font-bold text-slate-400">jobs</span>
@@ -158,7 +158,7 @@ export const AdminSystemTokenSection: React.FC<AdminSystemTokenSectionProps> = (
             {(summary.totalEmbeddings || 0).toLocaleString('vi-VN')} embeddings • {summary.totalCopilotMessages || 0} chat AI
           </div>
         </div>
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
           <div className="text-[11px] font-bold text-slate-400 uppercase">Cảnh Báo Hạn Mức</div>
           <div className={`text-2xl font-black mt-1 tabular-nums ${(summary.overQuotaUsers || 0) > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
             {summary.overQuotaUsers || 0}

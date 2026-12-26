@@ -185,7 +185,7 @@ export const ForumShareModal: React.FC<ForumShareModalProps> = ({
   return (
     <div
       data-testid="forum-share-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-fadeIn"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-fadeIn"
       onClick={onClose}
     >
       <div
@@ -308,7 +308,7 @@ export const ForumShareModal: React.FC<ForumShareModalProps> = ({
             data-testid="forum-share-submit-btn"
             disabled={!selectedShareGroupId || isSendingShare}
             onClick={handleSendShare}
-            className="px-4 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-semibold rounded-lg shadow-2xs"
+            className="px-4 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-semibold rounded-lg shadow-sm"
           >
             {isSendingShare ? 'Đang gửi...' : 'Gửi vào chat'}
           </button>

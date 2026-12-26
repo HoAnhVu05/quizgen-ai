@@ -83,22 +83,22 @@ export const QuantaEpisodicView: React.FC<QuantaEpisodicViewProps> = ({
     <div data-testid="admin-obs-episodic-panel" className="space-y-4">
       {/* KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
           <div className="text-[11px] font-bold text-slate-500">Tổng mẫu khớp bộ lọc</div>
           <div className="text-2xl font-extrabold text-slate-900 mt-1 tabular-nums">{total}</div>
         </div>
-        <div className="bg-emerald-50/70 rounded-2xl border border-emerald-200/80 p-4 shadow-2xs">
+        <div className="bg-emerald-50/70 rounded-2xl border border-emerald-200/80 p-4 shadow-sm">
           <div className="text-[11px] font-bold text-emerald-700">Đang kích hoạt (ACTIVE)</div>
           <div className="text-2xl font-extrabold text-emerald-800 mt-1 tabular-nums">{activeCount}</div>
         </div>
-        <div className="bg-rose-50/70 rounded-2xl border border-rose-200/80 p-4 shadow-2xs">
+        <div className="bg-rose-50/70 rounded-2xl border border-rose-200/80 p-4 shadow-sm">
           <div className="text-[11px] font-bold text-rose-700">Đã thu hồi chống nhiễu (REVOKED)</div>
           <div className="text-2xl font-extrabold text-rose-800 mt-1 tabular-nums">{revokedCount}</div>
         </div>
       </div>
 
       {/* Filter Toolbar */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs flex flex-wrap items-center gap-2.5">
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-sm flex flex-wrap items-center gap-2.5">
         <div className="relative flex-1 min-w-[220px]">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
@@ -151,7 +151,7 @@ export const QuantaEpisodicView: React.FC<QuantaEpisodicViewProps> = ({
       </div>
 
       {/* Episodes Table */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
         {episodes.length === 0 ? (
           <div className="p-10 text-center text-xs text-slate-500 flex flex-col items-center gap-2">
             <Brain className="w-6 h-6 text-slate-300" />

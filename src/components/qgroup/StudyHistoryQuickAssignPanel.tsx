@@ -219,7 +219,7 @@ export const StudyHistoryQuickAssignPanel: React.FC<StudyHistoryQuickAssignPanel
           data-testid="study-history-quick-tab-ai-btn"
           onClick={() => setSourceTab('ai')}
           className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-            sourceTab === 'ai' ? 'bg-white text-[#008689] shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+            sourceTab === 'ai' ? 'bg-white text-[#008689] shadow-sm' : 'text-slate-600 hover:text-slate-900'
           }`}
         >
           <Sparkles className="w-3.5 h-3.5" />
@@ -230,7 +230,7 @@ export const StudyHistoryQuickAssignPanel: React.FC<StudyHistoryQuickAssignPanel
           data-testid="study-history-quick-tab-bank-btn"
           onClick={() => setSourceTab('bank')}
           className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-            sourceTab === 'bank' ? 'bg-white text-[#008689] shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+            sourceTab === 'bank' ? 'bg-white text-[#008689] shadow-sm' : 'text-slate-600 hover:text-slate-900'
           }`}
         >
           <FolderOpen className="w-3.5 h-3.5" />

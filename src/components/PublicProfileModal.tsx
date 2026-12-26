@@ -414,7 +414,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                     type="button"
                     data-testid="public-profile-add-friend-btn"
                     onClick={handleSendFriendAction}
-                    className="px-3.5 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006d70] text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+                    className="px-3.5 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006d70] text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
                     title="Gửi lời mời kết bạn"
                   >
                     <UserPlus className="w-3.5 h-3.5" />
@@ -426,7 +426,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                   type="button"
                   data-testid="public-profile-chat-btn"
                   onClick={handleStartChatAction}
-                  className="px-3.5 py-1.5 rounded-xl bg-[#142B45] hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+                  className="px-3.5 py-1.5 rounded-xl bg-[#142B45] hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
                 >
                   <Send className="w-3.5 h-3.5 text-teal-300" />
                   Nhắn tin
@@ -484,7 +484,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
               onClick={() => setActiveTab('info')}
               className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer truncate ${
                 activeTab === 'info'
-                  ? 'bg-white text-[#008689] shadow-xs'
+                  ? 'bg-white text-[#008689] shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -497,7 +497,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                 onClick={() => setActiveTab('textbooks')}
                 className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer truncate ${
                   activeTab === 'textbooks'
-                    ? 'bg-white text-[#008689] shadow-xs'
+                    ? 'bg-white text-[#008689] shadow-sm'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -511,7 +511,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
               onClick={() => setActiveTab('posts')}
               className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer truncate ${
                 activeTab === 'posts'
-                  ? 'bg-white text-[#008689] shadow-xs'
+                  ? 'bg-white text-[#008689] shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -527,7 +527,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
             <div className="space-y-3.5">
               {profile.role === 'student' ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex items-start gap-3">
+                  <div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-start gap-3">
                     <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
                       <GraduationCap className="w-4 h-4" />
                     </div>
@@ -544,7 +544,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                     </div>
                   </div>
 
-                  <div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex items-start gap-3">
+                  <div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-start gap-3">
                     <div className="w-8 h-8 rounded-xl bg-teal-50 text-[#008689] flex items-center justify-center shrink-0">
                       <User className="w-4 h-4" />
                     </div>
@@ -559,7 +559,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex items-start gap-3">
+                  <div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-start gap-3">
                     <div className="w-8 h-8 rounded-xl bg-teal-50 text-[#008689] flex items-center justify-center shrink-0">
                       <Building2 className="w-4 h-4" />
                     </div>
@@ -574,7 +574,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                     </div>
                   </div>
 
-                  <div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex items-start gap-3">
+                  <div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-start gap-3">
                     <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
                       <MapPin className="w-4 h-4" />
                     </div>
@@ -590,7 +590,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
               )}
 
               {profile.subjects && (
-                <div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-2">
+                <div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-sm space-y-2">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
                     <BookOpen className="w-3.5 h-3.5 text-[#008689]" />
                     Học phần &amp; Môn học phụ trách chính
@@ -613,7 +613,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
               )}
 
               {profile.researchFocus && (
-                <div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-1.5">
+                <div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-sm space-y-1.5">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5 text-amber-500" />
                     Hướng nghiên cứu chuyên sâu
@@ -645,7 +645,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                 profile.sharedTextbooks.map((book) => (
                   <div
                     key={book.id}
-                    className="p-3.5 rounded-2xl border border-slate-200/80 bg-white hover:border-[#008689]/40 hover:shadow-xs transition-all flex items-center justify-between gap-3"
+                    className="p-3.5 rounded-2xl border border-slate-200/80 bg-white hover:border-[#008689]/40 hover:shadow-sm transition-all flex items-center justify-between gap-3"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="w-9 h-9 rounded-xl bg-teal-50 text-[#008689] flex items-center justify-center shrink-0">
@@ -681,7 +681,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
                 profile.forumPosts.map((post) => (
                   <div
                     key={post.id}
-                    className="p-4 rounded-2xl border border-slate-200/80 bg-white hover:border-[#008689]/40 hover:shadow-xs transition-all space-y-2"
+                    className="p-4 rounded-2xl border border-slate-200/80 bg-white hover:border-[#008689]/40 hover:shadow-sm transition-all space-y-2"
                   >
                     <h4 className="text-xs font-bold text-slate-900 leading-snug">{post.title}</h4>
                     <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">{post.content}</p>

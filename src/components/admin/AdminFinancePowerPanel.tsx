@@ -111,7 +111,7 @@ export const AdminFinancePowerPanel: React.FC<AdminFinancePowerPanelProps> = ({
   return (
     <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
       {/* Left 2 cols: 12-Month VAT Report */}
-      <div className="xl:col-span-2 bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
+      <div className="xl:col-span-2 bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
           <div>
             <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
@@ -204,7 +204,7 @@ export const AdminFinancePowerPanel: React.FC<AdminFinancePowerPanelProps> = ({
       </div>
 
       {/* Right 1 col: Vouchers Manager */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
+      <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
         <div className="border-b border-slate-100 pb-3">
           <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
             <Ticket className="w-4 h-4 text-amber-500" />

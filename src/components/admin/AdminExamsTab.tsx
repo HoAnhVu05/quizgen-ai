@@ -99,7 +99,7 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-[#008689]/10 text-[#008689] flex items-center justify-center shrink-0">
-            <Database className="w-4.5 h-4.5" />
+            <Database className="w-[18px] h-[18px]" />
           </div>
           <div>
             <div className="flex items-center gap-2">
@@ -123,7 +123,7 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
               data-testid="admin-exams-open-library-btn"
               onClick={onSwitchToLibrary}
               title="Mở thư viện giáo trình, kiểm duyệt chia sẻ chung & quét sửa lỗi font RAG"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-teal-50/60 text-slate-700 hover:text-[#008689] border border-slate-200/90 text-xs font-bold transition-colors shadow-2xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-teal-50/60 text-slate-700 hover:text-[#008689] border border-slate-200/90 text-xs font-bold transition-colors shadow-sm cursor-pointer"
             >
               <BookOpen className="w-3.5 h-3.5 text-[#008689]" />
               <span>Thư viện Giáo trình &amp; Kiểm duyệt</span>
@@ -192,7 +192,7 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
       })()}
 
       {/* Minimalist Real Exams Table */}
-      <div className="bg-white border border-slate-200/80 rounded-2xl overflow-hidden shadow-2xs">
+      <div className="bg-white border border-slate-200/80 rounded-2xl overflow-hidden shadow-sm">
         <div className="px-5 py-3.5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Layers className="w-4 h-4 text-[#008689]" />

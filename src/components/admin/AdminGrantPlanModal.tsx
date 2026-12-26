@@ -251,13 +251,13 @@ export const AdminGrantPlanModal: React.FC<AdminGrantPlanModalProps> = ({
   return (
     <div
       data-testid="admin-grant-plan-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-150"
     >
       <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-xl overflow-hidden flex flex-col max-h-[90vh]">
         {/* Header */}
         <div className="bg-gradient-to-r from-amber-50 via-teal-50 to-emerald-50 px-6 py-5 border-b border-slate-200/80 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-amber-500 text-white flex items-center justify-center shadow-xs">
+            <div className="w-10 h-10 rounded-2xl bg-amber-500 text-white flex items-center justify-center shadow-sm">
               <Crown className="w-5 h-5" />
             </div>
             <div>
@@ -351,7 +351,7 @@ export const AdminGrantPlanModal: React.FC<AdminGrantPlanModalProps> = ({
                   onClick={() => setDurationOption(dur.id)}
                   className={`py-2 px-1 text-xs font-semibold rounded-xl border transition-all text-center ${
                     durationOption === dur.id
-                      ? 'bg-[#008689] text-white border-[#008689] shadow-xs'
+                      ? 'bg-[#008689] text-white border-[#008689] shadow-sm'
                       : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                   }`}
                 >

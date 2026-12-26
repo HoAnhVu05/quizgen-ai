@@ -342,7 +342,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
               data-testid="admin-kpi-users-btn"
               onClick={() => setActiveTab('users')}
               title="Mở Quản lý Người dùng & Phân quyền"
-              className="w-full text-left bg-white border border-[#E5EDF5] hover:border-sky-300 rounded-[20px] p-4 space-y-2 shadow-xs hover:shadow-sm transition-all cursor-pointer"
+              className="w-full text-left bg-white border border-[#E5EDF5] hover:border-sky-300 rounded-[20px] p-4 space-y-2 shadow-sm hover:shadow-sm transition-all cursor-pointer"
             >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-[#142B45]">Người dùng &amp; Phiên</span>
@@ -364,7 +364,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
               data-testid="admin-kpi-exams-btn"
               onClick={() => setActiveTab('exams')}
               title="Mở Quản lý Đề thi & Giáo trình"
-              className="w-full text-left bg-white border border-[#E5EDF5] hover:border-amber-300 rounded-[20px] p-4 space-y-2 shadow-xs hover:shadow-sm transition-all cursor-pointer"
+              className="w-full text-left bg-white border border-[#E5EDF5] hover:border-amber-300 rounded-[20px] p-4 space-y-2 shadow-sm hover:shadow-sm transition-all cursor-pointer"
             >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-[#142B45]">Học liệu &amp; Đề thi</span>
@@ -384,7 +384,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
               data-testid="admin-kpi-ai-infra-btn"
               onClick={() => setActiveTab('pipeline_monitor')}
               title="Mở Tiến trình nền & Hạ tầng AI"
-              className="w-full text-left bg-white border border-[#E5EDF5] hover:border-emerald-300 rounded-[20px] p-4 space-y-2 shadow-xs hover:shadow-sm transition-all cursor-pointer"
+              className="w-full text-left bg-white border border-[#E5EDF5] hover:border-emerald-300 rounded-[20px] p-4 space-y-2 shadow-sm hover:shadow-sm transition-all cursor-pointer"
             >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-[#142B45]">Hạ tầng &amp; Tác vụ AI</span>
@@ -404,7 +404,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
               data-testid="admin-kpi-security-btn"
               onClick={() => setActiveTab('audit')}
               title="Mở Nhật ký An ninh & Kiểm toán"
-              className="w-full text-left bg-white border border-[#E5EDF5] hover:border-purple-300 rounded-[20px] p-4 space-y-2 shadow-xs hover:shadow-sm transition-all cursor-pointer"
+              className="w-full text-left bg-white border border-[#E5EDF5] hover:border-purple-300 rounded-[20px] p-4 space-y-2 shadow-sm hover:shadow-sm transition-all cursor-pointer"
             >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-purple-700">An ninh &amp; CSAT</span>
@@ -473,7 +473,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
           {/* Action Notification Toast inside Admin Overview */}
           {actionNotice && (
             <div
-              className={`text-xs font-bold px-4 py-3 rounded-2xl flex items-center justify-between shadow-xs animate-in fade-in border ${
+              className={`text-xs font-bold px-4 py-3 rounded-2xl flex items-center justify-between shadow-sm animate-in fade-in border ${
                 actionNotice.isError
                   ? 'bg-rose-50 border-rose-300 text-rose-800'
                   : 'bg-emerald-50 border-emerald-300 text-emerald-800'
@@ -565,7 +565,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                   onClick={handleToggleRegistration}
                   className={`w-full py-1.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-60 ${
                     allowRegistration
-                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs'
+                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm'
                       : 'bg-rose-100 text-rose-800 border border-rose-300'
                   }`}
                 >
@@ -638,7 +638,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                   onClick={handleTogglePeakMode}
                   className={`w-full py-1.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-60 ${
                     peakExamMode
-                      ? 'bg-amber-500 hover:bg-amber-600 text-white shadow-2xs animate-pulse'
+                      ? 'bg-amber-500 hover:bg-amber-600 text-white shadow-sm animate-pulse'
                       : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
                   }`}
                 >
@@ -766,7 +766,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                   <div
                     key={s.port}
                     data-service-port={s.port}
-                    className={`p-3.5 sm:p-4 rounded-2xl border transition-all duration-200 shadow-2xs hover:shadow-xs flex flex-col justify-between hover:-translate-y-0.5 ${
+                    className={`p-3.5 sm:p-4 rounded-2xl border transition-all duration-200 shadow-sm hover:shadow-sm flex flex-col justify-between hover:-translate-y-0.5 ${
                       !isHealthy && !isChecking
                         ? 'bg-rose-50/40 border-rose-200 hover:border-rose-300 hover:bg-white'
                         : 'bg-[#F7FAFC] border-[#E2EAF2] hover:border-[#008F95]/50 hover:bg-white'
@@ -799,7 +799,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
             <div className="absolute -right-6 top-1/2 -translate-y-1/2 w-48 h-48 rounded-full bg-gradient-to-br from-teal-200/50 to-cyan-300/40 blur-md pointer-events-none" />
 
             <div className="flex items-center gap-3.5 min-w-0 relative z-10">
-              <div className="w-10 h-10 rounded-full bg-amber-100/90 text-amber-600 flex items-center justify-center shrink-0 shadow-2xs">
+              <div className="w-10 h-10 rounded-full bg-amber-100/90 text-amber-600 flex items-center justify-center shrink-0 shadow-sm">
                 <Lightbulb className="w-5 h-5" />
               </div>
               <div className="min-w-0">
@@ -817,12 +817,12 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
                 type="button"
                 data-testid="admin-overview-open-audit-btn"
                 onClick={() => setActiveTab('audit')}
-                className="px-4 py-2 bg-white/95 hover:bg-white text-[#008689] font-semibold text-xs rounded-full border border-[#008689] shadow-2xs transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="px-4 py-2 bg-white/95 hover:bg-white text-[#008689] font-semibold text-xs rounded-full border border-[#008689] shadow-sm transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <span>Toàn bộ nhật ký ({auditLogs.length})</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
-              <div className="w-10 h-10 rounded-2xl bg-teal-500/20 text-[#008689] border border-[#008689]/40 flex items-center justify-center shrink-0 shadow-xs">
+              <div className="w-10 h-10 rounded-2xl bg-teal-500/20 text-[#008689] border border-[#008689]/40 flex items-center justify-center shrink-0 shadow-sm">
                 <ShieldCheck className="w-5 h-5" />
               </div>
             </div>

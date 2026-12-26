@@ -678,10 +678,10 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
       className="flex-1 h-full overflow-y-auto bg-slate-50/70 text-slate-800 flex flex-col font-sans select-text"
     >
       {/* ─── Top Academic Header (Matching Notion / Canvas UI Style) ─── */}
-      <header className="px-6 py-5 border-b border-slate-200/90 bg-white/90 backdrop-blur-md sticky top-0 z-30 shadow-2xs">
+      <header className="px-6 py-5 border-b border-slate-200/90 bg-white/90 backdrop-blur-md sticky top-0 z-30 shadow-sm">
         <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-2xl bg-teal-50 border border-teal-200 text-[#008689] flex items-center justify-center shadow-2xs shrink-0">
+            <div className="w-10 h-10 rounded-2xl bg-teal-50 border border-teal-200 text-[#008689] flex items-center justify-center shadow-sm shrink-0">
               <LifeBuoy className="w-5 h-5" />
             </div>
             <div>
@@ -710,7 +710,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
               }}
               className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 activeTab === 'faq'
-                  ? 'bg-white text-[#008689] shadow-xs'
+                  ? 'bg-white text-[#008689] shadow-sm'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
               }`}
             >
@@ -728,14 +728,14 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
               }}
               className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition-all relative cursor-pointer ${
                 activeTab === 'my_tickets'
-                  ? 'bg-white text-[#008689] shadow-xs'
+                  ? 'bg-white text-[#008689] shadow-sm'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
               }`}
             >
               <MessageSquare className="w-3.5 h-3.5" />
               <span>Phiếu của tôi</span>
               {tickets.length > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full bg-[#008689] text-white text-[10px] font-black">
+                <span className="px-1.5 py-0.5 rounded-full bg-[#008689] text-white text-[10px] font-black">
                   {tickets.length}
                 </span>
               )}
@@ -752,7 +752,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
               }}
               className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 activeTab === 'create_ticket'
-                  ? 'bg-[#008689] text-white shadow-xs'
+                  ? 'bg-[#008689] text-white shadow-sm'
                   : 'bg-teal-50 text-[#008689] border border-teal-200/80 hover:bg-teal-100/60'
               }`}
             >
@@ -769,7 +769,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
         {activeTab === 'faq' && (
           <div className="space-y-6">
             {/* Search Banner */}
-            <div className="rounded-2xl bg-white border border-slate-200 p-6 text-center space-y-3 shadow-2xs">
+            <div className="rounded-2xl bg-white border border-slate-200 p-6 text-center space-y-3 shadow-sm">
               <h2 className="text-base font-extrabold text-slate-900">
                 Tra cứu cẩm nang xử lý sự cố &amp; hướng dẫn chuẩn học thuật
               </h2>
@@ -784,14 +784,14 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Tìm kiếm giải pháp hoặc bài viết hướng dẫn..."
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#008689] focus:bg-white transition-all shadow-2xs"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#008689] focus:bg-white transition-all shadow-sm"
                 />
               </div>
             </div>
 
             {/* Selected Article Detail View */}
             {selectedArticle ? (
-              <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-2xs space-y-4">
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-sm space-y-4">
                 <button
                   type="button"
                   data-testid="support-faq-back-btn"
@@ -882,7 +882,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                         key={cat.id}
                         data-testid={`support-faq-cat-${cat.id}-btn`}
                         onClick={() => setSelectedCategoryId((prev) => (prev === cat.id ? null : cat.id))}
-                        className={`text-left p-5 rounded-2xl border transition-all cursor-pointer group shadow-2xs ${
+                        className={`text-left p-5 rounded-2xl border transition-all cursor-pointer group shadow-sm ${
                           isActiveCat
                             ? 'bg-teal-50/70 border-[#008689] ring-2 ring-[#008689]/20'
                             : 'bg-white hover:bg-slate-50 border-slate-200/90 hover:border-[#008689]/60'
@@ -939,7 +939,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                         key={art.id}
                         data-testid={`support-faq-art-${art.id}-btn`}
                         onClick={() => setSelectedArticle(art)}
-                        className="text-left p-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/80 hover:border-[#008689]/50 transition-all cursor-pointer group flex items-start justify-between gap-3 shadow-2xs"
+                        className="text-left p-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/80 hover:border-[#008689]/50 transition-all cursor-pointer group flex items-start justify-between gap-3 shadow-sm"
                       >
                         <div className="space-y-1">
                           <h4 className="text-xs font-bold text-slate-900 group-hover:text-[#008689] transition-colors">
@@ -962,7 +962,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
           <div>
             {selectedTicket ? (
               // Chi tiết hội thoại ticket 2 chiều
-              <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-2xs flex flex-col gap-4">
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-sm flex flex-col gap-4">
                 <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                   <button
                     type="button"
@@ -1068,7 +1068,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                                   setLightboxImageUrl(attSrc);
                                   setLightboxCaption(att.file_name);
                                 }}
-                                className="relative rounded-lg overflow-hidden border border-slate-200 group cursor-pointer hover:border-[#008689] transition-colors shadow-2xs"
+                                className="relative rounded-lg overflow-hidden border border-slate-200 group cursor-pointer hover:border-[#008689] transition-colors shadow-sm"
                               >
                                 <img
                                   src={attSrc}
@@ -1084,7 +1084,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                                 key={att.id}
                                 href={attSrc}
                                 download
-                                className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-[#008689] text-xs text-slate-700 transition-colors shadow-2xs"
+                                className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-[#008689] text-xs text-slate-700 transition-colors shadow-sm"
                               >
                                 <FileText className="w-3.5 h-3.5 text-amber-500" />
                                 <span className="max-w-[150px] truncate">{att.file_name}</span>
@@ -1140,7 +1140,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                           </div>
 
                           <div
-                            className={`px-4 py-2.5 rounded-2xl text-xs sm:text-sm max-w-[80%] leading-relaxed shadow-2xs whitespace-pre-line ${
+                            className={`px-4 py-2.5 rounded-2xl text-xs sm:text-sm max-w-[80%] leading-relaxed shadow-sm whitespace-pre-line ${
                               isMe
                                 ? 'bg-[#008689] text-white rounded-tr-xs'
                                 : 'bg-white text-slate-800 rounded-tl-xs border border-slate-200/90'
@@ -1163,7 +1163,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                                         setLightboxImageUrl(msgAttSrc);
                                         setLightboxCaption(att.file_name);
                                       }}
-                                      className="relative rounded-lg overflow-hidden border border-slate-200/60 group cursor-pointer hover:border-white transition-colors shadow-2xs"
+                                      className="relative rounded-lg overflow-hidden border border-slate-200/60 group cursor-pointer hover:border-white transition-colors shadow-sm"
                                     >
                                       <img
                                         src={msgAttSrc}
@@ -1179,7 +1179,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                                       key={att.id}
                                       href={msgAttSrc}
                                       download
-                                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/90 text-slate-800 text-[11px] font-medium transition-colors shadow-2xs"
+                                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/90 text-slate-800 text-[11px] font-medium transition-colors shadow-sm"
                                     >
                                       <FileText className="w-3.5 h-3.5 text-amber-500" />
                                       <span className="max-w-[120px] truncate">{att.file_name}</span>
@@ -1200,7 +1200,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                     const hasTicketFeedback = Boolean(selectedTicket.feedback && typeof selectedTicket.feedback.rating_stars === 'number');
 
                     return (
-                      <div className="p-4 sm:p-5 rounded-2xl bg-amber-50/70 border border-amber-200 shadow-2xs space-y-3">
+                      <div className="p-4 sm:p-5 rounded-2xl bg-amber-50/70 border border-amber-200 shadow-sm space-y-3">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2">
                             <Star className="w-5 h-5 text-amber-500 fill-amber-500" />
@@ -1306,7 +1306,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                                 data-testid="support-csat-submit-btn"
                                 onClick={handleSubmitCsatFeedback}
                                 disabled={isSubmittingCsat}
-                                className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white font-bold text-xs transition-all shadow-xs cursor-pointer flex items-center gap-1.5"
+                                className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white font-bold text-xs transition-all shadow-sm cursor-pointer flex items-center gap-1.5"
                               >
                                 <Star className="w-3.5 h-3.5 fill-white" />
                                 <span>{isSubmittingCsat ? 'Đang gửi...' : 'Gửi Đánh Giá CSAT'}</span>
@@ -1324,7 +1324,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                   <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center gap-2 overflow-x-auto">
                     <span className="text-[10px] text-slate-500 font-bold uppercase shrink-0">Tệp đính kèm ({replyPreviews.length}):</span>
                     {replyPreviews.map((p, idx) => (
-                      <div key={idx} className="relative group shrink-0 rounded-lg overflow-hidden border border-slate-200 bg-white p-1 flex items-center gap-2 shadow-2xs">
+                      <div key={idx} className="relative group shrink-0 rounded-lg overflow-hidden border border-slate-200 bg-white p-1 flex items-center gap-2 shadow-sm">
                         {p.isImage ? (
                           <img src={p.url} alt={p.name} className="w-10 h-10 object-cover rounded" />
                         ) : (
@@ -1395,7 +1395,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                     data-testid="support-reply-send-btn"
                     onClick={handleSendReply}
                     disabled={isSendingReply || (!replyMessage.trim() && replyFiles.length === 0)}
-                    className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#008689] hover:bg-[#006d70] text-white font-bold text-xs transition-all shadow-xs disabled:opacity-50 cursor-pointer shrink-0"
+                    className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#008689] hover:bg-[#006d70] text-white font-bold text-xs transition-all shadow-sm disabled:opacity-50 cursor-pointer shrink-0"
                   >
                     <Send className="w-3.5 h-3.5" />
                     <span>{isSendingReply ? 'Đang gửi...' : 'Gửi'}</span>
@@ -1437,8 +1437,8 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
 
                 {tickets.length === 0 ? (
                   // Empty State Học Thuật Tinh Gọn (Zero Mock Data)
-                  <div className="bg-white border border-dashed border-slate-300 rounded-2xl p-12 text-center space-y-3 shadow-2xs">
-                    <div className="w-14 h-14 rounded-2xl bg-teal-50 border border-teal-100 text-[#008689] flex items-center justify-center mx-auto shadow-2xs">
+                  <div className="bg-white border border-dashed border-slate-300 rounded-2xl p-12 text-center space-y-3 shadow-sm">
+                    <div className="w-14 h-14 rounded-2xl bg-teal-50 border border-teal-100 text-[#008689] flex items-center justify-center mx-auto shadow-sm">
                       <Inbox className="w-7 h-7" />
                     </div>
                     <div className="space-y-1">
@@ -1455,7 +1455,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                         setSubmitErrorMessage('');
                         setActiveTab('create_ticket');
                       }}
-                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#006d70] text-white font-bold text-xs shadow-xs transition-all cursor-pointer"
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#006d70] text-white font-bold text-xs shadow-sm transition-all cursor-pointer"
                     >
                       <PlusCircle className="w-3.5 h-3.5" />
                       <span>Tạo phiếu hỗ trợ ngay</span>
@@ -1468,7 +1468,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                         key={t.id}
                         data-ticket-id={t.id}
                         onClick={() => handleSelectTicket(t)}
-                        className="bg-white hover:bg-slate-50 border border-slate-200/90 hover:border-[#008689]/60 rounded-xl p-4.5 cursor-pointer transition-all flex flex-col md:flex-row items-start md:items-center justify-between gap-4 group shadow-2xs"
+                        className="bg-white hover:bg-slate-50 border border-slate-200/90 hover:border-[#008689]/60 rounded-xl p-4.5 cursor-pointer transition-all flex flex-col md:flex-row items-start md:items-center justify-between gap-4 group shadow-sm"
                       >
                         <div className="flex items-start gap-3.5">
                           <div className="font-mono text-xs font-bold text-[#008689] bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-md mt-0.5">
@@ -1510,7 +1510,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
 
         {/* --- TAB 3: CREATE TICKET (KHAY ẢNH LỖI ĐẦY ĐỦ TIỆN NGHI) --- */}
         {activeTab === 'create_ticket' && (
-          <div className="max-w-3xl mx-auto bg-white border border-slate-200/90 rounded-2xl p-6 sm:p-8 shadow-2xs space-y-6">
+          <div className="max-w-3xl mx-auto bg-white border border-slate-200/90 rounded-2xl p-6 sm:p-8 shadow-sm space-y-6">
             <div className="border-b border-slate-100 pb-4">
               <h2 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
                 <LifeBuoy className="w-5 h-5 text-[#008689]" />
@@ -1553,7 +1553,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                     value={formSubject}
                     onChange={(e) => setFormSubject(e.target.value)}
                     placeholder="VD: Lỗi vỡ font công thức toán khi xuất file Word hoặc lệch lề phiếu OMR"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#008689] focus:bg-white transition-all shadow-2xs"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#008689] focus:bg-white transition-all shadow-sm"
                   />
                 </div>
 
@@ -1656,7 +1656,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                       className="hidden"
                     />
                     <div className="flex flex-col items-center gap-1.5">
-                      <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-[#008689] shadow-2xs">
+                      <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-[#008689] shadow-sm">
                         <ImageIcon className="w-5 h-5" />
                       </div>
                       <p className="text-xs font-bold text-slate-800 mt-1">
@@ -1674,7 +1674,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                       {createPreviews.map((p, idx) => (
                         <div
                           key={idx}
-                          className="relative group rounded-xl overflow-hidden border border-slate-200 bg-white p-2 flex items-center gap-2.5 shadow-2xs"
+                          className="relative group rounded-xl overflow-hidden border border-slate-200 bg-white p-2 flex items-center gap-2.5 shadow-sm"
                         >
                           {p.isImage ? (
                             <img
@@ -1743,7 +1743,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                     type="submit"
                     data-testid="support-ticket-submit-btn"
                     disabled={isSubmitting}
-                    className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#008689] hover:bg-[#006d70] text-white font-bold text-xs transition-all shadow-xs disabled:opacity-50 cursor-pointer"
+                    className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#008689] hover:bg-[#006d70] text-white font-bold text-xs transition-all shadow-sm disabled:opacity-50 cursor-pointer"
                   >
                     <Send className="w-4 h-4" />
                     <span>{isSubmitting ? 'Đang gửi...' : 'Gửi phiếu hỗ trợ'}</span>

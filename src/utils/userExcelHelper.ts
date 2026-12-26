@@ -96,7 +96,7 @@ export function downloadUserImportTemplate() {
       'Khoa / Bộ Môn': 'Khoa Công nghệ Thông tin',
       'Vai Trò (lecturer/head_of_department)': 'lecturer',
       'Gói Cước (FREE/PRO_MONTH/PRO_YEAR/ENTERPRISE)': 'PRO_MONTH',
-      'Mật Khẩu Khởi Tạo (Để trống dùng Admin@123456)': '',
+      'Mật Khẩu Khởi Tạo (Bắt buộc >= 8 ký tự)': '',
     },
     {
       'Họ và Tên (*)': 'Trần Thị Bình',
@@ -105,7 +105,7 @@ export function downloadUserImportTemplate() {
       'Khoa / Bộ Môn': 'Khoa Kinh tế Vận tải',
       'Vai Trò (lecturer/head_of_department)': 'head_of_department',
       'Gói Cước (FREE/PRO_MONTH/PRO_YEAR/ENTERPRISE)': 'PRO_YEAR',
-      'Mật Khẩu Khởi Tạo (Để trống dùng Admin@123456)': '',
+      'Mật Khẩu Khởi Tạo (Bắt buộc >= 8 ký tự)': '',
     },
     {
       'Họ và Tên (*)': 'Lê Hoàng Cường',
@@ -114,7 +114,7 @@ export function downloadUserImportTemplate() {
       'Khoa / Bộ Môn': 'Khoa Hàng hải',
       'Vai Trò (lecturer/head_of_department)': 'lecturer',
       'Gói Cước (FREE/PRO_MONTH/PRO_YEAR/ENTERPRISE)': 'FREE',
-      'Mật Khẩu Khởi Tạo (Để trống dùng Admin@123456)': '',
+      'Mật Khẩu Khởi Tạo (Bắt buộc >= 8 ký tự)': '',
     },
   ];
 
@@ -125,7 +125,7 @@ export function downloadUserImportTemplate() {
     { 'MỤC': 'Khoa / Bộ Môn', 'QUY ĐỊNH BẮT BUỘC': 'Tùy chọn. Tên khoa hoặc viện đào tạo trực thuộc UTH.' },
     { 'MỤC': 'Vai Trò', 'QUY ĐỊNH BẮT BUỘC': 'Nhập "lecturer" (Giảng viên) hoặc "head_of_department" (Trưởng bộ môn). Mặc định: lecturer.' },
     { 'MỤC': 'Gói Cước', 'QUY ĐỊNH BẮT BUỘC': 'Nhập: FREE, PRO_MONTH (Gói 1 tháng), PRO_YEAR (Gói 1 năm), hoặc ENTERPRISE. Mặc định: FREE.' },
-    { 'MỤC': 'Mật Khẩu Khởi Tạo', 'QUY ĐỊNH BẮT BUỘC': 'Để trống thì hệ thống sẽ tự đặt mật khẩu mặc định là: Admin@123456.' },
+    { 'MỤC': 'Mật Khẩu Khởi Tạo', 'QUY ĐỊNH BẮT BUỘC': 'Bắt buộc nhập mật khẩu khởi tạo tối thiểu 8 ký tự (không còn mật khẩu mặc định yếu).' },
   ];
 
   void writeXlsxFile([
@@ -236,7 +236,8 @@ export async function parseUsersFromExcel(file: File): Promise<ParsedUserRow[]> 
             : 'FREE';
 
           const password = (
-            row['Mật Khẩu Khởi Tạo (Để trống dùng Admin@123456)'] ||
+            row['Mật Khẩu Khởi Tạo (Bắt buộc >= 8 ký tự)'] ||
+            row['Mật Khẩu Khởi Tạo'] ||
             row['Mật khẩu'] ||
             row['password'] ||
             ''

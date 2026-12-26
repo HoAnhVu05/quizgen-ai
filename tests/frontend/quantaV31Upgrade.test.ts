@@ -1016,12 +1016,15 @@ describe('Quanta v3.1 Dual-Mode Visual Engine, Confirm Modal, Account/Payment & 
     const unregGlobal = quantaUIDispatcher.registerStateGetter('global', () => ({ currentScreen: 'bank' }));
     const studioHeader = document.createElement('div');
     studioHeader.setAttribute('data-testid', 'qbank-studio-header');
+    const exportMenu = document.createElement('div');
+    exportMenu.setAttribute('data-testid', 'qbank-export-menu');
     const qtiBtn = document.createElement('button');
     qtiBtn.setAttribute('data-testid', 'qbank-header-export-qti-btn');
     qtiBtn.setAttribute('title', 'Chưa có câu hỏi để xuất gói LMS');
     qtiBtn.disabled = true;
     qtiBtn.textContent = 'Xuất Gói LMS';
-    studioHeader.appendChild(makeVisibleElement(qtiBtn));
+    exportMenu.appendChild(makeVisibleElement(qtiBtn));
+    studioHeader.appendChild(makeVisibleElement(exportMenu));
     document.body.appendChild(makeVisibleElement(studioHeader));
     try {
       const res = await QuantaTreeRunner.clickAddress('qbank-header-export-qti-btn');

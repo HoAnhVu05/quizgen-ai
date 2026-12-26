@@ -54,7 +54,7 @@ export const TextbookLibraryModal: React.FC<TextbookLibraryModalProps> = ({
         {/* Modal Header */}
         <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-teal-50/50 via-white to-cyan-50/30">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-[#008689] text-white flex items-center justify-center font-bold shadow-xs">
+            <div className="w-10 h-10 rounded-2xl bg-[#008689] text-white flex items-center justify-center font-bold shadow-sm">
               <Library className="w-5 h-5" />
             </div>
             <div>
@@ -90,7 +90,7 @@ export const TextbookLibraryModal: React.FC<TextbookLibraryModalProps> = ({
             <Library className="w-3.5 h-3.5" />
             <span>Thư viện dùng chung</span>
             <span
-              className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+              className={`px-1.5 py-0.5 rounded-full text-[10px] ${
                 libraryModalTab === 'shared'
                   ? 'bg-[#008689] text-white'
                   : 'bg-slate-200 text-slate-700'
@@ -112,7 +112,7 @@ export const TextbookLibraryModal: React.FC<TextbookLibraryModalProps> = ({
             <BookOpen className="w-3.5 h-3.5" />
             <span>Giáo trình của tôi</span>
             <span
-              className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+              className={`px-1.5 py-0.5 rounded-full text-[10px] ${
                 libraryModalTab === 'my'
                   ? 'bg-[#008689] text-white'
                   : 'bg-slate-200 text-slate-700'
@@ -172,7 +172,7 @@ export const TextbookLibraryModal: React.FC<TextbookLibraryModalProps> = ({
                   className={`p-4 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                     isCurrent
                       ? 'border-[#008689] bg-[#e0f7fa]/30 ring-1 ring-[#008689]'
-                      : 'border-slate-200 bg-white hover:border-slate-300 hover:shadow-xs'
+                      : 'border-slate-200 bg-white hover:border-slate-300 hover:shadow-sm'
                   }`}
                 >
                   <div className="flex items-start gap-3">
@@ -182,7 +182,7 @@ export const TextbookLibraryModal: React.FC<TextbookLibraryModalProps> = ({
                     <div>
                       <h4 className="text-xs font-bold text-slate-900 leading-snug flex items-center gap-1.5 flex-wrap">
                         <span>{doc.name}</span>
-                        <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-teal-50 text-[#008689] border border-teal-200 font-mono">
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-teal-50 text-[#008689] border border-teal-200 font-mono">
                           v{doc.versionNumber || 1}
                         </span>
                       </h4>
@@ -213,7 +213,7 @@ export const TextbookLibraryModal: React.FC<TextbookLibraryModalProps> = ({
                         data-testid={`aigen-library-select-${doc.id}-btn`}
                         type="button"
                         onClick={() => onSelectBook(doc)}
-                        className="px-3.5 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white font-bold text-xs flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                        className="px-3.5 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
                       >
                         <Sparkles className="w-3.5 h-3.5" />
                         Dùng Giáo Trình Này

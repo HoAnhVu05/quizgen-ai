@@ -294,7 +294,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
             if (isUnfriended) return;
             onOpenHuddle();
           }}
-          className={`relative w-8 h-8 flex items-center justify-center rounded-lg shrink-0 transition-all shadow-xs ${
+          className={`relative w-8 h-8 flex items-center justify-center rounded-lg shrink-0 transition-all shadow-sm ${
             isUnfriended
               ? 'bg-slate-200 text-slate-400 border border-slate-300 cursor-not-allowed opacity-70'
               : isHuddleActive

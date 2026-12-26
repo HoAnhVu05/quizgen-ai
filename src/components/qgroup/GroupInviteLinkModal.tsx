@@ -243,7 +243,7 @@ export const GroupInviteLinkModal: React.FC<GroupInviteLinkModalProps> = ({
                     data-testid="group-invite-join-btn"
                     disabled={joining || Boolean(roleMismatchMsg)}
                     onClick={() => void handleJoin()}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#007375] text-white font-bold shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#007375] text-white font-bold shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {joining ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
                     <span>{isDirectJoin ? 'Tham gia ngay' : 'Gửi yêu cầu tham gia'}</span>

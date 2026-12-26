@@ -177,7 +177,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
       {replyingToMessage && (
         <div
           onClick={() => onJumpToReplyingMessage?.(replyingToMessage.id)}
-          className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-teal-50 border border-teal-200 text-xs mb-2 animate-fadeIn cursor-pointer hover:bg-teal-100/70 transition-colors group/replybanner shadow-2xs"
+          className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-teal-50 border border-teal-200 text-xs mb-2 animate-fadeIn cursor-pointer hover:bg-teal-100/70 transition-colors group/replybanner shadow-sm"
           title="Bấm để cuộn đến câu hỏi / tin nhắn đang trả lời"
         >
           <div className="flex items-center gap-2 min-w-0">
@@ -206,7 +206,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
           {attachmentsList.map((att, idx) => (
             <div
               key={att.id || `att-${idx}`}
-              className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-xs shadow-2xs hover:border-slate-300 transition-all max-w-[260px] sm:max-w-xs shrink-0"
+              className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-xs shadow-sm hover:border-slate-300 transition-all max-w-[260px] sm:max-w-xs shrink-0"
             >
               {att.type === 'image' && att.fileUrl ? (
                 <img
@@ -262,7 +262,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
       )}
 
       {/* Modern Unified Composer Box */}
-      <div className="border border-slate-300 hover:border-slate-400 focus-within:border-slate-700 rounded-2xl bg-white shadow-xs transition-all relative">
+      <div className="border border-slate-300 hover:border-slate-400 focus-within:border-slate-700 rounded-2xl bg-white shadow-sm transition-all relative">
         {/* Hidden File Input with multiple support */}
         <input
           data-testid="qgroup-composer-file-input"
@@ -420,7 +420,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                   data-testid="qgroup-composer-send-recording-btn"
                   type="button"
                   onClick={onStopAndSendRecording}
-                  className="px-3 py-1 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold flex items-center gap-1 transition-colors shadow-xs"
+                  className="px-3 py-1 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold flex items-center gap-1 transition-colors shadow-sm"
                   title="Dừng và gửi tin nhắn thoại"
                 >
                   <Send className="w-3.5 h-3.5" />

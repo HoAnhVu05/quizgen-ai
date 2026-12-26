@@ -59,7 +59,7 @@ export const QuantaOverviewCharts: React.FC<QuantaOverviewChartsProps> = ({
     <div className="space-y-5">
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
           <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
             <span>Tổng lượt Quanta thực chiến</span>
             <Activity className="w-4 h-4 text-[#008689]" />
@@ -70,7 +70,7 @@ export const QuantaOverviewCharts: React.FC<QuantaOverviewChartsProps> = ({
           </p>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
           <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
             <span>Tỉ lệ Đạt chuẩn (Pass Rate)</span>
             <CheckCircle2 className="w-4 h-4 text-emerald-600" />
@@ -91,7 +91,7 @@ export const QuantaOverviewCharts: React.FC<QuantaOverviewChartsProps> = ({
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') onJumpToTraces('ISSUES');
           }}
-          className="bg-white rounded-2xl border border-rose-200/80 p-4 shadow-2xs cursor-pointer hover:border-rose-300 transition-colors"
+          className="bg-white rounded-2xl border border-rose-200/80 p-4 shadow-sm cursor-pointer hover:border-rose-300 transition-colors"
         >
           <div className="flex items-center justify-between text-xs text-rose-700 font-semibold">
             <span>Sự cố / Ca cần kiểm tra</span>
@@ -108,7 +108,7 @@ export const QuantaOverviewCharts: React.FC<QuantaOverviewChartsProps> = ({
           </p>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
           <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
             <span>Độ trễ & Token TB/lượt</span>
             <Clock className="w-4 h-4 text-indigo-600" />

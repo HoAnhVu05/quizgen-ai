@@ -50,10 +50,10 @@ export const QuantaMetricCard: React.FC<{ data: PlatformMetricsPayload | any }> 
   const exams = payload.exams;
 
   return (
-    <div className="my-3 rounded-2xl border border-teal-200/80 bg-linear-to-br from-teal-50/70 via-white to-cyan-50/50 p-4 shadow-xs backdrop-blur-xs">
+    <div className="my-3 rounded-2xl border border-teal-200/80 bg-gradient-to-br from-teal-50/70 via-white to-cyan-50/50 p-4 shadow-sm backdrop-blur-sm">
       <div className="flex items-center justify-between pb-3 border-b border-teal-100">
         <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-teal-600 text-white shadow-xs">
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-teal-600 text-white shadow-sm">
             <Database className="h-4 w-4" />
           </div>
           <div>
@@ -75,7 +75,7 @@ export const QuantaMetricCard: React.FC<{ data: PlatformMetricsPayload | any }> 
 
       <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
         {docs && (
-          <div className="rounded-xl border border-teal-100 bg-white/80 p-2.5 shadow-2xs">
+          <div className="rounded-xl border border-teal-100 bg-white/80 p-2.5 shadow-sm">
             <div className="flex items-center gap-1.5 text-teal-700 text-xs font-semibold mb-1">
               <BookOpen className="h-3.5 w-3.5" />
               Kho Giáo Trình
@@ -91,7 +91,7 @@ export const QuantaMetricCard: React.FC<{ data: PlatformMetricsPayload | any }> 
         )}
 
         {users && (
-          <div className="rounded-xl border border-cyan-100 bg-white/80 p-2.5 shadow-2xs">
+          <div className="rounded-xl border border-cyan-100 bg-white/80 p-2.5 shadow-sm">
             <div className="flex items-center gap-1.5 text-cyan-700 text-xs font-semibold mb-1">
               <Users className="h-3.5 w-3.5" />
               Người Dùng
@@ -107,7 +107,7 @@ export const QuantaMetricCard: React.FC<{ data: PlatformMetricsPayload | any }> 
         )}
 
         {exams && (
-          <div className="rounded-xl border border-indigo-100 bg-white/80 p-2.5 shadow-2xs">
+          <div className="rounded-xl border border-indigo-100 bg-white/80 p-2.5 shadow-sm">
             <div className="flex items-center gap-1.5 text-indigo-700 text-xs font-semibold mb-1">
               <FileSpreadsheet className="h-3.5 w-3.5" />
               Khảo Thí & Đề Thi
@@ -162,7 +162,7 @@ export const QuantaWorkflowStepCard: React.FC<{ data: WorkflowLiveStepPayload | 
       <div className="flex items-center justify-between pb-2 border-b border-cyan-100">
         <div className="flex items-center gap-2">
           <div
-            className={`flex h-8 w-8 items-center justify-center rounded-xl text-white shadow-xs ${
+            className={`flex h-8 w-8 items-center justify-center rounded-xl text-white shadow-sm ${
               status === 'completed'
                 ? 'bg-emerald-600'
                 : status === 'failed'

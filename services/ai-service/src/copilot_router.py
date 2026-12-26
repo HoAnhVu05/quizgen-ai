@@ -522,7 +522,7 @@ def filter_fresh_router_history(
 def _make_router_cache_key(clean_msg: str) -> str:
     if len(clean_msg) <= 420:
         return clean_msg
-    digest = hashlib.sha1(clean_msg.encode("utf-8")).hexdigest()[:16]
+    digest = hashlib.sha1(clean_msg.encode("utf-8"), usedforsecurity=False).hexdigest()[:16]
     return f"len{len(clean_msg)}:{digest}"
 
 

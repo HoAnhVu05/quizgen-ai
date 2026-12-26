@@ -94,7 +94,7 @@ export const AdminRbacTab: React.FC<AdminRbacTabProps> = ({
 
   return (
         <div className="space-y-5">
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
               <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
                 <Layers className="w-4 h-4 text-[#008689]" />
@@ -119,7 +119,7 @@ export const AdminRbacTab: React.FC<AdminRbacTabProps> = ({
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {/* Lecturer Card (Live from RBAC Matrix) */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3.5 shadow-xs">
+            <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3.5 shadow-sm">
               <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
                 <div className="flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-[#008689]" />
@@ -151,7 +151,7 @@ export const AdminRbacTab: React.FC<AdminRbacTabProps> = ({
             </div>
 
             {/* HOD Card (Live from RBAC Matrix) */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3.5 shadow-xs">
+            <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3.5 shadow-sm">
               <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
                 <div className="flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-indigo-600" />
@@ -183,7 +183,7 @@ export const AdminRbacTab: React.FC<AdminRbacTabProps> = ({
             </div>
 
             {/* Admin Card (Live Telemetry + Full Permissions) */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3.5 shadow-xs">
+            <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3.5 shadow-sm">
               <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
                 <div className="flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-[#da1c2d]" />
@@ -219,7 +219,7 @@ export const AdminRbacTab: React.FC<AdminRbacTabProps> = ({
           </div>
 
           {/* Interactive Granular RBAC Matrix */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-4">
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
               <div>
                 <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
@@ -235,7 +235,7 @@ export const AdminRbacTab: React.FC<AdminRbacTabProps> = ({
                 data-testid="admin-rbac-save-matrix-btn"
                 onClick={handleSaveMatrix}
                 disabled={savingMatrix || loadingMatrix}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#008689] hover:bg-teal-800 text-white text-xs font-bold shadow-xs cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#008689] hover:bg-teal-800 text-white text-xs font-bold shadow-sm cursor-pointer disabled:opacity-50"
               >
                 {savingMatrix ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
                 <span>Lưu Ma trận Quyền</span>

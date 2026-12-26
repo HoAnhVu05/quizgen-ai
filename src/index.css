@@ -29,17 +29,24 @@
       overflow: hidden;
       overscroll-behavior-y: none;
     }
+
+    #root {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
   }
 
   #root {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
+    min-height: 100dvh;
     width: 100%;
-    height: 100%;
-    overflow: hidden;
+  }
+
+  :focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px rgba(0, 134, 137, 0.4);
   }
 
   body {
@@ -186,6 +193,38 @@
 
 .animate-slideUp {
   animation: slideUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes uiFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes uiZoomIn95 {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-in.fade-in {
+  animation: uiFadeIn 0.16s ease-out both;
+}
+
+.animate-in.zoom-in-95 {
+  animation: uiZoomIn95 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-in.fade-in.zoom-in-95 {
+  animation: uiZoomIn95 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 /* Shadow glow utilities (supplement Tailwind extend) */
@@ -366,7 +405,7 @@
   animation: auroraGradientShift 7.5s ease-in-out infinite;
 }
 
-/* Print Stylesheet - Only print exam paper, hide all UI chrome */
+/* Unified Print Stylesheet - Only print exam paper, hide all UI chrome */
 @media print {
   @page {
     size: A4 portrait;
@@ -381,19 +420,16 @@
     width: 100% !important;
   }
 
-  /* Hide everything on the page by default */
-  body * {
+  body:not(.quizgen-printing-exam) * {
     visibility: hidden !important;
   }
 
-  /* Only show the exam paper container and its children */
-  #printable-exam-paper,
-  #printable-exam-paper * {
+  body:not(.quizgen-printing-exam) #printable-exam-paper,
+  body:not(.quizgen-printing-exam) #printable-exam-paper * {
     visibility: visible !important;
   }
 
-  /* Position printable paper at top-left */
-  #printable-exam-paper {
+  body:not(.quizgen-printing-exam) #printable-exam-paper {
     position: absolute !important;
     left: 0 !important;
     top: 0 !important;
@@ -428,7 +464,6 @@
     page-break-after: avoid !important;
   }
 }
-
 /* ====================================================================
  * KATEX HIGH-DEFINITION MATH & PHYSICS RENDERING STYLES
  * ==================================================================== */

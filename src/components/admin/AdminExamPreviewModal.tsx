@@ -108,7 +108,7 @@ export const AdminExamPreviewModal: React.FC<AdminExamPreviewModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
       <div className="relative w-full max-w-3xl max-h-[90vh] bg-white rounded-3xl shadow-2xl border border-slate-100 flex flex-col overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 bg-gradient-to-r from-emerald-50 via-teal-50 to-white border-b border-emerald-100 shrink-0">
@@ -239,7 +239,7 @@ export const AdminExamPreviewModal: React.FC<AdminExamPreviewModalProps> = ({
                       onClick={() => setSelectedVariantCode(v.exam_code)}
                       className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all border ${
                         selectedVariantCode === v.exam_code
-                          ? 'bg-[#008689] text-white border-[#008689] shadow-2xs'
+                          ? 'bg-[#008689] text-white border-[#008689] shadow-sm'
                           : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
                       }`}
                     >
@@ -250,7 +250,7 @@ export const AdminExamPreviewModal: React.FC<AdminExamPreviewModalProps> = ({
 
                 {/* Answer Keys Table for Selected Variant */}
                 {currentVariant?.answer_keys && currentVariant.answer_keys.length > 0 ? (
-                  <div className="border border-slate-200 rounded-2xl overflow-hidden max-h-64 overflow-y-auto">
+                  <div className="border border-slate-200 rounded-2xl max-h-64 overflow-y-auto overflow-x-auto">
                     <table className="w-full text-left text-xs">
                       <thead className="bg-slate-50 text-[11px] font-bold text-slate-500 uppercase tracking-wider sticky top-0 border-b border-slate-200">
                         <tr>
@@ -303,7 +303,7 @@ export const AdminExamPreviewModal: React.FC<AdminExamPreviewModalProps> = ({
               data-testid="admin-exam-preview-download-docx-btn"
               onClick={() => handleDownload('docx')}
               disabled={!!downloadingFormat}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition-colors shadow-2xs disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
             >
               {downloadingFormat === 'docx' ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -318,7 +318,7 @@ export const AdminExamPreviewModal: React.FC<AdminExamPreviewModalProps> = ({
               data-testid="admin-exam-preview-download-pdf-btn"
               onClick={() => handleDownload('pdf')}
               disabled={!!downloadingFormat}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-colors shadow-2xs disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
             >
               {downloadingFormat === 'pdf' ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -333,7 +333,7 @@ export const AdminExamPreviewModal: React.FC<AdminExamPreviewModalProps> = ({
               data-testid="admin-exam-preview-download-zip-btn"
               onClick={() => handleDownload('zip')}
               disabled={!!downloadingFormat}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors shadow-2xs disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
             >
               {downloadingFormat === 'zip' ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />

@@ -198,6 +198,7 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
           librarySearchQuery={docState.librarySearchQuery}
           setLibrarySearchQuery={docState.setLibrarySearchQuery}
           filteredLibraryBooks={filteredLibraryBooks}
+          isLoading={docState.isLoadingDocuments}
           handleInspectChunks={docState.handleInspectChunks}
           handleViewOriginalDocument={docState.handleViewOriginalDocument}
           onShareBook={(book) => {

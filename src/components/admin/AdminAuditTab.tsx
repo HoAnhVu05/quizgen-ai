@@ -38,7 +38,7 @@ export const AdminAuditTab: React.FC<AdminAuditTabProps> = ({
   return (
         <div className="space-y-4">
           {/* Audit Header Banner */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="space-y-1">
               <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
                 <Terminal className="w-5 h-5 text-[#da1c2d]" />
@@ -62,7 +62,7 @@ export const AdminAuditTab: React.FC<AdminAuditTabProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
             <div className="flex items-center gap-2">
               <span className="text-xs text-slate-500 font-semibold">Lọc theo mức độ:</span>
               {(['all', 'critical', 'warning', 'info'] as const).map((sev) => (
@@ -91,7 +91,7 @@ export const AdminAuditTab: React.FC<AdminAuditTabProps> = ({
             </div>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
+          <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs text-slate-700">
                 <thead className="bg-slate-50 text-[11px] text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-200">

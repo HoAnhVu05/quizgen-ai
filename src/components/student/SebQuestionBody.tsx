@@ -147,7 +147,7 @@ export const SebQuestionBody: React.FC<SebQuestionBodyProps> = ({
           <img
             src={url}
             alt={caption || 'Hình minh họa câu hỏi'}
-            className="max-h-72 w-auto rounded-xl object-contain border border-slate-200 bg-white shadow-2xs"
+            className="max-h-72 w-auto rounded-xl object-contain border border-slate-200 bg-white shadow-sm"
           />
           <span className="absolute bottom-2 right-2 px-2 py-1 rounded-lg bg-slate-900/75 text-white text-[10px] font-bold inline-flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
             <ZoomIn className="w-3 h-3" />
@@ -258,7 +258,7 @@ export const SebQuestionBody: React.FC<SebQuestionBodyProps> = ({
                     onClick={() => handleSetTrueFalse(key, true)}
                     className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition-all ${
                       currentVal === true
-                        ? 'bg-emerald-600 border-emerald-600 text-white shadow-2xs'
+                        ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm'
                         : 'bg-white border-slate-200 text-slate-600 hover:bg-emerald-50'
                     }`}
                   >
@@ -270,7 +270,7 @@ export const SebQuestionBody: React.FC<SebQuestionBodyProps> = ({
                     onClick={() => handleSetTrueFalse(key, false)}
                     className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition-all ${
                       currentVal === false
-                        ? 'bg-rose-600 border-rose-600 text-white shadow-2xs'
+                        ? 'bg-rose-600 border-rose-600 text-white shadow-sm'
                         : 'bg-white border-slate-200 text-slate-600 hover:bg-rose-50'
                     }`}
                   >
@@ -322,7 +322,7 @@ export const SebQuestionBody: React.FC<SebQuestionBodyProps> = ({
                     </div>
 
                     {chosenRight ? (
-                      <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-[#008689]/40 shadow-2xs text-xs font-bold text-teal-900">
+                      <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-[#008689]/40 shadow-sm text-xs font-bold text-teal-900">
                         <span className="leading-relaxed">
                           <MathRenderer content={chosenRight} inline />
                         </span>
@@ -383,7 +383,7 @@ export const SebQuestionBody: React.FC<SebQuestionBodyProps> = ({
                         ? 'border-[#008689] bg-teal-50 text-teal-950 ring-2 ring-[#008689]/30'
                         : isUsed
                         ? 'border-emerald-200 bg-emerald-50/60 text-emerald-800 opacity-75'
-                        : 'border-slate-200 bg-white hover:border-[#008689] text-slate-800 shadow-2xs'
+                        : 'border-slate-200 bg-white hover:border-[#008689] text-slate-800 shadow-sm'
                     }`}
                   >
                     <span className="w-5 h-5 rounded-md bg-slate-100 text-slate-600 font-black text-[10px] flex items-center justify-center shrink-0 mt-0.5">
@@ -429,7 +429,7 @@ export const SebQuestionBody: React.FC<SebQuestionBodyProps> = ({
                       moveItem(fromIdx, oIdx);
                     }
                   }}
-                  className="p-3 rounded-2xl border border-slate-200 bg-white hover:border-[#008689] flex items-center justify-between gap-3 cursor-grab active:cursor-grabbing shadow-2xs"
+                  className="p-3 rounded-2xl border border-slate-200 bg-white hover:border-[#008689] flex items-center justify-between gap-3 cursor-grab active:cursor-grabbing shadow-sm"
                 >
                   <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     <GripVertical className="w-4 h-4 text-slate-400 shrink-0" />
@@ -541,7 +541,7 @@ export const SebQuestionBody: React.FC<SebQuestionBodyProps> = ({
                 className={`w-full p-4 rounded-2xl border text-left text-xs sm:text-sm transition-all cursor-pointer flex items-center gap-3.5 ${
                   checked
                     ? 'border-[#008689] bg-teal-50/90 font-bold text-teal-950 shadow-sm ring-1 ring-[#008689]/30'
-                    : 'border-slate-200 bg-slate-50/60 hover:bg-white hover:border-slate-300 hover:shadow-2xs text-slate-800'
+                    : 'border-slate-200 bg-slate-50/60 hover:bg-white hover:border-slate-300 hover:shadow-sm text-slate-800'
                 }`}
               >
                 <span
@@ -578,7 +578,7 @@ export const SebQuestionBody: React.FC<SebQuestionBodyProps> = ({
                 className={`w-full p-4 rounded-2xl border text-left text-xs sm:text-sm transition-all cursor-pointer flex items-center gap-3.5 ${
                   chosen
                     ? 'border-[#008689] bg-teal-50/90 font-bold text-teal-950 shadow-sm ring-1 ring-[#008689]/30'
-                    : 'border-slate-200 bg-slate-50/60 hover:bg-white hover:border-slate-300 hover:shadow-2xs text-slate-800'
+                    : 'border-slate-200 bg-slate-50/60 hover:bg-white hover:border-slate-300 hover:shadow-sm text-slate-800'
                 }`}
               >
                 <span

@@ -199,7 +199,7 @@ export const ForumEditPostModal: React.FC<ForumEditPostModalProps> = ({
   return (
     <div
       data-testid="forum-edit-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-xs animate-fadeIn"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-sm animate-fadeIn"
       onClick={onClose}
     >
       <div
@@ -468,7 +468,7 @@ export const ForumEditPostModal: React.FC<ForumEditPostModalProps> = ({
             data-testid="forum-edit-save-btn"
             onClick={handleSave}
             disabled={isEditUploadingFile}
-            className="px-4 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-semibold rounded-lg shadow-2xs cursor-pointer"
+            className="px-4 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-semibold rounded-lg shadow-sm cursor-pointer"
           >
             {isEditUploadingFile ? 'Đang tải tệp...' : 'Lưu thay đổi'}
           </button>

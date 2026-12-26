@@ -318,7 +318,7 @@ export const QuestionListView: React.FC<QuestionListViewProps> = ({
                               data-testid={`qbank-list-item-detail-expanded-${q.id}-btn`}
                               type="button"
                               onClick={() => onViewDetail(q)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-bold text-[#008689] bg-teal-50 hover:bg-teal-100 border border-teal-200 transition-colors shadow-2xs cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-bold text-[#008689] bg-teal-50 hover:bg-teal-100 border border-teal-200 transition-colors shadow-sm cursor-pointer"
                             >
                               <Eye className="w-3.5 h-3.5" />
                               <span>Xem Chi Tiết &amp; Căn Cứ RAG</span>
@@ -444,7 +444,7 @@ export const QuestionListView: React.FC<QuestionListViewProps> = ({
                         onClick={() => onPageChange(p)}
                         className={`min-w-[32px] py-1.5 px-2 rounded font-semibold text-xs transition-colors cursor-pointer ${
                           currentDisplayPage === p
-                            ? 'bg-[#008689] text-white shadow-xs'
+                            ? 'bg-[#008689] text-white shadow-sm'
                             : 'border border-slate-300 bg-white hover:bg-slate-50 text-slate-700'
                         }`}
                       >

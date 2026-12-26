@@ -357,7 +357,7 @@ export const AttemptReviewGradingPanel: React.FC<AttemptReviewGradingPanelProps>
           </div>
 
           {!isStudent && Object.keys(manualGrades).length > 0 && (
-            <div className="sticky bottom-0 z-10 bg-white/95 backdrop-blur-xs pt-2.5 pb-1 flex justify-end border-t border-slate-200">
+            <div className="sticky bottom-0 z-10 bg-white/95 backdrop-blur-sm pt-2.5 pb-1 flex justify-end border-t border-slate-200">
               <button
                 type="button"
                 data-testid="attempt-review-save-manual-grade-btn"

@@ -523,7 +523,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
           <div className="h-14 px-4 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0 gap-3">
             {/* File info */}
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0 shadow-xs">
+              <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0 shadow-sm">
                 <FileSpreadsheet className="w-4 h-4" />
               </div>
               <div className="min-w-0">
@@ -532,7 +532,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                     {fileName}
                   </span>
                   {fileSize && (
-                    <span className="text-[10px] text-emerald-700 bg-emerald-100/70 border border-emerald-200/60 font-mono px-1.5 py-0.2 rounded font-semibold shrink-0">
+                    <span className="text-[10px] text-emerald-700 bg-emerald-100/70 border border-emerald-200/60 font-mono px-1.5 py-0.5 rounded font-semibold shrink-0">
                       {fileSize}
                     </span>
                   )}
@@ -577,7 +577,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                 data-testid="docpreview-excel-download-btn"
                 type="button"
                 onClick={onDownload}
-                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
                 title="Tải tệp Excel về máy"
               >
                 <Download className="w-3.5 h-3.5" />
@@ -612,7 +612,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                   }}
                   className={`px-3 py-1 text-xs font-semibold rounded-t-md transition-all shrink-0 cursor-pointer border-t-2 ${
                     activeSheetName === sheetName
-                      ? 'bg-white text-emerald-700 border-emerald-600 shadow-xs'
+                      ? 'bg-white text-emerald-700 border-emerald-600 shadow-sm'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200 border-transparent'
                   }`}
                 >
@@ -625,7 +625,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
           {/* Main Grid Body */}
           <div className="flex-1 w-full bg-slate-100 overflow-auto relative">
             {isLoadingExcel ? (
-              <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-white/80 backdrop-blur-xs">
+              <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-white/80 backdrop-blur-sm">
                 <Loader2 className="w-8 h-8 text-emerald-600 animate-spin mb-3" />
                 <h4 className="font-bold text-sm text-slate-800">
                   Đang phân tích bảng tính Excel...
@@ -668,7 +668,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
               <div className="min-w-full inline-block align-top bg-white">
                 <table className="w-full border-collapse text-left text-xs">
                   {/* Sticky Column Letter Header */}
-                  <thead className="sticky top-0 z-20 bg-slate-100 text-slate-600 shadow-xs select-none">
+                  <thead className="sticky top-0 z-20 bg-slate-100 text-slate-600 shadow-sm select-none">
                     <tr>
                       <th className="sticky left-0 z-30 bg-slate-200 text-slate-500 border-b border-r border-slate-300 w-12 px-2 py-1.5 text-center font-mono text-[10px] uppercase font-bold">
                         #
@@ -740,7 +740,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                         data-testid="docpreview-excel-load-more-btn"
                         type="button"
                         onClick={() => setVisibleRowsLimit((prev) => prev + 100)}
-                        className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 font-medium transition-colors cursor-pointer shadow-2xs"
+                        className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 font-medium transition-colors cursor-pointer shadow-sm"
                       >
                         + Xem thêm 100 hàng
                       </button>
@@ -807,7 +807,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                 data-testid="docpreview-pdf-download-btn"
                 type="button"
                 onClick={onDownload}
-                className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
                 title="Tải tệp về máy"
               >
                 <Download className="w-3.5 h-3.5" />
@@ -850,7 +850,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                     data-testid="docpreview-pdf-error-download-btn"
                     type="button"
                     onClick={onDownload}
-                    className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
                   >
                     <Download className="w-4 h-4" />
                     <span>Tải tệp về máy</span>
@@ -929,7 +929,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                 data-testid="docpreview-office-download-btn"
                 type="button"
                 onClick={onDownload}
-                className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
                 title="Tải tệp về máy"
               >
                 <Download className="w-3.5 h-3.5" />
@@ -965,7 +965,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
       data-testid="docpreview-quicklook-modal"
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-[65] flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-xs animate-fade-in select-none"
+      className="fixed inset-0 z-[65] flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-sm animate-fade-in select-none"
       onClick={handleSafeClose}
     >
       <div
@@ -1009,7 +1009,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
           </h3>
           <p className="text-[11px] text-slate-400 font-medium flex items-center justify-center gap-1.5">
             {fileSize && (
-              <span className="font-mono bg-slate-100 text-slate-600 px-1.5 py-0.2 rounded font-semibold text-[10px]">
+              <span className="font-mono bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded font-semibold text-[10px]">
                 {fileSize}
               </span>
             )}
@@ -1042,7 +1042,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
             data-testid="docpreview-quicklook-preview-btn"
             type="button"
             onClick={() => setIsLiveViewerOpen(true)}
-            className="flex-1 py-2.5 px-3 rounded-xl bg-teal-600 hover:bg-teal-700 active:scale-95 text-white font-semibold text-xs flex items-center justify-center gap-1.5 shadow-xs transition-all cursor-pointer"
+            className="flex-1 py-2.5 px-3 rounded-xl bg-teal-600 hover:bg-teal-700 active:scale-95 text-white font-semibold text-xs flex items-center justify-center gap-1.5 shadow-sm transition-all cursor-pointer"
             title="Xem trực tiếp trên trình duyệt"
           >
             <Eye className="w-3.5 h-3.5" />
@@ -1054,7 +1054,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
             data-testid="docpreview-quicklook-download-btn"
             type="button"
             onClick={onDownload}
-            className="flex-1 py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 text-white font-semibold text-xs flex items-center justify-center gap-1.5 shadow-xs transition-all cursor-pointer"
+            className="flex-1 py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 text-white font-semibold text-xs flex items-center justify-center gap-1.5 shadow-sm transition-all cursor-pointer"
             title="Tải tệp về máy"
           >
             <Download className="w-3.5 h-3.5" />
