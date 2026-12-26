@@ -229,11 +229,13 @@ jobs:
         if: steps.check-sonar.outputs.configured == 'true'
         with:
           python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-ci.txt
 
       - name: Run Backend Unit Tests & Coverage (pytest)
         if: steps.check-sonar.outputs.configured == 'true'
         run: |
-          pip install -q pytest pytest-cov sqlalchemy fastapi httpx python-multipart pydantic-settings email-validator PyJWT bcrypt python-dotenv redis defusedxml Pillow python-docx reportlab
+          pip install -q pytest pytest-cov -r requirements-ci.txt
           pytest --cov=shared --cov=services/support-service/src --cov-report=xml:coverage-python.xml tests/backend services/support-service/tests || pytest --cov=shared --cov-report=xml:coverage-python.xml tests/backend
 
       - name: SonarQube Cloud Scan
