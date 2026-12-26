@@ -90,7 +90,7 @@ class TestDotC6QuantaLiveFixes(unittest.TestCase):
             "email": "gv@uth.edu.vn",
             "role": "lecturer",
             "exp": int(time.time()) + 3600,
-        })
+        }, secret=student_auth.SECRET_KEY)
         with patch.dict(os.environ, {"INTERNAL_GATEWAY_SECRET": ""}):
             actor = student_auth.require_actor(
                 credentials=None,

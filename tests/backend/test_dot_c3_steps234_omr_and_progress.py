@@ -218,15 +218,12 @@ class TestDotC3OmrQtiAndShuffler(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.pkg = "c3_exam_exp"
+        cls.addClassCleanup(_cleanup_pkg, cls.pkg)
         cls.omr = _load_pkg(cls.pkg, SERVICES_DIR / "exam-service", "exporters.omr_sheet_builder")
         cls.pdf_exp = importlib.import_module(f"{cls.pkg}.exporters.pdf_exporter").PDFExamExporter
         cls.word_exp = importlib.import_module(f"{cls.pkg}.exporters.word_exporter").WordExamExporter
         cls.qti_exp = importlib.import_module(f"{cls.pkg}.exporters.qti_exporter").QTIExporter
         cls.shuffler = importlib.import_module(f"{cls.pkg}.shuffler").ExamShuffler
-
-    @classmethod
-    def tearDownClass(cls):
-        _cleanup_pkg(cls.pkg)
 
     def test_04_omr_pdf_2025_multipart_valid_pdf(self):
         pdf_bytes = self.omr.build_omr_pdf_bytes(
@@ -453,6 +450,7 @@ class TestDotC3ExamServiceEndpointsAndSecurity(unittest.TestCase):
             clear=False,
         )
         cls.env_patch.start()
+        cls.addClassCleanup(cls.env_patch.stop)
         cls.pkg = "c3_exam_api"
         cls.main_mod = _load_pkg(cls.pkg, SERVICES_DIR / "exam-service", "main")
         cls.db_mod = importlib.import_module(f"{cls.pkg}.database")
@@ -463,7 +461,6 @@ class TestDotC3ExamServiceEndpointsAndSecurity(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         _cleanup_pkg(cls.pkg)
-        cls.env_patch.stop()
         import shutil
         shutil.rmtree(cls.tmpdir, ignore_errors=True)
 
@@ -553,6 +550,7 @@ class TestDotC3AiServiceStep2(unittest.TestCase):
             clear=False,
         )
         cls.env_patch.start()
+        cls.addClassCleanup(cls.env_patch.stop)
         cls.pkg = "c3_ai_svc"
         cls.models_mod = _load_pkg(cls.pkg, AI_SERVICE_DIR, "models")
         cls.gen_mod = importlib.import_module(f"{cls.pkg}.generator")
@@ -564,7 +562,6 @@ class TestDotC3AiServiceStep2(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         _cleanup_pkg(cls.pkg)
-        cls.env_patch.stop()
         import shutil
         shutil.rmtree(cls.tmpdir, ignore_errors=True)
 
