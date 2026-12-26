@@ -186,6 +186,7 @@ class ApiClient {
   private refreshPromise: Promise<string | null> | null = null;
   private onAuthExpiredListeners: Array<() => void> = [];
   private lastRevokeTime = 0;
+  private lastRefreshSuccessAt = 0;
   private pendingRequests = 0;
   private activeEndpoints: Set<string> = new Set();
 
@@ -389,6 +390,7 @@ class ApiClient {
                 localStorage.setItem('quizgen_user', merged);
               }
             }
+            this.lastRefreshSuccessAt = Date.now();
             return data.access_token;
           }
         }
@@ -455,6 +457,7 @@ class ApiClient {
     if (token && !headers.has('Authorization') && !isAuthEndpoint) {
       headers.set('Authorization', `Bearer ${token}`);
     }
+    const sentAuthHeader = headers.get('Authorization') || '';
 
     try {
       const userStr = sessionStorage.getItem('quizgen_user') || localStorage.getItem('quizgen_user');
@@ -556,6 +559,16 @@ class ApiClient {
           return res;
         }
       } catch {}
+
+      if (Date.now() - this.lastRefreshSuccessAt < 5000) {
+        const latestAccess = this.getAccessToken();
+        if (latestAccess && `Bearer ${latestAccess}` !== sentAuthHeader) {
+          const retryHeaders = new Headers(init?.headers || {});
+          retryHeaders.set('Authorization', `Bearer ${latestAccess}`);
+          return await fetch(safeFetchInput, { ...init, headers: retryHeaders });
+        }
+        return res;
+      }
 
       const newToken = await this.refreshAccessToken();
       if (newToken) {

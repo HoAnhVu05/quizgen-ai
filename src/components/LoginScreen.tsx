@@ -551,6 +551,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
     } else {
       localStorage.removeItem('quizgen_token');
       localStorage.removeItem('quizgen_auth_token');
+      localStorage.removeItem('quizgen_refresh_token');
       localStorage.removeItem('quizgen_user');
       localStorage.removeItem('quizgen_remember_me');
       localStorage.removeItem('quizgen_last_active');
@@ -1692,9 +1693,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
       }
       const realAccess = pendingAdminTokens?.accessToken || `mock-jwt-access-admin-${Date.now()}`;
       const realRefresh = pendingAdminTokens?.refreshToken || (isMockAuthAllowedClient() ? `mock-jwt-refresh-admin-${Date.now()}` : '');
-      apiClient.setTokens(realAccess, realRefresh || null);
-      localStorage.setItem('quizgen_token', realAccess);
-      localStorage.setItem('quizgen_auth_token', realAccess);
+      apiClient.setTokens(realAccess, realRefresh || null, rememberMe);
+      if (rememberMe) {
+        localStorage.setItem('quizgen_token', realAccess);
+        localStorage.setItem('quizgen_auth_token', realAccess);
+      }
 
       const verifiedAdmin: UserProfile = {
         ...pendingAdminUser,

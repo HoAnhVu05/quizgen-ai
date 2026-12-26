@@ -349,6 +349,7 @@ def create_access_token(
         "full_name": display_name,
         "token_type": "access",
         "sid": session_id or uuid.uuid4().hex[:16],
+        "jti": uuid.uuid4().hex,
         "iat": now_ts,
         "exp": expire
     }
@@ -377,6 +378,7 @@ def create_refresh_token(
         "role": user.role,
         "token_type": "refresh",
         "sid": session_id or uuid.uuid4().hex[:16],
+        "jti": uuid.uuid4().hex,
         "iat": now_ts,
         "exp": expire
     }
