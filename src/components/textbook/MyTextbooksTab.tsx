@@ -381,7 +381,7 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
       )}
 
       {/* Table of My Textbooks */}
-      <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-2xs">
+      <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
         <div className="p-4 px-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
@@ -584,7 +584,7 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                             data-testid={`textbook-my-resolve-similar-btn-${simDocId}`}
                             data-doc-id={simDocId}
                             onClick={() => onOpenSimilarConfirm(simDocId, simName, simMeta, book)}
-                            className="px-2.5 py-1 text-[11px] font-bold bg-amber-500 hover:bg-amber-600 text-white rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1 shadow-xs"
+                            className="px-2.5 py-1 text-[11px] font-bold bg-amber-500 hover:bg-amber-600 text-white rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1 shadow-sm"
                             title="Xác nhận trùng lặp nội dung / ghép Đời sách"
                           >
                             <GitBranch className="w-3.5 h-3.5" />

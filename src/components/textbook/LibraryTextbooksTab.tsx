@@ -86,7 +86,7 @@ export const LibraryTextbooksTab: React.FC<LibraryTextbooksTabProps> = ({
       {/* Banner Thư Viện Giáo Trình */}
       <div className="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 rounded-3xl p-6 text-white shadow-md relative overflow-hidden">
         <div className="relative z-10 space-y-2 max-w-3xl">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-white/20 text-blue-200 border border-white/30 shadow-xs">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-white/20 text-blue-200 border border-white/30 shadow-sm">
             <BookOpen className="w-3.5 h-3.5 text-blue-300" />
             Kho Học Liệu &amp; Tri Thức Số
           </span>
@@ -100,7 +100,7 @@ export const LibraryTextbooksTab: React.FC<LibraryTextbooksTabProps> = ({
       </div>
 
       {/* Search & AI Classification Filter Bar */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs space-y-3">
+      <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-sm space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="relative flex-1">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
@@ -190,7 +190,7 @@ export const LibraryTextbooksTab: React.FC<LibraryTextbooksTabProps> = ({
               data-doc-id={book.id}
               data-testid={`textbook-library-card-${book.id}`}
               title={book.name}
-              className="bg-white rounded-2xl p-5 border border-slate-200 hover:border-blue-300 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between space-y-4"
+              className="bg-white rounded-2xl p-5 border border-slate-200 hover:border-blue-300 shadow-sm hover:shadow-md transition-all flex flex-col justify-between space-y-4"
             >
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-2">
@@ -318,7 +318,7 @@ export const LibraryTextbooksTab: React.FC<LibraryTextbooksTabProps> = ({
                   data-testid={`textbook-library-use-btn-${book.id}`}
                   data-doc-id={book.id}
                   onClick={() => handleUseBook(book)}
-                  className="ml-auto px-3 py-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-[11px] font-bold shadow-xs transition-all cursor-pointer inline-flex items-center justify-center gap-1 whitespace-nowrap"
+                  className="ml-auto px-3 py-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-[11px] font-bold shadow-sm transition-all cursor-pointer inline-flex items-center justify-center gap-1 whitespace-nowrap"
                   title="Dùng giáo trình này để sinh đề thi AI"
                 >
                   <Zap className="w-3.5 h-3.5 text-amber-200 fill-amber-200 shrink-0" />

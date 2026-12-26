@@ -309,7 +309,7 @@ export const StudyHistoryModal: React.FC<StudyHistoryModalProps> = ({
                 data-testid="study-history-add-exam-btn"
                 onClick={() => setIsQuickAssignOpen(true)}
                 title="Tạo hoặc sinh đề AI mới ngay trong kênh chat"
-                className="w-8 h-8 rounded-lg bg-[#008689] hover:bg-[#007375] text-white inline-flex items-center justify-center cursor-pointer shadow-2xs transition-colors"
+                className="w-8 h-8 rounded-lg bg-[#008689] hover:bg-[#007375] text-white inline-flex items-center justify-center cursor-pointer shadow-sm transition-colors"
               >
                 <Plus className="w-4 h-4" />
               </button>
@@ -660,7 +660,7 @@ export const StudyHistoryModal: React.FC<StudyHistoryModalProps> = ({
                 </div>
               </div>
 
-              <div className="border border-slate-200 rounded-xl overflow-hidden">
+              <div className="border border-slate-200 rounded-xl overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase text-slate-500">

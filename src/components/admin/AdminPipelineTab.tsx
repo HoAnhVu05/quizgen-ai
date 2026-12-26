@@ -97,7 +97,7 @@ export const AdminPipelineTab: React.FC<AdminPipelineTabProps> = ({
                     type="button"
                     data-testid="admin-pipeline-open-library-btn"
                     onClick={onOpenLibrary}
-                    className="px-3.5 py-2.5 bg-white/15 hover:bg-white/25 text-white rounded-xl text-xs font-bold border border-white/25 backdrop-blur-md transition-all flex items-center gap-1.5 cursor-pointer shadow-xs"
+                    className="px-3.5 py-2.5 bg-white/15 hover:bg-white/25 text-white rounded-xl text-xs font-bold border border-white/25 backdrop-blur-md transition-all flex items-center gap-1.5 cursor-pointer shadow-sm"
                   >
                     <FileText className="w-3.5 h-3.5" />
                     <span>Kho Giáo trình &amp; RAG</span>
@@ -108,7 +108,7 @@ export const AdminPipelineTab: React.FC<AdminPipelineTabProps> = ({
                   data-testid="admin-pipeline-refresh-btn"
                   onClick={() => void fetchLivePipelines(false)}
                   disabled={isLoadingPipelines}
-                  className="px-4 py-2.5 bg-white/10 hover:bg-white/20 active:bg-white/30 text-white rounded-xl text-xs font-bold border border-white/20 backdrop-blur-md transition-all flex items-center gap-2 cursor-pointer shadow-xs"
+                  className="px-4 py-2.5 bg-white/10 hover:bg-white/20 active:bg-white/30 text-white rounded-xl text-xs font-bold border border-white/20 backdrop-blur-md transition-all flex items-center gap-2 cursor-pointer shadow-sm"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isLoadingPipelines ? 'animate-spin' : ''}`} />
                   <span>Làm mới tức thì</span>
@@ -122,7 +122,7 @@ export const AdminPipelineTab: React.FC<AdminPipelineTabProps> = ({
 
             {/* Performance Velocity KPI Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs hover:shadow-md transition-shadow">
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-sm hover:shadow-md transition-shadow">
                 <div className="flex items-center justify-between mb-3">
                   <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Tác Vụ Đang Xử Lý</span>
                   <div className="w-8 h-8 rounded-xl bg-cyan-50 text-cyan-600 flex items-center justify-center">
@@ -138,7 +138,7 @@ export const AdminPipelineTab: React.FC<AdminPipelineTabProps> = ({
                 </div>
               </div>
 
-              <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs hover:shadow-md transition-shadow">
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-sm hover:shadow-md transition-shadow">
                 <div className="flex items-center justify-between mb-3">
                   <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Tốc Độ Bóc Tách TB</span>
                   <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
@@ -153,7 +153,7 @@ export const AdminPipelineTab: React.FC<AdminPipelineTabProps> = ({
                 </div>
               </div>
 
-              <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs hover:shadow-md transition-shadow">
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-sm hover:shadow-md transition-shadow">
                 <div className="flex items-center justify-between mb-3">
                   <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Tốc Độ Nhúng Vector</span>
                   <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
@@ -168,7 +168,7 @@ export const AdminPipelineTab: React.FC<AdminPipelineTabProps> = ({
                 </div>
               </div>
 
-              <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs hover:shadow-md transition-shadow">
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-sm hover:shadow-md transition-shadow">
                 <div className="flex items-center justify-between mb-3">
                   <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Cảnh Báo & Sự Cố</span>
                   <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
@@ -185,7 +185,7 @@ export const AdminPipelineTab: React.FC<AdminPipelineTabProps> = ({
             </div>
 
             {/* Controls & Filter Bar */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div className="relative flex-1 max-w-md">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5 pointer-events-none" />
                 <input
@@ -237,7 +237,7 @@ export const AdminPipelineTab: React.FC<AdminPipelineTabProps> = ({
             </div>
 
             {/* Task Matrix Table */}
-            <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+            <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
               <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   <h3 className="font-bold text-slate-900 text-sm">
@@ -282,7 +282,7 @@ export const AdminPipelineTab: React.FC<AdminPipelineTabProps> = ({
                             {/* User Column */}
                             <td className="py-3.5 px-5">
                               <div className="flex items-center gap-3">
-                                <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-teal-500 to-cyan-500 text-white font-bold flex items-center justify-center text-xs shrink-0 shadow-2xs">
+                                <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-teal-500 to-cyan-500 text-white font-bold flex items-center justify-center text-xs shrink-0 shadow-sm">
                                   {t.userName.charAt(0)}
                                 </div>
                                 <div className="min-w-0">
@@ -444,7 +444,7 @@ export const AdminPipelineTab: React.FC<AdminPipelineTabProps> = ({
 
             {/* Diagnostic Log Modal */}
             {selectedTaskForLog && (
-              <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+              <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
                 <div className="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[85vh] overflow-y-auto">
                   <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                     <div className="flex items-center gap-2">

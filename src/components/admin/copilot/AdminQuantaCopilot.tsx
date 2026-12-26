@@ -225,7 +225,7 @@ export const AdminQuantaCopilot: React.FC<AdminQuantaCopilotProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <h3 className="text-xs font-extrabold tracking-tight truncate">Quanta</h3>
-                <span className="inline-flex items-center px-1.5 py-0.2 text-[9px] font-bold rounded-full bg-emerald-400/20 text-emerald-200 border border-emerald-400/30">
+                <span className="inline-flex items-center px-1.5 py-0.5 text-[9px] font-bold rounded-full bg-emerald-400/20 text-emerald-200 border border-emerald-400/30">
                   Admin AI
                 </span>
               </div>

@@ -146,7 +146,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
                 value={universityName}
                 onChange={(e) => onUniversityNameChange(e.target.value)}
                 placeholder="VD: TRƯỜNG ĐH GIAO THÔNG VẬN TẢI TP.HCM"
-                className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#008689] focus:ring-1 focus:ring-[#008689] bg-white transition-all shadow-2xs"
+                className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#008689] focus:ring-1 focus:ring-[#008689] bg-white transition-all shadow-sm"
               />
             </div>
 
@@ -162,7 +162,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
                 value={facultyName}
                 onChange={(e) => onFacultyNameChange(e.target.value)}
                 placeholder="VD: KHOA CÔNG NGHỆ THÔNG TIN"
-                className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#008689] focus:ring-1 focus:ring-[#008689] bg-white transition-all shadow-2xs"
+                className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#008689] focus:ring-1 focus:ring-[#008689] bg-white transition-all shadow-sm"
               />
             </div>
 
@@ -187,7 +187,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
                   value={subjectName}
                   onChange={(e) => onSubjectNameChange(e.target.value)}
                   placeholder="VD: Kinh tế vi mô"
-                  className="w-full h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#008689] focus:ring-1 focus:ring-[#008689] bg-white transition-all shadow-2xs"
+                  className="w-full h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#008689] focus:ring-1 focus:ring-[#008689] bg-white transition-all shadow-sm"
                 />
                 <datalist id="exam-subject-datalist">
                   {subjects.map((s) => (
@@ -211,7 +211,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
                 value={examTitle}
                 onChange={(e) => onExamTitleChange(e.target.value)}
                 placeholder="VD: ĐỀ THI KẾT THÚC HỌC PHẦN"
-                className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#008689] focus:ring-1 focus:ring-[#008689] bg-white transition-all shadow-2xs"
+                className="h-8 px-2.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#008689] focus:ring-1 focus:ring-[#008689] bg-white transition-all shadow-sm"
               />
             </div>
 
@@ -220,7 +220,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
               <label className="text-[10px] font-bold text-slate-700 truncate">
                 Thời lượng (phút):
               </label>
-              <div className="flex items-center rounded-xl border border-slate-200 bg-slate-50 overflow-hidden focus-within:border-[#008689] focus-within:bg-white shadow-2xs h-8 min-w-0">
+              <div className="flex items-center rounded-xl border border-slate-200 bg-slate-50 overflow-hidden focus-within:border-[#008689] focus-within:bg-white shadow-sm h-8 min-w-0">
                 <input
                   data-testid="qbank-header-duration-input"
                   type="number"
@@ -282,7 +282,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
                     const n = Number(e.target.value);
                     if (Number.isFinite(n) && n > 0) onExamCodeCountChange(n);
                   }}
-                  className="flex-1 min-w-0 h-8 px-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 bg-white focus:outline-none focus:border-[#008689] shadow-2xs cursor-pointer"
+                  className="flex-1 min-w-0 h-8 px-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 bg-white focus:outline-none focus:border-[#008689] shadow-sm cursor-pointer"
                 >
                   <option value={1}>1 mã</option>
                   <option value={2}>2 mã</option>
@@ -298,7 +298,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
                   type="button"
                   onClick={onReshuffleCodes}
                   title={`Xáo trộn lại câu hỏi và các phương án A-B-C-D cho ${availableCodes.length} mã đề`}
-                  className="h-8 inline-flex items-center gap-1 px-2.5 rounded-lg bg-[#e6f4f4] hover:bg-[#d5ecec] border border-[#008689]/25 text-[#008689] font-bold text-[11px] transition-colors shrink-0 shadow-2xs cursor-pointer whitespace-nowrap"
+                  className="h-8 inline-flex items-center gap-1 px-2.5 rounded-lg bg-[#e6f4f4] hover:bg-[#d5ecec] border border-[#008689]/25 text-[#008689] font-bold text-[11px] transition-colors shrink-0 shadow-sm cursor-pointer whitespace-nowrap"
                 >
                   <Shuffle className="w-3 h-3" />
                   <span>Trộn mã</span>
@@ -315,7 +315,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
             {availableCodes.map((code, idx) => (
               <div
                 key={`code-chip-${idx}`}
-                className="inline-flex items-center rounded-md bg-white border border-slate-200 focus-within:border-[#008689] shadow-2xs overflow-hidden"
+                className="inline-flex items-center rounded-md bg-white border border-slate-200 focus-within:border-[#008689] shadow-sm overflow-hidden"
               >
                 <input
                   data-testid={`qbank-header-code-input-${idx}`}
@@ -367,7 +367,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
               data-testid="qbank-header-saved-exams-btn"
               type="button"
               onClick={onOpenExamHistory}
-              className="h-7 inline-flex items-center justify-center gap-1.5 px-2.5 rounded-md text-[10.5px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 transition-colors shadow-2xs whitespace-nowrap cursor-pointer"
+              className="h-7 inline-flex items-center justify-center gap-1.5 px-2.5 rounded-md text-[10.5px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 transition-colors shadow-sm whitespace-nowrap cursor-pointer"
               title="Xem và chọn các đề thi đã lưu / đã sinh trước đó để in"
             >
               <FolderOpen className="w-3.5 h-3.5 text-slate-600" />
@@ -381,7 +381,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
                   onClick={onSaveExam}
                   disabled={isSavingExam || targetQuestionsCount === 0}
                   title={targetQuestionsCount === 0 ? 'Chưa có câu hỏi để lưu đề' : 'Lưu đề thi hiện tại vào Kho Đề trên máy chủ'}
-                  className="h-7 flex-1 px-2.5 rounded-md text-[10.5px] font-bold bg-sky-600 hover:bg-sky-700 text-white transition-colors shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
+                  className="h-7 flex-1 px-2.5 rounded-md text-[10.5px] font-bold bg-sky-600 hover:bg-sky-700 text-white transition-colors shadow-sm disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
                 >
                   {isSavingExam ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
                   <span>Lưu Đề</span>
@@ -394,7 +394,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
                   onClick={onAssignToGroup}
                   disabled={isSavingExam || targetQuestionsCount === 0}
                   title={targetQuestionsCount === 0 ? 'Chưa có câu hỏi để giao lớp' : 'Lưu đề và giao bài thi tới Lớp Học Tập Q-Group'}
-                  className="h-7 flex-1 px-2.5 rounded-md text-[10.5px] font-bold bg-indigo-600 hover:bg-indigo-700 text-white transition-colors shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
+                  className="h-7 flex-1 px-2.5 rounded-md text-[10.5px] font-bold bg-indigo-600 hover:bg-indigo-700 text-white transition-colors shadow-sm disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
                 >
                   <Send className="w-3 h-3" />
                   <span>Giao Lớp</span>
@@ -412,7 +412,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
               onClick={() => onExport('docx')}
               disabled={isExporting !== null || targetQuestionsCount === 0}
               title={targetQuestionsCount === 0 ? 'Chưa có câu hỏi để xuất đề thi' : 'Tải đề thi định dạng Microsoft Word (.docx)'}
-              className="h-7 px-2.5 rounded-md text-[10.5px] font-bold bg-[#008689] hover:bg-[#007073] text-white transition-colors shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
+              className="h-7 px-2.5 rounded-md text-[10.5px] font-bold bg-[#008689] hover:bg-[#007073] text-white transition-colors shadow-sm disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
             >
               {isExporting === 'docx' ? (
                 <Loader2 className="w-3 h-3 animate-spin" />
@@ -428,7 +428,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
               onClick={() => onExport('pdf')}
               disabled={isExporting !== null || targetQuestionsCount === 0}
               title={targetQuestionsCount === 0 ? 'Chưa có câu hỏi để xuất đề thi' : 'Tải đề thi PDF in ấn chuẩn A4 kèm phiếu tô OMR'}
-              className="h-7 px-2.5 rounded-md text-[10.5px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
+              className="h-7 px-2.5 rounded-md text-[10.5px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors shadow-sm disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
             >
               {isExporting === 'pdf' ? (
                 <Loader2 className="w-3 h-3 animate-spin" />
@@ -445,7 +445,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
                 onClick={onExportOmr}
                 disabled={isExporting !== null || targetQuestionsCount === 0}
                 title={targetQuestionsCount === 0 ? 'Chưa có câu hỏi để xuất phiếu OMR' : 'Tải riêng phiếu tô trả lời trắc nghiệm OMR chuẩn A4 (.pdf)'}
-                className="h-7 px-2.5 rounded-md text-[10.5px] font-bold bg-teal-700 hover:bg-teal-800 text-white transition-colors shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
+                className="h-7 px-2.5 rounded-md text-[10.5px] font-bold bg-teal-700 hover:bg-teal-800 text-white transition-colors shadow-sm disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
               >
                 {isExporting === 'omr' ? (
                   <Loader2 className="w-3 h-3 animate-spin" />
@@ -463,7 +463,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
               onClick={onDownloadAnswerKey}
               disabled={targetQuestionsCount === 0}
               title={targetQuestionsCount === 0 ? 'Chưa có câu hỏi để tải đáp án' : 'Tải bảng đáp án chấm thi tổng hợp cho tất cả mã đề'}
-              className="h-7 px-2.5 rounded-md text-[10.5px] font-bold bg-amber-500 hover:bg-amber-600 text-white transition-colors shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
+              className="h-7 px-2.5 rounded-md text-[10.5px] font-bold bg-amber-500 hover:bg-amber-600 text-white transition-colors shadow-sm disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
             >
               <KeyRound className="w-3 h-3 text-white" />
               <span>Tải Bảng Đáp Án</span>
@@ -475,7 +475,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
               onClick={() => onExport('qti')}
               disabled={isExporting !== null || targetQuestionsCount === 0}
               title={targetQuestionsCount === 0 ? 'Chưa có câu hỏi để xuất gói LMS' : 'Xuất gói câu hỏi Canvas / Moodle LMS QTI 2.1 (.zip)'}
-              className="h-7 px-2.5 rounded-md text-[10.5px] font-bold bg-purple-600 hover:bg-purple-700 text-white transition-colors shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
+              className="h-7 px-2.5 rounded-md text-[10.5px] font-bold bg-purple-600 hover:bg-purple-700 text-white transition-colors shadow-sm disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
             >
               {isExporting === 'qti' ? (
                 <Loader2 className="w-3 h-3 animate-spin" />
@@ -518,7 +518,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
                 onClick={() => onViewModeChange(tab.id as typeof viewMode)}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   isAct
-                    ? 'bg-white text-[#008689] shadow-xs'
+                    ? 'bg-white text-[#008689] shadow-sm'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >

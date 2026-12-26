@@ -364,7 +364,7 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
             <span className="text-xs font-bold tracking-wider text-slate-100 hidden sm:inline uppercase">
               Academic Studio
             </span>
-            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-800 text-slate-400 border border-slate-700">
+            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">
               PRO
             </span>
           </div>
@@ -600,7 +600,7 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
             data-testid="diagram-paste-clipboard-btn"
             type="button"
             onClick={handlePasteFromClipboardButton}
-            className="px-3 py-1.5 rounded bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold shadow-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="px-3 py-1.5 rounded bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold shadow-sm flex items-center gap-1.5 transition-colors cursor-pointer"
             title="Dán nhanh ảnh vừa chụp từ bộ nhớ tạm"
           >
             <Camera className="w-3.5 h-3.5" />
@@ -622,7 +622,7 @@ export const DiagramStudioModal: React.FC<DiagramStudioModalProps> = ({
               type="button"
               onClick={handleApplyCurrentTab}
               disabled={isProcessing}
-              className="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-xs flex items-center gap-1.5 transition-colors disabled:opacity-50"
+              className="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-sm flex items-center gap-1.5 transition-colors disabled:opacity-50"
             >
               {isProcessing ? (
                 <>

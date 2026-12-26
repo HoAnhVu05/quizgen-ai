@@ -124,7 +124,7 @@ export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
             data-testid="copilot-load-older-btn"
             disabled={isLoadingOlder || isLoading}
             onClick={onLoadOlderHistory}
-            className="px-3 py-1 rounded-full bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 text-[11px] font-medium shadow-2xs transition-colors disabled:opacity-50 cursor-pointer"
+            className="px-3 py-1 rounded-full bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 text-[11px] font-medium shadow-sm transition-colors disabled:opacity-50 cursor-pointer"
           >
             {isLoadingOlder ? 'Đang tải tin cũ hơn...' : 'Tải tin nhắn cũ hơn'}
           </button>
@@ -168,7 +168,7 @@ export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
                             src={resolveAttachmentSrc(att.url, att.data)}
                             alt={att.name}
                             onLoad={onMediaLoad}
-                            className="max-h-48 min-h-[48px] rounded-xl border border-slate-200/80 object-cover shadow-2xs"
+                            className="max-h-48 min-h-[48px] rounded-xl border border-slate-200/80 object-cover shadow-sm"
                           />
                         ))}
                       </div>
@@ -178,7 +178,7 @@ export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
                         {docAtts.map((att, aIdx) => (
                           <span
                             key={att.id || aIdx}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 text-[11px] font-medium shadow-2xs"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 text-[11px] font-medium shadow-sm"
                           >
                             <FileText className="w-3.5 h-3.5 text-[#008689] shrink-0" />
                             <span className="truncate max-w-[180px]">{att.name}</span>
@@ -311,7 +311,7 @@ export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
                       data-testid={`copilot-suggestion-btn-${m.id}-${idx}`}
                       disabled={isLoading}
                       onClick={() => onSelectSuggestion(action)}
-                      className="px-2.5 py-1 rounded-full text-[11px] font-medium bg-white hover:bg-[#e0f7fa] text-slate-700 hover:text-[#008689] border border-slate-200 hover:border-[#008689]/40 shadow-2xs transition-all active:scale-95 text-left"
+                      className="px-2.5 py-1 rounded-full text-[11px] font-medium bg-white hover:bg-[#e0f7fa] text-slate-700 hover:text-[#008689] border border-slate-200 hover:border-[#008689]/40 shadow-sm transition-all active:scale-95 text-left"
                     >
                       {action}
                     </button>

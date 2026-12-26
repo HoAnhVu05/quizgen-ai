@@ -101,7 +101,7 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = ({
         email={msg.senderEmail || (isMe ? myEmail : activeInfo?.partnerEmail)}
         size="sm"
         rounded="rounded-md"
-        className="mt-0.5 cursor-pointer hover:opacity-90 transition-opacity shadow-2xs"
+        className="mt-0.5 cursor-pointer hover:opacity-90 transition-opacity shadow-sm"
         title={isMe ? 'Xem hồ sơ của bạn' : `Xem trang cá nhân của ${msg.senderName}`}
         onClick={() => {
           const targetEmail = msg.senderEmail || (isMe ? myEmail : activeInfo?.partnerEmail);
@@ -124,7 +124,7 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = ({
             {msg.senderName || msg.senderEmail}
           </span>
           {msg.senderTitle && (
-            <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+            <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
               {msg.senderTitle}
             </span>
           )}
@@ -139,7 +139,7 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = ({
               <span className="text-[10px] text-slate-400 font-normal italic">(đã chỉnh sửa)</span>
             )}
             {msg.isPinned && (
-              <span className="inline-flex items-center gap-0.5 text-[9px] text-amber-600 font-bold bg-amber-50 px-1 py-0.2 rounded border border-amber-200">
+              <span className="inline-flex items-center gap-0.5 text-[9px] text-amber-600 font-bold bg-amber-50 px-1 py-0.5 rounded border border-amber-200">
                 <Pin className="w-2.5 h-2.5" /> Ghim
               </span>
             )}
@@ -150,7 +150,7 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = ({
         {msg.replyTo && !msg.isRecalled && (
           <div
             onClick={() => handleJumpToMessage(msg.replyTo?.id)}
-            className="flex items-center gap-1.5 text-[11px] text-slate-500 my-1 pl-2.5 pr-2 py-1 border-l-2 border-teal-500 bg-teal-50/50 hover:bg-teal-100/70 rounded-r cursor-pointer max-w-fit transition-all duration-150 group/quote shadow-2xs hover:shadow-xs"
+            className="flex items-center gap-1.5 text-[11px] text-slate-500 my-1 pl-2.5 pr-2 py-1 border-l-2 border-teal-500 bg-teal-50/50 hover:bg-teal-100/70 rounded-r cursor-pointer max-w-fit transition-all duration-150 group/quote shadow-sm hover:shadow-sm"
             title="Bấm để xem lại câu hỏi / tin nhắn gốc"
           >
             <Reply className="w-3 h-3 text-teal-600 shrink-0 group-hover/quote:scale-110 transition-transform" />
@@ -192,7 +192,7 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = ({
                   setEditingMessageId(null);
                 }
               }}
-              className="w-full p-2.5 rounded-lg border border-teal-500 bg-white text-xs text-slate-800 outline-none focus:ring-1 focus:ring-teal-500 shadow-2xs leading-relaxed"
+              className="w-full p-2.5 rounded-lg border border-teal-500 bg-white text-xs text-slate-800 outline-none focus:ring-1 focus:ring-teal-500 shadow-sm leading-relaxed"
               rows={2}
               autoFocus
             />

@@ -570,7 +570,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                   type="button"
                   onClick={() => onExportPartScopeChange('all')}
                   className={`px-2 py-1 rounded-md font-bold transition-all cursor-pointer ${
-                    exportPartScope === 'all' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                    exportPartScope === 'all' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   Chung 1 tờ ({activeVariantQuestions.length})
@@ -582,7 +582,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                     onClick={() => onExportPartScopeChange('separate_sheets')}
                     className={`px-2 py-1 rounded-md font-bold transition-all cursor-pointer ${
                       exportPartScope === 'separate_sheets'
-                        ? 'bg-teal-600 text-white shadow-2xs'
+                        ? 'bg-teal-600 text-white shadow-sm'
                         : 'text-[#006d70] hover:bg-teal-50'
                     }`}
                     title="Hiển thị & xuất cả 2 phần nhưng ngắt sang tờ riêng có khung đề mới cho Phần II Tự luận"
@@ -596,7 +596,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                     type="button"
                     onClick={() => onExportPartScopeChange('omr')}
                     className={`px-2 py-1 rounded-md font-bold transition-all cursor-pointer ${
-                      exportPartScope === 'omr' ? 'bg-white text-blue-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                      exportPartScope === 'omr' ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
                     Chỉ Phần I: OMR ({omrCountPreview})
@@ -608,7 +608,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                     type="button"
                     onClick={() => onExportPartScopeChange('written')}
                     className={`px-2 py-1 rounded-md font-bold transition-all cursor-pointer ${
-                      exportPartScope === 'written' ? 'bg-white text-amber-800 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                      exportPartScope === 'written' ? 'bg-white text-amber-800 shadow-sm' : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
                     Chỉ Phần II: Tự luận/Giấy ({writtenCountPreview})
@@ -1337,7 +1337,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                       }}
                                       className={`px-2.5 py-1 rounded text-xs font-bold transition-all cursor-pointer ${
                                         stmt.isCorrect
-                                          ? 'bg-emerald-600 text-white shadow-2xs'
+                                          ? 'bg-emerald-600 text-white shadow-sm'
                                           : 'bg-slate-100 text-slate-400 hover:bg-slate-200'
                                       }`}
                                     >
@@ -1353,7 +1353,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                       }}
                                       className={`px-2.5 py-1 rounded text-xs font-bold transition-all cursor-pointer ${
                                         !stmt.isCorrect
-                                          ? 'bg-rose-600 text-white shadow-2xs'
+                                          ? 'bg-rose-600 text-white shadow-sm'
                                           : 'bg-slate-100 text-slate-400 hover:bg-slate-200'
                                       }`}
                                     >
@@ -1731,7 +1731,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                 data-testid={`qbank-preview-edit-save-${q.id}-btn`}
                                 type="button"
                                 onClick={() => handleSaveEdit(q)}
-                                className="px-4 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs"
+                                className="px-4 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-sm"
                               >
                                 <Check className="w-4 h-4" /> Lưu thay đổi
                               </button>
@@ -1875,7 +1875,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                                       <div className="flex items-center gap-2 shrink-0 text-[11px] font-semibold text-slate-700">
                                         <span>{isEn ? '[ ] True' : '[ ] Đúng'}</span>
                                         <span>{isEn ? '[ ] False' : '[ ] Sai'}</span>
-                                        <span className="text-[10px] font-bold px-1 py-0.2 rounded bg-emerald-50 text-emerald-700 no-print">
+                                        <span className="text-[10px] font-bold px-1 py-0.5 rounded bg-emerald-50 text-emerald-700 no-print">
                                           ({stmt.isCorrect ? (isEn ? 'T' : 'Đ') : (isEn ? 'F' : 'S')})
                                         </span>
                                       </div>

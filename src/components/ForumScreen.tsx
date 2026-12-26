@@ -803,7 +803,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
       className="flex-1 flex flex-col h-full overflow-hidden bg-[#f8fafc] text-slate-800"
     >
       {/* ─── 1. TOP EXECUTIVE HEADER ─────────── */}
-      <header className="bg-white border-b border-slate-200 px-3 sm:px-6 py-2 sm:py-2.5 shrink-0 shadow-2xs">
+      <header className="bg-white border-b border-slate-200 px-3 sm:px-6 py-2 sm:py-2.5 shrink-0 shadow-sm">
         <div className="flex items-center justify-between gap-2 sm:gap-3 max-w-5xl mx-auto w-full">
           <div className="shrink-0">
             <div className="hidden sm:flex items-center gap-2">
@@ -844,7 +844,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
               data-action="create-post"
               data-testid="create-post-btn"
               onClick={() => setIsComposerOpen(true)}
-              className="px-2.5 sm:px-3 py-1 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shrink-0"
+              className="px-2.5 sm:px-3 py-1 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg shadow-sm transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shrink-0"
               title="Tạo chủ đề thảo luận mới"
             >
               <Plus className="w-3.5 h-3.5" />
@@ -922,7 +922,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
             onClick={() => setFilterWithFileOnly(!filterWithFileOnly)}
             className={`px-2.5 py-0.5 sm:py-1 rounded-md text-xs transition-all flex items-center gap-1 font-medium cursor-pointer shrink-0 border ${
               filterWithFileOnly
-                ? 'bg-slate-900 border-slate-900 text-white font-semibold shadow-2xs'
+                ? 'bg-slate-900 border-slate-900 text-white font-semibold shadow-sm'
                 : 'bg-white border-slate-200 text-slate-600 hover:text-slate-900 hover:border-slate-300'
             }`}
             title="Bấm để lọc chỉ bài có đính kèm file"
@@ -957,7 +957,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
 
         {/* POSTS STREAM */}
         {filteredPosts.length === 0 ? (
-          <div className="bg-white rounded-xl p-10 text-center border border-slate-200 text-slate-400 space-y-2 shadow-2xs">
+          <div className="bg-white rounded-xl p-10 text-center border border-slate-200 text-slate-400 space-y-2 shadow-sm">
             <MessageSquare className="w-8 h-8 text-slate-300 mx-auto" />
             <p className="text-xs font-semibold text-slate-600">Không tìm thấy chủ đề nào phù hợp.</p>
             <p className="text-[11px]">Thử tìm với từ khóa khác hoặc bấm nút "+ Tạo thảo luận" ở trên.</p>
@@ -1029,7 +1029,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
       {/* ─── 5. MODAL XÁC NHẬN XÓA BÀI VIẾT / BÌNH LUẬN ──────────────────── */}
       {(deleteConfirmPostId || deleteConfirmComment) && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm animate-fade-in"
           role="dialog"
           aria-modal="true"
         >

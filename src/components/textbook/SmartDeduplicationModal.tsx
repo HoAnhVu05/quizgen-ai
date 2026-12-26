@@ -88,7 +88,7 @@ export const SmartDeduplicationModal: React.FC<SmartDeduplicationModalProps> = (
     <div
       data-testid="textbook-dedup-modal"
       data-doc-id={targetPendingId || doc.id}
-      className="fixed inset-0 z-[65] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200"
+      className="fixed inset-0 z-[65] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200"
     >
       <div className="relative w-full max-w-xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col">
         {/* Header */}

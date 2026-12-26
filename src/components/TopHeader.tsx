@@ -402,7 +402,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
       }
       className={`sticky top-0 ${
         showAdminHeader ? 'h-[72px]' : 'h-16'
-      } bg-white border-b border-[#E5EDF5] px-2.5 sm:px-5 lg:px-6 flex items-center justify-between z-30 shrink-0 select-none gap-2 sm:gap-3 shadow-2xs transition-all w-full max-w-full overflow-x-hidden`}
+      } bg-white border-b border-[#E5EDF5] px-2.5 sm:px-5 lg:px-6 flex items-center justify-between z-30 shrink-0 select-none gap-2 sm:gap-3 shadow-sm transition-all w-full max-w-full overflow-x-hidden`}
     >
       {/* Left: Mobile Toggle + Screen Title & Breadcrumb */}
       <div className="flex items-center space-x-2 sm:space-x-3 min-w-0 shrink">
@@ -425,7 +425,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             showAdminHeader
               ? 'bg-[#E4F7F7] text-[#008F95] border-[#E4F7F7]'
               : screenMeta.iconStyle
-          } shadow-2xs`}
+          } shadow-sm`}
         >
           <ScreenIcon className="w-4 h-4" />
         </div>
@@ -437,7 +437,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             </h2>
             {activeThemeId !== 'default' && (
               <span
-                className="hidden xl:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border shadow-2xs animate-in fade-in duration-300 shrink-0"
+                className="hidden xl:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border shadow-sm animate-in fade-in duration-300 shrink-0"
                 style={{
                   backgroundColor: `${currentTheme.colors.primary}15`,
                   borderColor: `${currentTheme.colors.primary}40`,
@@ -467,14 +467,14 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               setIsSearchOpen(true);
               setTimeout(() => searchInputRef.current?.focus(), 80);
             }}
-            className="hidden xl:flex items-center gap-2 pl-3 pr-2 py-1.5 rounded-xl bg-slate-100/90 hover:bg-slate-200/70 border border-slate-200/80 text-xs text-slate-500 hover:text-slate-800 transition-all shadow-2xs cursor-pointer w-52 2xl:w-64 justify-between"
+            className="hidden xl:flex items-center gap-2 pl-3 pr-2 py-1.5 rounded-xl bg-slate-100/90 hover:bg-slate-200/70 border border-slate-200/80 text-xs text-slate-500 hover:text-slate-800 transition-all shadow-sm cursor-pointer w-52 2xl:w-64 justify-between"
             title="Tìm kiếm chức năng hệ thống (Ctrl + K)"
           >
             <div className="flex items-center gap-2 min-w-0">
               <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               <span className="truncate text-[11px]">Tìm chức năng...</span>
             </div>
-            <kbd className="px-1.5 py-0.5 text-[9px] font-mono font-bold bg-white border border-slate-200 text-slate-400 rounded shadow-2xs shrink-0">
+            <kbd className="px-1.5 py-0.5 text-[9px] font-mono font-bold bg-white border border-slate-200 text-slate-400 rounded shadow-sm shrink-0">
               Ctrl K
             </kbd>
           </button>
@@ -487,7 +487,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               setIsSearchOpen(true);
               setTimeout(() => searchInputRef.current?.focus(), 80);
             }}
-            className="xl:hidden w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-600 flex items-center justify-center transition-colors border border-slate-200/80 cursor-pointer shadow-2xs"
+            className="xl:hidden w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-600 flex items-center justify-center transition-colors border border-slate-200/80 cursor-pointer shadow-sm"
             title="Tìm kiếm chức năng hệ thống (Ctrl + K)"
           >
             <Search className="w-4 h-4 text-slate-500" />
@@ -498,7 +498,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             type="button"
             data-testid="topheader-mobile-refresh-btn"
             onClick={() => window.location.reload()}
-            className="md:hidden w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-600 flex items-center justify-center transition-colors border border-slate-200/80 cursor-pointer shadow-2xs active:scale-95"
+            className="md:hidden w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-600 flex items-center justify-center transition-colors border border-slate-200/80 cursor-pointer shadow-sm active:scale-95"
             title="Tải lại trang (Làm mới dữ liệu)"
           >
             <RefreshCw className="w-3.5 h-3.5 text-[#008689]" />
@@ -568,7 +568,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 data-testid="topheader-spotlight-close-btn"
                 onClick={() => setIsSearchOpen(false)}
                 title="Đóng thanh tìm kiếm (Phím ESC)"
-                className="flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold bg-slate-100 hover:bg-rose-50 hover:text-[#da1c2d] hover:border-rose-200 border border-slate-200 text-slate-600 rounded-xl transition-all cursor-pointer shadow-2xs"
+                className="flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold bg-slate-100 hover:bg-rose-50 hover:text-[#da1c2d] hover:border-rose-200 border border-slate-200 text-slate-600 rounded-xl transition-all cursor-pointer shadow-sm"
               >
                 <X className="w-3.5 h-3.5" />
                 <span>ESC</span>
@@ -598,13 +598,13 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                       onMouseEnter={() => setSelectedIndex(idx)}
                       className={`p-3 rounded-2xl cursor-pointer transition-all flex items-center justify-between gap-3 ${
                         isSelected
-                          ? 'bg-teal-50 text-teal-950 ring-1 ring-teal-200/90 shadow-2xs'
+                          ? 'bg-teal-50 text-teal-950 ring-1 ring-teal-200/90 shadow-sm'
                           : 'hover:bg-slate-50 text-slate-700'
                       }`}
                     >
                       <div className="flex items-center gap-3.5 min-w-0">
                         <div
-                          className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 shadow-2xs ${cmd.iconBg} ${cmd.iconColor}`}
+                          className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 shadow-sm ${cmd.iconBg} ${cmd.iconColor}`}
                         >
                           <Icon className="w-5 h-5" />
                         </div>
@@ -679,7 +679,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 onNavigate?.('admin_portal');
                 onAdminTabChange?.('secret_command');
               }}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-zinc-900 hover:bg-zinc-800 text-zinc-100 border border-zinc-800 text-[11px] font-semibold shadow-2xs transition-all duration-150 cursor-pointer"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-zinc-900 hover:bg-zinc-800 text-zinc-100 border border-zinc-800 text-[11px] font-semibold shadow-sm transition-all duration-150 cursor-pointer"
               title="Mở giao diện chat trực tiếp với Antigravity Agent"
             >
               <Sparkles className="w-3 h-3 text-emerald-400 shrink-0" />
@@ -695,7 +695,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 onNavigate?.('admin_portal');
                 onAdminTabChange?.('tokens');
               }}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/90 text-[11px] font-semibold shadow-2xs transition-all duration-150 cursor-pointer"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/90 text-[11px] font-semibold shadow-sm transition-all duration-150 cursor-pointer"
               title="Quản lý Token AI & định mức theo gói toàn hệ thống"
             >
               <Cpu className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
@@ -711,7 +711,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 onNavigate?.('admin_portal');
                 onAdminTabChange?.('services');
               }}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[#008689] hover:bg-[#007073] active:bg-[#005f62] text-white text-[11px] font-semibold shadow-2xs transition-all duration-150 cursor-pointer"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[#008689] hover:bg-[#007073] active:bg-[#005f62] text-white text-[11px] font-semibold shadow-sm transition-all duration-150 cursor-pointer"
               title="Kiểm tra trạng thái sức khỏe các dịch vụ hệ thống"
             >
               <Activity className="w-3.5 h-3.5 text-white shrink-0" />
@@ -727,7 +727,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 onNavigate?.('admin_portal');
                 onAdminTabChange?.('themes');
               }}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-semibold shadow-2xs transition-all duration-150 cursor-pointer"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-semibold shadow-sm transition-all duration-150 cursor-pointer"
               title={`Hiệu ứng & Giao diện hiện tại: ${currentTheme.name} — Nhấn để thay đổi`}
             >
               <Palette className="w-3.5 h-3.5 text-[#008689] shrink-0" />
@@ -740,7 +740,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 type="button"
                 data-testid="topheader-admin-portal-back-btn"
                 onClick={() => onNavigate('admin_portal')}
-                className="hidden sm:inline-block px-2.5 py-1.5 rounded-full text-[11px] font-semibold bg-slate-800 text-white hover:bg-slate-900 transition-colors whitespace-nowrap shadow-2xs cursor-pointer"
+                className="hidden sm:inline-block px-2.5 py-1.5 rounded-full text-[11px] font-semibold bg-slate-800 text-white hover:bg-slate-900 transition-colors whitespace-nowrap shadow-sm cursor-pointer"
                 title="Quay lại Cổng Quản trị Admin"
               >
                 Cổng Admin
@@ -755,7 +755,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               type="button"
               data-testid="topheader-admin-profile-btn"
               onClick={onOpenProfileModal}
-              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white border border-slate-200/90 hover:border-[#008689] hover:bg-teal-50/40 text-slate-600 hover:text-[#008689] transition-all duration-150 shadow-2xs flex items-center justify-center cursor-pointer shrink-0"
+              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white border border-slate-200/90 hover:border-[#008689] hover:bg-teal-50/40 text-slate-600 hover:text-[#008689] transition-all duration-150 shadow-sm flex items-center justify-center cursor-pointer shrink-0"
               title="Hồ sơ tài khoản Quản trị viên"
             >
               <User className="w-3.5 h-3.5 shrink-0" />
@@ -769,7 +769,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               type="button"
               data-testid="topheader-support-btn"
               onClick={() => onNavigate?.('support')}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border transition-all text-left shadow-2xs group cursor-pointer hover:scale-[1.02] active:scale-[0.98] ${
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border transition-all text-left shadow-sm group cursor-pointer hover:scale-[1.02] active:scale-[0.98] ${
                 currentScreen === 'support'
                   ? 'border-emerald-500 bg-emerald-50 text-emerald-800 font-bold ring-2 ring-emerald-400/20'
                   : activeThemeId === 'spring'
@@ -848,7 +848,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                       title={`${subscriptionInfo?.plan_name || shortPlanName}${
                         subscriptionInfo?.expires_at ? ` (Hạn dùng: ${subscriptionInfo.expires_at.slice(0, 10)})` : ''
                       } — Bấm để xem chi tiết gói & token còn lại`}
-                      className={`flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-extrabold shadow-2xs cursor-pointer transition-all ${badgeClass}`}
+                      className={`flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-extrabold shadow-sm cursor-pointer transition-all ${badgeClass}`}
                     >
                       <Crown
                         className={`w-3.5 h-3.5 shrink-0 ${
@@ -867,7 +867,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                       data-testid="topheader-pricing-free-btn"
                       onClick={onOpenPricingModal}
                       title="Gói Trải Nghiệm Miễn Phí — Bấm để xem bảng giá và nâng cấp gói"
-                      className="flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-amber-50 hover:text-amber-800 hover:border-amber-300 text-slate-700 border border-slate-200 transition-all cursor-pointer shadow-2xs active:scale-95"
+                      className="flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-amber-50 hover:text-amber-800 hover:border-amber-300 text-slate-700 border border-slate-200 transition-all cursor-pointer shadow-sm active:scale-95"
                     >
                       <Crown className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                       <span>FREE</span>
@@ -891,7 +891,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                     skipNavigate: true,
                   });
                 }}
-                className={`hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-2xs cursor-pointer ${
+                className={`hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-sm cursor-pointer ${
                   showParticles
                     ? activeThemeId === 'spring'
                       ? 'bg-[#FFF8E9] border-[#E7B947] text-[#8F171C] hover:bg-amber-100/80'
@@ -939,7 +939,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               type="button"
               data-testid="topheader-logout-btn"
               onClick={onLogout}
-              className="p-2 rounded-xl border border-slate-200 hover:border-rose-200 hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-colors shadow-2xs"
+              className="p-2 rounded-xl border border-slate-200 hover:border-rose-200 hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-colors shadow-sm"
               title="Đăng xuất khỏi hệ thống"
             >
               <LogOut className="w-4 h-4" />

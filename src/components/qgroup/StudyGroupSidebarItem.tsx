@@ -124,23 +124,23 @@ export const StudyGroupSidebarItem: React.FC<StudyGroupSidebarItemProps> = ({
             )}
             {effectivePinned && <Pin className="w-3 h-3 text-amber-500 fill-amber-500 shrink-0" />}
             {isCoLecturer && (
-              <span className="px-1.5 py-0.2 rounded text-[9px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0">
+              <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0">
                 Đồng GV
               </span>
             )}
             {isStudent && group.myStatus === 'pending' && (
-              <span className="px-1.5 py-0.2 rounded text-[9px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
+              <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
                 Chờ duyệt
               </span>
             )}
             {group.isArchived && (
-              <span className="px-1.5 py-0.2 rounded text-[9px] font-semibold bg-slate-100 text-slate-500 border border-slate-200 shrink-0">
+              <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-slate-100 text-slate-500 border border-slate-200 shrink-0">
                 Lưu trữ
               </span>
             )}
             {!isStudent && pendingCount > 0 && (
               <span
-                className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[9px] font-bold shrink-0 animate-pulse shadow-2xs"
+                className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[9px] font-bold shrink-0 animate-pulse shadow-sm"
                 title={`Có ${pendingCount} sinh viên chờ duyệt`}
               >
                 {pendingCount}

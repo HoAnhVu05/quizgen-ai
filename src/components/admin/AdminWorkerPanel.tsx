@@ -391,7 +391,7 @@ export const AdminWorkerPanel: React.FC<AdminWorkerPanelProps> = ({ onShowToast 
   return (
     <div
       data-testid="admin-worker-panel"
-      className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-4"
+      className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4"
     >
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-100 pb-4">
         <div className="space-y-1">
@@ -422,7 +422,7 @@ export const AdminWorkerPanel: React.FC<AdminWorkerPanelProps> = ({ onShowToast 
             data-testid="admin-worker-download-kit-btn"
             disabled={downloadingKit}
             onClick={() => void handleDownloadKit()}
-            className="px-3.5 py-2 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 shadow-xs"
+            className="px-3.5 py-2 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 shadow-sm"
           >
             {downloadingKit ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
             <span>{downloadingKit ? 'Đang đóng gói...' : 'Tải gói Worker (.zip)'}</span>
@@ -663,7 +663,7 @@ export const AdminWorkerPanel: React.FC<AdminWorkerPanelProps> = ({ onShowToast 
             data-testid="admin-worker-config-save-btn"
             disabled={savingWorkerCfg}
             onClick={() => void handleSaveWorkerConfig()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white text-xs font-bold shadow-xs cursor-pointer disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white text-xs font-bold shadow-sm cursor-pointer disabled:opacity-60"
           >
             {savingWorkerCfg ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
             <span>Lưu cấu hình Worker</span>

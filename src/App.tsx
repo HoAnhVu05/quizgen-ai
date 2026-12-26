@@ -2,26 +2,20 @@ import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { ShieldCheck, ShieldAlert, Lock, AlertTriangle, AlertCircle } from 'lucide-react';
 import { Sidebar } from './components/Sidebar';
 import { TopHeader } from './components/TopHeader';
-import { DashboardScreen } from './components/DashboardScreen';
-import { TextbookUploadScreen } from './components/TextbookUploadScreen';
-import { QGroupScreen } from './components/QGroupScreen';
-import { AIGenerationScreen } from './components/AIGenerationScreen';
-import { ReviewWorkspaceScreen } from './components/ReviewWorkspaceScreen';
-import { QuestionBankScreen } from './components/QuestionBankScreen';
-import { AdminPortalScreen } from './components/AdminPortalScreen';
-import { ForumScreen } from './components/ForumScreen';
+import { AppScreenRouter, LazyHuddleCallModal } from './components/shell/AppScreenRouter';
 import { ToastContainer } from './components/ToastContainer';
-import { UserProfileModal } from './components/UserProfileModal';
-import { PublicProfileModal } from './components/PublicProfileModal';
-import { LoginScreen } from './components/LoginScreen';
-import { RegisterScreen } from './components/RegisterScreen';
-import { PricingPlansModal } from './components/PricingPlansModal';
-import { PaymentQRModal } from './components/PaymentQRModal';
-import { AIChatCopilot } from './components/AIChatCopilot';
-import { QuantaUIBridge } from './components/copilot/QuantaUIBridge';
-import { SupportCenterScreen } from './components/SupportCenterScreen';
-import { StudentPortalScreen } from './components/student/StudentPortalScreen';
 import { ScreenId, AuthScreenId, UserProfile, UserRole, Question, QuestionStatus, ToastMessage, UserSubscriptionInfo, OrderData, QGroup } from './types';
+
+const UserProfileModal = React.lazy(() => import('./components/UserProfileModal').then((m) => ({ default: m.UserProfileModal })));
+const PublicProfileModal = React.lazy(() => import('./components/PublicProfileModal').then((m) => ({ default: m.PublicProfileModal })));
+const LoginScreen = React.lazy(() => import('./components/LoginScreen').then((m) => ({ default: m.LoginScreen })));
+const RegisterScreen = React.lazy(() => import('./components/RegisterScreen').then((m) => ({ default: m.RegisterScreen })));
+const PricingPlansModal = React.lazy(() => import('./components/PricingPlansModal').then((m) => ({ default: m.PricingPlansModal })));
+const PaymentQRModal = React.lazy(() => import('./components/PaymentQRModal').then((m) => ({ default: m.PaymentQRModal })));
+const AIChatCopilot = React.lazy(() => import('./components/AIChatCopilot').then((m) => ({ default: m.AIChatCopilot })));
+const QuantaUIBridge = React.lazy(() => import('./components/copilot/QuantaUIBridge').then((m) => ({ default: m.QuantaUIBridge })));
+const GroupInviteLinkModal = React.lazy(() => import('./components/qgroup/GroupInviteLinkModal').then((m) => ({ default: m.GroupInviteLinkModal })));
+import type { InviteLinkTarget } from './components/qgroup/GroupInviteLinkModal';
 import apiClient, { API_BASE, decodeJwtClaimsClient, decodeJwtEmailClient, isMockAuthAllowedClient } from './services/apiClient';
 import { realtimeClient, RealtimeEvent } from './services/realtimeClient';
 import { normalizeAllowlistedAscii, sanitizeStorageProfile, serializeSafeStorageObject } from './utils/safeStorageValue';
@@ -34,8 +28,6 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { ModuleMaintenanceNotice } from './components/common/ModuleMaintenanceNotice';
 import { TokenQuotaExceededModal, TokenQuotaExceededInfo } from './components/common/TokenQuotaExceededModal';
 import { IncomingHuddleModal, IncomingHuddleData } from './components/qgroup/IncomingHuddleModal';
-import { HuddleCallModal } from './components/qgroup/HuddleAndAiModals';
-import { GroupInviteLinkModal, InviteLinkTarget } from './components/qgroup/GroupInviteLinkModal';
 import { isGroupMuted } from './utils/notificationPrefs';
 import { ringtoneManager } from './utils/huddleRingtone';
 import { primeHuddleAudioOutput } from './components/qgroup/huddleAudioEngine';
@@ -2511,24 +2503,26 @@ const AppContent: React.FC = () => {
             </div>
           </div>
         )}
-        {authScreen === 'login' ? (
-          <LoginScreen
-            onLogin={handleLogin}
-            onNavigateRegister={() => setAuthScreen('register')}
-          />
-        ) : (
-          <RegisterScreen
-            onRegister={handleRegister}
-            onNavigateLogin={() => setAuthScreen('login')}
-          />
-        )}
+        <React.Suspense fallback={<div className="flex-1 flex items-center justify-center p-8 text-xs text-slate-500">Đang tải cổng đăng nhập...</div>}>
+          {authScreen === 'login' ? (
+            <LoginScreen
+              onLogin={handleLogin}
+              onNavigateRegister={() => setAuthScreen('register')}
+            />
+          ) : (
+            <RegisterScreen
+              onRegister={handleRegister}
+              onNavigateLogin={() => setAuthScreen('login')}
+            />
+          )}
+        </React.Suspense>
       </div>
     );
   }
 
   // ─── Render Main Application ──────────────────────────────────────────────
   return (
-    <div className="flex h-screen h-[100dvh] max-h-[100dvh] w-full max-w-full overflow-hidden fixed inset-0 bg-[#f7f9fb] text-slate-800 font-sans relative select-none">
+    <div className="flex h-screen h-[100dvh] max-h-[100dvh] w-full max-w-full overflow-hidden fixed inset-0 bg-[#f7f9fb] text-slate-800 font-sans relative">
       {/* Seasonal Particle Ambient Effect */}
       <ThemeParticleOverlay
         themeId={activeThemeId}
@@ -2603,29 +2597,35 @@ const AppContent: React.FC = () => {
 
       {/* Persistent Global Huddle Call Modal & Floating Mini-Bar (Hoạt động xuyên suốt mọi màn hình) */}
       {currentUser && activeHuddleCall && (
-        <HuddleCallModal
-          key={activeHuddleCall.session.roomId}
-          group={activeHuddleCall.group}
-          session={activeHuddleCall.session}
-          currentUser={currentUser}
-          isMinimized={isHuddleMinimized}
-          onToggleMinimize={setIsHuddleMinimized}
-          onClose={() => {
-            setActiveHuddleCall(null);
-            setIsHuddleMinimized(false);
-            window.dispatchEvent(new CustomEvent('quizgen:huddle-ended'));
-          }}
-        />
+        <React.Suspense fallback={null}>
+          <LazyHuddleCallModal
+            key={activeHuddleCall.session.roomId}
+            group={activeHuddleCall.group}
+            session={activeHuddleCall.session}
+            currentUser={currentUser}
+            isMinimized={isHuddleMinimized}
+            onToggleMinimize={setIsHuddleMinimized}
+            onClose={() => {
+              setActiveHuddleCall(null);
+              setIsHuddleMinimized(false);
+              window.dispatchEvent(new CustomEvent('quizgen:huddle-ended'));
+            }}
+          />
+        </React.Suspense>
       )}
 
       {/* User Profile & Academic Info Settings Modal */}
-      <UserProfileModal
-        isOpen={isProfileModalOpen}
-        onClose={() => setIsProfileModalOpen(false)}
-        currentUser={currentUser}
-        onUpdateProfile={handleUpdateUserProfile}
-        onShowToast={handleShowToast}
-      />
+      {isProfileModalOpen && (
+        <React.Suspense fallback={null}>
+          <UserProfileModal
+            isOpen={isProfileModalOpen}
+            onClose={() => setIsProfileModalOpen(false)}
+            currentUser={currentUser}
+            onUpdateProfile={handleUpdateUserProfile}
+            onShowToast={handleShowToast}
+          />
+        </React.Suspense>
+      )}
 
       {/* Locked Alert Modal Layer */}
       {lockedAlert?.isOpen && (
@@ -2742,172 +2742,56 @@ const AppContent: React.FC = () => {
         {/* Screen Content Viewport */}
         <div className="flex-1 flex flex-col overflow-hidden relative">
           <ErrorBoundary key={`${currentScreen}-${studentTab}-${adminTab}`}>
-            {currentUser?.role === 'student' ? (
-              <StudentPortalScreen
-                currentUser={currentUser}
-                activeTab={currentScreen === 'support' ? 'support' : studentTab}
-                onTabChange={(tab) => {
-                  setStudentTab(tab);
-                  setCurrentScreen(tab === 'support' ? 'support' : 'dashboard');
-                }}
-                onLogout={handleLogout}
-                onShowToast={handleShowToast}
-              />
-            ) : (
-            <>
-            {currentScreen === 'admin_portal' && (
-              <AdminPortalScreen
-                currentUser={currentUser}
-                onNavigate={setCurrentScreen}
-                onShowToast={handleShowToast}
-                activeTab={adminTab}
-                onTabChange={setAdminTab}
-                onCurrentUserChange={setCurrentUser}
-              />
-            )}
-
-            {currentScreen === 'dashboard' && (
-              <DashboardScreen
-                onNavigate={setCurrentScreen}
-                pendingReviewCount={pendingCount}
-                approvedCount={approvedCount}
-                currentUser={currentUser}
-                questions={questions}
-              />
-            )}
-
-            {currentScreen === 'forum' && (
-              systemConfig.feature_flags.forum_enabled === false && currentUser?.role !== 'admin' ? (
-                <div className="flex-1 flex items-center justify-center p-6 sm:p-8 bg-[#f7f9fb]">
-                  <div className="max-w-lg w-full bg-white border border-slate-200/80 rounded-3xl shadow-xs">
-                    <ModuleMaintenanceNotice
-                      moduleName="Diễn đàn học thuật"
-                      actionSlot={
-                        <button
-                          type="button"
-                          data-testid="maintenance-forum-back-btn"
-                          onClick={() => setCurrentScreen('dashboard')}
-                          className="px-5 py-2.5 rounded-xl bg-[#008689] hover:bg-[#007073] text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
-                        >
-                          Quay về Tổng quan
-                        </button>
-                      }
-                    />
-                  </div>
-                </div>
-              ) : (
-                <ForumScreen
-                  currentUser={currentUser}
-                  onNavigate={setCurrentScreen}
-                  onShowToast={handleShowToast}
-                />
-              )
-            )}
-
-            {currentScreen === 'upload' && (
-              <TextbookUploadScreen
-                onNavigate={setCurrentScreen}
-                onShowToast={handleShowToast}
-                subscriptionInfo={subscriptionInfo}
-                currentUser={currentUser}
-                initialTab="my"
-                onOpenPricingModal={() => setIsPricingModalOpen(true)}
-              />
-            )}
-
-            {currentScreen === 'qgroup' && (
-              systemConfig.feature_flags.qgroup_enabled === false && currentUser?.role !== 'admin' ? (
-                <div className="flex-1 flex items-center justify-center p-6 sm:p-8 bg-[#f7f9fb]">
-                  <div className="max-w-lg w-full bg-white border border-slate-200/80 rounded-3xl shadow-xs">
-                    <ModuleMaintenanceNotice
-                      moduleName="Nhóm Q-Group"
-                      actionSlot={
-                        <button
-                          type="button"
-                          data-testid="maintenance-qgroup-back-btn"
-                          onClick={() => setCurrentScreen('dashboard')}
-                          className="px-5 py-2.5 rounded-xl bg-[#008689] hover:bg-[#007073] text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
-                        >
-                          Quay về Tổng quan
-                        </button>
-                      }
-                    />
-                  </div>
-                </div>
-              ) : (
-                <QGroupScreen
-                  onNavigate={setCurrentScreen}
-                  onShowToast={handleShowToast}
-                  subscriptionInfo={subscriptionInfo}
-                  currentUser={currentUser}
-                  onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
-                  activeHuddleRoomId={activeHuddleCall?.session.roomId || null}
-                  onStartHuddle={handleStartGlobalHuddle}
-                />
-              )
-            )}
-
-            {currentScreen === 'generate' && (
-              <AIGenerationScreen
-                onNavigate={setCurrentScreen}
-                onGenerateSuccess={handleGenerateSuccess}
-                onShowToast={handleShowToast}
-                currentUser={currentUser}
-                subscriptionInfo={subscriptionInfo}
-              />
-            )}
-
-            {currentScreen === 'review' && (
-              <ReviewWorkspaceScreen
-                questions={questions}
-                onUpdateQuestion={handleUpdateQuestion}
-                onBatchApprove={handleBatchApprove}
-                onNavigate={setCurrentScreen}
-                onShowToast={handleShowToast}
-                currentUser={currentUser}
-                onSelectQuestion={setActiveReviewQuestion}
-                onLoadQuestions={(loadedQs) => {
-                  setQuestions(loadedQs);
-                  try {
-                    const uid = currentUser?.id;
-                    const userKey = getUserQuestionStorageKey(uid);
-                    const pendingKey = getUserPendingQuestionStorageKey(uid);
-                    localStorage.setItem(userKey, JSON.stringify(loadedQs));
-                    localStorage.setItem(pendingKey, JSON.stringify(loadedQs));
-                  } catch {}
-                }}
-              />
-            )}
-
-            {currentScreen === 'bank' && (
-              <QuestionBankScreen
-                questions={questions}
-                onShowToast={handleShowToast}
-                currentUser={currentUser}
-                onNavigate={setCurrentScreen}
-                syncEpoch={workspaceSyncEpoch}
-                onLoadQuestions={(loadedQs) => {
-                  writeLocalUpdatedAt(currentUser?.id, Date.now());
-                  setQuestions(loadedQs);
-                  try {
-                    const uid = currentUser?.id;
-                    const userKey = getUserQuestionStorageKey(uid);
-                    const pendingKey = getUserPendingQuestionStorageKey(uid);
-                    localStorage.setItem(userKey, JSON.stringify(loadedQs));
-                    localStorage.setItem(pendingKey, JSON.stringify(loadedQs));
-                  } catch {}
-                }}
-              />
-            )}
-
-            {currentScreen === 'support' && (
-              <SupportCenterScreen
-                currentUser={currentUser}
-                onNavigateHome={() => setCurrentScreen('dashboard')}
-              />
-            )}
-            </>
-            )}
+            <AppScreenRouter
+              currentScreen={currentScreen}
+              currentUser={currentUser}
+              studentTab={studentTab}
+              onStudentTabChange={(tab) => {
+                setStudentTab(tab);
+                setCurrentScreen(tab === 'support' ? 'support' : 'dashboard');
+              }}
+              adminTab={adminTab}
+              onAdminTabChange={setAdminTab}
+              onNavigate={setCurrentScreen}
+              onLogout={handleLogout}
+              onShowToast={handleShowToast}
+              onCurrentUserChange={setCurrentUser}
+              systemConfig={systemConfig}
+              subscriptionInfo={subscriptionInfo}
+              questions={questions}
+              pendingCount={pendingCount}
+              approvedCount={approvedCount}
+              workspaceSyncEpoch={workspaceSyncEpoch}
+              activeHuddleRoomId={activeHuddleCall?.session.roomId || null}
+              onOpenPricingModal={() => setIsPricingModalOpen(true)}
+              onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
+              onStartGlobalHuddle={handleStartGlobalHuddle}
+              onGenerateSuccess={handleGenerateSuccess}
+              onUpdateQuestion={handleUpdateQuestion}
+              onBatchApprove={handleBatchApprove}
+              onSelectQuestion={setActiveReviewQuestion}
+              onLoadReviewQuestions={(loadedQs) => {
+                setQuestions(loadedQs);
+                try {
+                  const uid = currentUser?.id;
+                  const userKey = getUserQuestionStorageKey(uid);
+                  const pendingKey = getUserPendingQuestionStorageKey(uid);
+                  localStorage.setItem(userKey, JSON.stringify(loadedQs));
+                  localStorage.setItem(pendingKey, JSON.stringify(loadedQs));
+                } catch {}
+              }}
+              onLoadBankQuestions={(loadedQs) => {
+                writeLocalUpdatedAt(currentUser?.id, Date.now());
+                setQuestions(loadedQs);
+                try {
+                  const uid = currentUser?.id;
+                  const userKey = getUserQuestionStorageKey(uid);
+                  const pendingKey = getUserPendingQuestionStorageKey(uid);
+                  localStorage.setItem(userKey, JSON.stringify(loadedQs));
+                  localStorage.setItem(pendingKey, JSON.stringify(loadedQs));
+                } catch {}
+              }}
+            />
           </ErrorBoundary>
         </div>
 
@@ -2918,27 +2802,35 @@ const AppContent: React.FC = () => {
           onUpgrade={() => setIsPricingModalOpen(true)}
         />
 
-        <PricingPlansModal
-          isOpen={isPricingModalOpen}
-          onClose={() => setIsPricingModalOpen(false)}
-          currentUser={currentUser}
-          subscriptionInfo={subscriptionInfo}
-          isMaintenanceMode={systemConfig.feature_flags.payments_enabled === false && currentUser?.role !== 'admin'}
-          onSelectOrder={(order) => setActivePaymentOrder(order)}
-          onShowToast={handleShowToast}
-        />
+        {isPricingModalOpen && (
+          <React.Suspense fallback={null}>
+            <PricingPlansModal
+              isOpen={isPricingModalOpen}
+              onClose={() => setIsPricingModalOpen(false)}
+              currentUser={currentUser}
+              subscriptionInfo={subscriptionInfo}
+              isMaintenanceMode={systemConfig.feature_flags.payments_enabled === false && currentUser?.role !== 'admin'}
+              onSelectOrder={(order) => setActivePaymentOrder(order)}
+              onShowToast={handleShowToast}
+            />
+          </React.Suspense>
+        )}
 
-        <PaymentQRModal
-          order={activePaymentOrder}
-          onClose={() => setActivePaymentOrder(null)}
-          onOrderUpdated={(nextOrder) => setActivePaymentOrder(nextOrder)}
-          onSuccess={() => {
-            if (currentUser?.id) {
-              void fetchSubscription(currentUser.id);
-            }
-          }}
-          onShowToast={handleShowToast}
-        />
+        {activePaymentOrder && (
+          <React.Suspense fallback={null}>
+            <PaymentQRModal
+              order={activePaymentOrder}
+              onClose={() => setActivePaymentOrder(null)}
+              onOrderUpdated={(nextOrder) => setActivePaymentOrder(nextOrder)}
+              onSuccess={() => {
+                if (currentUser?.id) {
+                  void fetchSubscription(currentUser.id);
+                }
+              }}
+              onShowToast={handleShowToast}
+            />
+          </React.Suspense>
+        )}
 
         {/* Lì Xì Khai Xuân Như Ý Popup (Xuân Đinh Mùi 2027) */}
         {activeThemeId === 'spring' && (
@@ -2958,6 +2850,8 @@ const AppContent: React.FC = () => {
         )}
 
         {/* Global Public User Profile Modal: Mở ở bất kỳ đâu xuất hiện tên tài khoản */}
+        {Boolean(inspectedProfileUser?.email || inspectedProfileUser?.name) && (
+        <React.Suspense fallback={null}>
         <PublicProfileModal
           isOpen={Boolean(inspectedProfileUser?.email || inspectedProfileUser?.name)}
           userEmail={inspectedProfileUser?.email || null}
@@ -3102,9 +2996,13 @@ const AppContent: React.FC = () => {
             } catch {}
           }}
         />
+        </React.Suspense>
+        )}
       </main>
 
-      <GroupInviteLinkModal
+      {inviteLinkTarget && (
+        <React.Suspense fallback={null}>
+          <GroupInviteLinkModal
         target={inviteLinkTarget}
         currentUser={currentUser}
         onClose={() => {
@@ -3131,11 +3029,13 @@ const AppContent: React.FC = () => {
         }}
         onShowToast={handleShowToast}
       />
+        </React.Suspense>
+      )}
 
       {pendingUnfriendTarget && (
         <div
           data-testid="public-profile-unfriend-confirm-modal"
-          className="fixed inset-0 z-[265] flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-[265] flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4"
         >
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-sm w-full p-5 space-y-4">
             <h3 className="text-sm font-extrabold text-slate-900">Xác nhận hủy kết nối</h3>
@@ -3225,29 +3125,33 @@ const AppContent: React.FC = () => {
 
       {/* Quanta Bàn tay ảo: UI Action Dispatcher Bridge */}
       <ErrorBoundary key={currentScreen}>
-        <QuantaUIBridge
-          currentScreen={currentScreen}
-          setCurrentScreen={setCurrentScreen}
-          questions={questions}
-          setQuestions={setQuestions}
-          onShowToast={handleShowToast}
-          featureFlags={systemConfig.feature_flags}
-        />
+        <React.Suspense fallback={null}>
+          <QuantaUIBridge
+            currentScreen={currentScreen}
+            setCurrentScreen={setCurrentScreen}
+            questions={questions}
+            setQuestions={setQuestions}
+            onShowToast={handleShowToast}
+            featureFlags={systemConfig.feature_flags}
+          />
+        </React.Suspense>
       </ErrorBoundary>
 
       {/* QuizGen Copilot: Trợ lý Khảo thí Học thuật AI (Chỉ chạy bên Giảng viên, cô lập 100% khỏi Admin & HS/SV) */}
       {isAuthenticated && currentScreen !== 'admin_portal' && currentUser?.role !== 'student' && (
-        <AIChatCopilot
-          currentScreen={currentScreen}
-          currentUser={currentUser}
-          activeQuestion={currentScreen === 'review' ? (activeReviewQuestion || (questions.length > 0 ? questions[0] : null)) : null}
-          questions={questions}
-          isMaintenanceMode={systemConfig.feature_flags.ai_copilot_enabled === false && currentUser?.role !== 'admin'}
-          onNavigate={(screen) => setCurrentScreen(screen)}
-          onGenerateSuccess={handleGenerateSuccess}
-          onUpdateQuestion={handleUpdateQuestion}
-          onShowToast={handleShowToast}
-        />
+        <React.Suspense fallback={null}>
+          <AIChatCopilot
+            currentScreen={currentScreen}
+            currentUser={currentUser}
+            activeQuestion={currentScreen === 'review' ? (activeReviewQuestion || (questions.length > 0 ? questions[0] : null)) : null}
+            questions={questions}
+            isMaintenanceMode={systemConfig.feature_flags.ai_copilot_enabled === false && currentUser?.role !== 'admin'}
+            onNavigate={(screen) => setCurrentScreen(screen)}
+            onGenerateSuccess={handleGenerateSuccess}
+            onUpdateQuestion={handleUpdateQuestion}
+            onShowToast={handleShowToast}
+          />
+        </React.Suspense>
       )}
     </div>
   );

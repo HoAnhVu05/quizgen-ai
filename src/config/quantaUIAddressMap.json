@@ -8826,7 +8826,7 @@
       "label": "Nút quay về Tổng quan khi Diễn đàn đang bảo trì",
       "type": "button",
       "selector": "[data-testid=\"maintenance-forum-back-btn\"]",
-      "file": "src/App.tsx"
+      "file": "src/components/shell/AppScreenRouter.tsx"
     },
     "maintenance-payments-close-btn": {
       "zone": "pricing.modal",
@@ -8840,7 +8840,7 @@
       "label": "Nút quay về Tổng quan khi Nhóm Q-Group đang bảo trì",
       "type": "button",
       "selector": "[data-testid=\"maintenance-qgroup-back-btn\"]",
-      "file": "src/App.tsx"
+      "file": "src/components/shell/AppScreenRouter.tsx"
     },
     "maintenance-qti-close-btn": {
       "zone": "qbank.main",
@@ -12249,13 +12249,6 @@
       "selector": "[data-testid=\"qgroup-sidebar-toggle-study-btn\"]",
       "file": "src/components/qgroup/ChannelSidebar.tsx"
     },
-    "qgroup-student-mobile-back-btn": {
-      "zone": "qgroup.sidebar",
-      "label": "Nút quay lại danh sách kênh trên điện thoại trong giao diện Học sinh Sinh viên",
-      "type": "button",
-      "selector": "[data-testid=\"qgroup-student-mobile-back-btn\"]",
-      "file": "src/components/student/StudentStudyGroupWorkspace.tsx"
-    },
     "qgroup-study-ann-content-textarea": {
       "zone": "qgroup.study_announcements",
       "label": "Ô nhập nội dung dặn dò ôn tập hoặc lịch thi thử gửi cho cả lớp",
@@ -13968,20 +13961,6 @@
       "selector": "[data-testid=\"student-assignment-popup-modal\"]",
       "file": "src/components/student/StudentAssignmentPopupModal.tsx"
     },
-    "student-assignment-review-btn": {
-      "zone": "student.portal",
-      "label": "Nút xem lại điểm số và các câu làm sai của bài đã nộp",
-      "type": "button",
-      "selector": "[data-testid=\"student-assignment-review-btn\"]",
-      "file": "src/components/student/StudentPortalScreen.tsx"
-    },
-    "student-assignment-start-btn": {
-      "zone": "student.portal",
-      "label": "Nút bắt đầu làm bài ôn tập hoặc thi thử đang mở",
-      "type": "button",
-      "selector": "[data-testid=\"student-assignment-start-btn\"]",
-      "file": "src/components/student/StudentPortalScreen.tsx"
-    },
     "student-exam-option-btn": {
       "zone": "student.portal",
       "label": "Nút chọn phương án trả lời câu hỏi trong phòng thi thử",
@@ -13994,49 +13973,6 @@
       "label": "Nút nộp bài ôn tập hoặc thi thử của sinh viên",
       "type": "button",
       "selector": "[data-testid=\"student-exam-submit-btn\"]",
-      "file": "src/components/student/StudentPortalScreen.tsx"
-    },
-    "student-groups-join-btn": {
-      "zone": "student.portal",
-      "label": "Nút tham gia nhóm học tập trong mục Nhóm học tập",
-      "type": "button",
-      "selector": "[data-testid=\"student-groups-join-btn\"]",
-      "file": "src/components/student/StudentPortalScreen.tsx"
-    },
-    "student-groups-join-code-input": {
-      "zone": "student.portal",
-      "label": "Ô nhập mã lớp học tập trong mục Nhóm học tập",
-      "type": "input",
-      "selector": "[data-testid=\"student-groups-join-code-input\"]",
-      "file": "src/components/student/StudentPortalScreen.tsx",
-      "inputMode": "replace"
-    },
-    "student-groups-join-public-btn": {
-      "zone": "student.portal",
-      "label": "Nút tham gia nhanh vào một nhóm học tập công khai",
-      "type": "button",
-      "selector": "[data-testid=\"student-groups-join-public-btn\"]",
-      "file": "src/components/student/StudentPortalScreen.tsx"
-    },
-    "student-groups-select-btn": {
-      "zone": "student.portal",
-      "label": "Nút chọn một nhóm học tập để xem bài giao và thông báo",
-      "type": "button",
-      "selector": "[data-testid=\"student-groups-select-btn\"]",
-      "file": "src/components/student/StudentPortalScreen.tsx"
-    },
-    "student-groups-subtab-assignments-btn": {
-      "zone": "student.portal",
-      "label": "Tab con xem danh sách bài ôn tập và thi thử trong nhóm học tập",
-      "type": "button",
-      "selector": "[data-testid=\"student-groups-subtab-assignments-btn\"]",
-      "file": "src/components/student/StudentPortalScreen.tsx"
-    },
-    "student-groups-subtab-chat-btn": {
-      "zone": "student.portal",
-      "label": "Tab con mở khung thảo luận trò chuyện trong nhóm học tập",
-      "type": "button",
-      "selector": "[data-testid=\"student-groups-subtab-chat-btn\"]",
       "file": "src/components/student/StudentPortalScreen.tsx"
     },
     "student-history-review-btn": {
@@ -14131,141 +14067,6 @@
       "type": "button",
       "selector": "[data-testid=\"student-review-back-btn\"]",
       "file": "src/components/student/StudentPortalScreen.tsx"
-    },
-    "student-sg-assignment-review-btn": {
-      "zone": "qgroup.sidebar",
-      "label": "Nút xem điểm và chi tiết câu sai của bài đã nộp",
-      "type": "button",
-      "selector": "[data-testid=\"student-sg-assignment-review-btn\"]",
-      "file": "src/components/student/StudentStudyGroupWorkspace.tsx"
-    },
-    "student-sg-assignment-start-btn": {
-      "zone": "qgroup.sidebar",
-      "label": "Nút bắt đầu làm bài ôn tập hoặc thi thử trong lớp học tập",
-      "type": "button",
-      "selector": "[data-testid=\"student-sg-assignment-start-btn\"]",
-      "file": "src/components/student/StudentStudyGroupWorkspace.tsx"
-    },
-    "student-sg-exam-option-btn": {
-      "zone": "qgroup.sidebar",
-      "label": "Nút chọn đáp án câu hỏi trắc nghiệm khi làm bài trong Kênh học tập",
-      "type": "button",
-      "selector": "[data-testid=\"student-sg-exam-option-btn\"]",
-      "file": "src/components/student/StudentStudyGroupWorkspace.tsx"
-    },
-    "student-sg-exam-submit-btn": {
-      "zone": "qgroup.sidebar",
-      "label": "Nút nộp bài kiểm tra hoặc thi thử trong Kênh học tập",
-      "type": "button",
-      "selector": "[data-testid=\"student-sg-exam-submit-btn\"]",
-      "file": "src/components/student/StudentStudyGroupWorkspace.tsx"
-    },
-    "student-sg-join-close-btn": {
-      "zone": "qgroup.sidebar",
-      "label": "Nút đóng hộp thoại tham gia lớp học tập",
-      "type": "button",
-      "selector": "[data-testid=\"student-sg-join-close-btn\"]",
-      "file": "src/components/student/StudentStudyGroupWorkspace.tsx"
-    },
-    "student-sg-join-code-input": {
-      "zone": "qgroup.sidebar",
-      "label": "Ô nhập mã lớp học tập để tham gia nhóm",
-      "type": "input",
-      "selector": "[data-testid=\"student-sg-join-code-input\"]",
-      "file": "src/components/student/StudentStudyGroupWorkspace.tsx",
-      "inputMode": "replace"
-    },
-    "student-sg-join-modal": {
-      "zone": "qgroup.sidebar",
-      "label": "Hộp thoại nhập mã hoặc chọn lớp học tập công khai để tham gia",
-      "type": "container",
-      "selector": "[data-testid=\"student-sg-join-modal\"]",
-      "file": "src/components/student/StudentStudyGroupWorkspace.tsx"
-    },
-    "student-sg-join-public-btn": {
-      "zone": "qgroup.sidebar",
-      "label": "Nút vào nhanh một lớp học tập công khai trong danh sách",
-      "type": "button",
-      "selector": "[data-testid=\"student-sg-join-public-btn\"]",
-      "file": "src/components/student/StudentStudyGroupWorkspace.tsx"
-    },
-    "student-sg-join-submit-btn": {
-      "zone": "qgroup.sidebar",
-      "label": "Nút xác nhận tham gia lớp học tập theo mã đã nhập",
-      "type": "button",
-      "selector": "[data-testid=\"student-sg-join-submit-btn\"]",
-      "file": "src/components/student/StudentStudyGroupWorkspace.tsx"
-    },
-    "student-sg-review-back-btn": {
-      "zone": "qgroup.sidebar",
-      "label": "Nút quay lại danh sách bài tập sau khi xem kết quả và câu sai",
-      "type": "button",
-      "selector": "[data-testid=\"student-sg-review-back-btn\"]",
-      "file": "src/components/student/StudentStudyGroupWorkspace.tsx"
-    },
-    "student-sg-tab-announcements-btn": {
-      "zone": "qgroup.sidebar",
-      "label": "Tab xem thông báo của Giảng viên trong lớp học tập",
-      "type": "button",
-      "selector": "[data-testid=\"student-sg-tab-announcements-btn\"]",
-      "file": "src/components/student/StudentStudyGroupWorkspace.tsx"
-    },
-    "student-sg-tab-assignments-btn": {
-      "zone": "qgroup.sidebar",
-      "label": "Tab xem danh sách Bài ôn tập và Thi thử trong lớp học tập",
-      "type": "button",
-      "selector": "[data-testid=\"student-sg-tab-assignments-btn\"]",
-      "file": "src/components/student/StudentStudyGroupWorkspace.tsx"
-    },
-    "student-sg-tab-chat-btn": {
-      "zone": "qgroup.sidebar",
-      "label": "Tab mở khung thảo luận lớp học tập cho học sinh sinh viên",
-      "type": "button",
-      "selector": "[data-testid=\"student-sg-tab-chat-btn\"]",
-      "file": "src/components/student/StudentStudyGroupWorkspace.tsx"
-    },
-    "study-chat-assignment-open-btn": {
-      "zone": "student.portal",
-      "label": "Nút mở nhanh bài tập được gắn trong khung thảo luận lớp học tập",
-      "type": "button",
-      "selector": "[data-testid=\"study-chat-assignment-open-btn\"]",
-      "file": "src/components/student/StudyGroupChatPanel.tsx"
-    },
-    "study-chat-delete-btn": {
-      "zone": "student.portal",
-      "label": "Nút thu hồi hoặc xóa tin nhắn thảo luận trong lớp học tập",
-      "type": "button",
-      "selector": "[data-testid=\"study-chat-delete-btn\"]",
-      "file": "src/components/student/StudyGroupChatPanel.tsx"
-    },
-    "study-chat-input": {
-      "zone": "student.portal",
-      "label": "Ô nhập nội dung tin nhắn thảo luận trong lớp học tập",
-      "type": "input",
-      "selector": "[data-testid=\"study-chat-input\"]",
-      "file": "src/components/student/StudyGroupChatPanel.tsx",
-      "inputMode": "replace"
-    },
-    "study-chat-pin-btn": {
-      "zone": "student.portal",
-      "label": "Nút ghim hoặc bỏ ghim tin nhắn quan trọng trong thảo luận lớp học tập",
-      "type": "button",
-      "selector": "[data-testid=\"study-chat-pin-btn\"]",
-      "file": "src/components/student/StudyGroupChatPanel.tsx"
-    },
-    "study-chat-refresh-btn": {
-      "zone": "student.portal",
-      "label": "Nút làm mới danh sách tin nhắn thảo luận trong lớp học tập",
-      "type": "button",
-      "selector": "[data-testid=\"study-chat-refresh-btn\"]",
-      "file": "src/components/student/StudyGroupChatPanel.tsx"
-    },
-    "study-chat-send-btn": {
-      "zone": "student.portal",
-      "label": "Nút gửi tin nhắn thảo luận vào lớp học tập",
-      "type": "button",
-      "selector": "[data-testid=\"study-chat-send-btn\"]",
-      "file": "src/components/student/StudyGroupChatPanel.tsx"
     },
     "study-history-add-exam-btn": {
       "zone": "qgroup.study_history_modal",

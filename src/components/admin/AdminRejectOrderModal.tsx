@@ -41,7 +41,7 @@ export const AdminRejectOrderModal: React.FC<AdminRejectOrderModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
       <div className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 bg-gradient-to-r from-rose-50 to-orange-50 border-b border-rose-100">
@@ -101,7 +101,7 @@ export const AdminRejectOrderModal: React.FC<AdminRejectOrderModalProps> = ({
                   onClick={() => setReason(r)}
                   className={`p-2.5 rounded-xl text-left text-xs transition-all border ${
                     reason === r
-                      ? 'bg-rose-50 border-rose-300 text-rose-700 font-semibold shadow-2xs'
+                      ? 'bg-rose-50 border-rose-300 text-rose-700 font-semibold shadow-sm'
                       : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
                   }`}
                 >
@@ -149,7 +149,7 @@ export const AdminRejectOrderModal: React.FC<AdminRejectOrderModalProps> = ({
               type="submit"
               data-testid="admin-reject-order-submit-btn"
               disabled={isSubmitting || !reason.trim()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-all shadow-xs disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-all shadow-sm disabled:opacity-50"
             >
               {isSubmitting ? (
                 <>

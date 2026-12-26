@@ -462,7 +462,7 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
         disabled={busyKey === 'toggle-qgroup-feature'}
         onClick={handleToggleFeature}
         title={qgroupEnabled ? 'Q-Group: Đang Mở (Bấm để tạm đóng)' : 'Q-Group: Đang Đóng (Bấm để mở lại)'}
-        className={`w-9 h-9 rounded-xl border inline-flex items-center justify-center transition-colors cursor-pointer shadow-2xs ${
+        className={`w-9 h-9 rounded-xl border inline-flex items-center justify-center transition-colors cursor-pointer shadow-sm ${
           qgroupEnabled
             ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
             : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
@@ -477,7 +477,7 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
         onClick={loadData}
         disabled={loading}
         title="Làm mới"
-        className="w-9 h-9 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 inline-flex items-center justify-center cursor-pointer shadow-2xs"
+        className="w-9 h-9 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 inline-flex items-center justify-center cursor-pointer shadow-sm"
       >
         <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
       </button>
@@ -487,7 +487,7 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
         data-testid="admin-qgroup-new-btn"
         onClick={() => setShowCreateModal(true)}
         title="Tạo nhóm mới"
-        className="w-9 h-9 rounded-xl bg-[#008689] hover:bg-[#006e70] text-white inline-flex items-center justify-center shadow-xs cursor-pointer"
+        className="w-9 h-9 rounded-xl bg-[#008689] hover:bg-[#006e70] text-white inline-flex items-center justify-center shadow-sm cursor-pointer"
       >
         <Plus className="w-4 h-4" />
       </button>
@@ -499,7 +499,7 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
       {headerActionsSlot ? (
         createPortal(actionButtons, headerActionsSlot)
       ) : (
-        <div className="bg-white border border-slate-200 rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
+        <div className="bg-white border border-slate-200 rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-sm">
           <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 flex items-center gap-2 min-w-0">
             <Users className="w-4 h-4 text-[#008689] shrink-0" />
             <span className="truncate">Quản lý Q-Group &amp; Kênh học tập</span>
@@ -549,7 +549,7 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
                   data-testid={`admin-qgroup-filter-${t.id}-btn`}
                   onClick={() => setFilter(t.id)}
                   className={`flex-1 min-w-[54px] py-1 px-1.5 rounded-lg font-bold transition-all cursor-pointer whitespace-nowrap ${
-                    filter === t.id ? 'bg-white text-[#008689] shadow-2xs' : 'text-slate-600'
+                    filter === t.id ? 'bg-white text-[#008689] shadow-sm' : 'text-slate-600'
                   }`}
                 >
                   {t.label}
@@ -971,7 +971,7 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
                       data-testid={`admin-qgroup-tab-${tab.id}-btn`}
                       onClick={() => setWorkspaceTab(tab.id)}
                       className={`px-3 py-1.5 rounded-xl font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-                        workspaceTab === tab.id ? 'bg-white text-[#008689] shadow-2xs border border-slate-200/80' : 'text-slate-600 hover:text-slate-900'
+                        workspaceTab === tab.id ? 'bg-white text-[#008689] shadow-sm border border-slate-200/80' : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
                       <Icon className="w-3.5 h-3.5" />
@@ -993,10 +993,10 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
                             <div className="flex items-center gap-1.5 text-[11px]">
                               <span className="font-bold text-slate-800">{m.senderName || m.senderEmail}</span>
                               {m.senderRole === 'ADMIN' && (
-                                <span className="px-1.5 py-0.2 rounded bg-teal-100 text-[#008689] text-[9px] font-bold">Ban Quản Trị</span>
+                                <span className="px-1.5 py-0.5 rounded bg-teal-100 text-[#008689] text-[9px] font-bold">Ban Quản Trị</span>
                               )}
                               {m.isPinned && (
-                                <span className="px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 text-[9px] font-bold">Đã ghim</span>
+                                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-bold">Đã ghim</span>
                               )}
                               <span className="text-slate-400">• {m.timestamp || ''}</span>
                             </div>

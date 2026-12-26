@@ -84,85 +84,85 @@ interface NavItemStyle {
 const NAV_ITEM_STYLES: Record<ScreenId, NavItemStyle> = {
   study_groups: {
     stepTagClass: 'text-[#008689]',
-    activeContainer: 'bg-teal-50/90 text-[#006d70] font-bold border border-teal-200/90 shadow-2xs',
+    activeContainer: 'bg-teal-50/90 text-[#006d70] font-bold border border-teal-200/90 shadow-sm',
     inactiveContainer: 'text-slate-600 hover:text-slate-900 hover:bg-teal-50/40 font-medium border border-transparent',
-    activeIconBox: 'bg-[#008689] text-white shadow-xs',
+    activeIconBox: 'bg-[#008689] text-white shadow-sm',
     inactiveIconBox: 'bg-teal-50 text-[#008689] border border-teal-200/60 group-hover:bg-teal-100/70',
     activeText: 'text-[#006d70]',
   },
   upload: {
     // Bước 1: Xanh ngọc (Teal)
     stepTagClass: 'text-[#008689]',
-    activeContainer: 'bg-teal-50/90 text-[#006d70] font-bold border border-teal-200/90 shadow-2xs',
+    activeContainer: 'bg-teal-50/90 text-[#006d70] font-bold border border-teal-200/90 shadow-sm',
     inactiveContainer: 'text-slate-600 hover:text-slate-900 hover:bg-teal-50/40 font-medium border border-transparent',
-    activeIconBox: 'bg-[#008689] text-white shadow-xs',
+    activeIconBox: 'bg-[#008689] text-white shadow-sm',
     inactiveIconBox: 'bg-teal-50 text-[#008689] border border-teal-200/60 group-hover:bg-teal-100/70',
     activeText: 'text-[#006d70]',
   },
   generate: {
     // Bước 2: Xanh dương (Blue)
     stepTagClass: 'text-blue-600',
-    activeContainer: 'bg-blue-50/90 text-blue-900 font-bold border border-blue-200/90 shadow-2xs',
+    activeContainer: 'bg-blue-50/90 text-blue-900 font-bold border border-blue-200/90 shadow-sm',
     inactiveContainer: 'text-slate-600 hover:text-slate-900 hover:bg-blue-50/40 font-medium border border-transparent',
-    activeIconBox: 'bg-blue-600 text-white shadow-xs',
+    activeIconBox: 'bg-blue-600 text-white shadow-sm',
     inactiveIconBox: 'bg-blue-50 text-blue-600 border border-blue-200/60 group-hover:bg-blue-100/70',
     activeText: 'text-blue-900',
   },
   review: {
     // Bước 3: Cam vàng (Amber)
     stepTagClass: 'text-amber-600',
-    activeContainer: 'bg-amber-50/90 text-amber-950 font-bold border border-amber-200/90 shadow-2xs',
+    activeContainer: 'bg-amber-50/90 text-amber-950 font-bold border border-amber-200/90 shadow-sm',
     inactiveContainer: 'text-slate-600 hover:text-slate-900 hover:bg-amber-50/40 font-medium border border-transparent',
-    activeIconBox: 'bg-amber-500 text-white shadow-xs',
+    activeIconBox: 'bg-amber-500 text-white shadow-sm',
     inactiveIconBox: 'bg-amber-50 text-amber-600 border border-amber-200/60 group-hover:bg-amber-100/70',
     activeText: 'text-amber-950',
   },
   bank: {
     // Bước 4: Tím (Purple)
     stepTagClass: 'text-purple-600',
-    activeContainer: 'bg-purple-50/90 text-purple-900 font-bold border border-purple-200/90 shadow-2xs',
+    activeContainer: 'bg-purple-50/90 text-purple-900 font-bold border border-purple-200/90 shadow-sm',
     inactiveContainer: 'text-slate-600 hover:text-slate-900 hover:bg-purple-50/40 font-medium border border-transparent',
-    activeIconBox: 'bg-purple-600 text-white shadow-xs',
+    activeIconBox: 'bg-purple-600 text-white shadow-sm',
     inactiveIconBox: 'bg-purple-50 text-purple-600 border border-purple-200/60 group-hover:bg-purple-100/70',
     activeText: 'text-purple-900',
   },
   dashboard: {
     stepTagClass: 'text-slate-500',
-    activeContainer: 'bg-slate-100 text-slate-900 font-bold border border-slate-200 shadow-2xs',
+    activeContainer: 'bg-slate-100 text-slate-900 font-bold border border-slate-200 shadow-sm',
     inactiveContainer: 'text-slate-600 hover:text-slate-900 hover:bg-slate-50 font-medium border border-transparent',
-    activeIconBox: 'bg-slate-800 text-white shadow-xs',
+    activeIconBox: 'bg-slate-800 text-white shadow-sm',
     inactiveIconBox: 'bg-slate-100 text-slate-500 group-hover:bg-slate-200/80',
     activeText: 'text-slate-900',
   },
   forum: {
     stepTagClass: 'text-indigo-600',
-    activeContainer: 'bg-indigo-50/90 text-indigo-900 font-bold border border-indigo-200/90 shadow-2xs',
+    activeContainer: 'bg-indigo-50/90 text-indigo-900 font-bold border border-indigo-200/90 shadow-sm',
     inactiveContainer: 'text-slate-600 hover:text-slate-900 hover:bg-indigo-50/40 font-medium border border-transparent',
-    activeIconBox: 'bg-indigo-600 text-white shadow-xs',
+    activeIconBox: 'bg-indigo-600 text-white shadow-sm',
     inactiveIconBox: 'bg-indigo-50 text-indigo-600 border border-indigo-200/60 group-hover:bg-indigo-100/70',
     activeText: 'text-indigo-900',
   },
   qgroup: {
     stepTagClass: 'text-purple-600',
-    activeContainer: 'bg-purple-50/90 text-purple-900 font-bold border border-purple-200/90 shadow-2xs',
+    activeContainer: 'bg-purple-50/90 text-purple-900 font-bold border border-purple-200/90 shadow-sm',
     inactiveContainer: 'text-slate-600 hover:text-slate-900 hover:bg-purple-50/40 font-medium border border-transparent',
-    activeIconBox: 'bg-purple-600 text-white shadow-xs',
+    activeIconBox: 'bg-purple-600 text-white shadow-sm',
     inactiveIconBox: 'bg-purple-50 text-purple-600 border border-purple-200/60 group-hover:bg-purple-100/70',
     activeText: 'text-purple-900',
   },
   admin_portal: {
     stepTagClass: 'text-[#da1c2d]',
-    activeContainer: 'bg-rose-50 text-[#da1c2d] font-bold border border-rose-200 shadow-2xs',
+    activeContainer: 'bg-rose-50 text-[#da1c2d] font-bold border border-rose-200 shadow-sm',
     inactiveContainer: 'text-slate-600 hover:text-slate-900 hover:bg-rose-50/50 font-medium border border-transparent',
-    activeIconBox: 'bg-[#da1c2d] text-white shadow-xs',
+    activeIconBox: 'bg-[#da1c2d] text-white shadow-sm',
     inactiveIconBox: 'bg-rose-50 text-[#da1c2d] border border-rose-200 group-hover:bg-rose-100',
     activeText: 'text-[#da1c2d]',
   },
   support: {
     stepTagClass: 'text-emerald-600',
-    activeContainer: 'bg-emerald-50/90 text-emerald-900 font-bold border border-emerald-200/90 shadow-2xs',
+    activeContainer: 'bg-emerald-50/90 text-emerald-900 font-bold border border-emerald-200/90 shadow-sm',
     inactiveContainer: 'text-slate-600 hover:text-slate-900 hover:bg-emerald-50/40 font-medium border border-transparent',
-    activeIconBox: 'bg-emerald-600 text-white shadow-xs',
+    activeIconBox: 'bg-emerald-600 text-white shadow-sm',
     inactiveIconBox: 'bg-emerald-50 text-emerald-600 border border-emerald-200/60 group-hover:bg-emerald-100/70',
     activeText: 'text-emerald-900',
   },
@@ -437,7 +437,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Mobile Backdrop Overlay */}
       {isMobileOpen && (
         <div
-          className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 md:hidden transition-opacity duration-300"
+          className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-40 md:hidden transition-opacity duration-300"
           onClick={onCloseMobile}
         />
       )}
@@ -575,8 +575,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   className={`w-full group flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-left transition-all duration-200 cursor-pointer ${
                     isActive
                       ? activeThemeId === 'default'
-                        ? 'bg-[#dff5f4] text-[#007d80] font-bold shadow-2xs'
-                        : 'font-bold shadow-2xs'
+                        ? 'bg-[#dff5f4] text-[#007d80] font-bold shadow-sm'
+                        : 'font-bold shadow-sm'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50 font-medium'
                   }`}
                 >
@@ -642,8 +642,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 className={`w-full group flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-left transition-all duration-200 relative ${
                   isActive
                     ? activeThemeId === 'default'
-                      ? 'bg-[#E4F7F7] text-[#007F85] font-bold shadow-2xs'
-                      : 'font-bold shadow-2xs'
+                      ? 'bg-[#E4F7F7] text-[#007F85] font-bold shadow-sm'
+                      : 'font-bold shadow-sm'
                     : 'text-[#526782] hover:text-[#142B45] hover:bg-[#F0FAFB] font-medium'
                 }`}
               >
@@ -692,8 +692,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   className={`w-full group flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-left transition-all duration-200 cursor-pointer ${
                     isActive
                       ? activeThemeId === 'default'
-                        ? 'bg-[#dff5f4] text-[#007d80] font-bold shadow-2xs'
-                        : 'font-bold shadow-2xs'
+                        ? 'bg-[#dff5f4] text-[#007d80] font-bold shadow-sm'
+                        : 'font-bold shadow-sm'
                       : isModuleClosed
                       ? 'text-slate-400 hover:text-slate-600 hover:bg-slate-50 font-medium opacity-75'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50 font-medium'
@@ -720,7 +720,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     </span>
                   ) : (
                     item.id === 'qgroup' && unreadQGroupCount > 0 && currentScreen !== 'qgroup' && (
-                      <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-rose-500 text-white shadow-xs animate-pulse shrink-0">
+                      <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-rose-500 text-white shadow-sm animate-pulse shrink-0">
                         {unreadQGroupCount > 99 ? '99+' : unreadQGroupCount}
                       </span>
                     )
@@ -737,7 +737,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 onClick={() => setIsWorkflowExpanded((prev) => !prev)}
                 className={`w-full group flex items-center justify-between px-3 py-2 rounded-2xl text-left transition-all duration-200 cursor-pointer border ${
                   isWorkflowActive && !isWorkflowExpanded
-                    ? 'bg-teal-50/90 text-[#007d80] font-bold border-teal-200 shadow-2xs'
+                    ? 'bg-teal-50/90 text-[#007d80] font-bold border-teal-200 shadow-sm'
                     : 'bg-slate-50/80 hover:bg-slate-100/90 text-slate-700 border-slate-200/70 font-semibold'
                 }`}
                 title="Nhấn để thu gọn hoặc mở rộng 4 bước biên soạn đề"
@@ -746,7 +746,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <div
                     className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
                       isWorkflowActive
-                        ? 'bg-[#008689] text-white shadow-xs'
+                        ? 'bg-[#008689] text-white shadow-sm'
                         : 'bg-white text-slate-500 border border-slate-200 group-hover:text-[#008689]'
                     }`}
                   >
@@ -757,7 +757,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       <span className="text-xs font-bold leading-tight truncate text-slate-800">
                         Quy trình Tạo Đề
                       </span>
-                      <span className="text-[10px] font-black px-1.5 py-0.2 bg-teal-100 text-teal-800 rounded-md">
+                      <span className="text-[10px] font-black px-1.5 py-0.5 bg-teal-100 text-teal-800 rounded-md">
                         4 bước
                       </span>
                     </div>
@@ -791,7 +791,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         onClick={() => onNavigate(item.id)}
                         className={`w-full group flex items-center justify-between px-2.5 py-2 rounded-xl text-left transition-all duration-200 cursor-pointer ${
                           isActive
-                            ? 'bg-[#dff5f4] text-[#007d80] font-bold shadow-2xs'
+                            ? 'bg-[#dff5f4] text-[#007d80] font-bold shadow-sm'
                             : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50/80 font-medium'
                         }`}
                       >
@@ -884,7 +884,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <div className="p-3 relative z-10">
         {/* Minimalist Seasonal Diorama Scene & Mascot matching active theme */}
         <SidebarSeasonCard key={activeThemeId} themeId={activeThemeId} />
-        <div className="p-2.5 rounded-2xl bg-white border border-slate-200/90 shadow-xs flex items-center justify-between gap-2 group hover:border-[#008689]/60 transition-all">
+        <div className="p-2.5 rounded-2xl bg-white border border-slate-200/90 shadow-sm flex items-center justify-between gap-2 group hover:border-[#008689]/60 transition-all">
           <div
             onClick={() => {
               onCloseMobile?.();
@@ -903,7 +903,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               email={currentUser?.email}
               size="md"
               rounded="rounded-xl"
-              className="w-9 h-9 border border-[#E5EDF5] bg-white group-hover/prof:border-[#008F95] transition-all shadow-2xs group-hover/prof:scale-105 shrink-0"
+              className="w-9 h-9 border border-[#E5EDF5] bg-white group-hover/prof:border-[#008F95] transition-all shadow-sm group-hover/prof:scale-105 shrink-0"
             />
             <div className="min-w-0 flex-1">
               <div className="text-xs font-bold text-[#142B45] truncate group-hover/prof:text-[#008F95] transition-colors leading-tight">
@@ -969,7 +969,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {/* Account Profile, Subscription & Payment History Modal */}
     {showProfileModal && (
       <div
-        className="fixed inset-0 z-[130] flex items-center justify-center p-3 sm:p-5 bg-slate-900/60 backdrop-blur-xs select-text overflow-y-auto"
+        className="fixed inset-0 z-[130] flex items-center justify-center p-3 sm:p-5 bg-slate-900/60 backdrop-blur-sm select-text overflow-y-auto"
         onClick={() => setShowProfileModal(false)}
       >
         <div
@@ -1016,7 +1016,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 type="button"
                 data-testid="sidebar-account-close-btn"
                 onClick={() => setShowProfileModal(false)}
-                className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 flex items-center justify-center transition-colors shrink-0 cursor-pointer shadow-2xs"
+                className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 flex items-center justify-center transition-colors shrink-0 cursor-pointer shadow-sm"
                 title="Đóng cửa sổ"
               >
                 <X className="w-5 h-5" />
@@ -1029,9 +1029,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
               {/* BILLING & PURCHASE HISTORY */}
               <div className="space-y-4">
                   {/* Current Active Plan Card */}
-                  <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-500/10 via-amber-500/5 to-white border border-amber-200 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                  <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-500/10 via-amber-500/5 to-white border border-amber-200 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-amber-600 text-white flex items-center justify-center font-bold shadow-xs shrink-0">
+                      <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-amber-600 text-white flex items-center justify-center font-bold shadow-sm shrink-0">
                         <Crown className="w-5 h-5 text-amber-100" />
                       </div>
                       <div>
@@ -1066,7 +1066,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           setShowProfileModal(false);
                           onOpenPricingModal();
                         }}
-                        className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-bold text-xs shadow-xs transition-all hover:scale-[1.02] shrink-0"
+                        className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-bold text-xs shadow-sm transition-all hover:scale-[1.02] shrink-0"
                       >
                         Nâng cấp / Gia hạn gói
                       </button>
@@ -1148,7 +1148,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         onClick={() => setOrderFilterTab('all')}
                         className={`px-3 py-1 rounded-lg font-bold transition-all ${
                           orderFilterTab === 'all'
-                            ? 'bg-white text-slate-900 shadow-2xs'
+                            ? 'bg-white text-slate-900 shadow-sm'
                             : 'text-slate-600 hover:text-slate-900'
                         }`}
                       >
@@ -1160,7 +1160,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         onClick={() => setOrderFilterTab('completed')}
                         className={`px-3 py-1 rounded-lg font-bold transition-all flex items-center gap-1 ${
                           orderFilterTab === 'completed'
-                            ? 'bg-emerald-600 text-white shadow-2xs'
+                            ? 'bg-emerald-600 text-white shadow-sm'
                             : 'text-emerald-700 hover:bg-emerald-50'
                         }`}
                       >
@@ -1173,7 +1173,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         onClick={() => setOrderFilterTab('expired')}
                         className={`px-3 py-1 rounded-lg font-bold transition-all ${
                           orderFilterTab === 'expired'
-                            ? 'bg-amber-600 text-white shadow-2xs'
+                            ? 'bg-amber-600 text-white shadow-sm'
                             : 'text-amber-800 hover:bg-amber-50'
                         }`}
                       >

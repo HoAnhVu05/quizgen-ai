@@ -73,7 +73,7 @@ export const QuantaReleaseGateView: React.FC<QuantaGateViewProps> = ({ gate }) =
         </span>
       </div>
 
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
         <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
           <h4 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
             Bảng kiểm tra 7 cổng tiêu chuẩn (python scripts/quanta_release_gate.py)
@@ -194,7 +194,7 @@ export const QuantaEvolutionLedgerView: React.FC<QuantaEvolutionViewProps> = ({ 
       </div>
 
       {/* Release Timeline */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs space-y-4">
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-4">
         <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
           <History className="w-4 h-4 text-[#008689]" />
           <span>Nhật ký các bản nâng cấp Quanta ({releases.length} phiên bản)</span>

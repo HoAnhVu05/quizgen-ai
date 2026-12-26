@@ -689,7 +689,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-5 lg:p-6 space-y-4 sm:space-y-6 w-full max-w-full">
       {/* Clean Welcome Banner / Festive Seasonal Hero Banner (Theo đúng ảnh mẫu) */}
       <div
-        className={`rounded-2xl border p-4 sm:p-6 shadow-xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 relative overflow-hidden transition-all duration-300 ${
+        className={`rounded-2xl border p-4 sm:p-6 shadow-sm flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 relative overflow-hidden transition-all duration-300 ${
           activeThemeId === 'spring'
             ? 'bg-gradient-to-r from-[#FFF8E9] via-[#FFF1F2] to-[#FFF8E9] border-[#E7B947]/60'
             : activeThemeId === 'summer'
@@ -725,11 +725,11 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
         <div className="flex items-center gap-4 relative z-10">
           {/* Document Sheet Graphic with Checkmark Circle */}
-          <div className="hidden sm:flex relative w-12 h-14 bg-white/95 rounded-xl shadow-xs border border-teal-100 flex-col justify-center px-2.5 space-y-1.5 shrink-0">
+          <div className="hidden sm:flex relative w-12 h-14 bg-white/95 rounded-xl shadow-sm border border-teal-100 flex-col justify-center px-2.5 space-y-1.5 shrink-0">
             <div className="w-4 h-1 bg-slate-200 rounded-full" />
             <div className="w-7 h-1 bg-slate-200 rounded-full" />
             <div className="w-5 h-1 bg-slate-200 rounded-full" />
-            <div className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-xs border-2 border-white">
+            <div className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-sm border-2 border-white">
               <Check className="w-3 h-3 stroke-[3]" />
             </div>
           </div>
@@ -792,7 +792,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 type="button"
                 data-testid="dashboard-hero-upload-btn"
                 onClick={() => onNavigate('upload')}
-                className={`flex items-center justify-center gap-2 px-4 py-2.5 text-white font-bold text-xs sm:text-sm rounded-xl transition-colors shadow-xs w-full sm:w-auto ${
+                className={`flex items-center justify-center gap-2 px-4 py-2.5 text-white font-bold text-xs sm:text-sm rounded-xl transition-colors shadow-sm w-full sm:w-auto ${
                   activeThemeId === 'spring'
                     ? 'bg-[#B82025] hover:bg-[#8F171C]'
                     : activeThemeId === 'summer'
@@ -813,7 +813,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 type="button"
                 data-testid="dashboard-hero-generate-btn"
                 onClick={() => onNavigate('generate')}
-                className={`flex items-center justify-center gap-2 px-4 py-2.5 bg-white/95 hover:bg-slate-50 border font-bold text-xs sm:text-sm rounded-xl transition-colors shadow-xs w-full sm:w-auto ${
+                className={`flex items-center justify-center gap-2 px-4 py-2.5 bg-white/95 hover:bg-slate-50 border font-bold text-xs sm:text-sm rounded-xl transition-colors shadow-sm w-full sm:w-auto ${
                   activeThemeId === 'spring'
                     ? 'border-[#E7B947] text-[#B82025]'
                     : activeThemeId === 'summer'
@@ -929,7 +929,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                   : activeThemeId === 'victory_30_4' || activeThemeId === 'national_day_2_9'
                   ? 'border-[#E7B947]/60'
                   : stat.cardBorder || 'border-slate-200'
-              } shadow-xs flex flex-col justify-between relative overflow-hidden`}
+              } shadow-sm flex flex-col justify-between relative overflow-hidden`}
             >
               {/* Cụm hoa mai vàng nở rộ góc dưới thẻ KPI */}
               <ThemeKpiFlowerCorner themeId={activeThemeId} />
@@ -973,10 +973,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
       {/* Lối tắt Thư Viện Giáo Trình - 1-Chạm Sinh Đề Tức Thì */}
       {role === 'lecturer' && (
-        <div className="bg-white rounded-3xl border border-slate-200/90 p-4 sm:p-5 shadow-xs space-y-3.5">
+        <div className="bg-white rounded-3xl border border-slate-200/90 p-4 sm:p-5 shadow-sm space-y-3.5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-2xl bg-teal-50 text-[#008689] border border-teal-200 flex items-center justify-center shrink-0 shadow-2xs">
+              <div className="w-10 h-10 rounded-2xl bg-teal-50 text-[#008689] border border-teal-200 flex items-center justify-center shrink-0 shadow-sm">
                 <BookOpen className="w-5 h-5" />
               </div>
               <div className="min-w-0">
@@ -1010,7 +1010,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             {libraryShortcutBooks.map((book: any, idx: number) => (
               <div
                 key={book.id || idx}
-                className="p-3.5 rounded-2xl border border-slate-200/90 hover:border-[#008689] bg-gradient-to-b from-white to-slate-50/40 hover:shadow-xs transition-all flex flex-col justify-between space-y-3 group"
+                className="p-3.5 rounded-2xl border border-slate-200/90 hover:border-[#008689] bg-gradient-to-b from-white to-slate-50/40 hover:shadow-sm transition-all flex flex-col justify-between space-y-3 group"
               >
                 <div className="space-y-1.5">
                   <div className="flex items-start justify-between gap-2">
@@ -1043,7 +1043,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                   data-testid={`dashboard-library-use-btn-${book.id || idx}`}
                   data-doc-id={book.id}
                   onClick={() => handleQuickUseBook(book.id, book.name)}
-                  className="w-full py-2 rounded-xl bg-[#008689] hover:bg-[#007073] text-white font-bold text-xs shadow-xs hover:shadow-sm transition-all cursor-pointer flex items-center justify-center gap-1.5"
+                  className="w-full py-2 rounded-xl bg-[#008689] hover:bg-[#007073] text-white font-bold text-xs shadow-sm hover:shadow-sm transition-all cursor-pointer flex items-center justify-center gap-1.5"
                 >
                   <Sparkles className="w-3.5 h-3.5 text-amber-200" />
                   <span>Dùng Sinh Đề Ngay</span>
@@ -1074,7 +1074,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       {/* Main Content Split: Quick Workflow Steps & Bloom Distribution */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
         {/* Workflow Quick Navigation */}
-        <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-xs flex flex-col justify-between">
+        <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-sm flex flex-col justify-between">
           <div>
             <div className="flex items-center gap-3 mb-4">
               <div className="w-8 h-8 rounded-xl bg-[#cbf0ee] text-[#008689] flex items-center justify-center shrink-0">
@@ -1148,7 +1148,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                       data-testid={`dashboard-workflow-step-btn-${item.screen}`}
                       key={i}
                       onClick={() => onNavigate(item.screen)}
-                      className="group text-left p-3.5 rounded-2xl border border-slate-200/90 bg-white hover:border-[#008689]/40 hover:bg-slate-50/60 transition-all flex items-center justify-between shadow-2xs hover:shadow-xs gap-3"
+                      className="group text-left p-3.5 rounded-2xl border border-slate-200/90 bg-white hover:border-[#008689]/40 hover:bg-slate-50/60 transition-all flex items-center justify-between shadow-sm hover:shadow-sm gap-3"
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <div
@@ -1273,12 +1273,12 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         </div>
 
         {/* Bloom Cognitive Distribution – Donut + Smart Cards */}
-        <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-xs flex flex-col justify-between">
+        <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-sm flex flex-col justify-between">
           <div>
             {/* A. Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-slate-100">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-8 h-8 rounded-xl bg-purple-100 text-purple-600 flex items-center justify-center shrink-0 shadow-2xs">
+                <div className="w-8 h-8 rounded-xl bg-purple-100 text-purple-600 flex items-center justify-center shrink-0 shadow-sm">
                   <PieChart className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
@@ -1293,7 +1293,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
               {/* Right: Total questions count badge */}
               <div className="flex items-center gap-2 shrink-0">
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold shadow-2xs">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold shadow-sm">
                   <span className={`w-2 h-2 rounded-full ${computedBloomData.total > 0 ? 'bg-[#008689] animate-pulse' : 'bg-slate-300'}`} />
                   <span>Tổng số câu hỏi: <strong className="text-slate-900">{computedBloomData.total}</strong></span>
                 </div>
@@ -1413,7 +1413,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                       className={`${item.bgClass} border ${item.borderClass} rounded-2xl p-3 sm:p-3.5 transition-all duration-200 cursor-pointer ${
                         isHovered
                           ? 'shadow-sm -translate-y-0.5 ring-2'
-                          : 'shadow-2xs hover:shadow-xs'
+                          : 'shadow-sm hover:shadow-sm'
                       }`}
                       style={{
                         borderColor: isHovered ? item.hex : undefined,
@@ -1422,7 +1422,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                       {/* Top: Icon + Badge */}
                       <div className="flex items-center justify-between gap-1.5">
                         <div
-                          className={`w-7 h-7 rounded-lg ${item.iconBoxClass} flex items-center justify-center shrink-0 shadow-2xs`}
+                          className={`w-7 h-7 rounded-lg ${item.iconBoxClass} flex items-center justify-center shrink-0 shadow-sm`}
                         >
                           <ItemIcon className="w-3.5 h-3.5" />
                         </div>
@@ -1466,8 +1466,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             </div>
 
             {/* C. Insight Summary */}
-            <div className="mt-4 p-3.5 rounded-2xl bg-gradient-to-r from-teal-50/70 via-sky-50/50 to-slate-50 border border-teal-100/90 flex items-start sm:items-center gap-3 shadow-2xs text-xs">
-              <div className="w-8 h-8 rounded-xl bg-[#cbf0ee] text-[#008689] flex items-center justify-center shrink-0 mt-0.5 sm:mt-0 shadow-2xs">
+            <div className="mt-4 p-3.5 rounded-2xl bg-gradient-to-r from-teal-50/70 via-sky-50/50 to-slate-50 border border-teal-100/90 flex items-start sm:items-center gap-3 shadow-sm text-xs">
+              <div className="w-8 h-8 rounded-xl bg-[#cbf0ee] text-[#008689] flex items-center justify-center shrink-0 mt-0.5 sm:mt-0 shadow-sm">
                 <Lightbulb className="w-4 h-4" />
               </div>
               <div className="min-w-0 flex-1 text-slate-600 leading-relaxed">

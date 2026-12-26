@@ -7,9 +7,19 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['"Roboto"', '"Noto Sans"', '"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'sans-serif'],
+        sans: ['"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'monospace'],
-        serif: ['"Noto Sans"', '"Plus Jakarta Sans"', 'Georgia', 'serif'],
+        serif: ['Georgia', '"Times New Roman"', 'serif'],
+      },
+      zIndex: {
+        sticky: '20',
+        drawer: '40',
+        modal: '60',
+        nestedModal: '70',
+        popover: '80',
+        copilot: '90',
+        toast: '100',
+        critical: '110',
       },
       colors: {
         brand: {

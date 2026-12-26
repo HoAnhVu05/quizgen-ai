@@ -377,7 +377,7 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
                 onClick={() => onNavigateTab?.(tile.targetTab)}
                 disabled={!onNavigateTab}
                 title={tile.hint}
-                className="w-full text-left p-3.5 rounded-2xl bg-slate-50/80 border border-slate-200/80 hover:bg-white hover:border-[#008689]/50 hover:shadow-xs transition-all space-y-1.5 cursor-pointer disabled:cursor-default group"
+                className="w-full text-left p-3.5 rounded-2xl bg-slate-50/80 border border-slate-200/80 hover:bg-white hover:border-[#008689]/50 hover:shadow-sm transition-all space-y-1.5 cursor-pointer disabled:cursor-default group"
               >
                 <div className="flex items-center justify-between gap-1.5">
                   <span className="text-[11px] font-semibold text-slate-600 group-hover:text-[#008689] truncate transition-colors">
@@ -441,7 +441,7 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
                       setHoveredCellKey(null);
                     }}
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                      heatMode === m.id ? 'bg-white text-[#008689] shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                      heatMode === m.id ? 'bg-white text-[#008689] shadow-sm' : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
                     {m.label}
@@ -734,7 +734,7 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
                   data-testid={m.testId}
                   onClick={() => setTrendMetric(m.id)}
                   className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                    trendMetric === m.id ? 'bg-white text-[#008689] shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                    trendMetric === m.id ? 'bg-white text-[#008689] shadow-sm' : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   {m.label}
@@ -1008,7 +1008,7 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
                   data-testid={opt.testId}
                   onClick={() => setBookSortBy(opt.id)}
                   className={`px-2 py-0.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
-                    bookSortBy === opt.id ? 'bg-white text-[#008689] shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                    bookSortBy === opt.id ? 'bg-white text-[#008689] shadow-sm' : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   {opt.label}
@@ -1084,7 +1084,7 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
                   data-testid={opt.testId}
                   onClick={() => setUserSortBy(opt.id)}
                   className={`px-2 py-0.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
-                    userSortBy === opt.id ? 'bg-white text-[#008689] shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                    userSortBy === opt.id ? 'bg-white text-[#008689] shadow-sm' : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   {opt.label}
@@ -1173,7 +1173,7 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
                   onMouseLeave={() => setBloomHoverIdx(null)}
                   style={{ opacity: isDimmed ? 0.48 : 1 }}
                   className={`space-y-1 px-2 py-1 -mx-2 rounded-xl transition-all duration-200 ${
-                    isHovered ? 'bg-slate-50 translate-x-1 shadow-2xs ring-1 ring-slate-200/70' : ''
+                    isHovered ? 'bg-slate-50 translate-x-1 shadow-sm ring-1 ring-slate-200/70' : ''
                   }`}
                 >
                   <div className="flex justify-between text-[11px]">
@@ -1199,7 +1199,7 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
                     />
                     {cnt > 0 && (
                       <span
-                        className={`absolute w-3 h-3 rounded-full border-2 border-white shadow-2xs transition-transform duration-200 ${
+                        className={`absolute w-3 h-3 rounded-full border-2 border-white shadow-sm transition-transform duration-200 ${
                           isHovered ? 'scale-125' : ''
                         }`}
                         style={{

@@ -33,7 +33,7 @@ export const TokenQuotaExceededModal: React.FC<TokenQuotaExceededModalProps> = (
   return (
     <div
       data-testid="token-quota-exceeded-modal"
-      className="fixed inset-0 z-[110] bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
+      className="fixed inset-0 z-[110] bg-slate-900/55 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in"
     >
       <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
         {/* Header */}

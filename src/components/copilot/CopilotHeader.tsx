@@ -130,7 +130,7 @@ export const CopilotHeader: React.FC<CopilotHeaderProps> = ({
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <h3 className="text-xs font-extrabold tracking-tight truncate">Quanta</h3>
-              <span className="inline-flex items-center px-1.5 py-0.2 text-[9px] font-bold rounded-full bg-emerald-400/20 text-emerald-200 border border-emerald-400/30">
+              <span className="inline-flex items-center px-1.5 py-0.5 text-[9px] font-bold rounded-full bg-emerald-400/20 text-emerald-200 border border-emerald-400/30">
                 AI Scholar
               </span>
             </div>
@@ -228,7 +228,7 @@ export const CopilotHeader: React.FC<CopilotHeaderProps> = ({
                     }`}
                   >
                     <span
-                      className={`absolute top-0.5 w-3 h-3 rounded-full bg-white shadow-2xs transition-transform ${
+                      className={`absolute top-0.5 w-3 h-3 rounded-full bg-white shadow-sm transition-transform ${
                         isVisualMode ? 'left-3.5' : 'left-0.5'
                       }`}
                     />
@@ -344,7 +344,7 @@ export const CopilotHeader: React.FC<CopilotHeaderProps> = ({
             <span className="w-1.5 h-1.5 rounded-full bg-teal-600 shrink-0 animate-pulse" />
             <span className="truncate">
               Gắn câu hỏi: <strong className="text-teal-800 font-mono">{effectiveActiveQuestion.id}</strong>{' '}
-              <span className="text-[10px] text-teal-700 bg-teal-100/70 px-1.5 py-0.2 rounded-full font-semibold">
+              <span className="text-[10px] text-teal-700 bg-teal-100/70 px-1.5 py-0.5 rounded-full font-semibold">
                 {effectiveActiveQuestion.bloomLevel}
               </span>
             </span>

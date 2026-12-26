@@ -80,13 +80,13 @@ export const ThemeParticleOverlay: React.FC<ThemeParticleOverlayProps> = ({
 
         @keyframes themeDriftSway {
           0% {
-            margin-left: -20px;
+            transform: translate3d(-20px, 0, 0);
           }
           50% {
-            margin-left: 20px;
+            transform: translate3d(20px, 0, 0);
           }
           100% {
-            margin-left: -20px;
+            transform: translate3d(-20px, 0, 0);
           }
         }
 
@@ -94,12 +94,22 @@ export const ThemeParticleOverlay: React.FC<ThemeParticleOverlayProps> = ({
           animation-name: themeDriftFall;
           animation-timing-function: linear;
           animation-iteration-count: infinite;
+          will-change: transform, opacity;
         }
 
         .theme-particle-sway {
           animation-name: themeDriftSway;
           animation-timing-function: ease-in-out;
           animation-iteration-count: infinite;
+          will-change: transform;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .theme-particle-fall,
+          .theme-particle-sway {
+            animation: none !important;
+            display: none !important;
+          }
         }
       `}</style>
 

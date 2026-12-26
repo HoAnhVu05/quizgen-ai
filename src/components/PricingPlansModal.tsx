@@ -279,7 +279,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
           <div className="relative z-20 flex items-center justify-between gap-4">
             <div className="space-y-1.5">
               <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-white/20 text-amber-200 border border-white/30 shadow-xs backdrop-blur-xs">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-white/20 text-amber-200 border border-white/30 shadow-sm backdrop-blur-sm">
                   <Crown className="w-3.5 h-3.5 text-amber-300" />
                   Nâng Cấp Bản Quyền Giảng Viên
                 </span>
@@ -305,7 +305,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
               type="button"
               data-testid="pricing-close-btn"
               onClick={onClose}
-              className="p-2.5 rounded-2xl text-white/80 hover:text-white bg-white/10 hover:bg-white/20 border border-white/20 transition-all shrink-0 cursor-pointer shadow-xs"
+              className="p-2.5 rounded-2xl text-white/80 hover:text-white bg-white/10 hover:bg-white/20 border border-white/20 transition-all shrink-0 cursor-pointer shadow-sm"
               title="Đóng (Esc)"
             >
               <X className="w-5 h-5" />
@@ -343,7 +343,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
         {/* ===== 2. Content Body ===== */}
         <div className="p-5 sm:p-7 overflow-y-auto space-y-6 flex-1 bg-[#f8fafc]">
           {isMaintenanceMode ? (
-            <div className="bg-white rounded-3xl border border-slate-200/80 shadow-2xs py-4">
+            <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm py-4">
               <ModuleMaintenanceNotice
                 moduleName="Thanh toán VietQR"
                 actionSlot={
@@ -351,7 +351,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
                     type="button"
                     data-testid="maintenance-payments-close-btn"
                     onClick={onClose}
-                    className="px-5 py-2.5 rounded-xl bg-[#008689] hover:bg-[#007073] text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                    className="px-5 py-2.5 rounded-xl bg-[#008689] hover:bg-[#007073] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
                   >
                     Đóng cửa sổ
                   </button>
@@ -362,7 +362,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
             <>
           {/* Current Quota Mini Status */}
           {subscriptionInfo && (
-            <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/90 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+            <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/90 shadow-sm flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs ${
                   isUserPro ? 'bg-amber-50 text-amber-600 border border-amber-200' : 'bg-teal-50 text-[#008689] border border-teal-200'
@@ -399,7 +399,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
           )}
 
           {/* Promo / Voucher Code Input Bar */}
-          <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/90 shadow-2xs space-y-2.5">
+          <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/90 shadow-sm space-y-2.5">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-xl bg-teal-50 border border-teal-200 text-[#008689] flex items-center justify-center shrink-0">
@@ -438,7 +438,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
                   data-testid="pricing-voucher-apply-btn"
                   onClick={() => void handleApplyVoucher()}
                   disabled={isValidatingVoucher || isCreatingOrder}
-                  className="px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#006e71] text-white text-xs font-bold shadow-2xs transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#006e71] text-white text-xs font-bold shadow-sm transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer"
                 >
                   {isValidatingVoucher ? 'Đang kiểm tra...' : 'Áp dụng'}
                 </button>
@@ -515,7 +515,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
                       ? 'bg-gradient-to-b from-purple-500/[0.04] via-white to-indigo-500/[0.04] border-2 border-purple-400/80 shadow-lg shadow-purple-500/10 hover:border-purple-500'
                       : isProMonth
                       ? 'bg-white border-2 border-teal-500/60 shadow-md hover:shadow-lg hover:border-[#008689]'
-                      : 'bg-white border border-slate-200 shadow-2xs hover:border-slate-300'
+                      : 'bg-white border border-slate-200 shadow-sm hover:border-slate-300'
                   }`}
                 >
                   {/* Top Floating Badge */}
@@ -527,13 +527,13 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
                   )}
 
                   {isEnterprise && (
-                    <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 bg-gradient-to-r from-purple-600 to-indigo-600 text-white text-[10px] font-bold uppercase tracking-wider rounded-full shadow-xs whitespace-nowrap">
+                    <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 bg-gradient-to-r from-purple-600 to-indigo-600 text-white text-[10px] font-bold uppercase tracking-wider rounded-full shadow-sm whitespace-nowrap">
                       Khoa &amp; Bộ Môn
                     </div>
                   )}
 
                   {isProMonth && (
-                    <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 bg-[#008689] text-white text-[10px] font-bold uppercase tracking-wider rounded-full shadow-xs whitespace-nowrap">
+                    <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 bg-[#008689] text-white text-[10px] font-bold uppercase tracking-wider rounded-full shadow-sm whitespace-nowrap">
                       Linh Hoạt Từng Tháng
                     </div>
                   )}
@@ -722,7 +722,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
           </div>
 
           {/* ===== 3. Feature Highlights Comparison Strip ===== */}
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-2xs space-y-3">
+          <div className="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-sm space-y-3">
             <h4 className="text-xs font-black text-slate-800 uppercase tracking-wider">
               Tại sao nên nâng cấp Gói PRO Giảng Viên?
             </h4>
@@ -773,7 +773,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
           <div className="wave-panel-flow rounded-3xl p-5 text-white flex flex-col sm:flex-row items-center justify-between gap-4 text-xs shadow-lg border border-white/25 relative overflow-hidden">
             <div className="fluid-blob-animate absolute -right-10 -bottom-10 w-60 h-60 bg-white/10 blur-2xl pointer-events-none" />
             <div className="relative z-10 flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-white/20 text-white flex items-center justify-center border border-white/30 shrink-0 shadow-xs">
+              <div className="w-9 h-9 rounded-xl bg-white/20 text-white flex items-center justify-center border border-white/30 shrink-0 shadow-sm">
                 <ShieldCheck className="w-5 h-5 text-amber-200" />
               </div>
               <div>
@@ -822,7 +822,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
             return (
               <div
                 data-testid="pricing-personal-token-card"
-                className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-50 to-rose-50 border border-amber-200/80 text-amber-600 flex items-center justify-center shrink-0">

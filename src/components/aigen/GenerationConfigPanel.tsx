@@ -253,7 +253,7 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
 
           {!selectedBook ? (
             <div className="p-7 rounded-2xl border-2 border-dashed border-teal-200 bg-gradient-to-br from-teal-50/40 via-white to-teal-50/20 text-center space-y-3.5">
-              <div className="w-14 h-14 rounded-2xl bg-teal-100/80 text-[#008689] flex items-center justify-center mx-auto shadow-xs">
+              <div className="w-14 h-14 rounded-2xl bg-teal-100/80 text-[#008689] flex items-center justify-center mx-auto shadow-sm">
                 <BookOpen className="w-7 h-7" />
               </div>
               <div className="space-y-1">
@@ -270,7 +270,7 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                   data-testid="aigen-config-choose-library-btn"
                   type="button"
                   onClick={() => onOpenLibraryModal('shared')}
-                  className="px-4 py-2.5 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white font-bold text-xs flex items-center gap-2 shadow-xs transition-colors cursor-pointer"
+                  className="px-4 py-2.5 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white font-bold text-xs flex items-center gap-2 shadow-sm transition-colors cursor-pointer"
                 >
                   <Library className="w-4 h-4" />
                   Chọn từ Thư viện giáo trình ({sharedDocuments.length})
@@ -279,7 +279,7 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                   data-testid="aigen-config-upload-book-btn"
                   type="button"
                   onClick={onNavigateUpload}
-                  className="px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center gap-2 shadow-2xs transition-colors cursor-pointer"
+                  className="px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center gap-2 shadow-sm transition-colors cursor-pointer"
                 >
                   <UploadCloud className="w-4 h-4 text-[#008689]" />
                   Nạp giáo trình cá nhân
@@ -402,7 +402,7 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                                   onClick={() => onToggleChapter(ch)}
                                   className={`p-2 px-2.5 rounded-lg border cursor-pointer transition-all flex items-center justify-between ${
                                     isChecked
-                                      ? 'bg-[#e0f7fa]/60 border-[#008689]/40 text-[#006d70] font-semibold shadow-2xs'
+                                      ? 'bg-[#e0f7fa]/60 border-[#008689]/40 text-[#006d70] font-semibold shadow-sm'
                                       : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
                                   }`}
                                 >
@@ -440,7 +440,7 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                           onClick={() => onToggleChapter(ch)}
                           className={`p-2.5 px-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${
                             isChecked
-                              ? 'bg-[#e0f7fa]/60 border-[#008689]/40 text-[#006d70] font-semibold shadow-2xs'
+                              ? 'bg-[#e0f7fa]/60 border-[#008689]/40 text-[#006d70] font-semibold shadow-sm'
                               : 'bg-slate-50/70 border-slate-200 text-slate-600 hover:bg-white'
                           }`}
                         >
@@ -489,7 +489,7 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                 }}
                 className={`px-3 py-2 rounded-lg text-xs font-bold transition-all text-left cursor-pointer ${
                   !isCustomBlueprint
-                    ? 'bg-white text-[#008689] shadow-xs border border-teal-200'
+                    ? 'bg-white text-[#008689] shadow-sm border border-teal-200'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -508,7 +508,7 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                 }}
                 className={`px-3 py-2 rounded-lg text-xs font-bold transition-all text-left cursor-pointer ${
                   isCustomBlueprint
-                    ? 'bg-white text-purple-700 shadow-xs border border-purple-200'
+                    ? 'bg-white text-purple-700 shadow-sm border border-purple-200'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -536,7 +536,7 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                     onClick={() =>
                       setSingleBloomInputMode((prev) => (prev === 'slider' ? 'percent' : 'slider'))
                     }
-                    className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-[#008689] text-[11px] font-bold text-[#008689] transition-colors cursor-pointer shadow-2xs"
+                    className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-[#008689] text-[11px] font-bold text-[#008689] transition-colors cursor-pointer shadow-sm"
                   >
                     {singleBloomInputMode === 'slider' ? 'Chuyển nhập %' : 'Chuyển thanh kéo (Số câu)'}
                   </button>
@@ -572,7 +572,7 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                         <div key={key} className="space-y-1">
                           <div className="flex justify-between items-center text-[11px]">
                             <span className="font-semibold text-slate-700">{label}</span>
-                            <span className={`font-mono font-bold px-2 py-0.2 rounded-md border ${badge}`}>
+                            <span className={`font-mono font-bold px-2 py-0.5 rounded-md border ${badge}`}>
                               {bloomDistribution[key]} câu ({pct}%)
                             </span>
                           </div>
@@ -675,7 +675,7 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                         data-testid="aigen-config-blueprint-btn"
                         type="button"
                         onClick={onOpenBlueprintModal}
-                        className="px-3 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white text-xs font-bold shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
+                        className="px-3 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white text-xs font-bold shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
                       >
                         <Sparkles className="w-3.5 h-3.5 text-amber-200" />
                         <span>Chỉnh cấu trúc đề</span>
@@ -699,11 +699,11 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                           <div className="font-bold text-slate-800 truncate">{sec.title}</div>
                           <div className="text-[10px] text-slate-500 flex items-center gap-1.5 flex-wrap">
                             <span>{meta?.label || sec.questionType}</span>
-                            <span className={`px-1.5 py-0.2 rounded border font-bold ${modeMeta.badgeClass}`}>
+                            <span className={`px-1.5 py-0.5 rounded border font-bold ${modeMeta.badgeClass}`}>
                               {modeMeta.badgeLabel}
                             </span>
                             {hasOverride && (
-                              <span className="px-1.5 py-0.2 rounded bg-teal-50 text-[#008689] border border-teal-200 font-semibold">
+                              <span className="px-1.5 py-0.5 rounded bg-teal-50 text-[#008689] border border-teal-200 font-semibold">
                                 Bloom riêng: {(sec.bloomDistribution as any).nhanBiet}/{(sec.bloomDistribution as any).thongHieu}/{(sec.bloomDistribution as any).vanDung}/{(sec.bloomDistribution as any).phanTich}%
                               </span>
                             )}
@@ -732,7 +732,7 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                         onClick={() =>
                           setBlueprintBloomInputMode((prev) => (prev === 'slider' ? 'percent' : 'slider'))
                         }
-                        className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-[#008689] text-[11px] font-bold text-[#008689] transition-colors cursor-pointer shadow-2xs"
+                        className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-[#008689] text-[11px] font-bold text-[#008689] transition-colors cursor-pointer shadow-sm"
                       >
                         {blueprintBloomInputMode === 'slider' ? 'Chuyển nhập %' : 'Chuyển thanh kéo (Số câu)'}
                       </button>
@@ -761,7 +761,7 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                           <div key={key} className="space-y-1">
                             <div className="flex justify-between items-center text-[11px]">
                               <span className="font-semibold text-slate-700">{label}</span>
-                              <span className={`font-mono font-bold px-2 py-0.2 rounded-md border ${badge}`}>
+                              <span className={`font-mono font-bold px-2 py-0.5 rounded-md border ${badge}`}>
                                 {sliderCounts[key]} câu ({defaultBloomRatio[key]}%)
                               </span>
                             </div>
@@ -913,7 +913,7 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
 
           {/* Quanta Proactive Butler: Cảnh báo khảo thí thông minh khi ma trận Bloom lệch chuẩn */}
           {effectiveTotalQuestions > 0 && ((activeBarCounts.vanDung + activeBarCounts.phanTich) / effectiveTotalQuestions) > 0.6 && (
-            <div className="p-2.5 bg-amber-50/90 border border-amber-200/80 rounded-xl flex items-start justify-between gap-2 text-[11px] text-amber-900 shadow-2xs">
+            <div className="p-2.5 bg-amber-50/90 border border-amber-200/80 rounded-xl flex items-start justify-between gap-2 text-[11px] text-amber-900 shadow-sm">
               <div className="flex items-start gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
                 <div>

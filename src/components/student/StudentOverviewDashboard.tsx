@@ -298,15 +298,15 @@ export const StudentOverviewDashboard: React.FC<StudentOverviewDashboardProps> =
 
             {/* Live Mini Metrics Strip inside Hero */}
             <div className="flex flex-wrap items-center gap-2.5 pt-1">
-              <div className="px-3 py-1.5 rounded-xl bg-white/12 border border-white/15 backdrop-blur-xs text-[11px] flex items-center gap-2">
+              <div className="px-3 py-1.5 rounded-xl bg-white/15 border border-white/15 backdrop-blur-sm text-[11px] flex items-center gap-2">
                 <span className="text-teal-100">Điểm TB:</span>
                 <strong className="text-white font-black text-xs tabular-nums">{avgScore} đ</strong>
               </div>
-              <div className="px-3 py-1.5 rounded-xl bg-white/12 border border-white/15 backdrop-blur-xs text-[11px] flex items-center gap-2">
+              <div className="px-3 py-1.5 rounded-xl bg-white/15 border border-white/15 backdrop-blur-sm text-[11px] flex items-center gap-2">
                 <span className="text-teal-100">Tỷ lệ đạt:</span>
                 <strong className="text-emerald-200 font-black text-xs tabular-nums">{passRatePct}%</strong>
               </div>
-              <div className="px-3 py-1.5 rounded-xl bg-white/12 border border-white/15 backdrop-blur-xs text-[11px] flex items-center gap-2">
+              <div className="px-3 py-1.5 rounded-xl bg-white/15 border border-white/15 backdrop-blur-sm text-[11px] flex items-center gap-2">
                 <span className="text-teal-100">Lớp tham gia:</span>
                 <strong className="text-white font-black text-xs tabular-nums">{approvedGroups.length} lớp</strong>
               </div>
@@ -332,7 +332,7 @@ export const StudentOverviewDashboard: React.FC<StudentOverviewDashboardProps> =
               type="button"
               data-testid="student-overview-quick-history-btn"
               onClick={onGoToHistory}
-              className="flex-1 sm:flex-initial min-w-[136px] px-4 py-3 rounded-2xl bg-white/15 hover:bg-white/25 text-white border border-white/25 backdrop-blur-xs transition-all cursor-pointer flex flex-col items-start gap-1.5"
+              className="flex-1 sm:flex-initial min-w-[136px] px-4 py-3 rounded-2xl bg-white/15 hover:bg-white/25 text-white border border-white/25 backdrop-blur-sm transition-all cursor-pointer flex flex-col items-start gap-1.5"
             >
               <div className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center">
                 <History className="w-4 h-4" />
@@ -365,7 +365,7 @@ export const StudentOverviewDashboard: React.FC<StudentOverviewDashboardProps> =
 
       {/* 4 KPI Summary Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs hover:shadow-md transition-shadow flex items-center justify-between gap-3">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow flex items-center justify-between gap-3">
           <div>
             <div className="text-[11px] font-semibold text-slate-500">Lớp đang tham gia</div>
             <div className="text-2xl font-black text-slate-900 mt-1 tabular-nums">{approvedGroups.length}</div>
@@ -378,7 +378,7 @@ export const StudentOverviewDashboard: React.FC<StudentOverviewDashboardProps> =
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs hover:shadow-md transition-shadow flex items-center justify-between gap-3">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow flex items-center justify-between gap-3">
           <div>
             <div className="text-[11px] font-semibold text-slate-500">Bài cần làm / Sắp mở</div>
             <div className="text-2xl font-black text-amber-600 mt-1 tabular-nums">
@@ -393,7 +393,7 @@ export const StudentOverviewDashboard: React.FC<StudentOverviewDashboardProps> =
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs hover:shadow-md transition-shadow flex items-center justify-between gap-3">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow flex items-center justify-between gap-3">
           <div>
             <div className="text-[11px] font-semibold text-slate-500">Bài đã hoàn thành</div>
             <div className="text-2xl font-black text-[#008689] mt-1 tabular-nums">{myAttempts.length}</div>
@@ -404,7 +404,7 @@ export const StudentOverviewDashboard: React.FC<StudentOverviewDashboardProps> =
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs hover:shadow-md transition-shadow flex items-center justify-between gap-3">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow flex items-center justify-between gap-3">
           <div>
             <div className="text-[11px] font-semibold text-slate-500">Điểm trung bình</div>
             <div className="text-2xl font-black text-emerald-600 mt-1 tabular-nums">{avgScore}</div>
@@ -419,7 +419,7 @@ export const StudentOverviewDashboard: React.FC<StudentOverviewDashboardProps> =
       {/* Full-Width Interactive Learning Analytics Bento Row */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
         {/* Left (6/12): Full-card 10-Point Hatched Column + Spline Score Chart */}
-        <div className="lg:col-span-6 bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-shadow flex flex-col justify-between min-h-[280px]">
+        <div className="lg:col-span-6 bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between min-h-[280px]">
           <div className="flex flex-wrap items-start justify-between gap-2 mb-3">
             <div>
               <h4 className="text-[13px] font-extrabold text-slate-900 flex items-center gap-2">
@@ -648,7 +648,7 @@ export const StudentOverviewDashboard: React.FC<StudentOverviewDashboardProps> =
         </div>
 
         {/* Right (3/12): 7-Day Activity Pulse + Accuracy & Mode Breakdown */}
-        <div className="lg:col-span-3 bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-300 flex flex-col justify-between min-h-[280px]">
+        <div className="lg:col-span-3 bg-white border border-slate-200/80 rounded-2xl p-4 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-300 flex flex-col justify-between min-h-[280px]">
           <div className="flex items-start justify-between gap-2">
             <div>
               <h4 className="text-[13px] font-extrabold text-slate-900 tracking-tight">Nhịp Độ 7 Ngày Qua</h4>
@@ -726,7 +726,7 @@ export const StudentOverviewDashboard: React.FC<StudentOverviewDashboardProps> =
       {/* Main Workspace: To-Do Feed + Quick Join / My Classes / Recent Results */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Left: To-Do & Upcoming Exam Feed (Canvas / Classroom style) */}
-        <div className="lg:col-span-7 bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs space-y-3.5">
+        <div className="lg:col-span-7 bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm space-y-3.5">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
@@ -794,7 +794,7 @@ export const StudentOverviewDashboard: React.FC<StudentOverviewDashboardProps> =
                         type="button"
                         data-testid="student-overview-start-asg-btn"
                         onClick={() => onStartAssignment(a.id)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white text-[11px] font-bold cursor-pointer shadow-2xs"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white text-[11px] font-bold cursor-pointer shadow-sm"
                       >
                         <Play className="w-3 h-3" />
                         <span>{doneCount > 0 ? 'Làm lại' : 'Làm bài'}</span>
@@ -848,7 +848,7 @@ export const StudentOverviewDashboard: React.FC<StudentOverviewDashboardProps> =
         {/* Right: Quick Join + My Classes + Recent Results */}
         <div className="lg:col-span-5 space-y-4">
           {/* Quick Join by Code */}
-          <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs space-y-2.5">
+          <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-sm space-y-2.5">
             <h3 className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
               <Plus className="w-4 h-4 text-[#008689]" />
               <span>Tham gia nhanh Lớp học bằng Mã lớp</span>
@@ -878,7 +878,7 @@ export const StudentOverviewDashboard: React.FC<StudentOverviewDashboardProps> =
           </div>
 
           {/* My Classes Quick List */}
-          <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs space-y-2.5">
+          <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-sm space-y-2.5">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-extrabold text-slate-900">Lớp học đang tham gia ({approvedGroups.length})</h3>
               <button
@@ -918,7 +918,7 @@ export const StudentOverviewDashboard: React.FC<StudentOverviewDashboardProps> =
           </div>
 
           {/* Recent Attempts */}
-          <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs space-y-2.5">
+          <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-sm space-y-2.5">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-extrabold text-slate-900">Kết quả gần nhất</h3>
               <button

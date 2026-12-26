@@ -84,7 +84,7 @@ export const ForumPostCard: React.FC<ForumPostCardProps> = ({
       id={post.id}
       data-post-id={post.id}
       data-testid="forum-post-card"
-      className={`bg-white rounded-xl p-3.5 sm:p-5 border transition-all shadow-2xs space-y-2.5 sm:space-y-3 ${
+      className={`bg-white rounded-xl p-3.5 sm:p-5 border transition-all shadow-sm space-y-2.5 sm:space-y-3 ${
         highlighted
           ? 'ring-2 ring-teal-500 border-teal-500 bg-teal-50/20 shadow-lg scale-[1.005]'
           : 'border-slate-200/90 hover:border-slate-300'
@@ -92,7 +92,7 @@ export const ForumPostCard: React.FC<ForumPostCardProps> = ({
     >
       {/* Highlight banner khi vừa tạo/cập nhật hoặc chuyển từ Q-Group/Deep-link */}
       {highlighted && (
-        <div className="px-3 py-1.5 rounded-lg bg-teal-100/90 border border-teal-300 text-teal-800 text-xs font-bold inline-flex items-center gap-1.5 shadow-2xs">
+        <div className="px-3 py-1.5 rounded-lg bg-teal-100/90 border border-teal-300 text-teal-800 text-xs font-bold inline-flex items-center gap-1.5 shadow-sm">
           <Sparkles className="w-3.5 h-3.5 text-teal-700" />
           <span>{highlightBadgeText || 'Đang xem bài viết được chia sẻ'}</span>
         </div>
@@ -111,7 +111,7 @@ export const ForumPostCard: React.FC<ForumPostCardProps> = ({
             email={post.authorEmail || `${post.authorName.toLowerCase().replace(/\s+/g, '')}@uth.edu.vn`}
             size="sm"
             rounded="rounded-lg"
-            className="cursor-pointer hover:opacity-90 transition-opacity shadow-2xs"
+            className="cursor-pointer hover:opacity-90 transition-opacity shadow-sm"
             title={`Xem hồ sơ của ${post.authorName}`}
             onClick={() =>
               openUserProfile(
@@ -290,7 +290,7 @@ export const ForumPostCard: React.FC<ForumPostCardProps> = ({
               <div className="flex items-center gap-1.5 min-w-0">
                 <span className="font-bold text-slate-900 truncate text-xs">{post.attachmentFileName}</span>
                 {post.versionNumber && (
-                  <span className="shrink-0 px-1.5 py-0.2 rounded bg-teal-50 border border-teal-200 text-[9px] font-bold text-[#008689] font-mono">
+                  <span className="shrink-0 px-1.5 py-0.5 rounded bg-teal-50 border border-teal-200 text-[9px] font-bold text-[#008689] font-mono">
                     v{post.versionNumber}
                   </span>
                 )}
@@ -305,7 +305,7 @@ export const ForumPostCard: React.FC<ForumPostCardProps> = ({
             data-testid="forum-post-download-btn"
             type="button"
             onClick={() => onDownloadFile(post.attachmentFileName!, post.attachmentUrl)}
-            className="px-3 py-1 bg-white hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-md border border-slate-200 shadow-2xs shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="px-3 py-1 bg-white hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-md border border-slate-200 shadow-sm shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <Download className="w-3.5 h-3.5 text-slate-600" />
             <span>Tải về</span>
@@ -315,7 +315,7 @@ export const ForumPostCard: React.FC<ForumPostCardProps> = ({
 
       {/* 5. Attached Image */}
       {post.imageUrl && (
-        <div className="rounded-xl overflow-hidden border border-slate-200/90 max-h-96 bg-slate-50 flex items-center justify-center p-1 shadow-2xs">
+        <div className="rounded-xl overflow-hidden border border-slate-200/90 max-h-96 bg-slate-50 flex items-center justify-center p-1 shadow-sm">
           <img
             src={post.imageUrl.startsWith('/') ? resolveApiUrl(post.imageUrl) : post.imageUrl}
             alt="Minh họa"

@@ -126,7 +126,7 @@ export const QuickHealthModal: React.FC<QuickHealthModalProps> = ({
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="font-bold text-xs text-slate-900 truncate">{svc.name}</span>
-                      <span className="px-1.5 py-0.2 rounded text-[10px] font-mono font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                      <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-100 text-slate-600 border border-slate-200">
                         Port {svc.port}
                       </span>
                     </div>

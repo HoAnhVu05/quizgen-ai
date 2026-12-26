@@ -38,7 +38,7 @@ export const SharedForumPostCard: React.FC<SharedForumPostCardProps> = ({
   const postId = post?.id || legacy?.id;
 
   return (
-    <div className="mt-2.5 rounded-2xl border border-slate-200/90 bg-white shadow-xs max-w-lg overflow-hidden transition-all hover:border-teal-400 hover:shadow-md">
+    <div className="mt-2.5 rounded-2xl border border-slate-200/90 bg-white shadow-sm max-w-lg overflow-hidden transition-all hover:border-teal-400 hover:shadow-md">
       <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-100 flex items-center justify-between text-xs">
         <div className="flex items-center gap-1.5 text-slate-700 font-semibold">
           <Share2 className="w-3.5 h-3.5 text-teal-600" />
@@ -70,7 +70,7 @@ export const SharedForumPostCard: React.FC<SharedForumPostCardProps> = ({
             <div className="flex items-center gap-1.5">
               <span className="text-xs font-bold text-slate-900 truncate">{author}</span>
               {authorTitle && (
-                <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
                   {authorTitle}
                 </span>
               )}
@@ -134,7 +134,7 @@ export const SharedForumPostCard: React.FC<SharedForumPostCardProps> = ({
             }
             onNavigate('forum');
           }}
-          className="w-full mt-1 py-2 px-3 rounded-xl bg-slate-900 hover:bg-teal-700 text-white font-semibold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xs group"
+          className="w-full mt-1 py-2 px-3 rounded-xl bg-slate-900 hover:bg-teal-700 text-white font-semibold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm group"
         >
           <span>Xem bài viết trên Diễn Đàn</span>
           <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />

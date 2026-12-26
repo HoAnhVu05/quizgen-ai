@@ -90,7 +90,7 @@ describe('Dot C7 — Pre-main polish & Diagram Studio re-edit', () => {
     expect(login).toContain('data-testid="login-locked-support-btn"');
 
     const reg = readRepoFile('src/components/RegisterScreen.tsx');
-    expect(reg).toContain(":not(.border-\\\\[#da1c2d\\\\])");
+    expect(reg).not.toContain("[&_input:not([type='checkbox'])]:border-[var(--auth-input-border)]");
 
     const support = readRepoFile('src/components/SupportCenterScreen.tsx');
     expect(support).not.toContain('alert(');

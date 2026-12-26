@@ -90,7 +90,7 @@ export const QuestionMediaEditor: React.FC<QuestionMediaEditorProps> = ({
                 data-testid={`${testIdPrefix}-attach-toggle-${questionId}-btn`}
                 type="button"
                 onClick={() => setIsAttachPopoverOpen((prev) => !prev)}
-                className="flex items-center gap-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200 shadow-2xs transition-colors cursor-pointer"
+                className="flex items-center gap-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200 shadow-sm transition-colors cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5 text-slate-500" />
                 <span>Đính kèm sơ đồ / ảnh</span>

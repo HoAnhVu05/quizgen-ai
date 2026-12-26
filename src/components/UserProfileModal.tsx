@@ -307,7 +307,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
     : 'GV';
 
   return (
-    <div data-testid="profile-modal" className="fixed inset-0 z-[80] flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-fadeIn">
+    <div data-testid="profile-modal" className="fixed inset-0 z-[80] flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn">
       <div className="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]">
         {/* Modal Top Header with UTH Teal Theme */}
         <div className="relative bg-gradient-to-r from-[#008689] via-[#007073] to-[#005a5c] px-6 py-5 text-white">
@@ -341,7 +341,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 <span>Đổi ảnh</span>
               </div>
               <span
-                className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-emerald-500 border-2 border-white flex items-center justify-center text-[10px] text-white shadow-xs"
+                className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-emerald-500 border-2 border-white flex items-center justify-center text-[10px] text-white shadow-sm"
                 title="Tải lên ảnh mới"
               >
                 <Camera className="w-3.5 h-3.5" />
@@ -354,7 +354,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   {draftTitle ? `${draftTitle} ` : ''}
                   {draftName || (isStudent ? 'Học sinh / Sinh viên' : 'Giảng viên UTH')}
                 </h3>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/20 text-white border border-white/30 backdrop-blur-xs">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/20 text-white border border-white/30 backdrop-blur-sm">
                   {currentUser?.role === 'admin'
                     ? 'Quản trị viên Hệ thống'
                     : isStudent
@@ -432,7 +432,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
           {activeTab === 'profile' && (
             <div className="space-y-4">
               {/* Avatar Upload & Synchronization Section */}
-              <div className="p-4 rounded-2xl bg-gradient-to-r from-teal-50/70 via-slate-50 to-teal-50/40 border border-teal-200/80 shadow-2xs">
+              <div className="p-4 rounded-2xl bg-gradient-to-r from-teal-50/70 via-slate-50 to-teal-50/40 border border-teal-200/80 shadow-sm">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
                   <div className="flex items-center gap-3.5 min-w-0">
                     <div
@@ -478,7 +478,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                       type="button"
                       data-testid="profile-avatar-upload-btn"
                       onClick={() => fileInputRef.current?.click()}
-                      className="px-3.5 py-2 rounded-xl bg-[#008689] hover:bg-[#007073] text-white text-xs font-bold transition-all flex items-center gap-1.5 shadow-2xs hover:shadow-xs cursor-pointer"
+                      className="px-3.5 py-2 rounded-xl bg-[#008689] hover:bg-[#007073] text-white text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm hover:shadow-sm cursor-pointer"
                     >
                       <Upload className="w-3.5 h-3.5" />
                       <span>{draftAvatarUrl ? 'Thay đổi ảnh' : 'Tải ảnh lên'}</span>
@@ -519,7 +519,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                         onClick={() => setDraftTitle(t.value)}
                         className={`p-2 rounded-xl text-xs font-bold border text-left transition-all flex items-center justify-between ${
                           isSelected
-                            ? 'bg-[#e6f4f4] border-[#008689] text-[#006d70] shadow-2xs'
+                            ? 'bg-[#e6f4f4] border-[#008689] text-[#006d70] shadow-sm'
                             : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100 hover:border-slate-300'
                         }`}
                       >
@@ -867,7 +867,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                     data-testid="profile-revoke-sessions-btn"
                     onClick={handleRevokeOtherSessions}
                     disabled={isRevokingSessions}
-                    className="px-3.5 py-2 rounded-xl text-xs font-bold bg-white hover:bg-rose-50 text-rose-700 hover:text-rose-800 border border-rose-200 hover:border-rose-300 shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 self-end sm:self-auto"
+                    className="px-3.5 py-2 rounded-xl text-xs font-bold bg-white hover:bg-rose-50 text-rose-700 hover:text-rose-800 border border-rose-200 hover:border-rose-300 shadow-sm transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 self-end sm:self-auto"
                   >
                     <LogOut className="w-3.5 h-3.5 text-rose-600" />
                     <span>{isRevokingSessions ? 'Đang xử lý...' : 'Đăng xuất khỏi tất cả các thiết bị khác'}</span>
@@ -901,7 +901,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
         {showRevokeConfirmModal && (
           <div
-            className="fixed inset-0 z-[140] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+            className="fixed inset-0 z-[140] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
             onClick={() => setShowRevokeConfirmModal(false)}
           >
             <div

@@ -1251,7 +1251,7 @@ export const HuddleCallModal: React.FC<{
                   unlockAudio();
                   onClose();
                 }}
-                className="w-9 h-9 rounded-full bg-rose-500 hover:bg-rose-600 text-white border border-rose-300 flex items-center justify-center transition-all cursor-pointer shadow-xs"
+                className="w-9 h-9 rounded-full bg-rose-500 hover:bg-rose-600 text-white border border-rose-300 flex items-center justify-center transition-all cursor-pointer shadow-sm"
                 title="Rời Huddle"
               >
                 <LogOut className="w-4 h-4" />
@@ -1307,7 +1307,7 @@ export const HuddleCallModal: React.FC<{
               unlockAudio();
               onToggleMinimize(true);
             }}
-            className="absolute top-4 right-4 z-20 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/75 hover:bg-white border border-white/90 text-slate-700 hover:text-teal-700 text-[11px] font-semibold shadow-xs transition-all cursor-pointer"
+            className="absolute top-4 right-4 z-20 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/75 hover:bg-white border border-white/90 text-slate-700 hover:text-teal-700 text-[11px] font-semibold shadow-sm transition-all cursor-pointer"
             title="Thu nhỏ để vừa nghe gọi vừa làm việc"
           >
             <Minimize2 className="w-3.5 h-3.5" />
@@ -1337,7 +1337,7 @@ export const HuddleCallModal: React.FC<{
 
         {/* Header */}
         <div className="relative z-10 space-y-1.5">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/70 border border-white/90 backdrop-blur-md text-teal-700 font-semibold text-[11px] tracking-wide shadow-xs">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/70 border border-white/90 backdrop-blur-md text-teal-700 font-semibold text-[11px] tracking-wide shadow-sm">
             <span className="relative flex h-2 w-2">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75" />
               <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
@@ -1519,7 +1519,7 @@ export const HuddleCallModal: React.FC<{
                 </div>
               )
             ) : (
-              <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white/75 border border-white/95 backdrop-blur-md text-[11px] text-emerald-700 font-semibold shadow-xs">
+              <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white/75 border border-white/95 backdrop-blur-md text-[11px] text-emerald-700 font-semibold shadow-sm">
                 <Radio className="w-3 h-3 text-emerald-600" />
                 <span>
                   {displayPeers.length + 1} người trong phòng •{' '}
@@ -1532,7 +1532,7 @@ export const HuddleCallModal: React.FC<{
 
         {/* Crystal Glass Mic Picker */}
         {audioDevices.length > 0 && (
-          <div className="relative z-10 flex items-center gap-2 px-3.5 py-2 rounded-full bg-white/65 hover:bg-white/85 border border-white/90 backdrop-blur-md text-xs text-slate-800 max-w-xs mx-auto transition-colors shadow-xs">
+          <div className="relative z-10 flex items-center gap-2 px-3.5 py-2 rounded-full bg-white/65 hover:bg-white/85 border border-white/90 backdrop-blur-md text-xs text-slate-800 max-w-xs mx-auto transition-colors shadow-sm">
             <Mic className="w-3.5 h-3.5 text-teal-600 shrink-0" />
             <select
               data-testid="qgroup-huddle-mic-select"

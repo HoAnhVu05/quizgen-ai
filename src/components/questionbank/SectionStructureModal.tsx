@@ -342,7 +342,7 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
   return (
     <div
       data-testid="qbank-structure-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-900/60 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-900/60 backdrop-blur-sm"
     >
       <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
         {/* Modal Header */}
@@ -397,7 +397,7 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
                 type="button"
                 onClick={() => setActiveTab('sections')}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
-                  activeTab === 'sections' ? 'bg-white text-[#008689] shadow-2xs' : 'text-slate-600'
+                  activeTab === 'sections' ? 'bg-white text-[#008689] shadow-sm' : 'text-slate-600'
                 }`}
               >
                 <Layers className="w-3.5 h-3.5" />
@@ -408,7 +408,7 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
                 type="button"
                 onClick={() => setActiveTab('layout')}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
-                  activeTab === 'layout' ? 'bg-white text-[#008689] shadow-2xs' : 'text-slate-600'
+                  activeTab === 'layout' ? 'bg-white text-[#008689] shadow-sm' : 'text-slate-600'
                 }`}
               >
                 <FileText className="w-3.5 h-3.5" />
@@ -834,7 +834,7 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
                       onClick={() => setDraftPaperConfig((prev) => ({ ...prev, customSectionOrder: false }))}
                       className={`p-2 rounded-lg border text-left cursor-pointer ${
                         !draftPaperConfig.customSectionOrder
-                          ? 'bg-white border-[#008689] text-[#008689] font-bold shadow-2xs'
+                          ? 'bg-white border-[#008689] text-[#008689] font-bold shadow-sm'
                           : 'bg-white/60 border-slate-200 text-slate-600'
                       }`}
                     >
@@ -849,7 +849,7 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
                       onClick={() => setDraftPaperConfig((prev) => ({ ...prev, customSectionOrder: true }))}
                       className={`p-2 rounded-lg border text-left cursor-pointer ${
                         draftPaperConfig.customSectionOrder
-                          ? 'bg-white border-[#008689] text-[#008689] font-bold shadow-2xs'
+                          ? 'bg-white border-[#008689] text-[#008689] font-bold shadow-sm'
                           : 'bg-white/60 border-slate-200 text-slate-600'
                       }`}
                     >
@@ -1014,7 +1014,7 @@ export const SectionStructureModal: React.FC<SectionStructureModalProps> = ({
             data-testid="qbank-structure-done-btn"
             type="button"
             onClick={handleSaveAndClose}
-            className="px-5 py-2 rounded-xl bg-[#008689] hover:bg-[#007073] text-white text-xs font-bold cursor-pointer shadow-xs"
+            className="px-5 py-2 rounded-xl bg-[#008689] hover:bg-[#007073] text-white text-xs font-bold cursor-pointer shadow-sm"
           >
             Lưu thay đổi
           </button>

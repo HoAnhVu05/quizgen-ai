@@ -316,7 +316,7 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
                 {/* 1-1 Partner Card */}
                 <div className="p-4 rounded-2xl bg-gradient-to-br from-slate-50 to-teal-50/30 border border-slate-200 space-y-3">
                   <div className="flex items-center gap-3.5">
-                    <div className="w-12 h-12 rounded-2xl bg-slate-900 text-white font-bold text-base flex items-center justify-center shrink-0 shadow-xs">
+                    <div className="w-12 h-12 rounded-2xl bg-slate-900 text-white font-bold text-base flex items-center justify-center shrink-0 shadow-sm">
                       {dmInfo.avatarInitials}
                     </div>
                     <div className="min-w-0">
@@ -471,7 +471,7 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
                         type="button"
                         onClick={handleSaveChannelSettings}
                         disabled={isSaving || !editName.trim()}
-                        className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-semibold text-xs flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
+                        className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-semibold text-xs flex items-center gap-1.5 cursor-pointer shadow-sm transition-colors"
                       >
                         <Save className="w-3.5 h-3.5" />
                         <span>{isSaving ? 'Đang lưu...' : 'Lưu thay đổi'}</span>
@@ -644,10 +644,10 @@ export const ChannelDetailsModal: React.FC<ChannelDetailsModalProps> = ({
                                 <div className="min-w-0 flex-1">
                                   <div className="flex items-center gap-1.5 flex-wrap">
                                     <span className="font-bold text-xs text-slate-800 truncate">{f.name}</span>
-                                    <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-slate-50 text-slate-600 border border-slate-200 shrink-0">
+                                    <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-50 text-slate-600 border border-slate-200 shrink-0">
                                       {f.title || 'Giảng viên'}
                                     </span>
-                                    <span className="px-1.5 py-0.2 rounded text-[9px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                                    <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
                                       Bạn bè
                                     </span>
                                   </div>

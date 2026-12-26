@@ -37,7 +37,7 @@ export const TextbookAppealModal: React.FC<TextbookAppealModalProps> = ({
   return (
     <div
       data-testid="textbook-appeal-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 backdrop-blur-xs p-4 animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 backdrop-blur-sm p-4 animate-in fade-in duration-150"
     >
       <div className="bg-white w-full max-w-lg rounded-2xl border border-slate-200 shadow-2xl overflow-hidden">
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-amber-50/60">

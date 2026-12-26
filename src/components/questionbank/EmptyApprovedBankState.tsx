@@ -29,7 +29,7 @@ export const EmptyApprovedBankState: React.FC<EmptyApprovedBankStateProps> = ({
           type="button"
           data-testid="qbank-empty-back-review-btn"
           onClick={onBackToReview}
-          className="mt-1 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+          className="mt-1 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Quay lại Bước 3 kiểm duyệt</span>

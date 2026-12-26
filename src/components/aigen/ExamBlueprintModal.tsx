@@ -335,13 +335,13 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
   return (
     <div
       data-testid="aigen-blueprint-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/45 backdrop-blur-xs animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/45 backdrop-blur-sm animate-in fade-in duration-200"
     >
       <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden text-slate-800">
         {/* Clean Light/Teal Header */}
         <div className="px-5 py-4 bg-gradient-to-r from-teal-50/90 via-white to-cyan-50/60 border-b border-slate-200 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#008689] text-white flex items-center justify-center shadow-xs shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-[#008689] text-white flex items-center justify-center shadow-sm shrink-0">
               <Layers className="w-5 h-5" />
             </div>
             <div>
@@ -408,8 +408,8 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
                     onClick={() => handleApplyPreset(preset.id)}
                     className={`p-2.5 rounded-xl border transition-all text-left group cursor-pointer ${
                       isSelected
-                        ? 'bg-teal-50/90 border-[#008689] ring-2 ring-[#008689]/25 shadow-xs'
-                        : 'bg-white border-slate-200 hover:border-[#008689]/60 hover:bg-slate-50/50 hover:shadow-xs'
+                        ? 'bg-teal-50/90 border-[#008689] ring-2 ring-[#008689]/25 shadow-sm'
+                        : 'bg-white border-slate-200 hover:border-[#008689]/60 hover:bg-slate-50/50 hover:shadow-sm'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-1.5">
@@ -475,7 +475,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
                         onClick={() => handleChangeExamStandard(stdOpt.id)}
                         className={`px-2.5 py-2 rounded-lg border text-left transition-all cursor-pointer ${
                           active
-                            ? 'bg-white border-[#008689] text-[#006d70] ring-1 ring-[#008689]/30 shadow-2xs'
+                            ? 'bg-white border-[#008689] text-[#006d70] ring-1 ring-[#008689]/30 shadow-sm'
                             : 'bg-white/70 border-slate-200 text-slate-600 hover:border-[#008689]/50'
                         }`}
                       >
@@ -498,7 +498,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
                     onClick={() => setPartNumberingMode('restart')}
                     className={`px-2.5 py-2 rounded-lg border text-left transition-all cursor-pointer ${
                       partNumberingMode === 'restart'
-                        ? 'bg-white border-[#008689] text-[#006d70] ring-1 ring-[#008689]/30 shadow-2xs'
+                        ? 'bg-white border-[#008689] text-[#006d70] ring-1 ring-[#008689]/30 shadow-sm'
                         : 'bg-white/70 border-slate-200 text-slate-600 hover:border-[#008689]/50'
                     }`}
                   >
@@ -511,7 +511,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
                     onClick={() => setPartNumberingMode('continuous')}
                     className={`px-2.5 py-2 rounded-lg border text-left transition-all cursor-pointer ${
                       partNumberingMode === 'continuous'
-                        ? 'bg-white border-[#008689] text-[#006d70] ring-1 ring-[#008689]/30 shadow-2xs'
+                        ? 'bg-white border-[#008689] text-[#006d70] ring-1 ring-[#008689]/30 shadow-sm'
                         : 'bg-white/70 border-slate-200 text-slate-600 hover:border-[#008689]/50'
                     }`}
                   >
@@ -578,7 +578,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
                 data-testid="aigen-blueprint-add-section-btn"
                 type="button"
                 onClick={handleAddSection}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white text-xs font-semibold shadow-sm transition-colors cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Thêm phần thi</span>
@@ -593,7 +593,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
               return (
                 <div
                   key={sec.id}
-                  className="p-3.5 rounded-xl border border-slate-200 bg-white shadow-2xs hover:border-teal-300 transition-all space-y-3"
+                  className="p-3.5 rounded-xl border border-slate-200 bg-white shadow-sm hover:border-teal-300 transition-all space-y-3"
                 >
                   <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
                     <div className="flex items-center gap-2 flex-1 min-w-0">
@@ -733,7 +733,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
                             onClick={() =>
                               setPinnedScoreSecIds((prev) => prev.filter((id) => id !== sec.id))
                             }
-                            className="px-1.5 py-0.2 rounded text-[9.5px] font-bold bg-teal-50 text-[#008689] border border-teal-200 hover:bg-teal-100 cursor-pointer"
+                            className="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-teal-50 text-[#008689] border border-teal-200 hover:bg-teal-100 cursor-pointer"
                             title="Phần này đang được giữ điểm cố định khi bấm Thang điểm 10. Bấm để bỏ cố định."
                           >
                             Đã giữ điểm ×
@@ -805,10 +805,10 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
                             } ${
                               isM
                                 ? mOpt === 'WRITTEN'
-                                  ? 'bg-amber-100 text-amber-900 border-amber-300 shadow-2xs'
+                                  ? 'bg-amber-100 text-amber-900 border-amber-300 shadow-sm'
                                   : mOpt === 'OMR_2025'
-                                  ? 'bg-emerald-100 text-emerald-900 border-emerald-300 shadow-2xs'
-                                  : 'bg-blue-100 text-blue-900 border-blue-300 shadow-2xs'
+                                  ? 'bg-emerald-100 text-emerald-900 border-emerald-300 shadow-sm'
+                                  : 'bg-blue-100 text-blue-900 border-blue-300 shadow-sm'
                                 : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
                             }`}
                           >
@@ -994,7 +994,7 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
               data-testid="aigen-blueprint-save-btn"
               type="button"
               onClick={handleSave}
-              className="px-5 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white text-xs font-semibold shadow-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="px-5 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white text-xs font-semibold shadow-sm flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Check className="w-4 h-4" />
               <span>Áp dụng cấu trúc này</span>

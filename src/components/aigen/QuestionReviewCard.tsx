@@ -151,14 +151,14 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
                 <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
                   <span
                     className={`px-3 py-1 rounded-lg text-xs font-bold ${
-                      isStmtCorrect ? 'bg-emerald-600 text-white shadow-xs' : 'bg-slate-100 text-slate-400'
+                      isStmtCorrect ? 'bg-emerald-600 text-white shadow-sm' : 'bg-slate-100 text-slate-400'
                     }`}
                   >
                     {isViCard ? 'ĐÚNG' : 'TRUE'}
                   </span>
                   <span
                     className={`px-3 py-1 rounded-lg text-xs font-bold ${
-                      !isStmtCorrect ? 'bg-rose-600 text-white shadow-xs' : 'bg-slate-100 text-slate-400'
+                      !isStmtCorrect ? 'bg-rose-600 text-white shadow-sm' : 'bg-slate-100 text-slate-400'
                     }`}
                   >
                     {isViCard ? 'SAI' : 'FALSE'}
@@ -204,7 +204,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
                   key={opt.id}
                   className={`p-2.5 rounded-xl text-xs flex items-start gap-2 ${
                     isCorrect
-                      ? 'bg-emerald-50 border-2 border-emerald-400 text-emerald-900 font-semibold shadow-2xs'
+                      ? 'bg-emerald-50 border-2 border-emerald-400 text-emerald-900 font-semibold shadow-sm'
                       : 'bg-white border border-slate-200 text-slate-700'
                   }`}
                 >

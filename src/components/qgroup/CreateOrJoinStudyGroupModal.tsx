@@ -181,7 +181,7 @@ export const CreateOrJoinStudyGroupModal: React.FC<CreateOrJoinStudyGroupModalPr
   return (
     <div
       data-testid="qgroup-study-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-fade-in"
       onClick={onClose}
     >
       <div
@@ -219,7 +219,7 @@ export const CreateOrJoinStudyGroupModal: React.FC<CreateOrJoinStudyGroupModalPr
                 onClick={() => setTab('create')}
                 className={`flex-1 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                   tab === 'create'
-                    ? 'bg-white text-slate-900 shadow-2xs font-bold'
+                    ? 'bg-white text-slate-900 shadow-sm font-bold'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -232,7 +232,7 @@ export const CreateOrJoinStudyGroupModal: React.FC<CreateOrJoinStudyGroupModalPr
                 onClick={() => setTab('join_co')}
                 className={`flex-1 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                   tab === 'join_co'
-                    ? 'bg-white text-slate-900 shadow-2xs font-bold'
+                    ? 'bg-white text-slate-900 shadow-sm font-bold'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -422,7 +422,7 @@ export const CreateOrJoinStudyGroupModal: React.FC<CreateOrJoinStudyGroupModalPr
               type="submit"
               form="qgroup-study-modal-form"
               disabled={!joinCode.trim() || joining}
-              className="px-5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-semibold text-xs shadow-xs cursor-pointer flex items-center gap-1.5 transition-colors"
+              className="px-5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-semibold text-xs shadow-sm cursor-pointer flex items-center gap-1.5 transition-colors"
             >
               {joining ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
               <span>{joining ? 'Đang vào lớp...' : 'Tham gia lớp ngay'}</span>
@@ -433,7 +433,7 @@ export const CreateOrJoinStudyGroupModal: React.FC<CreateOrJoinStudyGroupModalPr
               type="submit"
               form="qgroup-study-modal-form"
               disabled={!name.trim() || submitting}
-              className="px-5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-semibold text-xs shadow-xs cursor-pointer flex items-center gap-1.5 transition-colors"
+              className="px-5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-semibold text-xs shadow-sm cursor-pointer flex items-center gap-1.5 transition-colors"
             >
               {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
               <span>{submitting ? 'Đang tạo lớp...' : 'Tạo lớp học tập'}</span>
@@ -444,7 +444,7 @@ export const CreateOrJoinStudyGroupModal: React.FC<CreateOrJoinStudyGroupModalPr
               type="submit"
               form="qgroup-study-modal-form"
               disabled={!joinCode.trim() || joining}
-              className="px-5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-semibold text-xs shadow-xs cursor-pointer flex items-center gap-1.5 transition-colors"
+              className="px-5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-semibold text-xs shadow-sm cursor-pointer flex items-center gap-1.5 transition-colors"
             >
               {joining ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
               <span>{joining ? 'Đang tham gia...' : 'Tham gia đồng giảng dạy'}</span>

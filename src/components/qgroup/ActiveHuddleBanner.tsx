@@ -85,7 +85,7 @@ export const ActiveHuddleBanner: React.FC<ActiveHuddleBannerProps> = ({
               <span className="text-xs font-bold text-emerald-300">
                 Đàm thoại Huddle đang diễn ra
               </span>
-              <span className="flex items-center gap-1 text-[11px] font-medium text-slate-300 bg-emerald-900/60 px-1.5 py-0.2 rounded-full border border-emerald-500/30">
+              <span className="flex items-center gap-1 text-[11px] font-medium text-slate-300 bg-emerald-900/60 px-1.5 py-0.5 rounded-full border border-emerald-500/30">
                 <Users className="w-3 h-3 text-emerald-400" />
                 <span>{activeHuddle.count} người tham gia</span>
               </span>

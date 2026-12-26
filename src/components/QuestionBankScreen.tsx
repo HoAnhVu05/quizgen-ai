@@ -1829,7 +1829,7 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
 
       {/* QTI Maintenance Modal */}
       {showQtiMaintenanceModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in duration-150">
           <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden animate-in zoom-in-95 duration-150">
             <ModuleMaintenanceNotice
               moduleName="Xuất QTI LMS"
@@ -1839,7 +1839,7 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
                   type="button"
                   data-testid="maintenance-qti-close-btn"
                   onClick={() => setShowQtiMaintenanceModal(false)}
-                  className="px-5 py-2 rounded-xl bg-[#008689] hover:bg-[#007073] text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                  className="px-5 py-2 rounded-xl bg-[#008689] hover:bg-[#007073] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
                 >
                   Đã hiểu
                 </button>

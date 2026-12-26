@@ -587,11 +587,11 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
         <div
           className={
             showMobileNav
-              ? 'fixed inset-0 z-[275] flex bg-slate-950/60 backdrop-blur-xs lg:static lg:inset-auto lg:z-auto lg:bg-transparent lg:backdrop-blur-none lg:flex shrink-0'
+              ? 'fixed inset-0 z-[275] flex bg-slate-950/60 backdrop-blur-sm lg:static lg:inset-auto lg:z-auto lg:bg-transparent lg:backdrop-blur-none lg:flex shrink-0'
               : 'hidden lg:flex shrink-0'
           }
         >
-          <aside className="w-80 max-w-[85vw] lg:w-76 lg:max-w-none h-full bg-white lg:bg-white/95 border-r border-slate-200 shadow-2xl lg:shadow-none p-4 sm:p-5 flex flex-col gap-3 overflow-y-auto">
+          <aside className="w-80 max-w-[85vw] lg:w-72 lg:max-w-none h-full bg-white lg:bg-white/95 border-r border-slate-200 shadow-2xl lg:shadow-none p-4 sm:p-5 flex flex-col gap-3 overflow-y-auto">
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100 lg:pb-0 lg:border-b-0">
               <span className="text-xs font-extrabold text-slate-800 uppercase tracking-wide">
                 Bảng câu hỏi ({questions.length})
@@ -659,7 +659,7 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
                 const cellClass = isFlagged
                   ? 'bg-amber-100 border-amber-400 text-amber-900'
                   : isAnswered
-                  ? 'bg-emerald-500 border-emerald-600 text-white shadow-2xs'
+                  ? 'bg-emerald-500 border-emerald-600 text-white shadow-sm'
                   : 'bg-rose-50 border-rose-300 text-rose-700';
 
                 return (
@@ -678,7 +678,7 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
                   >
                     <span>{idx + 1}</span>
                     {isFlagged && (
-                      <Flag className="w-3 h-3 text-amber-700 fill-amber-500 absolute -top-1.5 -right-1.5 drop-shadow-xs" />
+                      <Flag className="w-3 h-3 text-amber-700 fill-amber-500 absolute -top-1.5 -right-1.5 drop-shadow-sm" />
                     )}
                   </button>
                 );
@@ -720,7 +720,7 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
                   title={flaggedIds.includes(currentQuestion.id) ? 'Bỏ gắn cờ câu này' : 'Gắn cờ xem lại câu này'}
                   className={`px-3.5 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all ${
                     flaggedIds.includes(currentQuestion.id)
-                      ? 'bg-amber-100 border-amber-400 text-amber-800 shadow-2xs'
+                      ? 'bg-amber-100 border-amber-400 text-amber-800 shadow-sm'
                       : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-amber-50 hover:border-amber-300 hover:text-amber-700'
                   }`}
                 >
@@ -759,7 +759,7 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
                     data-testid="seb-footer-submit-btn"
                     onClick={() => setShowConfirmSubmit(true)}
                     title="Nộp bài"
-                    className="px-4 h-10 rounded-xl bg-[#008689] hover:bg-[#007375] text-white inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer transition-colors shadow-2xs"
+                    className="px-4 h-10 rounded-xl bg-[#008689] hover:bg-[#007375] text-white inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer transition-colors shadow-sm"
                   >
                     <Send className="w-3.5 h-3.5" />
                     <span>Nộp bài</span>
@@ -770,7 +770,7 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
                     data-testid="seb-next-question-btn"
                     onClick={() => handleJumpQuestion(currentIdx + 1)}
                     title="Câu tiếp theo"
-                    className="px-3.5 h-10 rounded-xl bg-[#008689] hover:bg-[#007375] text-white inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer transition-colors shadow-2xs"
+                    className="px-3.5 h-10 rounded-xl bg-[#008689] hover:bg-[#007375] text-white inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer transition-colors shadow-sm"
                   >
                     <span>Câu tiếp</span>
                     <ChevronRight className="w-4 h-4" />

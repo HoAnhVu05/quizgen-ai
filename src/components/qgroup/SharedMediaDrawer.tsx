@@ -210,7 +210,7 @@ export const SharedMediaDrawer: React.FC<SharedMediaDrawerProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex justify-end animate-fade-in"
+      className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex justify-end animate-fade-in"
       onClick={onClose}
     >
       <div
@@ -241,7 +241,7 @@ export const SharedMediaDrawer: React.FC<SharedMediaDrawerProps> = ({
             onClick={() => setActiveTab('media')}
             className={`py-2 rounded-lg flex flex-col items-center gap-1 transition-all cursor-pointer ${
               activeTab === 'media'
-                ? 'bg-white text-teal-700 shadow-2xs font-bold'
+                ? 'bg-white text-teal-700 shadow-sm font-bold'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -255,7 +255,7 @@ export const SharedMediaDrawer: React.FC<SharedMediaDrawerProps> = ({
             onClick={() => setActiveTab('files')}
             className={`py-2 rounded-lg flex flex-col items-center gap-1 transition-all cursor-pointer ${
               activeTab === 'files'
-                ? 'bg-white text-teal-700 shadow-2xs font-bold'
+                ? 'bg-white text-teal-700 shadow-sm font-bold'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -269,7 +269,7 @@ export const SharedMediaDrawer: React.FC<SharedMediaDrawerProps> = ({
             onClick={() => setActiveTab('textbooks')}
             className={`py-2 rounded-lg flex flex-col items-center gap-1 transition-all cursor-pointer ${
               activeTab === 'textbooks'
-                ? 'bg-white text-teal-700 shadow-2xs font-bold'
+                ? 'bg-white text-teal-700 shadow-sm font-bold'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -283,7 +283,7 @@ export const SharedMediaDrawer: React.FC<SharedMediaDrawerProps> = ({
             onClick={() => setActiveTab('links')}
             className={`py-2 rounded-lg flex flex-col items-center gap-1 transition-all cursor-pointer ${
               activeTab === 'links'
-                ? 'bg-white text-teal-700 shadow-2xs font-bold'
+                ? 'bg-white text-teal-700 shadow-sm font-bold'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -324,7 +324,7 @@ export const SharedMediaDrawer: React.FC<SharedMediaDrawerProps> = ({
                     .map((item) => (
                       <div
                         key={item.id}
-                        className="group relative aspect-square rounded-xl overflow-hidden border border-slate-200 bg-slate-100 cursor-pointer shadow-2xs hover:border-teal-500 transition-all"
+                        className="group relative aspect-square rounded-xl overflow-hidden border border-slate-200 bg-slate-100 cursor-pointer shadow-sm hover:border-teal-500 transition-all"
                         onClick={() => {
                           onSelectImage({
                             url: item.url,
@@ -382,7 +382,7 @@ export const SharedMediaDrawer: React.FC<SharedMediaDrawerProps> = ({
                   .map((item) => (
                     <div
                       key={item.id}
-                      className="p-3 rounded-xl border border-slate-200 bg-white hover:border-teal-400 transition-all flex items-center justify-between gap-3 shadow-2xs group"
+                      className="p-3 rounded-xl border border-slate-200 bg-white hover:border-teal-400 transition-all flex items-center justify-between gap-3 shadow-sm group"
                     >
                       <div className="flex items-center gap-2.5 min-w-0 flex-1">
                         <div className="w-9 h-9 rounded-lg bg-slate-50 border border-slate-200/80 flex items-center justify-center shrink-0">
@@ -431,7 +431,7 @@ export const SharedMediaDrawer: React.FC<SharedMediaDrawerProps> = ({
                   .map((item) => (
                     <div
                       key={item.id}
-                      className="p-3.5 rounded-xl border border-teal-200/80 bg-teal-50/30 hover:border-teal-400 transition-all space-y-2.5 shadow-2xs"
+                      className="p-3.5 rounded-xl border border-teal-200/80 bg-teal-50/30 hover:border-teal-400 transition-all space-y-2.5 shadow-sm"
                     >
                       <div className="flex items-start gap-3">
                         <div className="w-9 h-9 rounded-lg bg-teal-100 text-teal-800 flex items-center justify-center shrink-0">
@@ -455,7 +455,7 @@ export const SharedMediaDrawer: React.FC<SharedMediaDrawerProps> = ({
                           onUseTextbookForExam(item.name);
                           onClose();
                         }}
-                        className="w-full py-1.5 px-3 rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition-all shadow-2xs cursor-pointer"
+                        className="w-full py-1.5 px-3 rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer"
                       >
                         <Sparkles className="w-3.5 h-3.5 text-teal-200" />
                         <span>Dùng Nạp Vào Sinh Đề AI</span>
@@ -480,7 +480,7 @@ export const SharedMediaDrawer: React.FC<SharedMediaDrawerProps> = ({
                   .map((item) => (
                     <div
                       key={item.id}
-                      className="p-3 rounded-xl border border-slate-200 bg-white hover:border-teal-400 transition-all flex items-center justify-between gap-2.5 shadow-2xs group"
+                      className="p-3 rounded-xl border border-slate-200 bg-white hover:border-teal-400 transition-all flex items-center justify-between gap-2.5 shadow-sm group"
                     >
                       <div className="flex items-center gap-2.5 min-w-0 flex-1">
                         <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center shrink-0 text-slate-500">

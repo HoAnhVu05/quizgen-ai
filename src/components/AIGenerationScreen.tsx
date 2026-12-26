@@ -2255,7 +2255,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 pb-3 sm:pb-4 border-b border-slate-200">
         <div>
           <div className="flex items-center gap-2 mb-1.5">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200 shadow-2xs">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200 shadow-sm">
               <Sparkles className="w-3.5 h-3.5 text-blue-600" />
               Bước 2/4 • Sinh Câu Hỏi AI (Bloom)
             </span>
@@ -2276,7 +2276,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
               onClick={() => setActiveMainTab('generate')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
                 activeMainTab === 'generate'
-                  ? 'bg-blue-600 text-white shadow-xs'
+                  ? 'bg-blue-600 text-white shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -2289,14 +2289,14 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
               onClick={() => setActiveMainTab('history')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
                 activeMainTab === 'history'
-                  ? 'bg-blue-600 text-white shadow-xs'
+                  ? 'bg-blue-600 text-white shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <History className="w-3.5 h-3.5" />
               <span>Lịch sử sinh câu hỏi</span>
               {generationHistory.length > 0 && (
-                <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-extrabold bg-blue-800 text-white">
+                <span className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-800 text-white">
                   {generationHistory.length}
                 </span>
               )}

@@ -135,7 +135,7 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[135] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-[135] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
@@ -214,7 +214,7 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
                     onClick={() => toggleCode(code)}
                     className={`px-2.5 py-2 rounded-xl border font-bold text-xs flex items-center justify-between transition-all cursor-pointer ${
                       active
-                        ? 'bg-teal-50 border-[#008689] text-[#006d70] shadow-2xs'
+                        ? 'bg-teal-50 border-[#008689] text-[#006d70] shadow-sm'
                         : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100'
                     }`}
                   >
@@ -298,7 +298,7 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
                   }}
                   className={`px-2.5 py-2 rounded-lg border text-left transition-all cursor-pointer ${
                     partScope === 'all'
-                      ? 'bg-white border-[#008689] text-[#006d70] shadow-2xs ring-1 ring-[#008689]'
+                      ? 'bg-white border-[#008689] text-[#006d70] shadow-sm ring-1 ring-[#008689]'
                       : 'bg-white/70 border-slate-200 text-slate-600 hover:bg-white'
                   }`}
                 >
@@ -314,7 +314,7 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
                   }}
                   className={`px-2.5 py-2 rounded-lg border text-left transition-all cursor-pointer ${
                     partScope === 'separate_sheets'
-                      ? 'bg-teal-50 border-[#008689] text-[#006d70] shadow-2xs ring-1 ring-[#008689]'
+                      ? 'bg-teal-50 border-[#008689] text-[#006d70] shadow-sm ring-1 ring-[#008689]'
                       : 'bg-white/70 border-slate-200 text-slate-600 hover:bg-white'
                   }`}
                 >
@@ -330,7 +330,7 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
                   }}
                   className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-all cursor-pointer ${
                     partScope === 'omr'
-                      ? 'bg-white border-blue-600 text-blue-700 shadow-2xs ring-1 ring-blue-600'
+                      ? 'bg-white border-blue-600 text-blue-700 shadow-sm ring-1 ring-blue-600'
                       : 'bg-white/70 border-slate-200 text-slate-600 hover:bg-white'
                   }`}
                 >
@@ -345,7 +345,7 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
                   }}
                   className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-all cursor-pointer ${
                     partScope === 'written'
-                      ? 'bg-white border-amber-600 text-amber-800 shadow-2xs ring-1 ring-amber-600'
+                      ? 'bg-white border-amber-600 text-amber-800 shadow-sm ring-1 ring-amber-600'
                       : 'bg-white/70 border-slate-200 text-slate-600 hover:bg-white'
                   }`}
                 >

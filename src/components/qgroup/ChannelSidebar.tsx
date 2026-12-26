@@ -277,7 +277,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
               type="button"
               data-testid="qgroup-create-group-btn"
               onClick={isStudent && onOpenCreateStudyGroup ? onOpenCreateStudyGroup : onOpenCreateGroup}
-              className="w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-800 text-white flex items-center justify-center transition-colors shadow-xs cursor-pointer"
+              className="w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-800 text-white flex items-center justify-center transition-colors shadow-sm cursor-pointer"
               title={isStudent ? 'Tham gia Lớp học tập mới' : 'Tạo kênh mới hoặc Nhập mã'}
             >
               <Plus className="w-3.5 h-3.5" />
@@ -309,7 +309,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
             }}
             className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer ${
               filterTab === 'all'
-                ? 'bg-slate-900 text-white shadow-2xs'
+                ? 'bg-slate-900 text-white shadow-sm'
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
             }`}
           >
@@ -324,7 +324,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
             }}
             className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer ${
               filterTab === 'unread'
-                ? 'bg-slate-900 text-white shadow-2xs'
+                ? 'bg-slate-900 text-white shadow-sm'
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
             }`}
           >
@@ -339,7 +339,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
             }}
             className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
               filterTab === 'invitations'
-                ? 'bg-slate-900 text-white shadow-2xs'
+                ? 'bg-slate-900 text-white shadow-sm'
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
             }`}
           >
@@ -375,7 +375,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
           {friendRequests.length > 0 && (
             <div
               onClick={() => setFilterTab('invitations')}
-              className="mx-2 mb-2 p-2.5 rounded-lg bg-slate-900 text-white flex items-center justify-between gap-2.5 cursor-pointer hover:bg-slate-800 transition-all shadow-xs"
+              className="mx-2 mb-2 p-2.5 rounded-lg bg-slate-900 text-white flex items-center justify-between gap-2.5 cursor-pointer hover:bg-slate-800 transition-all shadow-sm"
             >
               <div className="flex items-center gap-2 min-w-0">
                 <UserPlus className="w-4 h-4 text-teal-400 shrink-0" />
