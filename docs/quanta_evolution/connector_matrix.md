@@ -12,7 +12,7 @@
 
 | Công cụ | Domain & Role | CapabilitySpec | Confirm Gate (A) | Hostile Args (B) | Error Catalog (AST) | Narrator | FE Cmd & Ledger |
 |---|---|---|---|---|---|---|---|
-| `account.manage` | ✔ | ✔ | ✔ (1 enum) | ✔ (4/12) | ✔ (33 mã) | ✔ (4 action) | ✔ (account.manage) |
+| `account.manage` | ✔ | ✔ | ✔ (1 enum) | ✔ (5/15) | ✔ (33 mã) | ✔ (5 action) | ✔ (account.manage) |
 | `doc.manage` | ✔ | ✔ | ✔ (3 enum) | ✔ (42/42) | ✔ (26 mã) | ✔ (14 action) | ✔ (doc.manage) |
 | `exam.export` | ✔ | ✔ | ✔ (0 enum) | ✔ (3/3) | ✔ (31 mã) | ✔ (1 action) | ✔ (exam.export) |
 | `exam.generate` | ✔ | Ngoại lệ (chỉ sinh nháp) | ✔ (0 enum) | ✔ (4/6) | ✔ (31 mã) | ✔ (2 action) | ✔ (exam.generate) |
@@ -52,7 +52,7 @@
 
 | Công cụ | Số action | Covered | Skipped | Lý do skip |
 |---|---:|---:|---:|---|
-| `account.manage` | 4 | 4 | 8 | `no_entity_id_param`: 4, `no_name_lookup_in_tool`: 4 |
+| `account.manage` | 5 | 5 | 10 | `no_entity_id_param`: 5, `no_name_lookup_in_tool`: 5 |
 | `doc.manage` | 14 | 42 | 0 | — |
 | `exam.export` | 1 | 3 | 0 | — |
 | `exam.generate` | 2 | 4 | 2 | `generates_draft_only`: 2 |

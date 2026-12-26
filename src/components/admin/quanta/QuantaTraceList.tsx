@@ -17,6 +17,9 @@ import { QuantaTraceItem } from './types';
 interface QuantaTraceListProps {
   traces: QuantaTraceItem[];
   total: number;
+  offset?: number;
+  pageSize?: number;
+  onPageChange?: (nextOffset: number) => void;
   verdictFilter: string;
   domainFilter: string;
   statusFilter: string;
@@ -43,6 +46,9 @@ const verdictBadge = (verdict: string) => {
 export const QuantaTraceList: React.FC<QuantaTraceListProps> = ({
   traces,
   total,
+  offset = 0,
+  pageSize = 50,
+  onPageChange,
   verdictFilter,
   domainFilter,
   statusFilter,
@@ -270,6 +276,33 @@ export const QuantaTraceList: React.FC<QuantaTraceListProps> = ({
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+        {onPageChange && total > pageSize && (
+          <div className="px-4 py-3 border-t border-slate-200 bg-slate-50/70 flex items-center justify-between text-xs text-slate-600">
+            <span>
+              Hiển thị <strong>{Math.min(total, offset + 1)}–{Math.min(total, offset + traces.length)}</strong> / {total} ca
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                data-testid="admin-obs-trace-prev-btn"
+                disabled={offset <= 0}
+                onClick={() => onPageChange(Math.max(0, offset - pageSize))}
+                className="px-3 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 font-bold disabled:opacity-40 cursor-pointer"
+              >
+                Trước
+              </button>
+              <button
+                type="button"
+                data-testid="admin-obs-trace-next-btn"
+                disabled={offset + pageSize >= total}
+                onClick={() => onPageChange(offset + pageSize)}
+                className="px-3 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 font-bold disabled:opacity-40 cursor-pointer"
+              >
+                Sau
+              </button>
+            </div>
           </div>
         )}
       </div>

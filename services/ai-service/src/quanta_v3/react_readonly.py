@@ -206,6 +206,7 @@ async def _build_react_sys_instruction(
         "5. Không nhắc tên biến/ID kỹ thuật hoặc mã bản ghi thô (như `data-testid`, `profile.modal`, `tb-055`, `post-...`, `sgrp-...`, `qg-...`, `avatar_url`, `$IMAGE_0$`) trong câu trả lời cho người dùng.\n"
         '6. Cuối câu trả lời kèm 2 gợi ý ngắn: `[[FOLLOWUPS: "Gợi ý 1" | "Gợi ý 2"]]`.\n'
         "7. LUÔN bám sát ĐÚNG tên giáo trình, chủ đề và thực thể trong câu hỏi HIỆN TẠI của Thầy/Cô; KHÔNG lấy nhầm giáo trình ở lượt hội thoại trước nếu lượt này nêu tên sách/chủ đề khác."
+        + __import__(f"{__package__}.piggyback_judge" if __package__ else "src.quanta_v3.piggyback_judge", fromlist=["build_prev_eval_prompt_suffix"]).build_prev_eval_prompt_suffix(ctx.get("_safeHistory"))
     )
 
 

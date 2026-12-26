@@ -109,18 +109,28 @@ def get_current_admin(
             elif payload.get("sub") and "@" in str(payload.get("sub")):
                 user_info["email"] = str(payload.get("sub")).lower()
         except Exception:
-            pass
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Token Quản trị viên không hợp lệ hoặc đã hết hạn.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
 
-    # Fallback cho môi trường development / local
+    # Dev bypass CHỈ bật tường minh bằng ALLOW_DEV_ADMIN_BYPASS=true và khi KHÔNG có thông tin non-admin
     env = os.getenv("ENVIRONMENT", "development").lower()
-    if env in ["development", "dev", "local"]:
-        if not user_info["id"]:
-            user_info["id"] = "usr-adm-quizgen"
-        if not user_info["role"]:
-            user_info["role"] = "admin"
-        if not user_info["email"]:
-            user_info["email"] = "quizgen.ai.team@gmail.com"
-        return user_info
+    allow_dev_bypass = os.getenv("ALLOW_DEV_ADMIN_BYPASS", "false").strip().lower() == "true"
+    if (
+        allow_dev_bypass
+        and env in ["development", "dev", "local"]
+        and not token
+        and not user_info.get("id")
+        and not user_info.get("role")
+        and not user_info.get("email")
+    ):
+        return {
+            "id": "usr-adm-quizgen",
+            "role": "admin",
+            "email": "quizgen.ai.team@gmail.com",
+        }
 
     if not user_info.get("id"):
         raise HTTPException(

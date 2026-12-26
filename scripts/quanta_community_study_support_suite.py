@@ -324,12 +324,23 @@ def _test_support_my_tickets_and_detail(
         post_check=lambda p: (count_s8_feedbacks(S8_RESOLVED_TICKET_ID) >= 1, f"db_fb={count_s8_feedbacks(S8_RESOLVED_TICKET_ID)}"),
         wait_ms=700,
     )
+    # Đợt C1: Kiểm chứng nút Đóng phiếu & Mở lại phiếu
+    ok_close_tk = _step(
+        executor, page, uctx, ledger, "click", "support-ticket-close-btn", "s8_support_tickets",
+        post_check=lambda p: (_wait_tid(p, "support-ticket-reopen-btn", 5000), "reopen_shown"),
+        wait_ms=400,
+    )
+    ok_reopen_tk = _step(
+        executor, page, uctx, ledger, "click", "support-ticket-reopen-btn", "s8_support_tickets",
+        post_check=lambda p: (_wait_tid(p, "support-ticket-close-btn", 5000), "close_shown"),
+        wait_ms=400,
+    )
     ok_back = _step(
         executor, page, uctx, ledger, "click", "support-ticket-back-list-btn", "s8_support_tickets",
         post_check=lambda p: (_wait_tid(p, "support-tickets-refresh-btn", 4000), "back_to_list"), wait_ms=250,
     )
-    ok = all([ok_ref, ok_new, ok_rfile, ok_rtxt, ok_rsend, ok_csat_txt, ok_csat_sub, ok_back])
-    detail = f"ref={ok_ref},new={ok_new},rfile={ok_rfile},rtxt={ok_rtxt},rsend={ok_rsend},csatTxt={ok_csat_txt},csatSub={ok_csat_sub},back={ok_back}"
+    ok = all([ok_ref, ok_new, ok_rfile, ok_rtxt, ok_rsend, ok_csat_txt, ok_csat_sub, ok_close_tk, ok_reopen_tk, ok_back])
+    detail = f"ref={ok_ref},new={ok_new},rfile={ok_rfile},rtxt={ok_rtxt},rsend={ok_rsend},csatTxt={ok_csat_txt},csatSub={ok_csat_sub},closeTk={ok_close_tk},reopenTk={ok_reopen_tk},back={ok_back}"
     results.append(_mk_res("s8_support_tickets_detail", ok, detail, t0, "support"))
 
 

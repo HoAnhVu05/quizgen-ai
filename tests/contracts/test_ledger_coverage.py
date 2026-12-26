@@ -142,7 +142,7 @@ _EXEMPT_SPEC: Dict[str, Dict[str, Tuple[Tuple[str, str], ...]]] = {
         "auth_public": (
             ("POST", "/register/send-otp"), ("POST", "/register/verify-otp"), ("POST", "/register"), ("POST", "/login"),
             ("POST", "/refresh"), ("POST", "/logout"), ("GET", "/universities"), ("GET", "/faculties"),
-            ("POST", "/google"), ("POST", "/google/complete-role"), ("POST", "/forgot-password"), ("POST", "/reset-password"), ("GET", "/users/avatars"),
+            ("POST", "/google"), ("POST", "/google/complete-role"), ("POST", "/forgot-password"), ("POST", "/reset-password"), ("POST", "/change-password"), ("GET", "/users/avatars"),
         ),
         "admin_staff_only": (("POST", "/users/{user_id}/reset-password"),),
     },

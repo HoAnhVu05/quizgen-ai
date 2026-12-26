@@ -185,6 +185,7 @@ class SupportMetricsResponse(BaseModel):
     total_tickets: int
     open_tickets: int
     in_progress_tickets: int
+    waiting_user_tickets: int = 0
     resolved_tickets: int
     closed_tickets: int
     sla_breached_count: int

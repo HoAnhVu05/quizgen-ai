@@ -22,6 +22,8 @@ logger = logging.getLogger("ai-service.observatory_episodes")
 try:
     from .models import QuantaEpisodicMemoryDB
     from .quanta_v3.episodic_memory import (
+        _RUNTIME_EPISODES_CACHE,
+        _RUNTIME_EPISODES_LOCK,
         _atomic_write_jsonl,
         _load_runtime_episodes_sync,
         resolve_runtime_episodes_path,
@@ -30,6 +32,8 @@ try:
 except ImportError:
     from src.models import QuantaEpisodicMemoryDB
     from src.quanta_v3.episodic_memory import (
+        _RUNTIME_EPISODES_CACHE,
+        _RUNTIME_EPISODES_LOCK,
         _atomic_write_jsonl,
         _load_runtime_episodes_sync,
         resolve_runtime_episodes_path,
@@ -225,15 +229,40 @@ def sync_jsonl_episodes_to_db(db: Session, jsonl_path: Optional[Path] = None) ->
 
 
 def _sync_db_to_jsonl_backup(db: Session) -> None:
-    """Cập nhật file JSONL dự phòng với toàn bộ các ca ACTIVE trong Postgres."""
+    """Cập nhật file JSONL dự phòng an toàn (giữ lock, merge theo id bảo toàn screen/actionTypes/expectedPlan, invalidate cache)."""
     try:
+        target = resolve_runtime_episodes_path()
         active_rows = (
             db.query(QuantaEpisodicMemoryDB)
             .filter(QuantaEpisodicMemoryDB.status == "ACTIVE")
             .order_by(QuantaEpisodicMemoryDB.created_at.asc())
             .all()
         )
-        _atomic_write_jsonl(resolve_runtime_episodes_path(), [_episode_row_to_jsonl_dict(r) for r in active_rows[-1000:]])
+        with _RUNTIME_EPISODES_LOCK:
+            existing_by_id: Dict[str, Dict[str, Any]] = {}
+            if target.is_file():
+                try:
+                    for line in target.read_text(encoding="utf-8").splitlines():
+                        line = line.strip()
+                        if not line:
+                            continue
+                        obj = json.loads(line)
+                        if isinstance(obj, dict) and obj.get("id"):
+                            existing_by_id[str(obj["id"])] = obj
+                except Exception as read_exc:
+                    logger.warning("[EPISODIC-PG] Existing JSONL merge read warning: %s", read_exc)
+
+            merged: List[Dict[str, Any]] = []
+            for r in active_rows[-1000:]:
+                base_d = _episode_row_to_jsonl_dict(r)
+                prev_d = existing_by_id.get(str(base_d.get("id") or ""))
+                if isinstance(prev_d, dict):
+                    for keep_k in ("screen", "actionTypes", "expectedPlan", "assistantReply"):
+                        if prev_d.get(keep_k) and not base_d.get(keep_k):
+                            base_d[keep_k] = prev_d[keep_k]
+                merged.append(base_d)
+            _atomic_write_jsonl(target, merged)
+            _RUNTIME_EPISODES_CACHE["mtime"] = -1.0
     except Exception as exc:
         logger.warning("[EPISODIC-PG] Backup JSONL write warning: %s", exc)
 
@@ -288,8 +317,8 @@ def set_episode_status(db: Session, episode_id: str, new_status: str) -> Dict[st
     row.updated_at = _utc_now()
     db.commit()
     db.refresh(row)
-    if clean_st == "REVOKED" and row.trace_id:
-        revoke_verified_episode(str(row.trace_id))
+    if clean_st == "REVOKED":
+        revoke_verified_episode(str(row.trace_id or row.id))
     _sync_db_to_jsonl_backup(db)
     return _serialize_episode(row)
 
@@ -298,11 +327,19 @@ def export_observatory_episodes_jsonl(
     db: Session,
     status: Optional[str] = "ACTIVE",
     domain: Optional[str] = None,
+    search: Optional[str] = None,
 ) -> str:
     q = db.query(QuantaEpisodicMemoryDB)
     st_clean = str(status or "").strip().upper()
     if st_clean in ("ACTIVE", "REVOKED"):
         q = q.filter(QuantaEpisodicMemoryDB.status == st_clean)
+    if search and search.strip():
+        pat = f"%{search.strip()}%"
+        q = q.filter(
+            QuantaEpisodicMemoryDB.user_query.ilike(pat)
+            | QuantaEpisodicMemoryDB.plan_summary.ilike(pat)
+            | QuantaEpisodicMemoryDB.correction_note.ilike(pat)
+        )
     rows = q.order_by(QuantaEpisodicMemoryDB.created_at.asc()).all()
     if domain and domain.strip():
         dom_f = domain.strip()

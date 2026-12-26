@@ -82,8 +82,17 @@ _SELF_DENIAL_REPLY_RE = re.compile(
 )
 
 
-def build_casual_system_prompt(user_name: str, time_line: str = "", working_memory: Optional[Dict[str, Any]] = None) -> str:
+def build_casual_system_prompt(
+    user_name: str,
+    time_line: str = "",
+    working_memory: Optional[Dict[str, Any]] = None,
+    safe_history: Optional[List[Dict[str, Any]]] = None,
+) -> str:
     """Prompt luồng `casual` trung thực: cấm bịa đã làm xong, cấm tự phủ nhận năng lực, và thấy `lastWriteTurn` (3B.6)."""
+    try:
+        from .piggyback_judge import build_prev_eval_prompt_suffix
+    except ImportError:
+        from src.quanta_v3.piggyback_judge import build_prev_eval_prompt_suffix
     time_part = f"{time_line}\n" if time_line else ""
     mem_part = ""
     if isinstance(working_memory, dict) and working_memory:
@@ -114,6 +123,7 @@ def build_casual_system_prompt(user_name: str, time_line: str = "", working_memo
         "(như thả cảm xúc/like, gửi tin, đăng bài, giao đề, gọi Huddle, mở trang...), "
         "TUYỆT ĐỐI KHÔNG nói 'đã làm xong' hay 'đã thực hiện rồi'; hãy nói trung thực là em chưa thực hiện thao tác đó "
         "và mời Thầy/Cô nói rõ lại yêu cầu/đối tượng để em chạy lệnh ngay ạ."
+        + build_prev_eval_prompt_suffix(safe_history)
     )
 
 

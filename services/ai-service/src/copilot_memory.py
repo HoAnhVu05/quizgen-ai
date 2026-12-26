@@ -32,6 +32,7 @@ except Exception:
 _SCHEMA_ENSURED = False
 _SUMMARY_LOCKS: Dict[str, asyncio.Lock] = {}
 _FOLLOWUPS_TAG_RE = re.compile(r"\s*\[\[\s*FOLLOWUPS\s*:.*?\]\]\s*", re.IGNORECASE | re.DOTALL)
+_PREV_EVAL_TAG_RE = re.compile(r"\s*\[\[\s*PREV_EVAL\s*:.*?\]\]\s*", re.IGNORECASE | re.DOTALL)
 _RECOVERY_NOISE_PREFIXES = (
     "[QUANTA_INCIDENT_RECOVERY]",
     "🛠️ [Tự động thức giấc xử lý sự cố]",
@@ -46,7 +47,7 @@ def _is_recovery_noise(txt: str) -> bool:
 
 
 def _clean_summary_text(txt: str) -> str:
-    return _FOLLOWUPS_TAG_RE.sub("", str(txt or "")).strip()
+    return _PREV_EVAL_TAG_RE.sub("", _FOLLOWUPS_TAG_RE.sub("", str(txt or ""))).strip()
 
 
 def _strip_accents(value: str) -> str:

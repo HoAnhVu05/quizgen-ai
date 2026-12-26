@@ -945,30 +945,79 @@ def register(user_in: LecturerCreate, db: Session = Depends(get_db)):
     }
 
 
+class ChangePasswordRequest(BaseModel):
+    current_password: str = ""
+    new_password: str
+    confirm_password: str
+
+
 @app.post("/login", response_model=TokenResponse)
 def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
     """
     Xác thực đăng nhập người dùng thực tế:
+    - Khóa tạm 60 giây trên Redis/server sau 5 lần đăng nhập sai liên tiếp (chống F5 bypass)
     - Kiểm tra email và mật khẩu qua bcrypt native
-    - Cấp phát đồng thời Access Token (30 phút) và Refresh Token (7 ngày)
-    - Trả về cờ `profile_completed` để frontend quyết định chuyển đến trang điền thông tin hay vào dashboard
+    - Cấp phát đồng thời Access Token và Refresh Token
     """
     normalized_email = form_data.username.strip().lower()
+    active_lock_ttl = cache.get_login_lock_ttl(normalized_email)
+    if active_lock_ttl > 0:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail={
+                "code": "LOGIN_TEMP_LOCKED",
+                "message": f"Tài khoản tạm thời bị khóa do đăng nhập sai quá 5 lần liên tiếp. Vui lòng thử lại sau {active_lock_ttl} giây.",
+                "retry_after_seconds": active_lock_ttl,
+                "failed_attempts": 5,
+                "max_attempts": 5,
+            },
+            headers={"Retry-After": str(active_lock_ttl)},
+        )
+
     user = db.execute(select(UserDB).filter_by(email=normalized_email)).scalar_one_or_none()
     if not user:
+        attempts, lock_sec = cache.record_login_failure(normalized_email)
+        if lock_sec > 0:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail={
+                    "code": "LOGIN_TEMP_LOCKED",
+                    "message": f"Tài khoản tạm thời bị khóa {lock_sec} giây do đăng nhập sai 5 lần liên tiếp.",
+                    "retry_after_seconds": lock_sec,
+                    "failed_attempts": attempts,
+                    "max_attempts": 5,
+                },
+                headers={"Retry-After": str(lock_sec)},
+            )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Email hoặc mật khẩu không chính xác."
+            detail="Email hoặc mật khẩu không chính xác.",
+            headers={"X-Login-Remaining-Attempts": str(max(0, 5 - attempts))},
         )
 
     check_user_lock_or_raise(user, db)
 
     if not verify_password(form_data.password, user.password_hash):
+        attempts, lock_sec = cache.record_login_failure(normalized_email)
+        if lock_sec > 0:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail={
+                    "code": "LOGIN_TEMP_LOCKED",
+                    "message": f"Tài khoản tạm thời bị khóa {lock_sec} giây do đăng nhập sai 5 lần liên tiếp.",
+                    "retry_after_seconds": lock_sec,
+                    "failed_attempts": attempts,
+                    "max_attempts": 5,
+                },
+                headers={"Retry-After": str(lock_sec)},
+            )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Email hoặc mật khẩu không chính xác."
+            detail="Email hoặc mật khẩu không chính xác.",
+            headers={"X-Login-Remaining-Attempts": str(max(0, 5 - attempts))},
         )
 
+    cache.clear_login_failures(normalized_email)
     active_prof = _ensure_role_profile(db, user, get_portal_scope_for_role(user.role), commit=True)
     sid = uuid.uuid4().hex[:16]
     access_token = create_access_token(user, session_id=sid, db=db, profile=active_prof)
@@ -995,6 +1044,114 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
         "token_type": "bearer",
         "expires_in": ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         "user": serialize_user(user, db=db)
+    }
+
+
+@app.post("/change-password")
+@app.post("/auth/change-password")
+def change_password(
+    req: ChangePasswordRequest,
+    token: Optional[str] = Depends(oauth2_scheme),
+    authorization: Optional[str] = Header(None),
+    db: Session = Depends(get_db),
+):
+    """Đổi mật khẩu cho người dùng đã đăng nhập (JWT chặt) và thu hồi toàn bộ phiên cũ khác."""
+    raw_token = token
+    if not raw_token and authorization:
+        auth_str = authorization.strip()
+        raw_token = auth_str[7:].strip() if auth_str.lower().startswith("bearer ") else auth_str
+    if not raw_token or raw_token.startswith("mock-jwt-"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Vui lòng đăng nhập hợp lệ để đổi mật khẩu.",
+        )
+
+    token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
+    if cache.is_token_revoked(token_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Phiên đăng nhập đã bị thu hồi. Vui lòng đăng nhập lại.",
+        )
+
+    try:
+        payload = jwt.decode(raw_token, SECRET_KEY, algorithms=[ALGORITHM])
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Phiên đăng nhập không hợp lệ hoặc đã hết hạn.",
+        )
+
+    user = _resolve_user_from_token_payload(db, payload)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Không tìm thấy tài khoản tương ứng với phiên hiện tại.",
+        )
+    if _is_token_blocked_by_barrier(user, payload):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Phiên đăng nhập này đã bị thu hồi từ thiết bị khác. Vui lòng đăng nhập lại.",
+        )
+    check_user_lock_or_raise(user, db)
+
+    if not verify_password(req.current_password or "", user.password_hash):
+        if (getattr(user, "auth_provider", "local") or "local").lower() == "google":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Tài khoản đăng nhập bằng Google chưa có mật khẩu cục bộ hoặc mật khẩu hiện tại không chính xác. Vui lòng dùng tính năng Quên mật khẩu (OTP email) để thiết lập mật khẩu.",
+            )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Mật khẩu hiện tại không chính xác.",
+        )
+
+    if req.new_password != req.confirm_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Mật khẩu mới và xác nhận mật khẩu không khớp.",
+        )
+    if not _is_strong_password(req.new_password):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Mật khẩu mới phải có tối thiểu 8 ký tự, bao gồm chữ hoa, chữ số và ký tự đặc biệt.",
+        )
+    if req.new_password == req.current_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Mật khẩu mới không được trùng với mật khẩu hiện tại.",
+        )
+
+    user.password_hash = hash_password(req.new_password)
+    current_sid = str(payload.get("sid") or "")
+    all_tokens = db.execute(select(UserTokenDB).filter_by(user_id=user.id, revoked=False)).scalars().all()
+    revoked_count = 0
+    for tok in all_tokens:
+        if current_sid and getattr(tok, "session_id", None) == current_sid:
+            continue
+        tok.revoked = True
+        cache.revoke_token(tok.token_hash, ttl=REFRESH_TOKEN_EXPIRE_DAYS * 86400)
+        revoked_count += 1
+
+    now_ts = int(time.time())
+    user.session_revoked_before = now_ts
+    user.active_keep_sid = current_sid
+    cache.set_user_session_barrier(
+        user.id,
+        revoked_before=now_ts,
+        keep_sid=current_sid,
+        ttl=max(ACCESS_TOKEN_EXPIRE_MINUTES * 60 + 3600, 86400),
+    )
+    db.commit()
+    _emit_session_revoked_realtime(
+        user,
+        keep_sid=current_sid,
+        revoked_before=now_ts,
+        reason="Mật khẩu đã được thay đổi. Vui lòng đăng nhập lại bằng mật khẩu mới.",
+    )
+    return {
+        "status": "success",
+        "message": "Đổi mật khẩu thành công. Các phiên đăng nhập cũ trên thiết bị khác đã được thu hồi.",
+        "revoked_sessions": revoked_count,
     }
 
 

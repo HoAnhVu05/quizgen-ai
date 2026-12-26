@@ -87,35 +87,91 @@ app.add_middleware(
 def _is_trusted_gateway_secret(secret_val: Optional[str]) -> bool:
     expected = os.getenv("INTERNAL_GATEWAY_SECRET", "").strip()
     if not expected:
-        return True
+        return os.getenv("ENVIRONMENT", "development").strip().lower() not in ("production", "prod")
     if not secret_val:
         return False
     import hmac
     return hmac.compare_digest(secret_val.strip(), expected)
 
+
+def _decode_support_jwt(raw_token: str) -> Optional[Dict[str, str]]:
+    import base64
+    import hashlib
+    import hmac
+    import json
+    tok = (raw_token or "").strip()
+    if not tok or tok.startswith("mock-jwt-"):
+        return None
+    secret = os.getenv("SECRET_KEY", "quizgen-super-secret-academic-key-2026")
+    try:
+        parts = tok.split(".")
+        if len(parts) != 3:
+            return None
+        header_b64, payload_b64, sig_b64 = parts
+        hdr = json.loads(base64.urlsafe_b64decode(header_b64 + "=" * (-len(header_b64) % 4)).decode("utf-8"))
+        if str(hdr.get("alg") or "").upper() != "HS256":
+            return None
+        expected = hmac.new(secret.encode("utf-8"), f"{header_b64}.{payload_b64}".encode("utf-8"), hashlib.sha256).digest()
+        actual = base64.urlsafe_b64decode(sig_b64 + "=" * (-len(sig_b64) % 4))
+        if not hmac.compare_digest(expected, actual):
+            return None
+        payload = json.loads(base64.urlsafe_b64decode(payload_b64 + "=" * (-len(payload_b64) % 4)).decode("utf-8"))
+        exp = payload.get("exp")
+        if exp is not None and int(time.time()) > int(exp):
+            return None
+        uid = str(payload.get("account_id") or payload.get("id") or payload.get("user_id") or payload.get("sub") or "").strip()
+        email = str(payload.get("email") or (payload.get("sub") if "@" in str(payload.get("sub") or "") else "") or "").strip().lower()
+        role = str(payload.get("role") or "LECTURER").strip().upper()
+        if email == "quizgen.ai.team@gmail.com" or role in ("ADMIN", "SUPER_ADMIN"):
+            role = "ADMIN"
+        tier = str(payload.get("plan_tier") or "FREE").strip().upper()
+        if uid or email:
+            return {"user_id": uid, "email": email, "role": role, "tier": tier}
+    except Exception:
+        return None
+    return None
+
+
 def get_current_user_context(
+    authorization: Optional[str] = Header(None),
+    token: Optional[str] = Query(None),
     x_user_id: Optional[str] = Header(None),
     x_user_email: Optional[str] = Header(None),
     x_user_role: Optional[str] = Header("LECTURER"),
     x_user_tier: Optional[str] = Header("FREE"),
     x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
 ) -> Dict[str, str]:
-    """Trích xuất thông tin người dùng từ Gateway headers đã xác thực nội bộ"""
+    """Xác thực caller qua Bearer JWT (hoặc ?token= cho <img>) hoặc trusted Gateway headers (chặn usr-guest-001)."""
+    raw_jwt = ""
+    if authorization:
+        s = authorization.strip()
+        raw_jwt = s[7:].strip() if s.lower().startswith("bearer ") else s
+    elif token:
+        raw_jwt = token.strip()
+
+    if raw_jwt:
+        decoded = _decode_support_jwt(raw_jwt)
+        if not decoded:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Token xác thực không hợp lệ hoặc đã hết hạn.",
+            )
+        return decoded
+
     trusted = _is_trusted_gateway_secret(x_internal_gateway_secret)
-    if not trusted:
-        return {"user_id": "usr-guest-001", "email": "guest@quizgen.ai", "role": "LECTURER", "tier": "FREE"}
-    uid = x_user_id or "usr-guest-001"
-    email = (x_user_email or "guest@quizgen.ai").strip()
-    role = (x_user_role or "LECTURER").strip().upper()
-    if email.lower() == "quizgen.ai.team@gmail.com" or role.upper() in ("ADMIN", "SUPER_ADMIN"):
-        role = "ADMIN"
-    tier = (x_user_tier or "FREE").strip().upper()
-    return {
-        "user_id": uid,
-        "email": email,
-        "role": role,
-        "tier": tier
-    }
+    uid = (x_user_id or "").strip()
+    email = (x_user_email or "").strip()
+    if trusted and (uid or email):
+        role = (x_user_role or "LECTURER").strip().upper()
+        if email.lower() == "quizgen.ai.team@gmail.com" or role in ("ADMIN", "SUPER_ADMIN"):
+            role = "ADMIN"
+        tier = (x_user_tier or "FREE").strip().upper()
+        return {"user_id": uid, "email": email, "role": role, "tier": tier}
+
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Yêu cầu xác thực tài khoản để truy cập trung tâm hỗ trợ.",
+    )
 
 def is_overdue(dt: Optional[datetime], cur_now: datetime) -> bool:
     """So sánh an toàn giữa 2 datetime bất kể naive hay timezone-aware"""
@@ -132,7 +188,7 @@ def calculate_sla_deadlines(tier: str, created_at: datetime):
     if tier == "ENTERPRISE":
         first_response = created_naive + timedelta(hours=1)
         resolution = created_naive + timedelta(hours=4)
-    elif tier == "PRO":
+    elif tier.startswith("PRO"):
         first_response = created_naive + timedelta(hours=4)
         resolution = created_naive + timedelta(hours=12)
     else: # FREE
@@ -534,13 +590,14 @@ def add_ticket_message(
     )
     db.add(msg)
 
-    # Nếu nhân viên phản hồi lần đầu, cập nhật first_responded_at
-    if is_admin and not ticket.first_responded_at and not is_internal:
-        ticket.first_responded_at = now
-        ticket.status = "WAITING_USER"
+    # Mọi phản hồi public từ Admin trên phiếu mở đều chuyển WAITING_USER; User phản hồi trên WAITING_USER/RESOLVED -> IN_PROGRESS
+    if is_admin and not is_internal:
+        if not ticket.first_responded_at:
+            ticket.first_responded_at = now
+        if ticket.status in ("OPEN", "IN_PROGRESS", "WAITING_USER"):
+            ticket.status = "WAITING_USER"
     elif not is_admin:
-        # Giảng viên phản hồi lại, đổi trạng thái sang IN_PROGRESS
-        if ticket.status == "WAITING_USER":
+        if ticket.status in ("WAITING_USER", "RESOLVED"):
             ticket.status = "IN_PROGRESS"
 
     ticket.updated_at = now
@@ -565,6 +622,30 @@ def _sanitize_upload_filename(raw_name: str) -> str:
     return f"{clean_stem[:80]}{clean_ext}"
 
 
+_MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024  # 10 MB
+_ALLOWED_ATTACHMENT_EXTS = {
+    ".png", ".jpg", ".jpeg", ".webp", ".gif",
+    ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".txt", ".zip", ".mp3", ".wav", ".ogg", ".m4a", ".webm",
+}
+_BLOCKED_ATTACHMENT_MIMES = {
+    "text/html", "application/xhtml+xml", "image/svg+xml",
+    "application/javascript", "text/javascript", "application/x-msdownload", "application/x-sh",
+}
+
+
+def _is_ticket_owner_or_admin(ticket: SupportTicket, user: Dict[str, str]) -> bool:
+    is_admin = user["role"] in ["ADMIN", "SUPER_ADMIN"] or user["email"].lower() == "quizgen.ai.team@gmail.com"
+    if is_admin:
+        return True
+    uid = (user.get("user_id") or "").strip()
+    email = (user.get("email") or "").strip().lower()
+    if uid and ticket.user_id and ticket.user_id == uid:
+        return True
+    if email and ticket.user_email and ticket.user_email.lower() == email:
+        return True
+    return False
+
+
 @app.post("/tickets/{ticket_id}/attachments", response_model=List[AttachmentResponse])
 async def upload_ticket_attachments(
     ticket_id: str,
@@ -573,32 +654,54 @@ async def upload_ticket_attachments(
     db: Session = Depends(get_db),
     user: Dict[str, str] = Depends(get_current_user_context)
 ):
-    """Tải lên một hoặc nhiều tệp đính kèm (ảnh chụp lỗi, tài liệu, voice note) cho ticket"""
+    """Tải lên một hoặc nhiều tệp đính kèm (kiểm tra quyền sở hữu, giới hạn 10MB, allowlist loại file)."""
     from urllib.parse import quote as _url_quote
     ticket = db.query(SupportTicket).filter(
         or_(SupportTicket.id == ticket_id, SupportTicket.ticket_code == ticket_id)
     ).first()
     if not ticket:
         raise HTTPException(status_code=404, detail="Ticket không tồn tại.")
+    if not _is_ticket_owner_or_admin(ticket, user):
+        raise HTTPException(status_code=403, detail="Bạn không có quyền tải tệp đính kèm lên phiếu hỗ trợ này.")
+    if ticket.status in ("CLOSED", "CANCELLED"):
+        raise HTTPException(status_code=400, detail="Ticket đã đóng, không thể tải thêm tệp đính kèm.")
 
     saved_attachments = []
     now = utc_now()
     for file in files:
         safe_name = _sanitize_upload_filename(file.filename or "attachment")
+        ext = os.path.splitext(safe_name)[1].lower()
+        mime = (file.content_type or "application/octet-stream").strip().lower()
+        if ext not in _ALLOWED_ATTACHMENT_EXTS or mime in _BLOCKED_ATTACHMENT_MIMES:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Định dạng tệp '{ext or mime}' không được phép tải lên.",
+            )
+
+        chunks: List[bytes] = []
+        total_read = 0
+        while True:
+            chunk = await file.read(1024 * 1024)
+            if not chunk:
+                break
+            total_read += len(chunk)
+            if total_read > _MAX_ATTACHMENT_BYTES:
+                raise HTTPException(
+                    status_code=413,
+                    detail="Dung lượng tệp đính kèm vượt quá giới hạn 10 MB.",
+                )
+            chunks.append(chunk)
+        content = b"".join(chunks)
+
         unique_file_name = f"{int(datetime.now(timezone.utc).timestamp()*1000)}_{uuid.uuid4().hex[:6]}_{safe_name}"
         target_path = os.path.join(ATTACHMENTS_DIR, unique_file_name)
-
-        content = await file.read()
         await asyncio.to_thread(_write_bytes_sync, target_path, content)
-
-        file_size = len(content)
-        mime = file.content_type or "application/octet-stream"
 
         att = SupportAttachment(
             ticket_id=ticket.id,
             message_id=message_id,
             file_name=unique_file_name,
-            file_size_bytes=file_size,
+            file_size_bytes=total_read,
             mime_type=mime,
             file_path=target_path,
             created_at=now
@@ -615,8 +718,12 @@ async def upload_ticket_attachments(
     return saved_attachments
 
 @app.get("/attachments/{file_name}")
-def get_attachment_file(file_name: str):
-    """Tải hoặc xem trực tiếp ảnh chụp lỗi / tệp đính kèm học thuật (hỗ trợ cả tệp cũ có khoảng trắng/ngoặc/Unicode)."""
+def get_attachment_file(
+    file_name: str,
+    db: Session = Depends(get_db),
+    user: Dict[str, str] = Depends(get_current_user_context),
+):
+    """Tải hoặc xem trực tiếp tệp đính kèm (bắt buộc xác thực & đúng chủ phiếu hoặc Admin)."""
     import mimetypes
     from urllib.parse import unquote as _url_unquote
     decoded_name = _url_unquote(file_name or "").strip()
@@ -631,6 +738,15 @@ def get_attachment_file(file_name: str):
     safe_name = os.path.basename(decoded_name)
     if not safe_name or safe_name in {".", ".."}:
         raise HTTPException(status_code=400, detail="Tên tệp đính kèm không hợp lệ.")
+
+    att_row = db.query(SupportAttachment).filter(SupportAttachment.file_name == safe_name).first()
+    if att_row:
+        ticket = db.query(SupportTicket).filter(SupportTicket.id == att_row.ticket_id).first()
+        if ticket and not _is_ticket_owner_or_admin(ticket, user):
+            raise HTTPException(status_code=403, detail="Bạn không có quyền truy cập tệp đính kèm của phiếu khác.")
+    elif not (user["role"] in ["ADMIN", "SUPER_ADMIN"] or user["email"].lower() == "quizgen.ai.team@gmail.com"):
+        raise HTTPException(status_code=403, detail="Bạn không có quyền truy cập tệp đính kèm này.")
+
     base_dir = os.path.realpath(ATTACHMENTS_DIR)
     if not os.path.isdir(base_dir):
         raise HTTPException(status_code=404, detail="Tệp đính kèm không tồn tại.")
@@ -663,16 +779,22 @@ def get_unread_count(
     user: Dict[str, str] = Depends(get_current_user_context)
 ):
     """Lấy số lượng ticket có phản hồi mới hoặc cần hỗ trợ để hiển thị Badge"""
-    is_admin = user["role"] in ["ADMIN", "SUPER_ADMIN"]
+    is_admin = user["role"] in ["ADMIN", "SUPER_ADMIN"] or user["email"].lower() == "quizgen.ai.team@gmail.com"
     if is_admin:
         count = db.query(SupportTicket).filter(
             SupportTicket.status.in_(["OPEN", "IN_PROGRESS"])
         ).count()
     else:
-        count = db.query(SupportTicket).filter(
+        rated_ticket_ids = [r[0] for r in db.query(SupportFeedback.ticket_id).all() if r and r[0]]
+        owner_filter = or_(
             SupportTicket.user_id == user["user_id"],
-            SupportTicket.status.in_(["WAITING_USER", "RESOLVED"])
-        ).count()
+            func.lower(SupportTicket.user_email) == user["email"].strip().lower(),
+        )
+        waiting_cnt = db.query(SupportTicket).filter(owner_filter, SupportTicket.status == "WAITING_USER").count()
+        resolved_q = db.query(SupportTicket).filter(owner_filter, SupportTicket.status == "RESOLVED")
+        if rated_ticket_ids:
+            resolved_q = resolved_q.filter(~SupportTicket.id.in_(rated_ticket_ids))
+        count = waiting_cnt + resolved_q.count()
     return {"unread_count": count}
 
 @app.patch(
@@ -945,10 +1067,14 @@ def get_support_metrics(
     db: Session = Depends(get_db),
     user: Dict[str, str] = Depends(get_current_user_context)
 ):
-    """Báo cáo chỉ số vận hành CSKH và đo lường SLA thời gian thực"""
+    """Báo cáo chỉ số vận hành CSKH và đo lường SLA thời gian thực (chỉ Admin)"""
+    is_admin = user["role"] in ["ADMIN", "SUPER_ADMIN"] or user["email"].lower() == "quizgen.ai.team@gmail.com"
+    if not is_admin:
+        raise HTTPException(status_code=403, detail="Chỉ Quản trị viên (Admin) mới có quyền xem chỉ số vận hành CSKH.")
     total = db.query(SupportTicket).count()
     open_count = db.query(SupportTicket).filter(SupportTicket.status == "OPEN").count()
     in_progress = db.query(SupportTicket).filter(SupportTicket.status == "IN_PROGRESS").count()
+    waiting_user = db.query(SupportTicket).filter(SupportTicket.status == "WAITING_USER").count()
     resolved = db.query(SupportTicket).filter(SupportTicket.status == "RESOLVED").count()
     closed = db.query(SupportTicket).filter(SupportTicket.status == "CLOSED").count()
     breached = db.query(SupportTicket).filter(SupportTicket.is_sla_breached == True).count()
@@ -973,6 +1099,7 @@ def get_support_metrics(
         total_tickets=total,
         open_tickets=open_count,
         in_progress_tickets=in_progress,
+        waiting_user_tickets=waiting_user,
         resolved_tickets=resolved,
         closed_tickets=closed,
         sla_breached_count=breached,

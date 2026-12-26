@@ -138,9 +138,12 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
     return 1000;
   };
 
-  const currentPlanCode = String(subscriptionInfo?.plan_code || 'FREE').trim().toUpperCase();
+  const isSubExpired = String(subscriptionInfo?.status || '').trim().toLowerCase() === 'expired';
+  const currentPlanCode = isSubExpired
+    ? 'FREE'
+    : String(subscriptionInfo?.effective_plan_code || subscriptionInfo?.plan_code || 'FREE').trim().toUpperCase();
   const currentLevel = getPlanTierRank(currentPlanCode);
-  const isUserPro = Boolean(subscriptionInfo && !subscriptionInfo.is_free) || (currentPlanCode !== 'FREE' && currentPlanCode !== '');
+  const isUserPro = !isSubExpired && (Boolean(subscriptionInfo && !subscriptionInfo.is_free) || (currentPlanCode !== 'FREE' && currentPlanCode !== ''));
 
   const handleApplyVoucher = async () => {
     const cleanCode = voucherInput.trim().toUpperCase();

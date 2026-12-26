@@ -27,6 +27,7 @@ import {
 import { UserProfile } from '../types';
 import { runCommand } from '../services/quantaCommandRegistry';
 import { UserAvatar } from './common/UserAvatar';
+import { ChangePasswordSection } from './profile/ChangePasswordSection';
 
 interface UserProfileModalProps {
   isOpen: boolean;
@@ -838,6 +839,9 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   </p>
                 </div>
               </div>
+
+              {/* Đổi mật khẩu tài khoản */}
+              <ChangePasswordSection currentUser={currentUser} onShowToast={onShowToast} />
 
               {/* Quản lý phiên đăng nhập & Thiết bị */}
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">

@@ -1,45 +1,15 @@
 {
-  "generatedAt": "2026-12-25T14:02:21.976592+00:00",
+  "generatedAt": "2026-12-26T00:40:04.597563+00:00",
   "runner": "scripts/run_quanta_capability_runner.py --merge-shards",
   "shards": [
     {
-      "shard": "qgroup",
-      "file": "shard_qgroup_check.json",
-      "passed": 11,
+      "shard": "auth_login_register",
+      "file": "shard_auth_login_register.json",
+      "passed": 12,
       "failed": 0,
-      "total": 11,
-      "durationSec": 177.65,
+      "total": 12,
+      "durationSec": 168.91,
       "geminiCalls": 0,
-      "overallStatus": "PASS"
-    },
-    {
-      "shard": "exam_6b_bank",
-      "file": "shard_exam_6b_bank.json",
-      "passed": 5,
-      "failed": 0,
-      "total": 5,
-      "durationSec": 200.59,
-      "geminiCalls": 0,
-      "overallStatus": "PASS"
-    },
-    {
-      "shard": "exam_6b_steps123",
-      "file": "shard_exam_6b_steps123.json",
-      "passed": 18,
-      "failed": 0,
-      "total": 18,
-      "durationSec": 77.47,
-      "geminiCalls": 0,
-      "overallStatus": "PASS"
-    },
-    {
-      "shard": "exam_6b_special",
-      "file": "shard_exam_6b_special.json",
-      "passed": 19,
-      "failed": 0,
-      "total": 19,
-      "durationSec": 135.2,
-      "geminiCalls": 2,
       "overallStatus": "PASS"
     },
     {
@@ -58,17 +28,57 @@
       "passed": 6,
       "failed": 0,
       "total": 6,
-      "durationSec": 91.76,
+      "durationSec": 85.47,
       "geminiCalls": 0,
       "overallStatus": "PASS"
     },
     {
-      "shard": "shared_shell_profile_billing",
-      "file": "shard_shared_shell_profile_billing.json",
-      "passed": 9,
+      "shard": "exam_6b_bank",
+      "file": "shard_exam_6b_bank.json",
+      "passed": 5,
       "failed": 0,
-      "total": 9,
-      "durationSec": 197.64,
+      "total": 5,
+      "durationSec": 200.59,
+      "geminiCalls": 0,
+      "overallStatus": "PASS"
+    },
+    {
+      "shard": "exam_6b_special",
+      "file": "shard_exam_6b_special.json",
+      "passed": 19,
+      "failed": 0,
+      "total": 19,
+      "durationSec": 135.2,
+      "geminiCalls": 2,
+      "overallStatus": "PASS"
+    },
+    {
+      "shard": "exam_6b_steps123",
+      "file": "shard_exam_6b_steps123.json",
+      "passed": 18,
+      "failed": 0,
+      "total": 18,
+      "durationSec": 77.47,
+      "geminiCalls": 0,
+      "overallStatus": "PASS"
+    },
+    {
+      "shard": "exam_p1",
+      "file": "shard_exam_p1.json",
+      "passed": 26,
+      "failed": 0,
+      "total": 26,
+      "durationSec": 230.35,
+      "geminiCalls": 0,
+      "overallStatus": "PASS"
+    },
+    {
+      "shard": "qgroup",
+      "file": "shard_qgroup_check.json",
+      "passed": 11,
+      "failed": 0,
+      "total": 11,
+      "durationSec": 177.65,
       "geminiCalls": 0,
       "overallStatus": "PASS"
     },
@@ -83,30 +93,20 @@
       "overallStatus": "PASS"
     },
     {
-      "shard": "auth_login_register",
-      "file": "shard_auth_login_register.json",
-      "passed": 12,
+      "shard": "shared_shell_profile_billing",
+      "file": "shard_shared_shell_profile_billing.json",
+      "passed": 9,
       "failed": 0,
-      "total": 12,
-      "durationSec": 168.91,
-      "geminiCalls": 0,
-      "overallStatus": "PASS"
-    },
-    {
-      "shard": "exam_p1",
-      "file": "shard_exam_p1.json",
-      "passed": 26,
-      "failed": 0,
-      "total": 26,
-      "durationSec": 230.35,
+      "total": 9,
+      "durationSec": 71.45,
       "geminiCalls": 0,
       "overallStatus": "PASS"
     }
   ],
   "geminiCalls": 2,
   "baseUrl": "http://localhost:3000",
-  "durationSec": 1447.64,
-  "cumulativeShardDurationSec": 1447.64,
+  "durationSec": 1315.16,
+  "cumulativeShardDurationSec": 1315.16,
   "summary": {
     "total": 121,
     "passed": 121,
@@ -122,10 +122,10 @@
     "type": "PASS",
     "set_value": "PASS"
   },
-  "verifiedElementsCount": 1194,
-  "pipelineVerifiedCount": 1194,
-  "pipelineBeFeCount": 1108,
-  "pipelineGuardedCount": 86,
+  "verifiedElementsCount": 1204,
+  "pipelineVerifiedCount": 1204,
+  "pipelineBeFeCount": 1114,
+  "pipelineGuardedCount": 90,
   "observeCount": 0,
   "verifiedElements": {
     "aigen-blueprint-add-section-btn": {
@@ -603,16 +603,16 @@
     "aigen-header-tab-generate-btn": {
       "status": "PASS",
       "action": "click",
-      "observed": "pipeline:clicked|ok",
-      "suite": "exam_generate_p2",
+      "observed": "pipeline:clicked",
+      "suite": "chain_dashboard_to_generate",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
     "aigen-header-tab-history-btn": {
       "status": "PASS",
       "action": "click",
-      "observed": "pipeline:clicked|ok",
-      "suite": "exam_generate_p2",
+      "observed": "pipeline:clicked",
+      "suite": "chain_dashboard_to_generate",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -2315,8 +2315,8 @@
     "forum-main-feed": {
       "status": "PASS",
       "action": "wait_for",
-      "observed": "pipeline:ready|ok",
-      "suite": "forum_main",
+      "observed": "pipeline:ready",
+      "suite": "chain_bank_to_forum",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -2427,8 +2427,8 @@
     "forum-search-input": {
       "status": "PASS",
       "action": "type",
-      "observed": "pipeline:typed|ok",
-      "suite": "forum_p2_filter",
+      "observed": "pipeline:typed",
+      "suite": "chain_bank_to_forum",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -3416,6 +3416,14 @@
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
+    "payment-qr-recreate-btn": {
+      "status": "PASS",
+      "action": "click",
+      "observed": "pipeline:clicked|qr_recreated_active",
+      "suite": "payment_qr_recreate",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
     "payment-success-continue-btn": {
       "status": "PASS",
       "action": "click",
@@ -3686,6 +3694,62 @@
       "observed": "pipeline:be_guard_ok+clicked|profile_saved_closed",
       "suite": "profile_save",
       "via": "pipeline:be_guard+fe_treerunner",
+      "domReadOnly": false
+    },
+    "profile-security-change-password-btn": {
+      "status": "PASS",
+      "action": "click",
+      "observed": "pipeline:be_guard_ok+clicked|ok",
+      "suite": "profile_security_pw",
+      "via": "pipeline:be_guard+fe_treerunner",
+      "domReadOnly": false
+    },
+    "profile-security-confirm-password-input": {
+      "status": "PASS",
+      "action": "type",
+      "observed": "pipeline:be_guard_ok+typed|ok",
+      "suite": "profile_security_pw",
+      "via": "pipeline:be_guard+fe_treerunner",
+      "domReadOnly": false
+    },
+    "profile-security-confirm-password-toggle-btn": {
+      "status": "PASS",
+      "action": "click",
+      "observed": "pipeline:clicked|ok",
+      "suite": "profile_security_pw",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
+    "profile-security-current-password-input": {
+      "status": "PASS",
+      "action": "type",
+      "observed": "pipeline:be_guard_ok+typed|ok",
+      "suite": "profile_security_pw",
+      "via": "pipeline:be_guard+fe_treerunner",
+      "domReadOnly": false
+    },
+    "profile-security-current-password-toggle-btn": {
+      "status": "PASS",
+      "action": "click",
+      "observed": "pipeline:clicked|ok",
+      "suite": "profile_security_pw",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
+    "profile-security-new-password-input": {
+      "status": "PASS",
+      "action": "type",
+      "observed": "pipeline:be_guard_ok+typed|ok",
+      "suite": "profile_security_pw",
+      "via": "pipeline:be_guard+fe_treerunner",
+      "domReadOnly": false
+    },
+    "profile-security-new-password-toggle-btn": {
+      "status": "PASS",
+      "action": "click",
+      "observed": "pipeline:clicked|ok",
+      "suite": "profile_security_pw",
+      "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
     "profile-staffid-input": {
@@ -4115,8 +4179,8 @@
     "qbank-header-code-count-select": {
       "status": "PASS",
       "action": "set_value",
-      "observed": "pipeline:updated|ok",
-      "suite": "exam_bank",
+      "observed": "pipeline:updated",
+      "suite": "verb_matrix_bank_set_value_and_type",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -4163,8 +4227,8 @@
     "qbank-header-exam-title-input": {
       "status": "PASS",
       "action": "type",
-      "observed": "pipeline:typed|ok",
-      "suite": "exam_bank",
+      "observed": "pipeline:typed",
+      "suite": "verb_matrix_bank_set_value_and_type",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -5355,8 +5419,8 @@
     "qbank-studio-header": {
       "status": "PASS",
       "action": "wait_for",
-      "observed": "pipeline:ready|ok",
-      "suite": "exam_bank",
+      "observed": "pipeline:ready",
+      "suite": "verb_matrix_bank_set_value_and_type",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -7372,7 +7436,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "special_pro_diagram",
+      "suite": "exam_6b_steps123",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -7500,7 +7564,7 @@
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
-      "suite": "special_pro_snipper",
+      "suite": "exam_6b_steps123",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -8720,6 +8784,14 @@
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
+    "support-ticket-close-btn": {
+      "status": "PASS",
+      "action": "click",
+      "observed": "pipeline:clicked|reopen_shown",
+      "suite": "s8_support_tickets",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
     "support-ticket-description-input": {
       "status": "PASS",
       "action": "type",
@@ -8733,6 +8805,14 @@
       "action": "set_value",
       "observed": "pipeline:updated|ok",
       "suite": "s8_support_create",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
+    "support-ticket-reopen-btn": {
+      "status": "PASS",
+      "action": "click",
+      "observed": "pipeline:clicked|close_shown",
+      "suite": "s8_support_tickets",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -9686,175 +9766,339 @@
   "http500s": [],
   "cases": [
     {
-      "id": "cap_qgroup_open_room_and_star",
-      "capabilityId": "qgroup-open-room-and-star",
-      "category": "sample_capability",
+      "id": "login_showcase_dots_and_video",
+      "capabilityId": "auth_login_register",
+      "category": "auth",
       "status": "PASS",
-      "durationMs": 1015.1,
-      "startScreen": "dashboard",
-      "emittedCommandIds": [
-        "ui.openView",
-        "ui.interact",
-        "ui.interact",
-        "ui.interact",
-        "ui.interact"
-      ],
-      "verbsCovered": [
-        "navigate",
-        "wait_for",
-        "select_item",
-        "click"
-      ],
-      "domCheck": "chatHeaderTitle='__CAP_PW_QG__'",
+      "durationMs": 2301.3,
+      "startScreen": "login",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "dots=True video=True",
       "reason": ""
     },
     {
-      "id": "verb_matrix_type_qgroup_search",
-      "capabilityId": "qgroup-search-conversations",
-      "category": "verb_matrix",
+      "id": "login_base_controls",
+      "capabilityId": "auth_login_register",
+      "category": "auth",
       "status": "PASS",
-      "durationMs": 732.2,
-      "startScreen": "qgroup",
-      "emittedCommandIds": [
-        "ui.interact",
-        "ui.interact"
-      ],
-      "verbsCovered": [
-        "wait_for",
-        "type"
-      ],
-      "domCheck": "qgroupSearchValue='__CAP_PW_QG__'",
+      "durationMs": 717.0,
+      "startScreen": "login",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "eye=True rem=True sub=True",
       "reason": ""
     },
     {
-      "id": "verb_matrix_set_value_qgroup_search",
-      "capabilityId": "qgroup-search-conversations",
-      "category": "verb_matrix",
+      "id": "login_locked_and_unlock_modal",
+      "capabilityId": "auth_login_register",
+      "category": "auth",
       "status": "PASS",
-      "durationMs": 576.4,
-      "startScreen": "qgroup",
-      "emittedCommandIds": [
-        "ui.interact"
-      ],
-      "verbsCovered": [
-        "set_value"
-      ],
-      "domCheck": "qgroupSearchValue=''",
+      "durationMs": 5170.2,
+      "startScreen": "login",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "cancel=True close=True submit=True done=True tickets=0->1 created=True",
       "reason": ""
     },
     {
-      "id": "verb_matrix_bank_set_value_and_type",
-      "capabilityId": "bank-configure-exam-codes",
-      "category": "verb_matrix",
+      "id": "login_forgot_password_modal",
+      "capabilityId": "auth_login_register",
+      "category": "auth",
       "status": "PASS",
-      "durationMs": 889.2,
-      "startScreen": "dashboard",
+      "durationMs": 4857.6,
+      "startScreen": "login",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "close=True send=True back=True resend=True conf=True done=True",
+      "reason": ""
+    },
+    {
+      "id": "login_google_setup_dead_ui_check",
+      "capabilityId": "auth_login_register",
+      "category": "auth",
+      "status": "PASS",
+      "durationMs": 26.9,
+      "startScreen": "login",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "dead_absent=7/7 (DEFAULT_GOOGLE_CLIENT_ID non-empty in LoginScreen.tsx:373-374)",
+      "reason": ""
+    },
+    {
+      "id": "login_google_popup_and_redirect",
+      "capabilityId": "auth_login_register",
+      "category": "auth",
+      "status": "PASS",
+      "durationMs": 2611.5,
+      "startScreen": "login",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "oauth=True redir=True",
+      "reason": ""
+    },
+    {
+      "id": "login_google_onboarding_modal",
+      "capabilityId": "auth_login_register",
+      "category": "auth",
+      "status": "PASS",
+      "durationMs": 6364.1,
+      "startScreen": "login",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "open=True skip=True sub=True",
+      "reason": ""
+    },
+    {
+      "id": "login_admin_2fa_modal",
+      "capabilityId": "auth_login_register",
+      "category": "auth",
+      "status": "PASS",
+      "durationMs": 68204.0,
+      "startScreen": "login",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "send=True otp_flow=True",
+      "reason": ""
+    },
+    {
+      "id": "register_step1_form",
+      "capabilityId": "auth_login_register",
+      "category": "auth",
+      "status": "PASS",
+      "durationMs": 4412.0,
+      "startScreen": "register",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "go_login=True re_reg=True submit=True",
+      "reason": ""
+    },
+    {
+      "id": "register_step2_otp",
+      "capabilityId": "auth_login_register",
+      "category": "auth",
+      "status": "PASS",
+      "durationMs": 61858.3,
+      "startScreen": "register",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "resend=True verify=True",
+      "reason": ""
+    },
+    {
+      "id": "register_step3_role_and_submit",
+      "capabilityId": "auth_login_register",
+      "category": "auth",
+      "status": "PASS",
+      "durationMs": 3067.7,
+      "startScreen": "register",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "ok=True",
+      "reason": ""
+    },
+    {
+      "id": "register_step4_and_go_login",
+      "capabilityId": "auth_login_register",
+      "category": "auth",
+      "status": "PASS",
+      "durationMs": 450.8,
+      "startScreen": "register",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "ok=True",
+      "reason": ""
+    },
+    {
+      "id": "forum_main_controls_and_dyn_ids",
+      "capabilityId": "community_forum",
+      "category": "forum",
+      "status": "PASS",
+      "durationMs": 2650.9,
+      "startScreen": "forum",
       "emittedCommandIds": [
-        "ui.openView",
-        "ui.interact",
-        "ui.interact",
         "ui.interact"
       ],
       "verbsCovered": [
-        "navigate",
-        "wait_for",
+        "click",
+        "type",
         "set_value",
-        "type"
+        "set_input_files",
+        "wait_for"
       ],
-      "domCheck": "bankHeader={'codeCount': '2', 'title': 'Kỳ thi giữa kỳ CAP'}",
+      "domCheck": "feed=True,srch=True,clr=True,cats=True/True/True/True,file=True,dyn=True",
       "reason": ""
     },
     {
-      "id": "chain_upload_to_qgroup",
-      "capabilityId": "chain-upload-to-qgroup-select",
-      "category": "cross_screen_chain",
+      "id": "forum_composer_modal_create_post",
+      "capabilityId": "community_forum",
+      "category": "forum",
       "status": "PASS",
-      "durationMs": 1023.7,
-      "startScreen": "upload",
+      "durationMs": 9571.7,
+      "startScreen": "forum",
       "emittedCommandIds": [
-        "ui.openView",
-        "ui.interact",
         "ui.interact"
       ],
       "verbsCovered": [
-        "navigate",
-        "select_item",
-        "click"
+        "click",
+        "type",
+        "set_value",
+        "set_input_files",
+        "wait_for"
       ],
-      "domCheck": "chatHeaderTitle='__CAP_PW_QG__'",
+      "domCheck": "open=True,cls=True,can=True,title=True,cat=True,tag=True/True,cnt=True,file=True/True,img=True/True/True/True,lnk=True/True/True/True,sub=True,db=True",
       "reason": ""
     },
     {
-      "id": "chain_bank_to_forum",
-      "capabilityId": "chain-bank-to-forum-search",
-      "category": "cross_screen_chain",
+      "id": "forum_post_card_and_comments",
+      "capabilityId": "community_forum",
+      "category": "forum",
       "status": "PASS",
-      "durationMs": 1064.3,
-      "startScreen": "bank",
+      "durationMs": 6344.5,
+      "startScreen": "forum",
       "emittedCommandIds": [
-        "ui.openView",
-        "ui.interact",
         "ui.interact"
       ],
       "verbsCovered": [
-        "navigate",
-        "wait_for",
-        "type"
+        "click",
+        "type",
+        "set_value",
+        "set_input_files",
+        "wait_for"
       ],
-      "domCheck": "forumState={'feedVisible': True, 'searchVal': 'CAP_CHAIN_TEST'}",
+      "domCheck": "card=True,title=True,author=True,dl=True,copy=True,like=True,cm=True/True/True,db=True",
       "reason": ""
     },
     {
-      "id": "chain_dashboard_to_generate",
-      "capabilityId": "chain-dashboard-to-generate",
-      "category": "cross_screen_chain",
+      "id": "forum_post_menu_and_share_modal",
+      "capabilityId": "community_forum",
+      "category": "forum",
       "status": "PASS",
-      "durationMs": 958.0,
+      "durationMs": 5281.0,
+      "startScreen": "forum",
+      "emittedCommandIds": [
+        "ui.interact"
+      ],
+      "verbsCovered": [
+        "click",
+        "type",
+        "set_value",
+        "set_input_files",
+        "wait_for"
+      ],
+      "domCheck": "btn=True,modal=True,cls=True,can=True,opt=True,mCopy=True,mSh=True,srch=True,rec=True,note=True,sub=True,db=True",
+      "reason": ""
+    },
+    {
+      "id": "forum_edit_modal_full",
+      "capabilityId": "community_forum",
+      "category": "forum",
+      "status": "PASS",
+      "durationMs": 10286.8,
+      "startScreen": "forum",
+      "emittedCommandIds": [
+        "ui.interact"
+      ],
+      "verbsCovered": [
+        "click",
+        "type",
+        "set_value",
+        "set_input_files",
+        "wait_for"
+      ],
+      "domCheck": "open=True,modal=True,cls=True,can=True,title=True,cat=True,tag=True/True,cnt=True,file=True/True,img=True/True,lnk=True/True/True,save=True,db=True",
+      "reason": ""
+    },
+    {
+      "id": "forum_delete_confirm_modal",
+      "capabilityId": "community_forum",
+      "category": "forum",
+      "status": "PASS",
+      "durationMs": 3614.2,
+      "startScreen": "forum",
+      "emittedCommandIds": [
+        "ui.interact"
+      ],
+      "verbsCovered": [
+        "click",
+        "type",
+        "set_value",
+        "set_input_files",
+        "wait_for"
+      ],
+      "domCheck": "open=True,cancel=True,confirm=True,dbDeleted=True",
+      "reason": ""
+    },
+    {
+      "id": "s8_study_groups_redirect_orphan",
+      "capabilityId": "community_study_support",
+      "category": "community_study_support",
+      "status": "PASS",
+      "durationMs": 1625.9,
+      "startScreen": "study_groups",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "redirected=qgroup,qgroupVis=True,orphanAbsent=True,orphanedCount=0,fileRemoved=True",
+      "reason": ""
+    },
+    {
+      "id": "s8_dashboard_lecturer_4",
+      "capabilityId": "community_study_support",
+      "category": "community_study_support",
+      "status": "PASS",
+      "durationMs": 7612.1,
       "startScreen": "dashboard",
-      "emittedCommandIds": [
-        "ui.openView",
-        "ui.interact",
-        "ui.interact",
-        "ui.interact"
-      ],
-      "verbsCovered": [
-        "navigate",
-        "wait_for",
-        "click"
-      ],
-      "domCheck": "generateTabVisible",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "dashboard-hero-upload-btn=True,dashboard-hero-generate-btn=True,dashboard-library-open-btn=True,dashboard-library-view-more-btn=True",
       "reason": ""
     },
     {
-      "id": "qgroup_main_sidebar_composer_stream",
-      "capabilityId": "qgroup-main-suite",
-      "category": "qgroup_suite",
+      "id": "s8_dashboard_hod_4",
+      "capabilityId": "community_study_support",
+      "category": "community_study_support",
       "status": "PASS",
-      "domCheck": "chSelected=True, dmSelected=True, dynChannelId=True, dynDmId=True",
+      "durationMs": 43769.3,
+      "startScreen": "dashboard",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "dashboard-hero-hod-review-btn=True,dashboard-hero-hod-bank-btn=True,dashboard-review-shortcut-btn=True,dashboard-bank-shortcut-btn=True",
       "reason": ""
     },
     {
-      "id": "qgroup_modals_and_huddle",
-      "capabilityId": "qgroup-modals-suite",
-      "category": "qgroup_suite",
+      "id": "s8_support_faq_and_main",
+      "capabilityId": "community_study_support",
+      "category": "community_study_support",
       "status": "PASS",
-      "domCheck": "create=True, friend=True, inv=True, details=True, settings=True, huddle=True, confirm=True",
+      "durationMs": 2596.6,
+      "startScreen": "support",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "main=True,tab=True,search=True,clear=True,helpful=True(alert=True),back=True",
       "reason": ""
     },
     {
-      "id": "qgroup_peer_social_transfer_leave",
-      "capabilityId": "qgroup-peer-suite",
-      "category": "qgroup_suite",
+      "id": "s8_support_empty_and_create",
+      "capabilityId": "community_study_support",
+      "category": "community_study_support",
       "status": "PASS",
-      "domCheck": "friendPeer=True, directAdd=True, transfer=True, leave=True, coLeave=True",
+      "durationMs": 4812.7,
+      "startScreen": "support",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "empty=True,cancel=True,subj=True,cat=True,pri=True,desc=True,file=True,submit=True,db=1",
       "reason": ""
     },
     {
-      "id": "qgroup_study_groups_settings_and_history",
-      "capabilityId": "qgroup-study-suite",
-      "category": "qgroup_suite",
+      "id": "s8_support_tickets_detail",
+      "capabilityId": "community_study_support",
+      "category": "community_study_support",
       "status": "PASS",
-      "domCheck": "createModal=True, created=True, opened=True, settings=True, monitor=True, grading=True, history=True",
+      "durationMs": 8384.4,
+      "startScreen": "support",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "ref=True,new=True,rfile=True,rtxt=True,rsend=True,csatTxt=True,csatSub=True,closeTk=True,reopenTk=True,back=True",
       "reason": ""
     },
     {
@@ -9941,6 +10185,234 @@
         "set_input_files"
       ],
       "domCheck": "paperPreview=True",
+      "reason": ""
+    },
+    {
+      "id": "empty_history_start_btn",
+      "capabilityId": "exam_6b_special",
+      "category": "special_accounts",
+      "status": "PASS",
+      "durationMs": 2587.4,
+      "startScreen": "empty",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "ok=True",
+      "reason": ""
+    },
+    {
+      "id": "empty_review_generate_btn",
+      "capabilityId": "exam_6b_special",
+      "category": "special_accounts",
+      "status": "PASS",
+      "durationMs": 1215.1,
+      "startScreen": "empty",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "ok=True",
+      "reason": ""
+    },
+    {
+      "id": "empty_qbank_analytics_view",
+      "capabilityId": "exam_6b_special",
+      "category": "special_accounts",
+      "status": "PASS",
+      "durationMs": 2152.6,
+      "startScreen": "empty",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "ok=True",
+      "reason": ""
+    },
+    {
+      "id": "empty_review_load_sample_btn",
+      "capabilityId": "exam_6b_special",
+      "category": "special_accounts",
+      "status": "PASS",
+      "durationMs": 1412.0,
+      "startScreen": "empty",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "ok=True",
+      "reason": ""
+    },
+    {
+      "id": "s5_free_guard_banner",
+      "capabilityId": "exam_6b_special",
+      "category": "special_accounts",
+      "status": "PASS",
+      "durationMs": 2322.1,
+      "startScreen": "s5",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "banner_ok=True",
+      "reason": ""
+    },
+    {
+      "id": "pro_upload_initial",
+      "capabilityId": "exam_6b_special",
+      "category": "special_pro",
+      "status": "PASS",
+      "durationMs": 4311.6,
+      "startScreen": "pro",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "uploaded=s5_pro_upload.pdf",
+      "reason": ""
+    },
+    {
+      "id": "pro_dedup_cancel",
+      "capabilityId": "exam_6b_special",
+      "category": "special_pro",
+      "status": "PASS",
+      "durationMs": 4002.8,
+      "startScreen": "pro",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "modal_seen=True,btn=textbook-dedup-cancel-btn",
+      "reason": ""
+    },
+    {
+      "id": "pro_dedup_close",
+      "capabilityId": "exam_6b_special",
+      "category": "special_pro",
+      "status": "PASS",
+      "durationMs": 3749.9,
+      "startScreen": "pro",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "modal_seen=True,btn=textbook-dedup-close-btn",
+      "reason": ""
+    },
+    {
+      "id": "pro_dedup_use_existing",
+      "capabilityId": "exam_6b_special",
+      "category": "special_pro",
+      "status": "PASS",
+      "durationMs": 4876.1,
+      "startScreen": "pro",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "modal_seen=True,btn=textbook-dedup-use-existing-btn",
+      "reason": ""
+    },
+    {
+      "id": "pro_upload_abort",
+      "capabilityId": "exam_6b_special",
+      "category": "special_pro",
+      "status": "PASS",
+      "durationMs": 1160.9,
+      "startScreen": "pro",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "abort_ok=True",
+      "reason": ""
+    },
+    {
+      "id": "pro_ocr_confirm_proceed",
+      "capabilityId": "exam_6b_special",
+      "category": "special_pro",
+      "status": "PASS",
+      "durationMs": 1809.7,
+      "startScreen": "pro",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "open=True,proceed=True",
+      "reason": ""
+    },
+    {
+      "id": "pro_lineage_upload",
+      "capabilityId": "exam_6b_special",
+      "category": "special_pro",
+      "status": "PASS",
+      "durationMs": 2333.5,
+      "startScreen": "pro",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "open=True,upload=True",
+      "reason": ""
+    },
+    {
+      "id": "pro_gemini_start_and_retry",
+      "capabilityId": "exam_6b_special",
+      "category": "special_pro",
+      "status": "PASS",
+      "durationMs": 12725.6,
+      "startScreen": "pro",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "start=True,modal=True,retry=True",
+      "reason": ""
+    },
+    {
+      "id": "pro_gemini_close_and_fallback",
+      "capabilityId": "exam_6b_special",
+      "category": "special_pro",
+      "status": "PASS",
+      "durationMs": 4413.0,
+      "startScreen": "pro",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "close=True,fallback=True",
+      "reason": ""
+    },
+    {
+      "id": "pro_review_generate_missing",
+      "capabilityId": "exam_6b_special",
+      "category": "special_pro",
+      "status": "PASS",
+      "durationMs": 1583.2,
+      "startScreen": "pro",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "miss_ok=True",
+      "reason": ""
+    },
+    {
+      "id": "pro_review_reader_pdf_fallback",
+      "capabilityId": "exam_6b_special",
+      "category": "special_pro",
+      "status": "PASS",
+      "durationMs": 3354.4,
+      "startScreen": "pro",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "retry=True,switch=True",
+      "reason": ""
+    },
+    {
+      "id": "pro_review_img_error_and_diagram",
+      "capabilityId": "exam_6b_special",
+      "category": "special_pro",
+      "status": "PASS",
+      "durationMs": 5423.9,
+      "startScreen": "pro",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "err_up=True,err_st=True,err_rm=True",
+      "reason": ""
+    },
+    {
+      "id": "pro_review_file_inputs_and_snipper",
+      "capabilityId": "exam_6b_special",
+      "category": "special_pro",
+      "status": "PASS",
+      "durationMs": 8912.3,
+      "startScreen": "pro",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "clip=True,diag_up=True,chg=True,up=True,sn_fb=True,sn_local=True,sn_img=True",
+      "reason": ""
+    },
+    {
+      "id": "pro_bank_qti_and_preview_fallback",
+      "capabilityId": "exam_6b_special",
+      "category": "special_pro",
+      "status": "PASS",
+      "durationMs": 6031.0,
+      "startScreen": "pro",
+      "emittedCommandIds": [],
+      "verbsCovered": [],
+      "domCheck": "qti_close=True,fb_zoom=True",
       "reason": ""
     },
     {
@@ -10247,804 +10719,6 @@
         "set_value"
       ],
       "domCheck": "multiSample=True",
-      "reason": ""
-    },
-    {
-      "id": "empty_history_start_btn",
-      "capabilityId": "exam_6b_special",
-      "category": "special_accounts",
-      "status": "PASS",
-      "durationMs": 2587.4,
-      "startScreen": "empty",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "ok=True",
-      "reason": ""
-    },
-    {
-      "id": "empty_review_generate_btn",
-      "capabilityId": "exam_6b_special",
-      "category": "special_accounts",
-      "status": "PASS",
-      "durationMs": 1215.1,
-      "startScreen": "empty",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "ok=True",
-      "reason": ""
-    },
-    {
-      "id": "empty_qbank_analytics_view",
-      "capabilityId": "exam_6b_special",
-      "category": "special_accounts",
-      "status": "PASS",
-      "durationMs": 2152.6,
-      "startScreen": "empty",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "ok=True",
-      "reason": ""
-    },
-    {
-      "id": "empty_review_load_sample_btn",
-      "capabilityId": "exam_6b_special",
-      "category": "special_accounts",
-      "status": "PASS",
-      "durationMs": 1412.0,
-      "startScreen": "empty",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "ok=True",
-      "reason": ""
-    },
-    {
-      "id": "s5_free_guard_banner",
-      "capabilityId": "exam_6b_special",
-      "category": "special_accounts",
-      "status": "PASS",
-      "durationMs": 2322.1,
-      "startScreen": "s5",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "banner_ok=True",
-      "reason": ""
-    },
-    {
-      "id": "pro_upload_initial",
-      "capabilityId": "exam_6b_special",
-      "category": "special_pro",
-      "status": "PASS",
-      "durationMs": 4311.6,
-      "startScreen": "pro",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "uploaded=s5_pro_upload.pdf",
-      "reason": ""
-    },
-    {
-      "id": "pro_dedup_cancel",
-      "capabilityId": "exam_6b_special",
-      "category": "special_pro",
-      "status": "PASS",
-      "durationMs": 4002.8,
-      "startScreen": "pro",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "modal_seen=True,btn=textbook-dedup-cancel-btn",
-      "reason": ""
-    },
-    {
-      "id": "pro_dedup_close",
-      "capabilityId": "exam_6b_special",
-      "category": "special_pro",
-      "status": "PASS",
-      "durationMs": 3749.9,
-      "startScreen": "pro",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "modal_seen=True,btn=textbook-dedup-close-btn",
-      "reason": ""
-    },
-    {
-      "id": "pro_dedup_use_existing",
-      "capabilityId": "exam_6b_special",
-      "category": "special_pro",
-      "status": "PASS",
-      "durationMs": 4876.1,
-      "startScreen": "pro",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "modal_seen=True,btn=textbook-dedup-use-existing-btn",
-      "reason": ""
-    },
-    {
-      "id": "pro_upload_abort",
-      "capabilityId": "exam_6b_special",
-      "category": "special_pro",
-      "status": "PASS",
-      "durationMs": 1160.9,
-      "startScreen": "pro",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "abort_ok=True",
-      "reason": ""
-    },
-    {
-      "id": "pro_ocr_confirm_proceed",
-      "capabilityId": "exam_6b_special",
-      "category": "special_pro",
-      "status": "PASS",
-      "durationMs": 1809.7,
-      "startScreen": "pro",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "open=True,proceed=True",
-      "reason": ""
-    },
-    {
-      "id": "pro_lineage_upload",
-      "capabilityId": "exam_6b_special",
-      "category": "special_pro",
-      "status": "PASS",
-      "durationMs": 2333.5,
-      "startScreen": "pro",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "open=True,upload=True",
-      "reason": ""
-    },
-    {
-      "id": "pro_gemini_start_and_retry",
-      "capabilityId": "exam_6b_special",
-      "category": "special_pro",
-      "status": "PASS",
-      "durationMs": 12725.6,
-      "startScreen": "pro",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "start=True,modal=True,retry=True",
-      "reason": ""
-    },
-    {
-      "id": "pro_gemini_close_and_fallback",
-      "capabilityId": "exam_6b_special",
-      "category": "special_pro",
-      "status": "PASS",
-      "durationMs": 4413.0,
-      "startScreen": "pro",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "close=True,fallback=True",
-      "reason": ""
-    },
-    {
-      "id": "pro_review_generate_missing",
-      "capabilityId": "exam_6b_special",
-      "category": "special_pro",
-      "status": "PASS",
-      "durationMs": 1583.2,
-      "startScreen": "pro",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "miss_ok=True",
-      "reason": ""
-    },
-    {
-      "id": "pro_review_reader_pdf_fallback",
-      "capabilityId": "exam_6b_special",
-      "category": "special_pro",
-      "status": "PASS",
-      "durationMs": 3354.4,
-      "startScreen": "pro",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "retry=True,switch=True",
-      "reason": ""
-    },
-    {
-      "id": "pro_review_img_error_and_diagram",
-      "capabilityId": "exam_6b_special",
-      "category": "special_pro",
-      "status": "PASS",
-      "durationMs": 5423.9,
-      "startScreen": "pro",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "err_up=True,err_st=True,err_rm=True",
-      "reason": ""
-    },
-    {
-      "id": "pro_review_file_inputs_and_snipper",
-      "capabilityId": "exam_6b_special",
-      "category": "special_pro",
-      "status": "PASS",
-      "durationMs": 8912.3,
-      "startScreen": "pro",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "clip=True,diag_up=True,chg=True,up=True,sn_fb=True,sn_local=True,sn_img=True",
-      "reason": ""
-    },
-    {
-      "id": "pro_bank_qti_and_preview_fallback",
-      "capabilityId": "exam_6b_special",
-      "category": "special_pro",
-      "status": "PASS",
-      "durationMs": 6031.0,
-      "startScreen": "pro",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "qti_close=True,fb_zoom=True",
-      "reason": ""
-    },
-    {
-      "id": "forum_main_controls_and_dyn_ids",
-      "capabilityId": "community_forum",
-      "category": "forum",
-      "status": "PASS",
-      "durationMs": 2650.9,
-      "startScreen": "forum",
-      "emittedCommandIds": [
-        "ui.interact"
-      ],
-      "verbsCovered": [
-        "click",
-        "type",
-        "set_value",
-        "set_input_files",
-        "wait_for"
-      ],
-      "domCheck": "feed=True,srch=True,clr=True,cats=True/True/True/True,file=True,dyn=True",
-      "reason": ""
-    },
-    {
-      "id": "forum_composer_modal_create_post",
-      "capabilityId": "community_forum",
-      "category": "forum",
-      "status": "PASS",
-      "durationMs": 9571.7,
-      "startScreen": "forum",
-      "emittedCommandIds": [
-        "ui.interact"
-      ],
-      "verbsCovered": [
-        "click",
-        "type",
-        "set_value",
-        "set_input_files",
-        "wait_for"
-      ],
-      "domCheck": "open=True,cls=True,can=True,title=True,cat=True,tag=True/True,cnt=True,file=True/True,img=True/True/True/True,lnk=True/True/True/True,sub=True,db=True",
-      "reason": ""
-    },
-    {
-      "id": "forum_post_card_and_comments",
-      "capabilityId": "community_forum",
-      "category": "forum",
-      "status": "PASS",
-      "durationMs": 6344.5,
-      "startScreen": "forum",
-      "emittedCommandIds": [
-        "ui.interact"
-      ],
-      "verbsCovered": [
-        "click",
-        "type",
-        "set_value",
-        "set_input_files",
-        "wait_for"
-      ],
-      "domCheck": "card=True,title=True,author=True,dl=True,copy=True,like=True,cm=True/True/True,db=True",
-      "reason": ""
-    },
-    {
-      "id": "forum_post_menu_and_share_modal",
-      "capabilityId": "community_forum",
-      "category": "forum",
-      "status": "PASS",
-      "durationMs": 5281.0,
-      "startScreen": "forum",
-      "emittedCommandIds": [
-        "ui.interact"
-      ],
-      "verbsCovered": [
-        "click",
-        "type",
-        "set_value",
-        "set_input_files",
-        "wait_for"
-      ],
-      "domCheck": "btn=True,modal=True,cls=True,can=True,opt=True,mCopy=True,mSh=True,srch=True,rec=True,note=True,sub=True,db=True",
-      "reason": ""
-    },
-    {
-      "id": "forum_edit_modal_full",
-      "capabilityId": "community_forum",
-      "category": "forum",
-      "status": "PASS",
-      "durationMs": 10286.8,
-      "startScreen": "forum",
-      "emittedCommandIds": [
-        "ui.interact"
-      ],
-      "verbsCovered": [
-        "click",
-        "type",
-        "set_value",
-        "set_input_files",
-        "wait_for"
-      ],
-      "domCheck": "open=True,modal=True,cls=True,can=True,title=True,cat=True,tag=True/True,cnt=True,file=True/True,img=True/True,lnk=True/True/True,save=True,db=True",
-      "reason": ""
-    },
-    {
-      "id": "forum_delete_confirm_modal",
-      "capabilityId": "community_forum",
-      "category": "forum",
-      "status": "PASS",
-      "durationMs": 3614.2,
-      "startScreen": "forum",
-      "emittedCommandIds": [
-        "ui.interact"
-      ],
-      "verbsCovered": [
-        "click",
-        "type",
-        "set_value",
-        "set_input_files",
-        "wait_for"
-      ],
-      "domCheck": "open=True,cancel=True,confirm=True,dbDeleted=True",
-      "reason": ""
-    },
-    {
-      "id": "s8_study_groups_redirect_orphan",
-      "capabilityId": "community_study_support",
-      "category": "community_study_support",
-      "status": "PASS",
-      "durationMs": 1518.9,
-      "startScreen": "study_groups",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "redirected=qgroup,qgroupVis=True,orphanAbsent=True,orphanedCount=49",
-      "reason": ""
-    },
-    {
-      "id": "s8_dashboard_lecturer_4",
-      "capabilityId": "community_study_support",
-      "category": "community_study_support",
-      "status": "PASS",
-      "durationMs": 7390.9,
-      "startScreen": "dashboard",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "dashboard-hero-upload-btn=True,dashboard-hero-generate-btn=True,dashboard-library-open-btn=True,dashboard-library-view-more-btn=True",
-      "reason": ""
-    },
-    {
-      "id": "s8_dashboard_hod_4",
-      "capabilityId": "community_study_support",
-      "category": "community_study_support",
-      "status": "PASS",
-      "durationMs": 45092.2,
-      "startScreen": "dashboard",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "dashboard-hero-hod-review-btn=True,dashboard-hero-hod-bank-btn=True,dashboard-review-shortcut-btn=True,dashboard-bank-shortcut-btn=True",
-      "reason": ""
-    },
-    {
-      "id": "s8_support_faq_and_main",
-      "capabilityId": "community_study_support",
-      "category": "community_study_support",
-      "status": "PASS",
-      "durationMs": 2672.6,
-      "startScreen": "support",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "main=True,tab=True,search=True,clear=True,helpful=True(alert=True),back=True",
-      "reason": ""
-    },
-    {
-      "id": "s8_support_empty_and_create",
-      "capabilityId": "community_study_support",
-      "category": "community_study_support",
-      "status": "PASS",
-      "durationMs": 5311.6,
-      "startScreen": "support",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "empty=True,cancel=True,subj=True,cat=True,pri=True,desc=True,file=True,submit=True,db=1",
-      "reason": ""
-    },
-    {
-      "id": "s8_support_tickets_detail",
-      "capabilityId": "community_study_support",
-      "category": "community_study_support",
-      "status": "PASS",
-      "durationMs": 8624.5,
-      "startScreen": "support",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "ref=True,new=True,rfile=True,rtxt=True,rsend=True,csatTxt=True,csatSub=True,back=True",
-      "reason": ""
-    },
-    {
-      "id": "s9_app_header",
-      "capabilityId": "shared_shell_profile_billing",
-      "category": "shell_profile_billing",
-      "status": "PASS",
-      "durationMs": 17082.6,
-      "startScreen": "dashboard",
-      "emittedCommandIds": [
-        "ui.interact"
-      ],
-      "verbsCovered": [
-        "click"
-      ],
-      "domCheck": "spot=True/True/True/True,part=True,sup=True,free=True,act=True,mob=True/True/True/True",
-      "reason": ""
-    },
-    {
-      "id": "s9_app_sidebar_nav",
-      "capabilityId": "shared_shell_profile_billing",
-      "category": "shell_profile_billing",
-      "status": "PASS",
-      "durationMs": 17619.3,
-      "startScreen": "dashboard",
-      "emittedCommandIds": [
-        "ui.interact"
-      ],
-      "verbsCovered": [
-        "click"
-      ],
-      "domCheck": "wf=True,nav=True,social=True",
-      "reason": ""
-    },
-    {
-      "id": "s9_app_global_ui",
-      "capabilityId": "shared_shell_profile_billing",
-      "category": "shell_profile_billing",
-      "status": "PASS",
-      "durationMs": 11325.8,
-      "startScreen": "dashboard",
-      "emittedCommandIds": [
-        "ui.interact"
-      ],
-      "verbsCovered": [
-        "click"
-      ],
-      "domCheck": "maintForum=True,maintQG=True,lmClose=True,lmClaim=True (error-boundary-reload-btn intentionally unreachable)",
-      "reason": ""
-    },
-    {
-      "id": "s9_billing_modal",
-      "capabilityId": "shared_shell_profile_billing",
-      "category": "shell_profile_billing",
-      "status": "PASS",
-      "durationMs": 23460.5,
-      "startScreen": "dashboard",
-      "emittedCommandIds": [
-        "ui.interact"
-      ],
-      "verbsCovered": [
-        "click"
-      ],
-      "domCheck": "open=True,filters=True,emptyPr=True,prof=True,x=True,f=True,pr=True",
-      "reason": ""
-    },
-    {
-      "id": "s9_payment_qr_modal",
-      "capabilityId": "shared_shell_profile_billing",
-      "category": "shell_profile_billing",
-      "status": "PASS",
-      "durationMs": 9689.1,
-      "startScreen": "dashboard",
-      "emittedCommandIds": [
-        "ui.interact"
-      ],
-      "verbsCovered": [
-        "click"
-      ],
-      "domCheck": "openMo=True,copy=True,chk=True,succ=True",
-      "reason": ""
-    },
-    {
-      "id": "s9_pricing_modal",
-      "capabilityId": "shared_shell_profile_billing",
-      "category": "shell_profile_billing",
-      "status": "PASS",
-      "durationMs": 43551.0,
-      "startScreen": "dashboard",
-      "emittedCommandIds": [
-        "ui.interact"
-      ],
-      "verbsCovered": [
-        "click"
-      ],
-      "domCheck": "voucher=True,ent=True,yr=True,maint=True,close=True,tq=True/True/True",
-      "reason": ""
-    },
-    {
-      "id": "s9_profile_modal",
-      "capabilityId": "shared_shell_profile_billing",
-      "category": "shell_profile_billing",
-      "status": "PASS",
-      "durationMs": 35971.4,
-      "startScreen": "dashboard",
-      "emittedCommandIds": [
-        "ui.interact"
-      ],
-      "verbsCovered": [
-        "click"
-      ],
-      "domCheck": "open=True,av=True,fields=True,acad=True,rev=True/True,save=True,cancel=True,close=True",
-      "reason": ""
-    },
-    {
-      "id": "s9_public_profile_modal",
-      "capabilityId": "shared_shell_profile_billing",
-      "category": "shell_profile_billing",
-      "status": "PASS",
-      "durationMs": 17454.7,
-      "startScreen": "dashboard",
-      "emittedCommandIds": [
-        "ui.interact"
-      ],
-      "verbsCovered": [
-        "click"
-      ],
-      "domCheck": "tabs=True,add=True,creq=True,close=True,unf=True,fclose=True,chat=True",
-      "reason": ""
-    },
-    {
-      "id": "s9_revoke_and_logout",
-      "capabilityId": "shared_shell_profile_billing",
-      "category": "shell_profile_billing",
-      "status": "PASS",
-      "durationMs": 11842.0,
-      "startScreen": "dashboard",
-      "emittedCommandIds": [
-        "ui.interact"
-      ],
-      "verbsCovered": [
-        "click"
-      ],
-      "domCheck": "revokeConfirm=True,sidebarLogout=True,topheaderLogout=True",
-      "reason": ""
-    },
-    {
-      "id": "s10_pdf_modal",
-      "capabilityId": "shared.docpreview.pdf",
-      "category": "shared_preview_copilot",
-      "status": "PASS",
-      "durationMs": 13371.9,
-      "startScreen": "qgroup",
-      "domCheck": "docpreview.pdf_modal (6)",
-      "reason": ""
-    },
-    {
-      "id": "s10_excel_modal",
-      "capabilityId": "shared.docpreview.excel",
-      "category": "shared_preview_copilot",
-      "status": "PASS",
-      "durationMs": 15015.7,
-      "startScreen": "qgroup",
-      "domCheck": "docpreview.excel_modal (8)",
-      "reason": ""
-    },
-    {
-      "id": "s10_image_modal",
-      "capabilityId": "shared.docpreview.image",
-      "category": "shared_preview_copilot",
-      "status": "PASS",
-      "durationMs": 13476.5,
-      "startScreen": "qgroup",
-      "domCheck": "docpreview.image_modal (9)",
-      "reason": ""
-    },
-    {
-      "id": "s10_quicklook_office",
-      "capabilityId": "shared.docpreview.office",
-      "category": "shared_preview_copilot",
-      "status": "PASS",
-      "durationMs": 12657.8,
-      "startScreen": "qgroup",
-      "domCheck": "docpreview.quicklook+office (10)",
-      "reason": ""
-    },
-    {
-      "id": "s10_forum_lightbox",
-      "capabilityId": "shared.lightbox",
-      "category": "shared_preview_copilot",
-      "status": "PASS",
-      "durationMs": 10303.2,
-      "startScreen": "forum",
-      "domCheck": "lightbox.modal (7)",
-      "reason": ""
-    },
-    {
-      "id": "s10_copilot_header_fab",
-      "capabilityId": "shared.copilot.header",
-      "category": "shared_preview_copilot",
-      "status": "PASS",
-      "durationMs": 9476.1,
-      "startScreen": "forum",
-      "domCheck": "FAB/nudge/header/memory/load-older (14)",
-      "reason": ""
-    },
-    {
-      "id": "s10_copilot_input_confirm",
-      "capabilityId": "shared.copilot.confirm",
-      "category": "shared_preview_copilot",
-      "status": "PASS",
-      "durationMs": 2926.8,
-      "startScreen": "forum",
-      "domCheck": "Input/stop + confirm modal (8)",
-      "reason": ""
-    },
-    {
-      "id": "s10_copilot_markdown",
-      "capabilityId": "shared.copilot.markdown",
-      "category": "shared_preview_copilot",
-      "status": "PASS",
-      "durationMs": 10818.1,
-      "startScreen": "forum",
-      "domCheck": "Markdown cards + dismiss question (26)",
-      "reason": ""
-    },
-    {
-      "id": "s10_copilot_bridge_maint",
-      "capabilityId": "shared.copilot.bridge",
-      "category": "shared_preview_copilot",
-      "status": "PASS",
-      "durationMs": 2245.1,
-      "startScreen": "review",
-      "domCheck": "Bridge HUD + clear + maintenance (5)",
-      "reason": ""
-    },
-    {
-      "id": "login_showcase_dots_and_video",
-      "capabilityId": "auth_login_register",
-      "category": "auth",
-      "status": "PASS",
-      "durationMs": 2301.3,
-      "startScreen": "login",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "dots=True video=True",
-      "reason": ""
-    },
-    {
-      "id": "login_base_controls",
-      "capabilityId": "auth_login_register",
-      "category": "auth",
-      "status": "PASS",
-      "durationMs": 717.0,
-      "startScreen": "login",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "eye=True rem=True sub=True",
-      "reason": ""
-    },
-    {
-      "id": "login_locked_and_unlock_modal",
-      "capabilityId": "auth_login_register",
-      "category": "auth",
-      "status": "PASS",
-      "durationMs": 5170.2,
-      "startScreen": "login",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "cancel=True close=True submit=True done=True tickets=0->1 created=True",
-      "reason": ""
-    },
-    {
-      "id": "login_forgot_password_modal",
-      "capabilityId": "auth_login_register",
-      "category": "auth",
-      "status": "PASS",
-      "durationMs": 4857.6,
-      "startScreen": "login",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "close=True send=True back=True resend=True conf=True done=True",
-      "reason": ""
-    },
-    {
-      "id": "login_google_setup_dead_ui_check",
-      "capabilityId": "auth_login_register",
-      "category": "auth",
-      "status": "PASS",
-      "durationMs": 26.9,
-      "startScreen": "login",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "dead_absent=7/7 (DEFAULT_GOOGLE_CLIENT_ID non-empty in LoginScreen.tsx:373-374)",
-      "reason": ""
-    },
-    {
-      "id": "login_google_popup_and_redirect",
-      "capabilityId": "auth_login_register",
-      "category": "auth",
-      "status": "PASS",
-      "durationMs": 2611.5,
-      "startScreen": "login",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "oauth=True redir=True",
-      "reason": ""
-    },
-    {
-      "id": "login_google_onboarding_modal",
-      "capabilityId": "auth_login_register",
-      "category": "auth",
-      "status": "PASS",
-      "durationMs": 6364.1,
-      "startScreen": "login",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "open=True skip=True sub=True",
-      "reason": ""
-    },
-    {
-      "id": "login_admin_2fa_modal",
-      "capabilityId": "auth_login_register",
-      "category": "auth",
-      "status": "PASS",
-      "durationMs": 68204.0,
-      "startScreen": "login",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "send=True otp_flow=True",
-      "reason": ""
-    },
-    {
-      "id": "register_step1_form",
-      "capabilityId": "auth_login_register",
-      "category": "auth",
-      "status": "PASS",
-      "durationMs": 4412.0,
-      "startScreen": "register",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "go_login=True re_reg=True submit=True",
-      "reason": ""
-    },
-    {
-      "id": "register_step2_otp",
-      "capabilityId": "auth_login_register",
-      "category": "auth",
-      "status": "PASS",
-      "durationMs": 61858.3,
-      "startScreen": "register",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "resend=True verify=True",
-      "reason": ""
-    },
-    {
-      "id": "register_step3_role_and_submit",
-      "capabilityId": "auth_login_register",
-      "category": "auth",
-      "status": "PASS",
-      "durationMs": 3067.7,
-      "startScreen": "register",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "ok=True",
-      "reason": ""
-    },
-    {
-      "id": "register_step4_and_go_login",
-      "capabilityId": "auth_login_register",
-      "category": "auth",
-      "status": "PASS",
-      "durationMs": 450.8,
-      "startScreen": "register",
-      "emittedCommandIds": [],
-      "verbsCovered": [],
-      "domCheck": "ok=True",
       "reason": ""
     },
     {
@@ -11512,6 +11186,412 @@
         "wait_for"
       ],
       "domCheck": "part2_completed",
+      "reason": ""
+    },
+    {
+      "id": "cap_qgroup_open_room_and_star",
+      "capabilityId": "qgroup-open-room-and-star",
+      "category": "sample_capability",
+      "status": "PASS",
+      "durationMs": 1015.1,
+      "startScreen": "dashboard",
+      "emittedCommandIds": [
+        "ui.openView",
+        "ui.interact",
+        "ui.interact",
+        "ui.interact",
+        "ui.interact"
+      ],
+      "verbsCovered": [
+        "navigate",
+        "wait_for",
+        "select_item",
+        "click"
+      ],
+      "domCheck": "chatHeaderTitle='__CAP_PW_QG__'",
+      "reason": ""
+    },
+    {
+      "id": "verb_matrix_type_qgroup_search",
+      "capabilityId": "qgroup-search-conversations",
+      "category": "verb_matrix",
+      "status": "PASS",
+      "durationMs": 732.2,
+      "startScreen": "qgroup",
+      "emittedCommandIds": [
+        "ui.interact",
+        "ui.interact"
+      ],
+      "verbsCovered": [
+        "wait_for",
+        "type"
+      ],
+      "domCheck": "qgroupSearchValue='__CAP_PW_QG__'",
+      "reason": ""
+    },
+    {
+      "id": "verb_matrix_set_value_qgroup_search",
+      "capabilityId": "qgroup-search-conversations",
+      "category": "verb_matrix",
+      "status": "PASS",
+      "durationMs": 576.4,
+      "startScreen": "qgroup",
+      "emittedCommandIds": [
+        "ui.interact"
+      ],
+      "verbsCovered": [
+        "set_value"
+      ],
+      "domCheck": "qgroupSearchValue=''",
+      "reason": ""
+    },
+    {
+      "id": "verb_matrix_bank_set_value_and_type",
+      "capabilityId": "bank-configure-exam-codes",
+      "category": "verb_matrix",
+      "status": "PASS",
+      "durationMs": 889.2,
+      "startScreen": "dashboard",
+      "emittedCommandIds": [
+        "ui.openView",
+        "ui.interact",
+        "ui.interact",
+        "ui.interact"
+      ],
+      "verbsCovered": [
+        "navigate",
+        "wait_for",
+        "set_value",
+        "type"
+      ],
+      "domCheck": "bankHeader={'codeCount': '2', 'title': 'Kỳ thi giữa kỳ CAP'}",
+      "reason": ""
+    },
+    {
+      "id": "chain_upload_to_qgroup",
+      "capabilityId": "chain-upload-to-qgroup-select",
+      "category": "cross_screen_chain",
+      "status": "PASS",
+      "durationMs": 1023.7,
+      "startScreen": "upload",
+      "emittedCommandIds": [
+        "ui.openView",
+        "ui.interact",
+        "ui.interact"
+      ],
+      "verbsCovered": [
+        "navigate",
+        "select_item",
+        "click"
+      ],
+      "domCheck": "chatHeaderTitle='__CAP_PW_QG__'",
+      "reason": ""
+    },
+    {
+      "id": "chain_bank_to_forum",
+      "capabilityId": "chain-bank-to-forum-search",
+      "category": "cross_screen_chain",
+      "status": "PASS",
+      "durationMs": 1064.3,
+      "startScreen": "bank",
+      "emittedCommandIds": [
+        "ui.openView",
+        "ui.interact",
+        "ui.interact"
+      ],
+      "verbsCovered": [
+        "navigate",
+        "wait_for",
+        "type"
+      ],
+      "domCheck": "forumState={'feedVisible': True, 'searchVal': 'CAP_CHAIN_TEST'}",
+      "reason": ""
+    },
+    {
+      "id": "chain_dashboard_to_generate",
+      "capabilityId": "chain-dashboard-to-generate",
+      "category": "cross_screen_chain",
+      "status": "PASS",
+      "durationMs": 958.0,
+      "startScreen": "dashboard",
+      "emittedCommandIds": [
+        "ui.openView",
+        "ui.interact",
+        "ui.interact",
+        "ui.interact"
+      ],
+      "verbsCovered": [
+        "navigate",
+        "wait_for",
+        "click"
+      ],
+      "domCheck": "generateTabVisible",
+      "reason": ""
+    },
+    {
+      "id": "qgroup_main_sidebar_composer_stream",
+      "capabilityId": "qgroup-main-suite",
+      "category": "qgroup_suite",
+      "status": "PASS",
+      "domCheck": "chSelected=True, dmSelected=True, dynChannelId=True, dynDmId=True",
+      "reason": ""
+    },
+    {
+      "id": "qgroup_modals_and_huddle",
+      "capabilityId": "qgroup-modals-suite",
+      "category": "qgroup_suite",
+      "status": "PASS",
+      "domCheck": "create=True, friend=True, inv=True, details=True, settings=True, huddle=True, confirm=True",
+      "reason": ""
+    },
+    {
+      "id": "qgroup_peer_social_transfer_leave",
+      "capabilityId": "qgroup-peer-suite",
+      "category": "qgroup_suite",
+      "status": "PASS",
+      "domCheck": "friendPeer=True, directAdd=True, transfer=True, leave=True, coLeave=True",
+      "reason": ""
+    },
+    {
+      "id": "qgroup_study_groups_settings_and_history",
+      "capabilityId": "qgroup-study-suite",
+      "category": "qgroup_suite",
+      "status": "PASS",
+      "domCheck": "createModal=True, created=True, opened=True, settings=True, monitor=True, grading=True, history=True",
+      "reason": ""
+    },
+    {
+      "id": "s10_pdf_modal",
+      "capabilityId": "shared.docpreview.pdf",
+      "category": "shared_preview_copilot",
+      "status": "PASS",
+      "durationMs": 13371.9,
+      "startScreen": "qgroup",
+      "domCheck": "docpreview.pdf_modal (6)",
+      "reason": ""
+    },
+    {
+      "id": "s10_excel_modal",
+      "capabilityId": "shared.docpreview.excel",
+      "category": "shared_preview_copilot",
+      "status": "PASS",
+      "durationMs": 15015.7,
+      "startScreen": "qgroup",
+      "domCheck": "docpreview.excel_modal (8)",
+      "reason": ""
+    },
+    {
+      "id": "s10_image_modal",
+      "capabilityId": "shared.docpreview.image",
+      "category": "shared_preview_copilot",
+      "status": "PASS",
+      "durationMs": 13476.5,
+      "startScreen": "qgroup",
+      "domCheck": "docpreview.image_modal (9)",
+      "reason": ""
+    },
+    {
+      "id": "s10_quicklook_office",
+      "capabilityId": "shared.docpreview.office",
+      "category": "shared_preview_copilot",
+      "status": "PASS",
+      "durationMs": 12657.8,
+      "startScreen": "qgroup",
+      "domCheck": "docpreview.quicklook+office (10)",
+      "reason": ""
+    },
+    {
+      "id": "s10_forum_lightbox",
+      "capabilityId": "shared.lightbox",
+      "category": "shared_preview_copilot",
+      "status": "PASS",
+      "durationMs": 10303.2,
+      "startScreen": "forum",
+      "domCheck": "lightbox.modal (7)",
+      "reason": ""
+    },
+    {
+      "id": "s10_copilot_header_fab",
+      "capabilityId": "shared.copilot.header",
+      "category": "shared_preview_copilot",
+      "status": "PASS",
+      "durationMs": 9476.1,
+      "startScreen": "forum",
+      "domCheck": "FAB/nudge/header/memory/load-older (14)",
+      "reason": ""
+    },
+    {
+      "id": "s10_copilot_input_confirm",
+      "capabilityId": "shared.copilot.confirm",
+      "category": "shared_preview_copilot",
+      "status": "PASS",
+      "durationMs": 2926.8,
+      "startScreen": "forum",
+      "domCheck": "Input/stop + confirm modal (8)",
+      "reason": ""
+    },
+    {
+      "id": "s10_copilot_markdown",
+      "capabilityId": "shared.copilot.markdown",
+      "category": "shared_preview_copilot",
+      "status": "PASS",
+      "durationMs": 10818.1,
+      "startScreen": "forum",
+      "domCheck": "Markdown cards + dismiss question (26)",
+      "reason": ""
+    },
+    {
+      "id": "s10_copilot_bridge_maint",
+      "capabilityId": "shared.copilot.bridge",
+      "category": "shared_preview_copilot",
+      "status": "PASS",
+      "durationMs": 2245.1,
+      "startScreen": "review",
+      "domCheck": "Bridge HUD + clear + maintenance (5)",
+      "reason": ""
+    },
+    {
+      "id": "s9_app_header",
+      "capabilityId": "shared_shell_profile_billing",
+      "category": "shell_profile_billing",
+      "status": "PASS",
+      "durationMs": 8178.6,
+      "startScreen": "dashboard",
+      "emittedCommandIds": [
+        "ui.interact"
+      ],
+      "verbsCovered": [
+        "click"
+      ],
+      "domCheck": "spot=True/True/True/True,part=True,sup=True,free=True,act=True,mob=True/True/True/True",
+      "reason": ""
+    },
+    {
+      "id": "s9_app_sidebar_nav",
+      "capabilityId": "shared_shell_profile_billing",
+      "category": "shell_profile_billing",
+      "status": "PASS",
+      "durationMs": 5024.1,
+      "startScreen": "dashboard",
+      "emittedCommandIds": [
+        "ui.interact"
+      ],
+      "verbsCovered": [
+        "click"
+      ],
+      "domCheck": "wf=True,nav=True,social=True",
+      "reason": ""
+    },
+    {
+      "id": "s9_app_global_ui",
+      "capabilityId": "shared_shell_profile_billing",
+      "category": "shell_profile_billing",
+      "status": "PASS",
+      "durationMs": 4222.8,
+      "startScreen": "dashboard",
+      "emittedCommandIds": [
+        "ui.interact"
+      ],
+      "verbsCovered": [
+        "click"
+      ],
+      "domCheck": "maintForum=True,maintQG=True,lmClose=True,lmClaim=True (error-boundary-reload-btn intentionally unreachable)",
+      "reason": ""
+    },
+    {
+      "id": "s9_billing_modal",
+      "capabilityId": "shared_shell_profile_billing",
+      "category": "shell_profile_billing",
+      "status": "PASS",
+      "durationMs": 5656.0,
+      "startScreen": "dashboard",
+      "emittedCommandIds": [
+        "ui.interact"
+      ],
+      "verbsCovered": [
+        "click"
+      ],
+      "domCheck": "open=True,filters=True,emptyPr=True,prof=True,x=True,f=True,pr=True",
+      "reason": ""
+    },
+    {
+      "id": "s9_payment_qr_modal",
+      "capabilityId": "shared_shell_profile_billing",
+      "category": "shell_profile_billing",
+      "status": "PASS",
+      "durationMs": 5198.2,
+      "startScreen": "dashboard",
+      "emittedCommandIds": [
+        "ui.interact"
+      ],
+      "verbsCovered": [
+        "click"
+      ],
+      "domCheck": "openMo=True,copy=True,chk=True,recreate=True,succ=True",
+      "reason": ""
+    },
+    {
+      "id": "s9_pricing_modal",
+      "capabilityId": "shared_shell_profile_billing",
+      "category": "shell_profile_billing",
+      "status": "PASS",
+      "durationMs": 14675.7,
+      "startScreen": "dashboard",
+      "emittedCommandIds": [
+        "ui.interact"
+      ],
+      "verbsCovered": [
+        "click"
+      ],
+      "domCheck": "voucher=True,ent=True,yr=True,maint=True,close=True,tq=True/True/True",
+      "reason": ""
+    },
+    {
+      "id": "s9_profile_modal",
+      "capabilityId": "shared_shell_profile_billing",
+      "category": "shell_profile_billing",
+      "status": "PASS",
+      "durationMs": 10076.2,
+      "startScreen": "dashboard",
+      "emittedCommandIds": [
+        "ui.interact"
+      ],
+      "verbsCovered": [
+        "click"
+      ],
+      "domCheck": "open=True,av=True,fields=True,acad=True,pw=True,rev=True/True,save=True,cancel=True,close=True",
+      "reason": ""
+    },
+    {
+      "id": "s9_public_profile_modal",
+      "capabilityId": "shared_shell_profile_billing",
+      "category": "shell_profile_billing",
+      "status": "PASS",
+      "durationMs": 6922.8,
+      "startScreen": "dashboard",
+      "emittedCommandIds": [
+        "ui.interact"
+      ],
+      "verbsCovered": [
+        "click"
+      ],
+      "domCheck": "tabs=True,add=True,creq=True,close=True,unf=True,fclose=True,chat=True",
+      "reason": ""
+    },
+    {
+      "id": "s9_revoke_and_logout",
+      "capabilityId": "shared_shell_profile_billing",
+      "category": "shell_profile_billing",
+      "status": "PASS",
+      "durationMs": 5020.3,
+      "startScreen": "dashboard",
+      "emittedCommandIds": [
+        "ui.interact"
+      ],
+      "verbsCovered": [
+        "click"
+      ],
+      "domCheck": "revokeConfirm=True,sidebarLogout=True,topheaderLogout=True",
       "reason": ""
     }
   ]

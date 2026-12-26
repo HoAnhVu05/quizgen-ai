@@ -1,38 +1,17 @@
 {
-  "generatedAt": "2026-12-25T14:02:21.997728+00:00",
+  "generatedAt": "2026-12-26T00:40:04.650749+00:00",
   "statesSweptCount": 137,
-  "totalInteractiveSeen": 9483,
+  "totalInteractiveSeen": 9535,
   "missingTestIdCount": 112,
   "missingInUiMapCount": 0,
   "dynamicRecordChecks": [
     {
-      "check": "qgroup_channel_items",
-      "selector": "[data-group-id=\"qg-capmain-1798204429300\"]",
+      "check": "forum_posts",
+      "selector": "article[data-post-id]",
       "requiredAttrs": [
-        "data-group-id"
+        "data-post-id"
       ],
-      "found": 1,
-      "ok": true,
-      "missing": []
-    },
-    {
-      "check": "qgroup_dm_items",
-      "selector": "[data-group-id=\"dm-capmain-1798204429300\"]",
-      "requiredAttrs": [
-        "data-group-id",
-        "data-partner-email"
-      ],
-      "found": 1,
-      "ok": true,
-      "missing": []
-    },
-    {
-      "check": "qgroup_textbook_cards",
-      "selector": "[data-testid=\"qgroup-textbook-card-item\"]",
-      "requiredAttrs": [
-        "data-doc-id"
-      ],
-      "found": 50,
+      "found": 32,
       "ok": true,
       "missing": []
     },
@@ -61,16 +40,6 @@
       "detail": {
         "total": 8
       }
-    },
-    {
-      "check": "forum_posts",
-      "selector": "article[data-post-id]",
-      "requiredAttrs": [
-        "data-post-id"
-      ],
-      "found": 32,
-      "ok": true,
-      "missing": []
     },
     {
       "screen": "upload",
@@ -113,9 +82,551 @@
       "detail": {
         "total": 5
       }
+    },
+    {
+      "check": "qgroup_channel_items",
+      "selector": "[data-group-id=\"qg-capmain-1798204429300\"]",
+      "requiredAttrs": [
+        "data-group-id"
+      ],
+      "found": 1,
+      "ok": true,
+      "missing": []
+    },
+    {
+      "check": "qgroup_dm_items",
+      "selector": "[data-group-id=\"dm-capmain-1798204429300\"]",
+      "requiredAttrs": [
+        "data-group-id",
+        "data-partner-email"
+      ],
+      "found": 1,
+      "ok": true,
+      "missing": []
+    },
+    {
+      "check": "qgroup_textbook_cards",
+      "selector": "[data-testid=\"qgroup-textbook-card-item\"]",
+      "requiredAttrs": [
+        "data-doc-id"
+      ],
+      "found": 50,
+      "ok": true,
+      "missing": []
     }
   ],
   "statesSwept": [
+    {
+      "screen": "login",
+      "state": "base",
+      "interactiveCount": 15,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "login",
+      "state": "locked_banner",
+      "interactiveCount": 16,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "login",
+      "state": "unlock_support_modal",
+      "interactiveCount": 21,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "login",
+      "state": "unlock_support_done",
+      "interactiveCount": 18,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "login",
+      "state": "forgot_password_step1",
+      "interactiveCount": 19,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "login",
+      "state": "forgot_password_step2",
+      "interactiveCount": 23,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "login",
+      "state": "forgot_password_step3",
+      "interactiveCount": 17,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "login",
+      "state": "google_onboarding_student",
+      "interactiveCount": 25,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "login",
+      "state": "google_onboarding_lecturer",
+      "interactiveCount": 35,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "login",
+      "state": "admin_2fa_email",
+      "interactiveCount": 19,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "login",
+      "state": "admin_2fa_otp",
+      "interactiveCount": 21,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "register",
+      "state": "step1",
+      "interactiveCount": 16,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "register",
+      "state": "step2_otp",
+      "interactiveCount": 12,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "register",
+      "state": "step3_student",
+      "interactiveCount": 12,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "register",
+      "state": "step3_lecturer",
+      "interactiveCount": 19,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "register",
+      "state": "step4_pending",
+      "interactiveCount": 9,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "forum",
+      "state": "feed_initial",
+      "interactiveCount": 230,
+      "missingTestId": 6,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "forum",
+      "state": "composer_modal",
+      "interactiveCount": 241,
+      "missingTestId": 6,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "forum",
+      "state": "post_comments_expanded",
+      "interactiveCount": 49,
+      "missingTestId": 6,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "forum",
+      "state": "share_modal",
+      "interactiveCount": 56,
+      "missingTestId": 6,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "forum",
+      "state": "post_menu_open",
+      "interactiveCount": 54,
+      "missingTestId": 6,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "forum",
+      "state": "edit_modal",
+      "interactiveCount": 68,
+      "missingTestId": 6,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "forum",
+      "state": "delete_confirm_modal",
+      "interactiveCount": 53,
+      "missingTestId": 6,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "dashboard",
+      "state": "dashboard_main",
+      "interactiveCount": 116,
+      "missingTestId": 82,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "dashboard",
+      "state": "dashboard_hod",
+      "interactiveCount": 77,
+      "missingTestId": 50,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "support",
+      "state": "support_faq_list",
+      "interactiveCount": 44,
+      "missingTestId": 6,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "support",
+      "state": "support_faq_detail",
+      "interactiveCount": 34,
+      "missingTestId": 6,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "support",
+      "state": "support_my_tickets_empty",
+      "interactiveCount": 34,
+      "missingTestId": 6,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "support",
+      "state": "support_create_ticket_tab",
+      "interactiveCount": 39,
+      "missingTestId": 6,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "support",
+      "state": "support_my_tickets_list",
+      "interactiveCount": 33,
+      "missingTestId": 6,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "support",
+      "state": "support_my_tickets_detail_resolved",
+      "interactiveCount": 46,
+      "missingTestId": 6,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "bank",
+      "state": "dot6b_initial",
+      "interactiveCount": 19,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "bank",
+      "state": "dot6b_saved_exams_modal",
+      "interactiveCount": 15,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "bank",
+      "state": "dot6b_question_list",
+      "interactiveCount": 40,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "bank",
+      "state": "dot6b_detail_modal_mcq",
+      "interactiveCount": 18,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "bank",
+      "state": "dot6b_paper_preview",
+      "interactiveCount": 127,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "bank",
+      "state": "dot6b_section_structure",
+      "interactiveCount": 35,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "bank",
+      "state": "dot6b_after_all",
+      "interactiveCount": 22,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "bank",
+      "state": "exam_6b_special_empty",
+      "interactiveCount": 52,
+      "missingTestId": 6,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "upload",
+      "state": "exam_6b_special_s5",
+      "interactiveCount": 60,
+      "missingTestId": 6,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "bank",
+      "state": "exam_6b_special_pro",
+      "interactiveCount": 82,
+      "missingTestId": 6,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "upload",
+      "state": "s4_my_tab",
+      "interactiveCount": 44,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "upload",
+      "state": "s4_library_tab",
+      "interactiveCount": 14,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "generate",
+      "state": "s4_multi_book_config",
+      "interactiveCount": 39,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "review",
+      "state": "s4_review_main",
+      "interactiveCount": 34,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "upload",
+      "state": "my_tab_seeded",
+      "interactiveCount": 47,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "upload",
+      "state": "ocr_confirm_modal",
+      "interactiveCount": 3,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "upload",
+      "state": "appeal_modal",
+      "interactiveCount": 4,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "upload",
+      "state": "inspect_modal",
+      "interactiveCount": 6,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "upload",
+      "state": "lineage_modal",
+      "interactiveCount": 9,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "upload",
+      "state": "share_email_modal",
+      "interactiveCount": 9,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "upload",
+      "state": "library_tab_seeded",
+      "interactiveCount": 302,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "upload",
+      "state": "report_modal",
+      "interactiveCount": 6,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "upload",
+      "state": "after_part2",
+      "interactiveCount": 20,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "generate",
+      "state": "generate_main_tab",
+      "interactiveCount": 34,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "generate",
+      "state": "library_modal",
+      "interactiveCount": 53,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "generate",
+      "state": "blueprint_modal",
+      "interactiveCount": 40,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "generate",
+      "state": "history_drawer",
+      "interactiveCount": 20,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "generate",
+      "state": "history_preview_modal",
+      "interactiveCount": 62,
+      "missingTestId": 6,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "generate",
+      "state": "assign_study_modal",
+      "interactiveCount": 10,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "generate",
+      "state": "history_preview_cards",
+      "interactiveCount": 4,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "review",
+      "state": "review_main_seeded",
+      "interactiveCount": 32,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "review",
+      "state": "review_split_reader",
+      "interactiveCount": 34,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "review",
+      "state": "review_edit_mode",
+      "interactiveCount": 66,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "review",
+      "state": "after_part2_multitype",
+      "interactiveCount": 33,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "bank",
+      "state": "bank_paper_preview",
+      "interactiveCount": 26,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "bank",
+      "state": "saved_exams_modal",
+      "interactiveCount": 15,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "bank",
+      "state": "section_structure_modal",
+      "interactiveCount": 63,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "bank",
+      "state": "question_list_view",
+      "interactiveCount": 26,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "bank",
+      "state": "answer_key_view",
+      "interactiveCount": 1,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "bank",
+      "state": "analytics_view",
+      "interactiveCount": 22,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "bank",
+      "state": "export_modal",
+      "interactiveCount": 16,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "bank",
+      "state": "after_part2",
+      "interactiveCount": 22,
+      "missingTestId": 0,
+      "missingInUiMap": 0
+    },
     {
       "screen": "qgroup",
       "state": "sidebar_seeded_list",
@@ -369,342 +880,6 @@
       "missingInUiMap": 0
     },
     {
-      "screen": "bank",
-      "state": "dot6b_initial",
-      "interactiveCount": 19,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "bank",
-      "state": "dot6b_saved_exams_modal",
-      "interactiveCount": 15,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "bank",
-      "state": "dot6b_question_list",
-      "interactiveCount": 40,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "bank",
-      "state": "dot6b_detail_modal_mcq",
-      "interactiveCount": 18,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "bank",
-      "state": "dot6b_paper_preview",
-      "interactiveCount": 127,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "bank",
-      "state": "dot6b_section_structure",
-      "interactiveCount": 35,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "bank",
-      "state": "dot6b_after_all",
-      "interactiveCount": 22,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "upload",
-      "state": "s4_my_tab",
-      "interactiveCount": 44,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "upload",
-      "state": "s4_library_tab",
-      "interactiveCount": 14,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "generate",
-      "state": "s4_multi_book_config",
-      "interactiveCount": 39,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "review",
-      "state": "s4_review_main",
-      "interactiveCount": 34,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "bank",
-      "state": "exam_6b_special_empty",
-      "interactiveCount": 52,
-      "missingTestId": 6,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "upload",
-      "state": "exam_6b_special_s5",
-      "interactiveCount": 60,
-      "missingTestId": 6,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "bank",
-      "state": "exam_6b_special_pro",
-      "interactiveCount": 82,
-      "missingTestId": 6,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "forum",
-      "state": "feed_initial",
-      "interactiveCount": 230,
-      "missingTestId": 6,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "forum",
-      "state": "composer_modal",
-      "interactiveCount": 241,
-      "missingTestId": 6,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "forum",
-      "state": "post_comments_expanded",
-      "interactiveCount": 49,
-      "missingTestId": 6,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "forum",
-      "state": "share_modal",
-      "interactiveCount": 56,
-      "missingTestId": 6,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "forum",
-      "state": "post_menu_open",
-      "interactiveCount": 54,
-      "missingTestId": 6,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "forum",
-      "state": "edit_modal",
-      "interactiveCount": 68,
-      "missingTestId": 6,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "forum",
-      "state": "delete_confirm_modal",
-      "interactiveCount": 53,
-      "missingTestId": 6,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "dashboard",
-      "state": "dashboard_main",
-      "interactiveCount": 116,
-      "missingTestId": 82,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "dashboard",
-      "state": "dashboard_hod",
-      "interactiveCount": 77,
-      "missingTestId": 50,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "support",
-      "state": "support_faq_list",
-      "interactiveCount": 44,
-      "missingTestId": 6,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "support",
-      "state": "support_faq_detail",
-      "interactiveCount": 34,
-      "missingTestId": 6,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "support",
-      "state": "support_my_tickets_empty",
-      "interactiveCount": 34,
-      "missingTestId": 6,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "support",
-      "state": "support_create_ticket_tab",
-      "interactiveCount": 39,
-      "missingTestId": 6,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "support",
-      "state": "support_my_tickets_list",
-      "interactiveCount": 33,
-      "missingTestId": 6,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "support",
-      "state": "support_my_tickets_detail_resolved",
-      "interactiveCount": 44,
-      "missingTestId": 6,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "*",
-      "state": "shell_desktop_header_sidebar",
-      "interactiveCount": 117,
-      "missingTestId": 82,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "*",
-      "state": "header_spotlight_modal",
-      "interactiveCount": 196,
-      "missingTestId": 159,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "*",
-      "state": "shell_mobile_header",
-      "interactiveCount": 115,
-      "missingTestId": 82,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "*",
-      "state": "shell_mobile_sidebar_open",
-      "interactiveCount": 118,
-      "missingTestId": 82,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "*",
-      "state": "maintenance_forum_overlay",
-      "interactiveCount": 32,
-      "missingTestId": 6,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "*",
-      "state": "maintenance_qgroup_overlay",
-      "interactiveCount": 30,
-      "missingTestId": 6,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "*",
-      "state": "theme_luckymoney_modal",
-      "interactiveCount": 118,
-      "missingTestId": 82,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "*",
-      "state": "billing_modal_empty",
-      "interactiveCount": 125,
-      "missingTestId": 82,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "*",
-      "state": "pricing_modal",
-      "interactiveCount": 123,
-      "missingTestId": 82,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "*",
-      "state": "payment_qr_modal",
-      "interactiveCount": 121,
-      "missingTestId": 82,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "*",
-      "state": "payment_qr_modal_success",
-      "interactiveCount": 124,
-      "missingTestId": 82,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "*",
-      "state": "pricing_modal_maintenance",
-      "interactiveCount": 122,
-      "missingTestId": 82,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "*",
-      "state": "token_quota_exceeded_modal",
-      "interactiveCount": 121,
-      "missingTestId": 82,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "*",
-      "state": "billing_modal_with_orders",
-      "interactiveCount": 123,
-      "missingTestId": 82,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "*",
-      "state": "profile_modal_tab_profile",
-      "interactiveCount": 138,
-      "missingTestId": 82,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "*",
-      "state": "profile_modal_tab_academic",
-      "interactiveCount": 129,
-      "missingTestId": 82,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "*",
-      "state": "profile_modal_tab_security",
-      "interactiveCount": 124,
-      "missingTestId": 82,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "*",
-      "state": "profile_revoke_confirm_modal",
-      "interactiveCount": 126,
-      "missingTestId": 82,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "*",
-      "state": "public_profile_modal",
-      "interactiveCount": 123,
-      "missingTestId": 82,
-      "missingInUiMap": 0
-    },
-    {
       "screen": "*",
       "state": "docpreview_pdf_modal_ok",
       "interactiveCount": 105,
@@ -768,558 +943,140 @@
       "missingInUiMap": 0
     },
     {
-      "screen": "login",
-      "state": "base",
-      "interactiveCount": 15,
-      "missingTestId": 0,
+      "screen": "*",
+      "state": "shell_desktop_header_sidebar",
+      "interactiveCount": 117,
+      "missingTestId": 82,
       "missingInUiMap": 0
     },
     {
-      "screen": "login",
-      "state": "locked_banner",
-      "interactiveCount": 16,
-      "missingTestId": 0,
+      "screen": "*",
+      "state": "header_spotlight_modal",
+      "interactiveCount": 196,
+      "missingTestId": 159,
       "missingInUiMap": 0
     },
     {
-      "screen": "login",
-      "state": "unlock_support_modal",
-      "interactiveCount": 21,
-      "missingTestId": 0,
+      "screen": "*",
+      "state": "shell_mobile_header",
+      "interactiveCount": 118,
+      "missingTestId": 82,
       "missingInUiMap": 0
     },
     {
-      "screen": "login",
-      "state": "unlock_support_done",
-      "interactiveCount": 18,
-      "missingTestId": 0,
+      "screen": "*",
+      "state": "shell_mobile_sidebar_open",
+      "interactiveCount": 118,
+      "missingTestId": 82,
       "missingInUiMap": 0
     },
     {
-      "screen": "login",
-      "state": "forgot_password_step1",
-      "interactiveCount": 19,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "login",
-      "state": "forgot_password_step2",
-      "interactiveCount": 23,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "login",
-      "state": "forgot_password_step3",
-      "interactiveCount": 17,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "login",
-      "state": "google_onboarding_student",
-      "interactiveCount": 25,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "login",
-      "state": "google_onboarding_lecturer",
-      "interactiveCount": 35,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "login",
-      "state": "admin_2fa_email",
-      "interactiveCount": 19,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "login",
-      "state": "admin_2fa_otp",
-      "interactiveCount": 21,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "register",
-      "state": "step1",
-      "interactiveCount": 16,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "register",
-      "state": "step2_otp",
-      "interactiveCount": 12,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "register",
-      "state": "step3_student",
-      "interactiveCount": 12,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "register",
-      "state": "step3_lecturer",
-      "interactiveCount": 19,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "register",
-      "state": "step4_pending",
-      "interactiveCount": 9,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "upload",
-      "state": "my_tab_seeded",
-      "interactiveCount": 47,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "upload",
-      "state": "ocr_confirm_modal",
-      "interactiveCount": 3,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "upload",
-      "state": "appeal_modal",
-      "interactiveCount": 4,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "upload",
-      "state": "inspect_modal",
-      "interactiveCount": 6,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "upload",
-      "state": "lineage_modal",
-      "interactiveCount": 9,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "upload",
-      "state": "share_email_modal",
-      "interactiveCount": 9,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "upload",
-      "state": "library_tab_seeded",
-      "interactiveCount": 302,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "upload",
-      "state": "report_modal",
-      "interactiveCount": 6,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "upload",
-      "state": "after_part2",
-      "interactiveCount": 20,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "generate",
-      "state": "generate_main_tab",
-      "interactiveCount": 34,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "generate",
-      "state": "library_modal",
-      "interactiveCount": 53,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "generate",
-      "state": "blueprint_modal",
-      "interactiveCount": 40,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "generate",
-      "state": "history_drawer",
-      "interactiveCount": 20,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "generate",
-      "state": "history_preview_modal",
-      "interactiveCount": 62,
+      "screen": "*",
+      "state": "maintenance_forum_overlay",
+      "interactiveCount": 32,
       "missingTestId": 6,
       "missingInUiMap": 0
     },
     {
-      "screen": "generate",
-      "state": "assign_study_modal",
-      "interactiveCount": 10,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "generate",
-      "state": "history_preview_cards",
-      "interactiveCount": 4,
-      "missingTestId": 0,
-      "missingInUiMap": 0
-    },
-    {
-      "screen": "review",
-      "state": "review_main_seeded",
+      "screen": "*",
+      "state": "maintenance_qgroup_overlay",
       "interactiveCount": 32,
-      "missingTestId": 0,
+      "missingTestId": 6,
       "missingInUiMap": 0
     },
     {
-      "screen": "review",
-      "state": "review_split_reader",
-      "interactiveCount": 34,
-      "missingTestId": 0,
+      "screen": "*",
+      "state": "theme_luckymoney_modal",
+      "interactiveCount": 121,
+      "missingTestId": 82,
       "missingInUiMap": 0
     },
     {
-      "screen": "review",
-      "state": "review_edit_mode",
-      "interactiveCount": 66,
-      "missingTestId": 0,
+      "screen": "*",
+      "state": "billing_modal_empty",
+      "interactiveCount": 125,
+      "missingTestId": 82,
       "missingInUiMap": 0
     },
     {
-      "screen": "review",
-      "state": "after_part2_multitype",
-      "interactiveCount": 33,
-      "missingTestId": 0,
+      "screen": "*",
+      "state": "pricing_modal",
+      "interactiveCount": 123,
+      "missingTestId": 82,
       "missingInUiMap": 0
     },
     {
-      "screen": "bank",
-      "state": "bank_paper_preview",
-      "interactiveCount": 26,
-      "missingTestId": 0,
+      "screen": "*",
+      "state": "payment_qr_modal",
+      "interactiveCount": 121,
+      "missingTestId": 82,
       "missingInUiMap": 0
     },
     {
-      "screen": "bank",
-      "state": "saved_exams_modal",
-      "interactiveCount": 15,
-      "missingTestId": 0,
+      "screen": "*",
+      "state": "payment_qr_modal_success",
+      "interactiveCount": 124,
+      "missingTestId": 82,
       "missingInUiMap": 0
     },
     {
-      "screen": "bank",
-      "state": "section_structure_modal",
-      "interactiveCount": 63,
-      "missingTestId": 0,
+      "screen": "*",
+      "state": "pricing_modal_maintenance",
+      "interactiveCount": 124,
+      "missingTestId": 82,
       "missingInUiMap": 0
     },
     {
-      "screen": "bank",
-      "state": "question_list_view",
-      "interactiveCount": 26,
-      "missingTestId": 0,
+      "screen": "*",
+      "state": "token_quota_exceeded_modal",
+      "interactiveCount": 123,
+      "missingTestId": 82,
       "missingInUiMap": 0
     },
     {
-      "screen": "bank",
-      "state": "answer_key_view",
-      "interactiveCount": 1,
-      "missingTestId": 0,
+      "screen": "*",
+      "state": "billing_modal_with_orders",
+      "interactiveCount": 126,
+      "missingTestId": 82,
       "missingInUiMap": 0
     },
     {
-      "screen": "bank",
-      "state": "analytics_view",
-      "interactiveCount": 22,
-      "missingTestId": 0,
+      "screen": "*",
+      "state": "profile_modal_tab_profile",
+      "interactiveCount": 140,
+      "missingTestId": 82,
       "missingInUiMap": 0
     },
     {
-      "screen": "bank",
-      "state": "export_modal",
-      "interactiveCount": 16,
-      "missingTestId": 0,
+      "screen": "*",
+      "state": "profile_modal_tab_academic",
+      "interactiveCount": 135,
+      "missingTestId": 82,
       "missingInUiMap": 0
     },
     {
-      "screen": "bank",
-      "state": "after_part2",
-      "interactiveCount": 22,
-      "missingTestId": 0,
+      "screen": "*",
+      "state": "profile_modal_tab_security",
+      "interactiveCount": 137,
+      "missingTestId": 82,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "*",
+      "state": "profile_revoke_confirm_modal",
+      "interactiveCount": 136,
+      "missingTestId": 82,
+      "missingInUiMap": 0
+    },
+    {
+      "screen": "*",
+      "state": "public_profile_modal",
+      "interactiveCount": 127,
+      "missingTestId": 82,
       "missingInUiMap": 0
     }
   ],
   "findings": [
-    {
-      "screen": "qgroup",
-      "state": "sidebar_seeded_list",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "ĐC 74383930 Vũ đẹp chai Khoa Kinh tế & Quản trị",
-      "selector": "div.flex.items-center.space-x-2.5"
-    },
-    {
-      "screen": "qgroup",
-      "state": "sidebar_seeded_list",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "ĐC",
-      "selector": "div.relative.shrink-0.select-none"
-    },
-    {
-      "screen": "qgroup",
-      "state": "sidebar_seeded_list",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "ĐC",
-      "selector": "div.w-full.h-full.bg-gradient-to-tr"
-    },
-    {
-      "screen": "qgroup",
-      "state": "sidebar_seeded_list",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "74383930 Vũ đẹp chai Khoa Kinh tế & Quản trị",
-      "selector": "div.min-w-0.flex-1"
-    },
-    {
-      "screen": "qgroup",
-      "state": "sidebar_seeded_list",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "74383930 Vũ đẹp chai",
-      "selector": "div.text-xs.font-bold.text-[#142B45]"
-    },
-    {
-      "screen": "qgroup",
-      "state": "sidebar_seeded_list",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "Khoa Kinh tế & Quản trị",
-      "selector": "div.text-[10px].text-slate-400.truncate"
-    },
-    {
-      "screen": "qgroup",
-      "state": "channel_open",
-      "kind": "MISSING_TESTID",
-      "tag": "span",
-      "testId": "",
-      "text": "Giảng viên E2E",
-      "selector": "span.font-bold.text-[13px].text-slate-900"
-    },
-    {
-      "screen": "qgroup",
-      "state": "header_menu_dm",
-      "kind": "MISSING_TESTID",
-      "tag": "span",
-      "testId": "",
-      "text": "__CAP_PW_PEER__",
-      "selector": "span"
-    },
-    {
-      "screen": "qgroup",
-      "state": "header_menu_dm",
-      "kind": "MISSING_TESTID",
-      "tag": "span",
-      "testId": "",
-      "text": "",
-      "selector": "span.w-2.h-2.rounded-full"
-    },
-    {
-      "screen": "qgroup",
-      "state": "direct_add_member_modal",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "",
-      "selector": "div.absolute.inset-0.flex"
-    },
-    {
-      "screen": "qgroup",
-      "state": "direct_add_member_modal",
-      "kind": "MISSING_TESTID",
-      "tag": "span",
-      "testId": "",
-      "text": "",
-      "selector": "span.w-1.rounded-full.transition-all"
-    },
-    {
-      "screen": "qgroup",
-      "state": "channel_details_modal",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "ĐC Vũ đẹp chai Trưởng nhóm Bạn 74383930 • Khoa Kinh tế & Quả",
-      "selector": "div.flex.items-center.gap-2.5"
-    },
-    {
-      "screen": "qgroup",
-      "state": "channel_details_modal",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "Vũ đẹp chai Trưởng nhóm Bạn 74383930 • Khoa Kinh tế & Quản t",
-      "selector": "div.min-w-0"
-    },
-    {
-      "screen": "qgroup",
-      "state": "channel_details_modal",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "Vũ đẹp chai Trưởng nhóm Bạn",
-      "selector": "div.flex.items-center.gap-1.5"
-    },
-    {
-      "screen": "qgroup",
-      "state": "channel_details_modal",
-      "kind": "MISSING_TESTID",
-      "tag": "span",
-      "testId": "",
-      "text": "Trưởng nhóm",
-      "selector": "span.px-1.5.py-0.5.rounded"
-    },
-    {
-      "screen": "bank",
-      "state": "exam_6b_special_empty",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "__ TS. __CAP_EMPTY_LEC__ CNTT",
-      "selector": "div.flex.items-center.space-x-2.5"
-    },
-    {
-      "screen": "bank",
-      "state": "exam_6b_special_empty",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "__",
-      "selector": "div.relative.shrink-0.select-none"
-    },
-    {
-      "screen": "bank",
-      "state": "exam_6b_special_empty",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "__",
-      "selector": "div.w-full.h-full.bg-gradient-to-tr"
-    },
-    {
-      "screen": "bank",
-      "state": "exam_6b_special_empty",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "TS. __CAP_EMPTY_LEC__ CNTT",
-      "selector": "div.min-w-0.flex-1"
-    },
-    {
-      "screen": "bank",
-      "state": "exam_6b_special_empty",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "TS. __CAP_EMPTY_LEC__",
-      "selector": "div.text-xs.font-bold.text-[#142B45]"
-    },
-    {
-      "screen": "bank",
-      "state": "exam_6b_special_empty",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "CNTT",
-      "selector": "div.text-[10px].text-slate-400.truncate"
-    },
-    {
-      "screen": "upload",
-      "state": "exam_6b_special_s5",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "__ TS. __CAP_S5_LEC__ CNTT",
-      "selector": "div.flex.items-center.space-x-2.5"
-    },
-    {
-      "screen": "upload",
-      "state": "exam_6b_special_s5",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "__",
-      "selector": "div.relative.shrink-0.select-none"
-    },
-    {
-      "screen": "upload",
-      "state": "exam_6b_special_s5",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "__",
-      "selector": "div.w-full.h-full.bg-gradient-to-tr"
-    },
-    {
-      "screen": "upload",
-      "state": "exam_6b_special_s5",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "TS. __CAP_S5_LEC__ CNTT",
-      "selector": "div.min-w-0.flex-1"
-    },
-    {
-      "screen": "upload",
-      "state": "exam_6b_special_s5",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "TS. __CAP_S5_LEC__",
-      "selector": "div.text-xs.font-bold.text-[#142B45]"
-    },
-    {
-      "screen": "upload",
-      "state": "exam_6b_special_s5",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "CNTT",
-      "selector": "div.text-[10px].text-slate-400.truncate"
-    },
     {
       "screen": "forum",
       "state": "feed_initial",
@@ -1681,17 +1438,314 @@
       "selector": "div.text-[10px].text-slate-400.truncate"
     },
     {
-      "screen": "*",
-      "state": "shell_desktop_header_sidebar",
+      "screen": "bank",
+      "state": "exam_6b_special_empty",
       "kind": "MISSING_TESTID",
       "tag": "div",
       "testId": "",
-      "text": "__ TS. __CAP_S9_LEC__ CNTT",
+      "text": "__ TS. __CAP_EMPTY_LEC__ CNTT",
+      "selector": "div.flex.items-center.space-x-2.5"
+    },
+    {
+      "screen": "bank",
+      "state": "exam_6b_special_empty",
+      "kind": "MISSING_TESTID",
+      "tag": "div",
+      "testId": "",
+      "text": "__",
+      "selector": "div.relative.shrink-0.select-none"
+    },
+    {
+      "screen": "bank",
+      "state": "exam_6b_special_empty",
+      "kind": "MISSING_TESTID",
+      "tag": "div",
+      "testId": "",
+      "text": "__",
+      "selector": "div.w-full.h-full.bg-gradient-to-tr"
+    },
+    {
+      "screen": "bank",
+      "state": "exam_6b_special_empty",
+      "kind": "MISSING_TESTID",
+      "tag": "div",
+      "testId": "",
+      "text": "TS. __CAP_EMPTY_LEC__ CNTT",
+      "selector": "div.min-w-0.flex-1"
+    },
+    {
+      "screen": "bank",
+      "state": "exam_6b_special_empty",
+      "kind": "MISSING_TESTID",
+      "tag": "div",
+      "testId": "",
+      "text": "TS. __CAP_EMPTY_LEC__",
+      "selector": "div.text-xs.font-bold.text-[#142B45]"
+    },
+    {
+      "screen": "bank",
+      "state": "exam_6b_special_empty",
+      "kind": "MISSING_TESTID",
+      "tag": "div",
+      "testId": "",
+      "text": "CNTT",
+      "selector": "div.text-[10px].text-slate-400.truncate"
+    },
+    {
+      "screen": "upload",
+      "state": "exam_6b_special_s5",
+      "kind": "MISSING_TESTID",
+      "tag": "div",
+      "testId": "",
+      "text": "__ TS. __CAP_S5_LEC__ CNTT",
+      "selector": "div.flex.items-center.space-x-2.5"
+    },
+    {
+      "screen": "upload",
+      "state": "exam_6b_special_s5",
+      "kind": "MISSING_TESTID",
+      "tag": "div",
+      "testId": "",
+      "text": "__",
+      "selector": "div.relative.shrink-0.select-none"
+    },
+    {
+      "screen": "upload",
+      "state": "exam_6b_special_s5",
+      "kind": "MISSING_TESTID",
+      "tag": "div",
+      "testId": "",
+      "text": "__",
+      "selector": "div.w-full.h-full.bg-gradient-to-tr"
+    },
+    {
+      "screen": "upload",
+      "state": "exam_6b_special_s5",
+      "kind": "MISSING_TESTID",
+      "tag": "div",
+      "testId": "",
+      "text": "TS. __CAP_S5_LEC__ CNTT",
+      "selector": "div.min-w-0.flex-1"
+    },
+    {
+      "screen": "upload",
+      "state": "exam_6b_special_s5",
+      "kind": "MISSING_TESTID",
+      "tag": "div",
+      "testId": "",
+      "text": "TS. __CAP_S5_LEC__",
+      "selector": "div.text-xs.font-bold.text-[#142B45]"
+    },
+    {
+      "screen": "upload",
+      "state": "exam_6b_special_s5",
+      "kind": "MISSING_TESTID",
+      "tag": "div",
+      "testId": "",
+      "text": "CNTT",
+      "selector": "div.text-[10px].text-slate-400.truncate"
+    },
+    {
+      "screen": "generate",
+      "state": "history_preview_modal",
+      "kind": "MISSING_TESTID",
+      "tag": "div",
+      "testId": "",
+      "text": "__ TS. __CAP_S2_LEC__ CNTT",
+      "selector": "div.flex.items-center.space-x-2.5"
+    },
+    {
+      "screen": "generate",
+      "state": "history_preview_modal",
+      "kind": "MISSING_TESTID",
+      "tag": "div",
+      "testId": "",
+      "text": "__",
+      "selector": "div.relative.shrink-0.select-none"
+    },
+    {
+      "screen": "generate",
+      "state": "history_preview_modal",
+      "kind": "MISSING_TESTID",
+      "tag": "div",
+      "testId": "",
+      "text": "__",
+      "selector": "div.w-full.h-full.bg-gradient-to-tr"
+    },
+    {
+      "screen": "generate",
+      "state": "history_preview_modal",
+      "kind": "MISSING_TESTID",
+      "tag": "div",
+      "testId": "",
+      "text": "TS. __CAP_S2_LEC__ CNTT",
+      "selector": "div.min-w-0.flex-1"
+    },
+    {
+      "screen": "generate",
+      "state": "history_preview_modal",
+      "kind": "MISSING_TESTID",
+      "tag": "div",
+      "testId": "",
+      "text": "TS. __CAP_S2_LEC__",
+      "selector": "div.text-xs.font-bold.text-[#142B45]"
+    },
+    {
+      "screen": "generate",
+      "state": "history_preview_modal",
+      "kind": "MISSING_TESTID",
+      "tag": "div",
+      "testId": "",
+      "text": "CNTT",
+      "selector": "div.text-[10px].text-slate-400.truncate"
+    },
+    {
+      "screen": "qgroup",
+      "state": "sidebar_seeded_list",
+      "kind": "MISSING_TESTID",
+      "tag": "div",
+      "testId": "",
+      "text": "ĐC 74383930 Vũ đẹp chai Khoa Kinh tế & Quản trị",
+      "selector": "div.flex.items-center.space-x-2.5"
+    },
+    {
+      "screen": "qgroup",
+      "state": "sidebar_seeded_list",
+      "kind": "MISSING_TESTID",
+      "tag": "div",
+      "testId": "",
+      "text": "ĐC",
+      "selector": "div.relative.shrink-0.select-none"
+    },
+    {
+      "screen": "qgroup",
+      "state": "sidebar_seeded_list",
+      "kind": "MISSING_TESTID",
+      "tag": "div",
+      "testId": "",
+      "text": "ĐC",
+      "selector": "div.w-full.h-full.bg-gradient-to-tr"
+    },
+    {
+      "screen": "qgroup",
+      "state": "sidebar_seeded_list",
+      "kind": "MISSING_TESTID",
+      "tag": "div",
+      "testId": "",
+      "text": "74383930 Vũ đẹp chai Khoa Kinh tế & Quản trị",
+      "selector": "div.min-w-0.flex-1"
+    },
+    {
+      "screen": "qgroup",
+      "state": "sidebar_seeded_list",
+      "kind": "MISSING_TESTID",
+      "tag": "div",
+      "testId": "",
+      "text": "74383930 Vũ đẹp chai",
+      "selector": "div.text-xs.font-bold.text-[#142B45]"
+    },
+    {
+      "screen": "qgroup",
+      "state": "sidebar_seeded_list",
+      "kind": "MISSING_TESTID",
+      "tag": "div",
+      "testId": "",
+      "text": "Khoa Kinh tế & Quản trị",
+      "selector": "div.text-[10px].text-slate-400.truncate"
+    },
+    {
+      "screen": "qgroup",
+      "state": "channel_open",
+      "kind": "MISSING_TESTID",
+      "tag": "span",
+      "testId": "",
+      "text": "Giảng viên E2E",
+      "selector": "span.font-bold.text-[13px].text-slate-900"
+    },
+    {
+      "screen": "qgroup",
+      "state": "header_menu_dm",
+      "kind": "MISSING_TESTID",
+      "tag": "span",
+      "testId": "",
+      "text": "__CAP_PW_PEER__",
+      "selector": "span"
+    },
+    {
+      "screen": "qgroup",
+      "state": "header_menu_dm",
+      "kind": "MISSING_TESTID",
+      "tag": "span",
+      "testId": "",
+      "text": "",
+      "selector": "span.w-2.h-2.rounded-full"
+    },
+    {
+      "screen": "qgroup",
+      "state": "direct_add_member_modal",
+      "kind": "MISSING_TESTID",
+      "tag": "div",
+      "testId": "",
+      "text": "",
+      "selector": "div.absolute.inset-0.flex"
+    },
+    {
+      "screen": "qgroup",
+      "state": "direct_add_member_modal",
+      "kind": "MISSING_TESTID",
+      "tag": "span",
+      "testId": "",
+      "text": "",
+      "selector": "span.w-1.rounded-full.transition-all"
+    },
+    {
+      "screen": "qgroup",
+      "state": "channel_details_modal",
+      "kind": "MISSING_TESTID",
+      "tag": "div",
+      "testId": "",
+      "text": "ĐC Vũ đẹp chai Trưởng nhóm Bạn 74383930 • Khoa Kinh tế & Quả",
+      "selector": "div.flex.items-center.gap-2.5"
+    },
+    {
+      "screen": "qgroup",
+      "state": "channel_details_modal",
+      "kind": "MISSING_TESTID",
+      "tag": "div",
+      "testId": "",
+      "text": "Vũ đẹp chai Trưởng nhóm Bạn 74383930 • Khoa Kinh tế & Quản t",
+      "selector": "div.min-w-0"
+    },
+    {
+      "screen": "qgroup",
+      "state": "channel_details_modal",
+      "kind": "MISSING_TESTID",
+      "tag": "div",
+      "testId": "",
+      "text": "Vũ đẹp chai Trưởng nhóm Bạn",
+      "selector": "div.flex.items-center.gap-1.5"
+    },
+    {
+      "screen": "qgroup",
+      "state": "channel_details_modal",
+      "kind": "MISSING_TESTID",
+      "tag": "span",
+      "testId": "",
+      "text": "Trưởng nhóm",
+      "selector": "span.px-1.5.py-0.5.rounded"
+    },
+    {
+      "screen": "*",
+      "state": "docpreview_pdf_modal_ok",
+      "kind": "MISSING_TESTID",
+      "tag": "div",
+      "testId": "",
+      "text": "__ TS. __CAP_S10_LEC__ CNTT",
       "selector": "div.flex.items-center.space-x-2.5"
     },
     {
       "screen": "*",
-      "state": "shell_desktop_header_sidebar",
+      "state": "docpreview_pdf_modal_ok",
       "kind": "MISSING_TESTID",
       "tag": "div",
       "testId": "",
@@ -1700,7 +1754,7 @@
     },
     {
       "screen": "*",
-      "state": "shell_desktop_header_sidebar",
+      "state": "docpreview_pdf_modal_ok",
       "kind": "MISSING_TESTID",
       "tag": "div",
       "testId": "",
@@ -1709,30 +1763,57 @@
     },
     {
       "screen": "*",
-      "state": "shell_desktop_header_sidebar",
+      "state": "docpreview_pdf_modal_ok",
       "kind": "MISSING_TESTID",
       "tag": "div",
       "testId": "",
-      "text": "TS. __CAP_S9_LEC__ CNTT",
+      "text": "TS. __CAP_S10_LEC__ CNTT",
       "selector": "div.min-w-0.flex-1"
     },
     {
       "screen": "*",
-      "state": "shell_desktop_header_sidebar",
+      "state": "docpreview_pdf_modal_ok",
       "kind": "MISSING_TESTID",
       "tag": "div",
       "testId": "",
-      "text": "TS. __CAP_S9_LEC__",
+      "text": "TS. __CAP_S10_LEC__",
       "selector": "div.text-xs.font-bold.text-[#142B45]"
     },
     {
       "screen": "*",
-      "state": "shell_desktop_header_sidebar",
+      "state": "docpreview_pdf_modal_ok",
       "kind": "MISSING_TESTID",
       "tag": "div",
       "testId": "",
       "text": "CNTT",
       "selector": "div.text-[10px].text-slate-400.truncate"
+    },
+    {
+      "screen": "*",
+      "state": "docpreview_pdf_modal_ok",
+      "kind": "MISSING_TESTID",
+      "tag": "span",
+      "testId": "",
+      "text": "__CAP_S10_LEC__",
+      "selector": "span.font-bold.text-[13px].text-slate-900"
+    },
+    {
+      "screen": "*",
+      "state": "docpreview_pdf_modal_ok",
+      "kind": "MISSING_TESTID",
+      "tag": "div",
+      "testId": "",
+      "text": "__cap_s10_sample.pdf 1 KB • Bấm để xem tệp",
+      "selector": "div.flex.items-center.gap-3"
+    },
+    {
+      "screen": "*",
+      "state": "docpreview_pdf_modal_ok",
+      "kind": "MISSING_TESTID",
+      "tag": "div",
+      "testId": "",
+      "text": "",
+      "selector": "div.w-10.h-10.rounded-xl"
     },
     {
       "screen": "*",
@@ -2003,87 +2084,6 @@
       "testId": "",
       "text": "",
       "selector": "div.p-1.5.rounded-xl.text-slate-300"
-    },
-    {
-      "screen": "*",
-      "state": "docpreview_pdf_modal_ok",
-      "kind": "MISSING_TESTID",
-      "tag": "span",
-      "testId": "",
-      "text": "__CAP_S10_LEC__",
-      "selector": "span.font-bold.text-[13px].text-slate-900"
-    },
-    {
-      "screen": "*",
-      "state": "docpreview_pdf_modal_ok",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "__cap_s10_sample.pdf 1 KB • Bấm để xem tệp",
-      "selector": "div.flex.items-center.gap-3"
-    },
-    {
-      "screen": "*",
-      "state": "docpreview_pdf_modal_ok",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "",
-      "selector": "div.w-10.h-10.rounded-xl"
-    },
-    {
-      "screen": "generate",
-      "state": "history_preview_modal",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "__ TS. __CAP_S2_LEC__ CNTT",
-      "selector": "div.flex.items-center.space-x-2.5"
-    },
-    {
-      "screen": "generate",
-      "state": "history_preview_modal",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "__",
-      "selector": "div.relative.shrink-0.select-none"
-    },
-    {
-      "screen": "generate",
-      "state": "history_preview_modal",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "__",
-      "selector": "div.w-full.h-full.bg-gradient-to-tr"
-    },
-    {
-      "screen": "generate",
-      "state": "history_preview_modal",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "TS. __CAP_S2_LEC__ CNTT",
-      "selector": "div.min-w-0.flex-1"
-    },
-    {
-      "screen": "generate",
-      "state": "history_preview_modal",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "TS. __CAP_S2_LEC__",
-      "selector": "div.text-xs.font-bold.text-[#142B45]"
-    },
-    {
-      "screen": "generate",
-      "state": "history_preview_modal",
-      "kind": "MISSING_TESTID",
-      "tag": "div",
-      "testId": "",
-      "text": "CNTT",
-      "selector": "div.text-[10px].text-slate-400.truncate"
     }
   ]
 }

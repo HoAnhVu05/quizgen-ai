@@ -142,11 +142,11 @@ def _load_frozen_cases_sync() -> List[Dict[str, Any]]:
         return list(episodes)
 
 
-def _load_db_episodes_sync(limit: int = 80) -> List[Dict[str, Any]]:
+def _load_db_episodes_and_revoked_sync(limit: int = 80) -> tuple[List[Dict[str, Any]], set[str]]:
     try:
         SessionLocal, QuantaTurnTraceDB, QuantaEpisodicMemoryDB = _import_db_models()
     except Exception:
-        return []
+        return [], set()
 
     db = SessionLocal()
     episodes: List[Dict[str, Any]] = []
@@ -182,14 +182,15 @@ def _load_db_episodes_sync(limit: int = 80) -> List[Dict[str, Any]]:
         except Exception:
             pass
 
-        # 2. Supplementary recent verified traces not revoked
+        # 2. Supplementary recent verified traces — CHỈ lấy verdict == "PASS" và không bị thu hồi
         rows = (
             db.query(QuantaTurnTraceDB)
             .filter(
+                QuantaTurnTraceDB.verdict == "PASS",
                 or_(
                     QuantaTurnTraceDB.frozen_in_gate.is_(True),
                     QuantaTurnTraceDB.resolution_status == "FIXED",
-                    (QuantaTurnTraceDB.verdict == "PASS") & (QuantaTurnTraceDB.user_feedback == "up"),
+                    QuantaTurnTraceDB.user_feedback == "up",
                 ),
                 or_(
                     QuantaTurnTraceDB.user_feedback.is_(None),
@@ -217,10 +218,51 @@ def _load_db_episodes_sync(limit: int = 80) -> List[Dict[str, Any]]:
                 "assistantReply": str(getattr(r, "assistant_reply", "") or "")[:360],
             })
     except Exception:
-        return episodes
+        return episodes, revoked_queries
     finally:
         db.close()
-    return episodes
+    return episodes, revoked_queries
+
+
+def _load_revoked_episode_queries_sync() -> set[str]:
+    try:
+        SessionLocal, _, QuantaEpisodicMemoryDB = _import_db_models()
+    except Exception:
+        return set()
+    db = SessionLocal()
+    try:
+        rev_rows = db.query(QuantaEpisodicMemoryDB.user_query).filter(QuantaEpisodicMemoryDB.status == "REVOKED").all()
+        return {_strip_accents(str(x[0] or "")) for x in rev_rows if x and x[0]}
+    except Exception:
+        return set()
+    finally:
+        db.close()
+
+
+def _load_db_episodes_sync(limit: int = 80) -> List[Dict[str, Any]]:
+    eps, _ = _load_db_episodes_and_revoked_sync(limit=limit)
+    return eps
+
+
+def _increment_episode_usage_sync(episode_ids: List[str]) -> None:
+    clean_ids = [str(eid).strip() for eid in episode_ids if str(eid or "").strip()]
+    if not clean_ids:
+        return
+    try:
+        SessionLocal, _, QuantaEpisodicMemoryDB = _import_db_models()
+        db = SessionLocal()
+        try:
+            db.query(QuantaEpisodicMemoryDB).filter(
+                QuantaEpisodicMemoryDB.id.in_(clean_ids)
+            ).update(
+                {QuantaEpisodicMemoryDB.usage_count: QuantaEpisodicMemoryDB.usage_count + 1},
+                synchronize_session=False,
+            )
+            db.commit()
+        finally:
+            db.close()
+    except Exception:
+        return
 
 
 def _cosine(a: Sequence[float], b: Sequence[float]) -> float:
@@ -646,22 +688,22 @@ async def retrieve_episodic_examples(
     if not clean_q or top_k <= 0:
         return []
 
-    frozen_eps, runtime_eps, db_eps = await asyncio.gather(
+    frozen_eps, runtime_eps, db_eps, revoked_set = await asyncio.gather(
         asyncio.to_thread(_load_frozen_cases_sync),
         asyncio.to_thread(_load_runtime_episodes_sync, 80),
         asyncio.to_thread(_load_db_episodes_sync, 60),
+        asyncio.to_thread(_load_revoked_episode_queries_sync),
     )
+    revoked_set = set(revoked_set or ())
 
-    # Deduplicate by normalized userQuery and suppress any REVOKED episodes from Postgres
-    revoked_set = {
-        _strip_accents(str(ep.get("userQuery") or ""))
-        for ep in db_eps
-        if ep.get("status") == "REVOKED"
-    }
+    # Deduplicate by normalized userQuery and suppress any REVOKED episodes from Postgres across ALL sources
     candidates: List[Dict[str, Any]] = []
     seen_q: set[str] = set()
     for ep in frozen_eps + db_eps + runtime_eps:
         if ep.get("status") == "REVOKED":
+            rev_q = _strip_accents(str(ep.get("userQuery") or ""))
+            if rev_q:
+                revoked_set.add(rev_q)
             continue
         nq = _strip_accents(str(ep.get("userQuery") or ""))
         if not nq or nq in seen_q or nq in revoked_set:
@@ -699,11 +741,19 @@ async def retrieve_episodic_examples(
                 scored.append((lex, ep))
 
     scored.sort(key=lambda pair: pair[0], reverse=True)
-    return [
+    picked = [
         {**ep, "score": round(score, 4)}
         for score, ep in scored[:top_k]
         if score >= 0.24
     ]
+    used_db_ids = [
+        str(ep.get("id"))
+        for ep in picked
+        if ep.get("id") and ep.get("source") not in ("frozen_gate", "observatory_trace")
+    ]
+    if used_db_ids:
+        threading.Thread(target=_increment_episode_usage_sync, args=(used_db_ids,), daemon=True).start()
+    return picked
 
 
 def format_episodic_prompt_block(episodes: List[Dict[str, Any]]) -> str:

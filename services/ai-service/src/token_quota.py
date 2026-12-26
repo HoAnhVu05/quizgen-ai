@@ -163,6 +163,7 @@ def _fetch_payment_quota_meta(
     plan_name = TIER_LABELS.get(plan_code, plan_code)
     tier_limits = dict(DEFAULT_TIER_TOKEN_LIMITS)
     headers = c.build_internal_headers(canonical_uid, email, "", None)
+    headers["X-Service-Caller"] = "ai-service"
 
     plans_data, plans_status = c.http_get_json_sync(
         f"{c.payment_service_url()}/plans",
@@ -234,6 +235,7 @@ def _fetch_admin_overrides(c: Any, dbf: Any, lookup_keys: List[str]) -> Tuple[Op
 
 def _fetch_rag_tokens(c: Any, dbf: Any, canonical_uid: str, email: str, lookup_keys: List[str]) -> int:
     headers = c.build_internal_headers(canonical_uid, email, "", None)
+    headers["X-Service-Caller"] = "ai-service"
     data, status_code = c.http_get_json_sync(
         f"{c.rag_service_url()}/quotas",
         headers=headers,

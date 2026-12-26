@@ -267,9 +267,12 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
     }
   };
 
+  const scoredAttempts = myAttempts.filter(
+    (a) => a.canViewScore !== false && a.score != null && Number.isFinite(Number(a.score))
+  );
   const avgScore =
-    myAttempts.length > 0
-      ? (myAttempts.reduce((acc, a) => acc + Number(a.score || 0), 0) / myAttempts.length).toFixed(2)
+    scoredAttempts.length > 0
+      ? (scoredAttempts.reduce((acc, a) => acc + Number(a.score), 0) / scoredAttempts.length).toFixed(2)
       : '0.00';
 
   const reviewItems = (reviewData?.items || []).filter((it: any) => {

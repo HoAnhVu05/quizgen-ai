@@ -4058,28 +4058,7 @@ def delete_document(
                 "deletedVectors": 0
             }
 
-        is_admin_or_hod = (
-            current_role in ["admin", "head_of_department"] or 
-            current_uid in ["admin", "usr-adm-quizgen"]
-        )
-        is_owner = bool(
-            current_uid and doc.user_id and (
-                doc.user_id == current_uid or
-                (current_email and doc.user_id == current_email) or
-                {doc.user_id, current_uid}.issubset({"lec-001", "usr-lec-001", "usr-lec-003", "usr-lec-005"})
-            )
-        )
-        is_dev_sample = (
-            not doc.user_id or 
-            doc.user_id in ["lec-001", "usr-lec-001", "usr-lec-003", "usr-lec-005", "admin"] or
-            os.getenv("ENVIRONMENT", "development").lower() in ["development", "dev", "local"]
-        )
-
-        if not (is_admin_or_hod or is_owner or is_dev_sample):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN, 
-                detail="Bạn không có quyền xóa tài liệu của giảng viên khác."
-            )
+        _assert_doc_write_permission(doc, user_info, action_label="xóa")
 
         safe_doc_id = str(doc.id or "").strip()
         doc_name = doc.name
@@ -4327,11 +4306,15 @@ async def share_document_via_email(
     if not doc:
         raise HTTPException(status_code=404, detail="Không tìm thấy tài liệu giáo trình.")
 
-    is_shared_doc = bool(getattr(doc, "is_shared", 0))
+    if not user_info or not (user_info.get("user_id") or user_info.get("id") or user_info.get("email")):
+        raise HTTPException(status_code=401, detail="Vui lòng đăng nhập để chia sẻ giáo trình qua email.")
+
+    is_shared_doc = bool(getattr(doc, "is_shared", 0)) or (
+        str(getattr(doc, "sharing_scope", "private") or "private").strip().lower() != "private"
+    )
     sender_email = ((user_info or {}).get("email") or "").strip()
-    sender_role = ((user_info or {}).get("role") or "").strip().lower()
-    if not is_shared_doc and doc.user_id and user_info and sender_id not in (doc.user_id, "lec-001") and sender_role != "admin":
-        raise HTTPException(status_code=403, detail="Bạn không có quyền gửi giáo trình riêng tư của giảng viên khác.")
+    if not is_shared_doc:
+        _assert_doc_read_permission(doc, user_info, require_auth_for_private_in_prod=True)
 
     if doc.status in ("quarantined", "appealing", "rejected_final"):
         raise HTTPException(

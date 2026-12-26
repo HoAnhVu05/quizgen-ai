@@ -365,17 +365,53 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
     return () => clearInterval(interval);
   }, [selectedTicket?.id]);
 
+  const withSupportToken = (rawUrl: string): string => {
+    try {
+      const tok =
+        sessionStorage.getItem('quizgen_token') ||
+        localStorage.getItem('quizgen_token') ||
+        '';
+      if (!tok || rawUrl.startsWith('data:')) return rawUrl;
+      const u = new URL(rawUrl, window.location.origin);
+      if (!u.searchParams.has('token')) u.searchParams.set('token', tok);
+      return u.toString();
+    } catch {
+      return rawUrl;
+    }
+  };
+
+  const handleUpdateTicketStatus = async (newStatus: 'CLOSED' | 'OPEN') => {
+    if (!selectedTicket) return;
+    try {
+      const res = await apiClient.fetch(`${API_BASE}/support/tickets/${selectedTicket.id}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          status: newStatus,
+          note: newStatus === 'CLOSED' ? 'Người dùng xác nhận đóng phiếu hỗ trợ.' : 'Người dùng mở lại phiếu hỗ trợ.',
+        }),
+      });
+      if (!res.ok) return;
+      const updated = await res.json();
+      setSelectedTicket((prev) => (prev ? { ...prev, status: updated.status || newStatus } : prev));
+      setTickets((prev) =>
+        prev.map((t) => (t.id === selectedTicket.id ? { ...t, status: updated.status || newStatus } : t))
+      );
+    } catch {
+      // Ignore transient failure; keep current ticket state
+    }
+  };
+
   const fetchTicketDetail = async (ticketId: string, silent = false) => {
     if (selectedTicketIdRef.current !== ticketId) return;
     if (isFetchingDetailRef.current) return;
     isFetchingDetailRef.current = true;
     try {
-      const headers: Record<string, string> = {
-        'x-user-id': currentUser?.id || 'usr-lec-001',
-        'x-user-email': currentUser?.email || 'nguyentann0804@gmail.com',
-        'x-user-role': (currentUser?.role || 'lecturer').toUpperCase(),
-        'x-user-tier': currentUser?.planTier || 'FREE'
-      };
+      const headers: Record<string, string> = {};
+      if (currentUser?.id) headers['x-user-id'] = currentUser.id;
+      if (currentUser?.email) headers['x-user-email'] = currentUser.email;
+      if (currentUser?.role) headers['x-user-role'] = currentUser.role.toUpperCase();
+      if (currentUser?.planTier) headers['x-user-tier'] = currentUser.planTier;
       const res = await apiClient.fetch(`${API_BASE}/support/tickets/${ticketId}`, { headers });
       if (res.ok) {
         if (selectedTicketIdRef.current !== ticketId) return; // Loại bỏ phản hồi trễ nếu người dùng đã đổi phiếu
@@ -465,12 +501,11 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
     isFetchingTicketsRef.current = true;
     if (!silent) setIsRefreshingTickets(true);
     try {
-      const headers: Record<string, string> = {
-        'x-user-id': currentUser?.id || 'usr-lec-001',
-        'x-user-email': currentUser?.email || 'nguyentann0804@gmail.com',
-        'x-user-role': (currentUser?.role || 'lecturer').toUpperCase(),
-        'x-user-tier': currentUser?.planTier || 'FREE'
-      };
+      const headers: Record<string, string> = {};
+      if (currentUser?.id) headers['x-user-id'] = currentUser.id;
+      if (currentUser?.email) headers['x-user-email'] = currentUser.email;
+      if (currentUser?.role) headers['x-user-role'] = currentUser.role.toUpperCase();
+      if (currentUser?.planTier) headers['x-user-tier'] = currentUser.planTier;
       const res = await apiClient.fetch(`${API_BASE}/support/tickets`, { headers });
       if (res.ok) {
         const data = await res.json();
@@ -520,8 +555,8 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
         description: formDescription,
         category: formCategory,
         priority: formPriority,
-        userId: currentUser?.id || 'usr-lec-001',
-        userEmail: currentUser?.email || 'lecturer@uth.edu.vn',
+        userId: currentUser?.id || '',
+        userEmail: currentUser?.email || '',
         userRole: (currentUser?.role || 'lecturer').toUpperCase(),
         userTier: currentUser?.planTier || 'FREE',
         errorContextJson: getAutoErrorContext(),
@@ -566,8 +601,8 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
         ticketId: selectedTicket.id,
         messageBody: msgBody,
         attachments: replyFiles,
-        userId: currentUser?.id || 'usr-lec-001',
-        userEmail: currentUser?.email || 'lecturer@uth.edu.vn',
+        userId: currentUser?.id || '',
+        userEmail: currentUser?.email || '',
         userRole: (currentUser?.role || 'lecturer').toUpperCase(),
         skipVisual: true,
         skipNavigate: true,
@@ -600,8 +635,8 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
         ratingStars: csatRating,
         feedbackText: csatComment.trim() || 'Hài lòng với tốc độ và giải pháp của kỹ thuật viên QuizGen AI.',
         resolvedEfficiently: true,
-        userId: currentUser?.id || 'usr-lec-001',
-        userEmail: currentUser?.email || 'nguyentann0804@gmail.com',
+        userId: currentUser?.id || '',
+        userEmail: currentUser?.email || '',
         userRole: (currentUser?.role || 'lecturer').toUpperCase(),
         skipVisual: true,
         skipNavigate: true,
@@ -891,7 +926,27 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                     <span>Quay lại danh sách phiếu</span>
                   </button>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {selectedTicket.status !== 'CLOSED' && selectedTicket.status !== 'CANCELLED' && (
+                      <button
+                        type="button"
+                        data-testid="support-ticket-close-btn"
+                        onClick={() => void handleUpdateTicketStatus('CLOSED')}
+                        className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-200 hover:border-rose-200 text-[11px] font-bold transition-colors cursor-pointer"
+                      >
+                        Đóng phiếu
+                      </button>
+                    )}
+                    {(selectedTicket.status === 'CLOSED' || selectedTicket.status === 'RESOLVED') && (
+                      <button
+                        type="button"
+                        data-testid="support-ticket-reopen-btn"
+                        onClick={() => void handleUpdateTicketStatus('OPEN')}
+                        className="px-2.5 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-[#008689] border border-teal-200 text-[11px] font-bold transition-colors cursor-pointer"
+                      >
+                        Mở lại phiếu
+                      </button>
+                    )}
                     <span className="flex items-center gap-1.5 text-[11px] text-emerald-700 font-mono bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
                       Live Chat Sync (3.5s)
@@ -955,8 +1010,8 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                         <div className="flex flex-wrap gap-2">
                           {selectedTicket.attachments.map((att) => {
                             const isImg = att.mime_type.startsWith('image/');
-                            const attSrc = resolveApiUrl(
-                              `/api/v1/support/attachments/${encodeURIComponent(att.file_name)}`
+                            const attSrc = withSupportToken(
+                              resolveApiUrl(`/api/v1/support/attachments/${encodeURIComponent(att.file_name)}`)
                             );
                             return isImg ? (
                               <div
@@ -997,7 +1052,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                   {/* Khung trò chuyện Zalo / Messenger 2 bên */}
                   <div className="space-y-4 max-h-[460px] overflow-y-auto p-4 bg-slate-50/70 rounded-2xl border border-slate-200/80">
                     {selectedTicket.messages?.map((msg) => {
-                      const isMe = msg.sender_role === 'USER' || msg.sender_id === (currentUser?.id || 'usr-lec-001');
+                      const isMe = msg.sender_role === 'USER' || (currentUser?.id && msg.sender_id === currentUser.id);
                       const text = msg.message_body || (msg as any).content || '';
 
                       return (
@@ -1050,8 +1105,8 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                               <div className="mt-2.5 pt-2 border-t border-white/20 flex flex-wrap gap-2">
                                 {msg.attachments.map((att) => {
                                   const isImg = att.mime_type.startsWith('image/');
-                                  const msgAttSrc = resolveApiUrl(
-                                    `/api/v1/support/attachments/${encodeURIComponent(att.file_name)}`
+                                  const msgAttSrc = withSupportToken(
+                                    resolveApiUrl(`/api/v1/support/attachments/${encodeURIComponent(att.file_name)}`)
                                   );
                                   return isImg ? (
                                     <div
@@ -1244,6 +1299,11 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                 )}
 
                 {/* Khung gửi phản hồi 2 chiều & Đính kèm */}
+                {selectedTicket.status === 'CLOSED' || selectedTicket.status === 'CANCELLED' ? (
+                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3 bg-slate-50 rounded-xl px-4 py-3 text-xs text-slate-600">
+                    <span>Phiếu hỗ trợ này đã đóng. Nhấn &ldquo;Mở lại phiếu&rdquo; nếu bạn cần trao đổi thêm.</span>
+                  </div>
+                ) : (
                 <div className="pt-2 border-t border-slate-100 flex items-center gap-2">
                   <input
                     data-testid="support-reply-file-input"
@@ -1293,6 +1353,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                     <span>{isSendingReply ? 'Đang gửi...' : 'Gửi'}</span>
                   </button>
                 </div>
+                )}
               </div>
             ) : (
               // Bảng danh sách ticket (XÓA DỮ LIỆU MẪU - EMPTY STATE HỌC THUẬT)

@@ -23,6 +23,10 @@ SERVICES_DIR = ROOT / "services"
 EXPLICIT_UI_ONLY_EXEMPTIONS = {
     "confirm-modal-btn": "Generic confirmation dialog button; AI routes through tool confirm flow.",
     "qgroup-composer-send-recording-btn": "Browser MediaRecorder microphone voice clip upload.",
+    "profile-security-current-password-input": "User password field; AI must never read or type raw passwords.",
+    "profile-security-new-password-input": "User password field; AI must never read or type raw passwords.",
+    "profile-security-confirm-password-input": "User password field; AI must never read or type raw passwords.",
+    "profile-security-change-password-btn": "Password mutation trigger; must be clicked directly by the user for security.",
 }
 
 # Verified mapping: aiCallable=false testId -> (kind, target, sub_op_or_method)

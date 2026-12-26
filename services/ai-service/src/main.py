@@ -1522,10 +1522,11 @@ def observatory_episodes_endpoint(
 def observatory_episodes_export_endpoint(
     status_filter: Optional[str] = Query(default="ACTIVE", alias="status"),
     domain: Optional[str] = Query(default=None),
+    search: Optional[str] = Query(default=None),
     _admin_id: str = Depends(require_admin_actor),
     db: Session = Depends(get_db),
 ):
-    body = export_observatory_episodes_jsonl(db, status=status_filter, domain=domain)
+    body = export_observatory_episodes_jsonl(db, status=status_filter, domain=domain, search=search)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     return Response(
         content=body,

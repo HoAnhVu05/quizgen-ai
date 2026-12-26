@@ -107,6 +107,17 @@ def run_profile_and_public_suite(
     ok_sec_tab = sstep(action_type="click", target_name="profile-tab-security-btn", suite="profile_security")
     sweeper.sweep(page, "*", "profile_modal_tab_security")
 
+    # Đợt C1: Kiểm chứng mục Đổi mật khẩu (aiCallable=false đi qua be_guard+fe_treerunner, toggle bình thường)
+    ok_pw = all([
+        sstep(action_type="type", target_name="profile-security-current-password-input", text="WrongOldPass1!", suite="profile_security_pw"),
+        sstep(action_type="click", target_name="profile-security-current-password-toggle-btn", suite="profile_security_pw"),
+        sstep(action_type="type", target_name="profile-security-new-password-input", text="StrongNewPass123!", suite="profile_security_pw"),
+        sstep(action_type="click", target_name="profile-security-new-password-toggle-btn", suite="profile_security_pw"),
+        sstep(action_type="type", target_name="profile-security-confirm-password-input", text="StrongNewPass123!", suite="profile_security_pw"),
+        sstep(action_type="click", target_name="profile-security-confirm-password-toggle-btn", suite="profile_security_pw"),
+        sstep(action_type="click", target_name="profile-security-change-password-btn", suite="profile_security_pw", wait_ms=600),
+    ])
+
     # ── profile.revoke_confirm_modal (cancel first) ───────────────────────────
     def _wait_vis(p: Any, tid: str, label: str, ms: int = 4000):
         try:
@@ -134,8 +145,8 @@ def run_profile_and_public_suite(
         sstep(action_type="click", target_name="sidebar-profile-btn", suite="profile_reopen_close")
     ok_close = sstep(action_type="click", target_name="profile-modal-close-btn", suite="profile_close",
                      post_check=lambda p: (not is_visible_tid(p, "profile-modal"), "profile_x_closed"))
-    _rec(results, "s9_profile_modal", bool(ok_open and ok_av and ok_f and ok_ac and ok_sec_tab and ok_rev_open and ok_rev_cancel and ok_save and ok_cancel and ok_close),
-         f"open={ok_open},av={ok_av},fields={ok_f},acad={ok_ac},rev={ok_rev_open}/{ok_rev_cancel},save={ok_save},cancel={ok_cancel},close={ok_close}", t0)
+    _rec(results, "s9_profile_modal", bool(ok_open and ok_av and ok_f and ok_ac and ok_sec_tab and ok_pw and ok_rev_open and ok_rev_cancel and ok_save and ok_cancel and ok_close),
+         f"open={ok_open},av={ok_av},fields={ok_f},acad={ok_ac},pw={ok_pw},rev={ok_rev_open}/{ok_rev_cancel},save={ok_save},cancel={ok_cancel},close={ok_close}", t0)
 
     # ── public_profile.modal (9) — synthetic peer ONLY ────────────────────────
     t1 = time.perf_counter()
@@ -287,8 +298,33 @@ def run_billing_pricing_payment_suite(
     ])
     ok_chk = sstep(action_type="click", target_name="payment-check-status-btn", suite="payment_check_status", wait_ms=700)
 
-    # Simulate HTTP 200 COMPLETED status poll purely for UI celebration screen test (never HTTP 500)
+    # Đợt C1: Kiểm chứng trạng thái EXPIRED -> dừng polling & nút Tạo mã QR mới
     status_pat = "**/payment/orders/*/status"
+    ok_recreate = False
+    page.route(status_pat, lambda route: route.fulfill(
+        status=200, content_type="application/json",
+        body=json.dumps({"status": "EXPIRED"}),
+    ))
+    try:
+        if is_visible_tid(page, "payment-qr-modal"):
+            page.wait_for_selector('[data-testid="payment-qr-recreate-btn"]', timeout=8000)
+            page.unroute(status_pat)
+            ok_recreate = sstep(
+                action_type="click",
+                target_name="payment-qr-recreate-btn",
+                suite="payment_qr_recreate",
+                wait_ms=900,
+                post_check=lambda p: (not is_visible_tid(p, "payment-qr-recreate-btn"), "qr_recreated_active"),
+            )
+    except Exception:
+        ok_recreate = False
+    finally:
+        try:
+            page.unroute(status_pat)
+        except Exception:
+            pass
+
+    # Simulate HTTP 200 COMPLETED status poll purely for UI celebration screen test (never HTTP 500)
     page.route(status_pat, lambda route: route.fulfill(
         status=200, content_type="application/json",
         body=json.dumps({"status": "COMPLETED"}),
@@ -304,8 +340,8 @@ def run_billing_pricing_payment_suite(
         ok_succ = False
     finally:
         page.unroute(status_pat)
-    _rec(results, "s9_payment_qr_modal", bool(ok_mo and ok_cp and ok_chk and ok_succ),
-         f"openMo={ok_mo},copy={ok_cp},chk={ok_chk},succ={ok_succ}", t2)
+    _rec(results, "s9_payment_qr_modal", bool(ok_mo and ok_cp and ok_chk and ok_recreate and ok_succ),
+         f"openMo={ok_mo},copy={ok_cp},chk={ok_chk},recreate={ok_recreate},succ={ok_succ}", t2)
 
     # Maintenance mode on pricing.modal + close btn
     _set_sys_flags(page, payments_enabled=False)
