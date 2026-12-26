@@ -70,7 +70,7 @@ async def chat_copilot_endpoint(
     history = req.get("history") or []
     raw_ctx = req.get("context")
     context = _sanitize_untrusted_context(raw_ctx)
-    is_sim_llm = _is_sim_llm_request(request)
+    is_sim_llm = _main()._is_sim_llm_request(request)
     if is_sim_llm:
         context["_sim_llm"] = True
         if isinstance(raw_ctx, dict) and isinstance(raw_ctx.get("_simPlan"), dict):
@@ -80,15 +80,15 @@ async def chat_copilot_endpoint(
 
     effective_user_id = _resolve_chat_user_id(user_id, x_user_email, context, x_user_id)
     if not is_sim_llm:
-        _attach_quota_summary(context, enforce_token_quota(effective_user_id, x_user_email or context.get("userEmail")))
+        _attach_quota_summary(context, _main().enforce_token_quota(effective_user_id, x_user_email or context.get("userEmail")))
     context["userId"] = effective_user_id
     auth_hdr = (request.headers.get("authorization") or "").strip()
     if auth_hdr:
         context["authorization"] = auth_hdr
-    _populate_verified_identity(effective_user_id, context)
-    history = load_authoritative_recent_history(db, effective_user_id, history, limit=12)
+    _main()._populate_verified_identity(effective_user_id, context)
+    history = _main().load_authoritative_recent_history(db, effective_user_id, history, limit=12)
 
-    academic_memory = _get_user_memory_dict(db, effective_user_id)
+    academic_memory = _main()._get_user_memory_dict(db, effective_user_id)
     persisted_att: Optional[List[Dict[str, Any]]] = None
     if attachments:
         persisted_att = await asyncio.to_thread(persist_chat_attachments, attachments)
@@ -115,10 +115,10 @@ async def chat_copilot_endpoint(
     usage = result.get("usage") or {}
 
     assigned_trace_id = f"tr-{uuid4().hex[:14]}"
-    _save_chat_turn(db, effective_user_id, message, persisted_att or attachments, reply_text, actions, suggestions, rag_sources, context, trace_id=assigned_trace_id)
-    _learn_from_interaction(db, effective_user_id, message, context, actions)
-    _spawn_background_task(update_rolling_conversation_summary(effective_user_id, _main().generator, skip_llm=is_sim_llm))
-    trace_id = record_observatory_turn(
+    _main()._save_chat_turn(db, effective_user_id, message, persisted_att or attachments, reply_text, actions, suggestions, rag_sources, context, trace_id=assigned_trace_id)
+    _main()._learn_from_interaction(db, effective_user_id, message, context, actions)
+    _main()._spawn_background_task(_main().update_rolling_conversation_summary(effective_user_id, _main().generator, skip_llm=is_sim_llm))
+    trace_id = _main().record_observatory_turn(
         db,
         user_id=effective_user_id,
         user_email=str(x_user_email or context.get("userEmail") or ""),
@@ -128,7 +128,7 @@ async def chat_copilot_endpoint(
         trace_id=assigned_trace_id,
     )
     if not is_sim_llm:
-        record_ai_token_usage(
+        _main().record_ai_token_usage(
             db=db,
             user_id=effective_user_id,
             operation="copilot_chat",
@@ -172,7 +172,7 @@ async def chat_copilot_stream_endpoint(
     history = req.get("history") or []
     raw_ctx = req.get("context")
     context = _sanitize_untrusted_context(raw_ctx)
-    is_sim_llm = _is_sim_llm_request(request)
+    is_sim_llm = _main()._is_sim_llm_request(request)
     if is_sim_llm:
         context["_sim_llm"] = True
         if isinstance(raw_ctx, dict) and isinstance(raw_ctx.get("_simPlan"), dict):
@@ -183,16 +183,16 @@ async def chat_copilot_stream_endpoint(
     def _prepare_stream_state_sync():
         eff_uid = _resolve_chat_user_id(user_id, x_user_email, context, x_user_id)
         if not is_sim_llm:
-            _attach_quota_summary(context, enforce_token_quota(eff_uid, x_user_email or context.get("userEmail")))
+            _attach_quota_summary(context, _main().enforce_token_quota(eff_uid, x_user_email or context.get("userEmail")))
         context["userId"] = eff_uid
         auth_hdr = (request.headers.get("authorization") or "").strip()
         if auth_hdr:
             context["authorization"] = auth_hdr
-        _populate_verified_identity(eff_uid, context)
+        _main()._populate_verified_identity(eff_uid, context)
         read_db = SessionLocal()
         try:
-            loaded_hist = load_authoritative_recent_history(read_db, eff_uid, history, limit=12)
-            acad_mem = _get_user_memory_dict(read_db, eff_uid)
+            loaded_hist = _main().load_authoritative_recent_history(read_db, eff_uid, history, limit=12)
+            acad_mem = _main()._get_user_memory_dict(read_db, eff_uid)
         finally:
             read_db.close()
         return eff_uid, loaded_hist, acad_mem
@@ -255,7 +255,7 @@ async def chat_copilot_stream_endpoint(
                     def _persist_stream_turn_sync():
                         save_db = SessionLocal()
                         try:
-                            _save_chat_turn(
+                            _main()._save_chat_turn(
                                 save_db,
                                 effective_user_id,
                                 message,
@@ -267,14 +267,14 @@ async def chat_copilot_stream_endpoint(
                                 context,
                                 trace_id=assigned_trace_id,
                             )
-                            _learn_from_interaction(
+                            _main()._learn_from_interaction(
                                 save_db,
                                 effective_user_id,
                                 message,
                                 context,
                                 actions_list,
                             )
-                            record_observatory_turn(
+                            _main().record_observatory_turn(
                                 save_db,
                                 user_id=effective_user_id,
                                 user_email=str(x_user_email or context.get("userEmail") or ""),
@@ -284,7 +284,7 @@ async def chat_copilot_stream_endpoint(
                                 trace_id=assigned_trace_id,
                             )
                             if not is_sim_llm:
-                                record_ai_token_usage(
+                                _main().record_ai_token_usage(
                                     db=save_db,
                                     user_id=effective_user_id,
                                     operation="copilot_stream",
@@ -300,8 +300,8 @@ async def chat_copilot_stream_endpoint(
                     context.pop("authorization", None)
                     context.pop("_authHeader", None)
                     await asyncio.to_thread(_persist_stream_turn_sync)
-                    _spawn_background_task(
-                        update_rolling_conversation_summary(effective_user_id, _main().generator, skip_llm=is_sim_llm)
+                    _main()._spawn_background_task(
+                        _main().update_rolling_conversation_summary(effective_user_id, _main().generator, skip_llm=is_sim_llm)
                     )
 
     return StreamingResponse(

@@ -54,13 +54,18 @@ from .chat_helpers import (
     _save_chat_turn,
     load_recent_chat_attachments,
 )
-from .copilot_memory import ensure_ai_memory_schema
+from .copilot_memory import (
+    ensure_ai_memory_schema,
+    load_authoritative_recent_history,
+    update_rolling_conversation_summary,
+)
 from .database import Base, SessionLocal, engine, get_db
 from .generator import QuestionGenerator
 from .models import AIGenerationJobDB, BloomPresetDB
-from .quanta_observatory import backfill_traces_from_history, ensure_observatory_schema
+from .quanta_observatory import backfill_traces_from_history, ensure_observatory_schema, record_observatory_turn
 from .quanta_observatory_episodes import sync_jsonl_episodes_to_db
 from .quanta_v3.episodic_memory import backfill_verified_episodes_from_traces
+from .token_quota import enforce_token_quota, record_ai_token_usage
 
 logger = logging.getLogger("ai-service")
 
