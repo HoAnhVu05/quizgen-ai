@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
       - run: npm ci
       - run: npm run check:ui-map
@@ -29,7 +29,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install -q sqlalchemy
+      - run: pip install -q sqlalchemy fastapi httpx python-multipart pydantic-settings email-validator PyJWT bcrypt python-dotenv redis defusedxml Pillow python-docx reportlab
       - run: python -m compileall -q api-gateway/src shared services scripts/migrate_sqlite_to_postgres.py
       - run: python -m unittest discover -s tests/backend -v
       - run: bash -n deploy/azure/deploy_vm.sh
@@ -58,7 +58,7 @@ jobs:
       - uses: actions/setup-node@v4
         if: steps.check-cf-secrets.outputs.configured == 'true'
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
       - run: npm ci
         if: steps.check-cf-secrets.outputs.configured == 'true'
