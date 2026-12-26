@@ -22,6 +22,8 @@ export interface SelectedTextbookPayload {
   totalPages?: number;
   authorName?: string;
   fileUrl?: string;
+  versionNumber?: number;
+  lineageId?: string;
 }
 
 export interface TextbookPickerModalProps {
@@ -45,6 +47,10 @@ interface AcademicTextbookItem {
   uploadedAt?: string;
   fileUrl?: string;
   scope: 'shared' | 'my';
+  lineageId?: string;
+  versionNumber?: number;
+  versionCount?: number;
+  isActiveVersion?: boolean;
 }
 
 const DEFAULT_FALLBACK_TEXTBOOKS: AcademicTextbookItem[] = [
@@ -150,6 +156,10 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
                   uploadedAt: item.uploadedAt || 'Mới cập nhật',
                   fileUrl: item.fileUrl || `${API_BASE}/documents/documents/${item.id}/download?inline=true`,
                   scope: 'shared',
+                  lineageId: item.lineageId || item.lineage_id || String(item.id),
+                  versionNumber: Number(item.versionNumber ?? item.version_number ?? 1),
+                  versionCount: Number(item.versionCount ?? item.version_count ?? 1),
+                  isActiveVersion: item.isActiveVersion ?? item.is_active_version ?? true,
                 });
               }
             });
@@ -182,6 +192,10 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
                   uploadedAt: item.uploadedAt || 'Mới cập nhật',
                   fileUrl: item.fileUrl || `${API_BASE}/documents/documents/${item.id}/download?inline=true`,
                   scope: 'my',
+                  lineageId: item.lineageId || item.lineage_id || String(item.id),
+                  versionNumber: Number(item.versionNumber ?? item.version_number ?? 1),
+                  versionCount: Number(item.versionCount ?? item.version_count ?? 1),
+                  isActiveVersion: item.isActiveVersion ?? item.is_active_version ?? true,
                 });
               }
             });
@@ -223,10 +237,15 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
         finalItems = [...DEFAULT_FALLBACK_TEXTBOOKS];
       }
 
-      // Deduplicate theo ID và Name
+      // Deduplicate theo ID và Lineage (KHÔNG xóa nhầm các giáo trình khác đời sách nhưng trùng tên file)
       const deduped = finalItems.filter(
         (tb, idx, self) =>
-          idx === self.findIndex((o) => o.id === tb.id || o.name.toLowerCase() === tb.name.toLowerCase())
+          idx ===
+          self.findIndex(
+            (o) =>
+              o.id === tb.id ||
+              (Boolean(o.lineageId) && Boolean(tb.lineageId) && o.lineageId === tb.lineageId)
+          )
       );
 
       setTextbooks(deduped);
@@ -504,6 +523,9 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="font-bold text-xs sm:text-sm text-slate-900 group-hover:text-[#008689] transition-colors truncate">
                           {tb.name}
+                        </span>
+                        <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-slate-100 text-slate-700 border border-slate-200 font-mono">
+                          v{tb.versionNumber || 1}
                         </span>
                         {tb.isApproved && (
                           <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">

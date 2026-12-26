@@ -519,6 +519,7 @@ _DOC_LONG_ROUTES = (
     "/reprocess-corrupted",
     "/retry-scan",
     "/confirm-ocr",
+    "/resolve-similar",
 )
 
 

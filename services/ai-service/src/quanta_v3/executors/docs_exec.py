@@ -165,24 +165,24 @@ async def exec_doc_list(args: Dict[str, Any], ctx: Dict[str, Any], _user_message
     if _is_docs_http_get_patched():
         if include_shared:
             remote_my_raw, remote_shared_raw = await asyncio.gather(
-                http_get_json(my_url, headers=headers, params={"scope": "my", "limit": 150}, timeout=2.5),
-                http_get_json(my_url, headers=headers, params={"scope": "shared", "limit": 250}, timeout=2.5),
+                http_get_json(my_url, headers=headers, params={"scope": "my", "limit": 150, "group_by_lineage": "true"}, timeout=2.5),
+                http_get_json(my_url, headers=headers, params={"scope": "shared", "limit": 250, "group_by_lineage": "true"}, timeout=2.5),
             )
         else:
-            remote_my_raw = await http_get_json(my_url, headers=headers, params={"scope": "my", "limit": 150}, timeout=2.5)
+            remote_my_raw = await http_get_json(my_url, headers=headers, params={"scope": "my", "limit": 150, "group_by_lineage": "true"}, timeout=2.5)
             remote_shared_raw = None
     else:
         if include_shared:
             r_my, r_sh = await asyncio.gather(
-                http_json_with_status("GET", my_url, headers=headers, params={"scope": "my", "limit": 150}, timeout=2.5),
-                http_json_with_status("GET", my_url, headers=headers, params={"scope": "shared", "limit": 250}, timeout=2.5),
+                http_json_with_status("GET", my_url, headers=headers, params={"scope": "my", "limit": 150, "group_by_lineage": "true"}, timeout=2.5),
+                http_json_with_status("GET", my_url, headers=headers, params={"scope": "shared", "limit": 250, "group_by_lineage": "true"}, timeout=2.5),
             )
             remote_my_raw = r_my.get("data") if r_my.get("ok") else None
             remote_shared_raw = r_sh.get("data") if r_sh.get("ok") else None
             if not r_my.get("ok") and not r_sh.get("ok"):
                 docs_http_err = str(r_my.get("error") or r_sh.get("error") or "SERVICE_UNAVAILABLE")
         else:
-            r_my = await http_json_with_status("GET", my_url, headers=headers, params={"scope": "my", "limit": 150}, timeout=2.5)
+            r_my = await http_json_with_status("GET", my_url, headers=headers, params={"scope": "my", "limit": 150, "group_by_lineage": "true"}, timeout=2.5)
             remote_my_raw = r_my.get("data") if r_my.get("ok") else None
             remote_shared_raw = None
             if not r_my.get("ok"):
@@ -230,6 +230,7 @@ async def exec_doc_list(args: Dict[str, Any], ctx: Dict[str, Any], _user_message
             total_shared += 1
 
         name = str(r.get("name") or "")
+        ver_num = int(r.get("versionNumber") or r.get("version_number") or 1)
         doc_entry = {
             "id": str(r.get("id") or ""),
             "name": name,
@@ -238,6 +239,11 @@ async def exec_doc_list(args: Dict[str, Any], ctx: Dict[str, Any], _user_message
             "status": str(r.get("status") or ""),
             "isShared": is_shared,
             "authorName": r.get("author_name") or r.get("authorName"),
+            "lineageId": str(r.get("lineageId") or r.get("lineage_id") or r.get("id") or ""),
+            "versionNumber": ver_num,
+            "versionCount": int(r.get("versionCount") or r.get("version_count") or 1),
+            "isActiveVersion": bool(r.get("isActiveVersion") if "isActiveVersion" in r else r.get("is_active_version", True)),
+            "pendingVersion": r.get("pendingVersion") or r.get("pending_version"),
         }
         if doc_entry["id"]:
             accessible_by_id[doc_entry["id"]] = doc_entry
@@ -959,12 +965,13 @@ async def exec_doc_manage(args: Dict[str, Any], ctx: Dict[str, Any], user_messag
         "cancel": "cancel_ocr",
         "set_default": "set_default_version",
         "approve": "approve_hod",
+        "resolve_duplicate": "resolve_similar",
     }
     action = act_alias.get(raw_act, raw_act)
     valid_actions = (
         "preview", "update", "share", "share_email", "delete",
         "confirm_ocr", "cancel_ocr", "retry", "reprocess",
-        "analyze_metadata", "set_default_version", "report", "appeal", "approve_hod",
+        "analyze_metadata", "set_default_version", "resolve_similar", "report", "appeal", "approve_hod",
     )
     if action not in valid_actions:
         return norm_result(False, error=f"UNSUPPORTED_DOC_ACTION:{raw_act}")
@@ -987,9 +994,9 @@ async def exec_doc_manage(args: Dict[str, Any], ctx: Dict[str, Any], user_messag
         if isinstance(res_single, dict) and res_single.get("id"):
             doc_meta = res_single
     if doc_meta is None:
-        my_raw = await http_get_json(f"{document_service_url()}/documents", headers=headers, params={"scope": "my", "limit": 150}, timeout=2.5)
+        my_raw = await http_get_json(f"{document_service_url()}/documents", headers=headers, params={"scope": "my", "limit": 150, "group_by_lineage": "false"}, timeout=2.5)
         shared_raw = (
-            await http_get_json(f"{document_service_url()}/documents", headers=headers, params={"scope": "shared", "limit": 200}, timeout=2.5)
+            await http_get_json(f"{document_service_url()}/documents", headers=headers, params={"scope": "shared", "limit": 200, "group_by_lineage": "false"}, timeout=2.5)
             if action in ("preview", "share_email", "report", "approve_hod")
             else None
         )
@@ -1022,7 +1029,14 @@ async def exec_doc_manage(args: Dict[str, Any], ctx: Dict[str, Any], user_messag
                         False,
                         error="AMBIGUOUS_DOCUMENT",
                         extra={
-                            "candidates": [{"id": s[2].get("id"), "name": s[2].get("name")} for s in scored[:6]],
+                            "candidates": [
+                            {
+                                "id": s[2].get("id"),
+                                "name": s[2].get("name"),
+                                "versionNumber": int(s[2].get("versionNumber") or s[2].get("version_number") or 1),
+                            }
+                            for s in scored[:6]
+                        ],
                             "hint": f"Tìm thấy {len(scored)} giáo trình khớp '{doc_name}'. Thầy/Cô vui lòng nêu rõ tên đầy đủ của giáo trình cần thao tác ạ.",
                         },
                     )
@@ -1117,12 +1131,53 @@ async def exec_doc_manage(args: Dict[str, Any], ctx: Dict[str, Any], user_messag
         return norm_result(False, item_id=doc_id, error="DOCUMENT_PERMISSION_DENIED")
 
     if action == "delete":
-        res_del = await http_json_with_status("DELETE", f"{document_service_url()}/documents/{quote(doc_id, safe='')}", headers=headers, timeout=6.0)
+        del_scope = str(args.get("deleteScope") or args.get("delete_scope") or args.get("scope") or "version").strip().lower()
+        if del_scope not in ("version", "lineage"):
+            del_scope = "version"
+        res_del = await http_json_with_status(
+            "DELETE",
+            f"{document_service_url()}/documents/{quote(doc_id, safe='')}",
+            headers=headers,
+            params={"scope": del_scope},
+            timeout=6.0,
+        )
         if not res_del.get("ok"):
             return norm_result(False, item_id=doc_id, error=str(res_del.get("error") or "DOCUMENT_DELETE_FAILED"))
-        cmd_params = {"action": "delete", "documentId": doc_id, "documentName": doc_name, "alreadyExecutedByBackend": True}
-        delta = {"action": "delete", "id": doc_id, "documentId": doc_id, "documentName": doc_name, "deleted": True}
+        cmd_params = {"action": "delete", "documentId": doc_id, "documentName": doc_name, "deleteScope": del_scope, "alreadyExecutedByBackend": True}
+        delta = {"action": "delete", "id": doc_id, "documentId": doc_id, "documentName": doc_name, "deleteScope": del_scope, "deleted": True}
         return _doc_v3_result("delete", doc_id, doc_name, f"Xóa giáo trình {doc_name}", cmd_params, delta, action_type="delete_document")
+
+    if action == "resolve_similar":
+        res_act_val = str(args.get("resolveAction") or args.get("resolve_action") or args.get("mode") or "").strip().lower()
+        if res_act_val not in ("attach_lineage", "keep_independent", "discard_use_existing"):
+            return norm_result(
+                False,
+                item_id=doc_id,
+                error="INVALID_RESOLVE_ACTION",
+                extra={"hint": "Vui lòng chọn cách xử lý trùng lặp: ghép vào Đời sách, lưu độc lập hoặc hủy dùng bản đã có."},
+            )
+        res_body: Dict[str, Any] = {"action": res_act_val}
+        v_note = str(args.get("versionNote") or args.get("version_note") or args.get("message") or "").strip()
+        if v_note:
+            res_body["version_note"] = v_note[:300]
+        res_sim = await http_json_with_status(
+            "POST",
+            f"{document_service_url()}/documents/{quote(doc_id, safe='')}/resolve-similar",
+            headers=headers,
+            json_body=res_body,
+            timeout=10.0,
+        )
+        if not res_sim.get("ok"):
+            return norm_result(False, item_id=doc_id, error=str(res_sim.get("error") or "DOCUMENT_RESOLVE_SIMILAR_FAILED"))
+        rdata = res_sim.get("data") if isinstance(res_sim.get("data"), dict) else {}
+        cmd_params = {
+            "action": "resolve_similar",
+            "documentId": doc_id,
+            "documentName": doc_name,
+            "resolveAction": res_act_val,
+            "alreadyExecutedByBackend": True,
+        }
+        return _doc_v3_result("resolve_similar", doc_id, doc_name, f"Xác nhận xử lý trùng lặp cho {doc_name}", cmd_params, {**cmd_params, **rdata}, extra=rdata)
 
     if action in ("confirm_ocr", "cancel_ocr", "retry", "reprocess", "analyze_metadata", "set_default_version", "appeal"):
         base_doc_url = f"{document_service_url()}/documents"

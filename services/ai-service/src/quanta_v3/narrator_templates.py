@@ -54,7 +54,18 @@ def _format_doc_manage_reply(params: Dict[str, Any], delta: Dict[str, Any]) -> s
         "update": f"Dạ em đã cập nhật thông tin giáo trình **{dname}** thành công ạ.",
         "share": f"Dạ em đã cập nhật quyền chia sẻ cho giáo trình **{dname}** ạ.",
         "share_email": f"Dạ em đã gửi chia sẻ giáo trình **{dname}** qua email theo yêu cầu ạ.",
-        "delete": f"Dạ em đã xóa giáo trình **{dname}** khỏi thư viện ạ.",
+        "delete": (
+            f"Dạ em đã xóa toàn bộ Đời sách **{dname}** khỏi thư viện ạ."
+            if str(params.get("deleteScope") or delta.get("deleteScope") or "").lower() == "lineage"
+            else f"Dạ em đã xóa giáo trình **{dname}** khỏi thư viện ạ."
+        ),
+        "resolve_similar": (
+            f"Dạ em đã ghép tệp mới vào Đời sách của **{dname}** và đang tiếp tục xử lý ạ."
+            if str(params.get("resolveAction") or delta.get("resolveAction") or "").lower() == "attach_lineage"
+            else f"Dạ em đã hủy tệp trùng lặp và chuyển sang giáo trình **{dname}** đã có ạ."
+            if str(params.get("resolveAction") or delta.get("resolveAction") or "").lower() == "discard_use_existing"
+            else f"Dạ em đã lưu **{dname}** thành giáo trình độc lập mới và đang tiếp tục xử lý ạ."
+        ),
         "confirm_ocr": f"Dạ em đã xác nhận tiếp tục nhận dạng chữ (OCR) cho giáo trình **{dname}** ạ.",
         "cancel_ocr": f"Dạ em đã hủy tác vụ nhận dạng chữ (OCR) của giáo trình **{dname}** ạ.",
         "retry": f"Dạ em đã kích hoạt xử lý lại giáo trình **{dname}** ạ.",

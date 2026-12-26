@@ -61,6 +61,16 @@ const normalizeTextbook = (item: any): TextbookFile => ({
   approvedAt: item.approvedAt || undefined,
   usageCount: typeof item.usageCount === 'number' ? item.usageCount : undefined,
   ocrMeta: item.ocrMeta || item.ocr_meta || undefined,
+  similarMeta: item.similarMeta || item.similar_meta || null,
+  versionCount:
+    typeof (item.versionCount ?? item.version_count) === 'number'
+      ? Number(item.versionCount ?? item.version_count)
+      : 1,
+  latestVersionNumber:
+    typeof (item.latestVersionNumber ?? item.latest_version_number) === 'number'
+      ? Number(item.latestVersionNumber ?? item.latest_version_number)
+      : Number(item.versionNumber ?? item.version_number ?? 1),
+  pendingVersion: item.pendingVersion || item.pending_version || null,
   lineageId: item.lineageId || item.lineage_id || undefined,
   versionNumber:
     typeof (item.versionNumber ?? item.version_number) === 'number'
@@ -159,7 +169,16 @@ export function useTextbookDocuments({
     message: string;
     existingDocument: TextbookFile;
     newFileName?: string;
+    pendingDocumentId?: string;
+    similarMeta?: TextbookFile['similarMeta'];
   } | null>(null);
+  const [isResolvingSimilar, setIsResolvingSimilar] = useState(false);
+  const [deleteModalState, setDeleteModalState] = useState<{
+    book: TextbookFile;
+    fixedVersionOnly?: boolean;
+  } | null>(null);
+  const [isDeletingBook, setIsDeletingBook] = useState(false);
+  const seenSimilarConfirmIdsRef = useRef<Set<string>>(new Set());
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const onSwitchTabRef = useRef(onSwitchTab);
@@ -345,7 +364,38 @@ export function useTextbookDocuments({
     b.status === 'extracting' ||
     b.status === 'embedding' ||
     b.workerStatus === 'queued' ||
-    b.workerStatus === 'processing';
+    b.workerStatus === 'processing' ||
+    Boolean(
+      b.pendingVersion &&
+        ['screening', 'uploading', 'extracting', 'embedding'].includes(b.pendingVersion.status)
+    );
+
+  const openSimilarConfirmModal = useCallback(
+    (pendingDocId: string, pendingName: string, simMeta: NonNullable<TextbookFile['similarMeta']>, fallbackBook: TextbookFile) => {
+      const matched =
+        textbooksRef.current.find((x) => x.id === simMeta.matchedDocId) ||
+        libraryTextbooksRef.current.find((x) => x.id === simMeta.matchedDocId) ||
+        {
+          ...fallbackBook,
+          id: simMeta.matchedDocId,
+          name: simMeta.matchedDocName,
+          totalPages: simMeta.matchedPageCount,
+          versionNumber: simMeta.matchedVersionNumber,
+          lineageId: simMeta.matchedLineageId,
+          status: 'ready' as const,
+        };
+      setDuplicateModalData({
+        isOpen: true,
+        type: 'similar_content',
+        message: `Hệ thống phát hiện nội dung tương đồng khoảng ${simMeta.similarityPct.toFixed(1)}% với giáo trình "${simMeta.matchedDocName}" (v${simMeta.matchedVersionNumber}). Thầy/Cô muốn ghép làm phiên bản mới v${simMeta.nextVersionNumber}, lưu thành sách độc lập, hay hủy dùng bản cũ?`,
+        existingDocument: matched,
+        newFileName: pendingName,
+        pendingDocumentId: pendingDocId,
+        similarMeta: simMeta,
+      });
+    },
+    []
+  );
 
   const hasPendingDocs = textbooks.some(isDocActiveOrQueued) || libraryTextbooks.some(isDocActiveOrQueued);
 
@@ -357,7 +407,23 @@ export function useTextbookDocuments({
       seenOcrConfirmIdsRef.current.add(waitingBook.id);
       setOcrConfirmBook(waitingBook);
     }
-  }, [textbooks]);
+    for (const b of textbooks) {
+      if (b.status === 'awaiting_lineage_confirm' && b.similarMeta && !seenSimilarConfirmIdsRef.current.has(b.id)) {
+        seenSimilarConfirmIdsRef.current.add(b.id);
+        openSimilarConfirmModal(b.id, b.name, b.similarMeta, b);
+        break;
+      }
+      if (
+        b.pendingVersion?.status === 'awaiting_lineage_confirm' &&
+        b.pendingVersion.similarMeta &&
+        !seenSimilarConfirmIdsRef.current.has(b.pendingVersion.id)
+      ) {
+        seenSimilarConfirmIdsRef.current.add(b.pendingVersion.id);
+        openSimilarConfirmModal(b.pendingVersion.id, b.pendingVersion.name, b.pendingVersion.similarMeta, b);
+        break;
+      }
+    }
+  }, [textbooks, openSimilarConfirmModal]);
 
   useEffect(() => {
     if (!hasPendingDocs) {
@@ -455,6 +521,14 @@ export function useTextbookDocuments({
               if (nextStatus === 'awaiting_ocr_confirm' && !seenOcrConfirmIdsRef.current.has(book.id)) {
                 seenOcrConfirmIdsRef.current.add(book.id);
                 setOcrConfirmBook(patchedBook);
+              }
+              if (
+                nextStatus === 'awaiting_lineage_confirm' &&
+                (progData.similarMeta || patchedBook.similarMeta) &&
+                !seenSimilarConfirmIdsRef.current.has(book.id)
+              ) {
+                seenSimilarConfirmIdsRef.current.add(book.id);
+                openSimilarConfirmModal(book.id, patchedBook.name, progData.similarMeta || patchedBook.similarMeta, patchedBook);
               }
               if (
                 nextStatus === 'ready' &&
@@ -595,6 +669,7 @@ export function useTextbookDocuments({
         });
 
         activeXhrRef.current = null;
+        let isDupUpload = false;
         try {
           const doc = resData?.document || resData;
           if (doc?.id && doc?.status === 'ready') {
@@ -602,6 +677,7 @@ export function useTextbookDocuments({
             localStorage.setItem('quizgen_selected_book_name', doc.name || file.name);
           }
           if (resData?.isDuplicate && doc?.id) {
+            isDupUpload = true;
             setDuplicateModalData({
               isOpen: true,
               type: resData.duplicateType || 'exact',
@@ -611,13 +687,17 @@ export function useTextbookDocuments({
             });
           }
         } catch {}
-        setUploadProgressState({ fileName: file.name, fileSize: `${totalMB} MB`, progress: 100, stage: 'Máy chủ đã tiếp nhận xong (100%)!' });
-        pendingPollCountRef.current = 0;
-        successCount++;
+        if (!isDupUpload) {
+          setUploadProgressState({ fileName: file.name, fileSize: `${totalMB} MB`, progress: 100, stage: 'Máy chủ đã tiếp nhận xong (100%)!' });
+          pendingPollCountRef.current = 0;
+          successCount++;
+        }
         await fetchDocuments(true);
       }
 
-      onShowToast('success', 'Nạp Giáo Trình Thành Công', `Đã tải lên thành công ${successCount}/${totalFiles} giáo trình.`);
+      if (successCount > 0) {
+        onShowToast('success', 'Nạp Giáo Trình Thành Công', `Đã tải lên thành công ${successCount}/${totalFiles} giáo trình.`);
+      }
     } catch (err: any) {
       if (err?.message === 'UPLOAD_ABORTED_BY_USER' || uploadAbortedRef.current) {
         onShowToast('info', 'Đã hủy tải tệp lên', 'Tiến trình truyền tệp đã được ngắt theo yêu cầu của bạn.');
@@ -705,27 +785,14 @@ export function useTextbookDocuments({
     onNavigate('generate');
   };
 
-  const handleDelete = async (id: string, name: string) => {
-    setTextbooks((prev) => prev.filter((b) => b.id !== id));
-    setLibraryTextbooks((prev) => prev.filter((b) => b.id !== id));
-    setInspectingBook((prev) => (prev?.id === id ? null : prev));
-    setOcrConfirmBook((prev) => (prev?.id === id ? null : prev));
-    setLineageModalBook((prev) => (prev?.id === id ? null : prev));
-    seenOcrConfirmIdsRef.current.delete(id);
-    seenParseWarnIdsRef.current.delete(id);
-    try {
-      const savedLocal: TextbookFile[] = JSON.parse(localStorage.getItem(userStorageKey) || '[]').filter((d: any) => d && d.id !== id);
-      localStorage.setItem(userStorageKey, JSON.stringify(savedLocal));
-      if (localStorage.getItem('quizgen_selected_book_id') === id) {
-        localStorage.removeItem('quizgen_selected_book_id');
-        localStorage.removeItem('quizgen_selected_book_name');
-      }
-    } catch {}
+  const handleDelete = async (id: string, name: string, scope: 'version' | 'lineage' = 'version') => {
+    setIsDeletingBook(true);
     try {
       const cmdRes = await runCommand('doc.manage', {
         action: 'delete',
         documentId: id,
         documentName: name,
+        deleteScope: scope,
         userId: currentUser?.id,
         userEmail: currentUser?.email,
         userRole: currentUser?.role,
@@ -734,11 +801,81 @@ export function useTextbookDocuments({
         silentSync: true,
       });
       if (!cmdRes.ok) throw new Error(cmdRes.data?.detail || cmdRes.error || 'Xóa tài liệu thất bại.');
+      seenOcrConfirmIdsRef.current.delete(id);
+      seenParseWarnIdsRef.current.delete(id);
+      seenSimilarConfirmIdsRef.current.delete(id);
+      setInspectingBook((prev) => (prev?.id === id ? null : prev));
+      setOcrConfirmBook((prev) => (prev?.id === id ? null : prev));
+      if (scope === 'lineage') {
+        setLineageModalBook(null);
+      }
+      setDeleteModalState(null);
+      try {
+        const savedLocal: TextbookFile[] = JSON.parse(localStorage.getItem(userStorageKey) || '[]').filter((d: any) => d && d.id !== id);
+        localStorage.setItem(userStorageKey, JSON.stringify(savedLocal));
+        if (localStorage.getItem('quizgen_selected_book_id') === id) {
+          localStorage.removeItem('quizgen_selected_book_id');
+          localStorage.removeItem('quizgen_selected_book_name');
+        }
+      } catch {}
       await fetchDocuments(true);
-      onShowToast('warning', 'Đã xóa tài liệu', `Đã loại bỏ ${name} khỏi kho cá nhân.`);
+      await fetchUploadGuardStatus();
+      onShowToast(
+        'warning',
+        scope === 'lineage' ? 'Đã xóa toàn bộ Đời sách' : 'Đã xóa phiên bản tài liệu',
+        cmdRes.data?.message || `Đã loại bỏ ${name} khỏi kho cá nhân.`
+      );
     } catch (error: any) {
       onShowToast('error', 'Không thể xóa tài liệu', error?.message || 'Xóa tài liệu thất bại.');
       await fetchDocuments(true);
+    } finally {
+      setIsDeletingBook(false);
+    }
+  };
+
+  const handleResolveSimilar = async (
+    docId: string,
+    action: 'attach_lineage' | 'keep_independent' | 'discard_use_existing',
+    versionNote?: string
+  ) => {
+    setIsResolvingSimilar(true);
+    try {
+      const cmdRes = await runCommand('doc.manage', {
+        action: 'resolve_similar',
+        documentId: docId,
+        resolveAction: action,
+        versionNote,
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
+      });
+      if (!cmdRes.ok) {
+        throw new Error(cmdRes.data?.detail || cmdRes.error || 'Không thể xử lý xác nhận trùng lặp.');
+      }
+      seenSimilarConfirmIdsRef.current.delete(docId);
+      const existingId = cmdRes.data?.existingDocId;
+      setDuplicateModalData(null);
+      if (action === 'discard_use_existing' && existingId) {
+        const found =
+          textbooksRef.current.find((b) => b.id === existingId) ||
+          libraryTextbooksRef.current.find((b) => b.id === existingId);
+        onShowToast('info', 'Đã hủy tệp trùng lặp', 'Đã chuyển sang sử dụng giáo trình đã có sẵn.');
+        await fetchDocuments(true);
+        if (found) handleUseBook(found);
+      } else {
+        pendingPollCountRef.current = 0;
+        onShowToast(
+          'info',
+          action === 'attach_lineage' ? 'Đang thêm phiên bản vào Đời sách' : 'Đang lưu thành giáo trình độc lập',
+          cmdRes.data?.message || 'Hệ thống đang tiếp tục bóc tách tài liệu.'
+        );
+        await fetchDocuments(true);
+      }
+      await fetchUploadGuardStatus();
+    } catch (err: any) {
+      onShowToast('error', 'Xử lý trùng lặp thất bại', err?.message || 'Vui lòng thử lại sau giây lát.');
+    } finally {
+      setIsResolvingSimilar(false);
     }
   };
 
@@ -1106,7 +1243,9 @@ export function useTextbookDocuments({
     isLoadingDocuments, isUploading, uploadProgressState,
     isShareEmailModalOpen, setIsShareEmailModalOpen, selectedBookForEmail, setSelectedBookForEmail,
     targetColleagueEmail, setTargetColleagueEmail, shareEmailMessage, setShareEmailMessage,
-    duplicateModalData, setDuplicateModalData, fileInputRef, isEnterprise, isPro, planName,
+    duplicateModalData, setDuplicateModalData, isResolvingSimilar, openSimilarConfirmModal, handleResolveSimilar,
+    deleteModalState, setDeleteModalState, isDeletingBook,
+    fileInputRef, isEnterprise, isPro, planName,
     maxUploadMb, maxDocsLimit, activeDocsCount, scanLanguage, setScanLanguage, uploadGuardStatus,
     lineageModalBook, setLineageModalBook,
     ocrConfirmBook, setOcrConfirmBook, isSubmittingOcrConfirm, retryingDocId,

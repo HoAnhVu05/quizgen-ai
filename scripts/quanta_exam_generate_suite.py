@@ -10,7 +10,7 @@ Bao gồm kiểm chứng E2E:
 from __future__ import annotations
 
 import json
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Tuple
 
 from quanta_dot6_seed import DOC_READY_ID, PREFIX, SAMPLE_JOB_ID
 from quanta_pipeline_driver import quanta_exec_tool_step, quanta_ui_step
@@ -172,15 +172,32 @@ def run_exam_generate_suite(
         # 4. Blueprint Modal (27 elements) - wait cleanly for open button & modal
         _step(executor, page, user_ctx, ledger, "click", "aigen-config-mode-blueprint-btn", allow_fail_no_record=True, wait_ms=350)
         try:
-            page.wait_for_selector('[data-testid="aigen-config-blueprint-btn"]', state="visible", timeout=4000)
+            page.wait_for_selector('[data-testid="aigen-config-blueprint-btn"]', state="visible", timeout=5000)
         except Exception:
             pass
+
+        def _wait_bp_modal(pg: Any) -> Tuple[bool, str]:
+            try:
+                pg.wait_for_selector('[data-testid="aigen-blueprint-modal"]', state="visible", timeout=5000)
+                return True, "blueprint_modal"
+            except Exception:
+                return False, "blueprint_modal_timeout"
+
         ok_bp = _step(
             executor, page, user_ctx, ledger, "click", "aigen-config-blueprint-btn",
-            post_check=lambda pg: (bool(pg.locator('[data-testid="aigen-blueprint-modal"]').is_visible()), "blueprint_modal"),
-            wait_ms=500,
+            post_check=_wait_bp_modal,
+            wait_ms=650,
             allow_fail_no_record=True,
         )
+        if not ok_bp:
+            # Retry once if mode switch flushed slowly
+            _step(executor, page, user_ctx, ledger, "click", "aigen-config-mode-blueprint-btn", allow_fail_no_record=True, wait_ms=350)
+            ok_bp = _step(
+                executor, page, user_ctx, ledger, "click", "aigen-config-blueprint-btn",
+                post_check=_wait_bp_modal,
+                wait_ms=650,
+                allow_fail_no_record=True,
+            )
         if ok_bp:
             _step(executor, page, user_ctx, ledger, "wait_for", "aigen-blueprint-modal", selector='[data-testid="aigen-blueprint-modal"]')
             sweeper.sweep(page, "generate", "blueprint_modal", '[data-testid="aigen-blueprint-modal"]')
@@ -199,21 +216,36 @@ def run_exam_generate_suite(
         # 5. History Drawer + Preview Modal + Question Card + Assign Study Modal (Hạng mục 2.3)
         nav_screen_via_ui(page, "generate")
         page.wait_for_timeout(300)
+
+        def _wait_hist_drawer(pg: Any) -> Tuple[bool, str]:
+            try:
+                pg.wait_for_selector('[data-testid="aigen-history-drawer"]', state="visible", timeout=5000)
+                return True, "history_drawer"
+            except Exception:
+                return False, "history_drawer_timeout"
+
         ok_hist = _step(
             executor, page, user_ctx, ledger, "click", "aigen-header-tab-history-btn",
-            post_check=lambda pg: (bool(pg.locator('[data-testid="aigen-history-drawer"]').is_visible()), "history_drawer"),
-            wait_ms=400,
+            post_check=_wait_hist_drawer,
+            wait_ms=500,
         )
         if ok_hist:
             _step(executor, page, user_ctx, ledger, "wait_for", "aigen-history-drawer", selector='[data-testid="aigen-history-drawer"]')
             sweeper.sweep(page, "generate", "history_drawer", '[data-testid="aigen-history-drawer"]')
             _step(executor, page, user_ctx, ledger, "type", "aigen-history-search-input", text=PREFIX, mode="replace", wait_ms=250)
             # Preview modal -> inspect question card
+            def _wait_hist_preview(pg: Any) -> Tuple[bool, str]:
+                try:
+                    pg.wait_for_selector('[data-testid="aigen-history-preview-modal"]', state="visible", timeout=4000)
+                    return True, "preview_modal"
+                except Exception:
+                    return False, "preview_modal_timeout"
+
             ok_prev = _step(
                 executor, page, user_ctx, ledger, "click",
                 f"aigen-history-preview-{SAMPLE_JOB_ID}-btn", record_id="aigen-history-preview-btn",
-                post_check=lambda pg: (bool(pg.locator('[data-testid="aigen-history-preview-modal"]').is_visible()), "preview_modal"),
-                wait_ms=350,
+                post_check=_wait_hist_preview,
+                wait_ms=650,
             )
             if ok_prev:
                 _step(executor, page, user_ctx, ledger, "wait_for", "aigen-history-preview-modal", selector='[data-testid="aigen-history-preview-modal"]')

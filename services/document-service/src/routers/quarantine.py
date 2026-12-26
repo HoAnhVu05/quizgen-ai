@@ -575,6 +575,11 @@ def review_quarantined_document(
         doc.admin_review_note = note or "Quản trị viên xác nhận tài liệu không đạt quy chuẩn học liệu và đã xóa tệp."
         doc.error_message = doc.admin_review_note
         doc.updated_at = now_utc
+        try:
+            from .lineage_dedup import promote_healthy_sibling
+            promote_healthy_sibling(db, doc, now_utc)
+        except Exception as prom_err:
+            logger.warning("[Quarantine] Sibling promotion warning for %s: %s", doc.id, prom_err)
         if getattr(doc, "file_hash", None):
             try:
                 existing_bh = db.execute(select(BlockedDocumentHashDB).filter_by(file_hash=doc.file_hash)).scalar_one_or_none()

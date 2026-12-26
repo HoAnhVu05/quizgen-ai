@@ -615,20 +615,6 @@ class ApiClient {
           httpStatus: res.status,
           errorMessage: detailMsg,
         });
-      } else if (
-        !quantaRecoveryBus.isSupervising() &&
-        !cleanEp.includes('/ai/chat') &&
-        !cleanEp.includes('/health') &&
-        !cleanEp.includes('/notifications') &&
-        !cleanEp.includes('/workspace/sync')
-      ) {
-        quantaRecoveryBus.notifyProactiveNudge({
-          source: 'api_error',
-          title: res.status === 402 ? 'Hết hạn mức gói cước' : `Lỗi kết nối (${res.status})`,
-          detail: detailMsg,
-          endpoint: cleanEp,
-          httpStatus: res.status,
-        });
       }
     }
 
@@ -648,8 +634,25 @@ class ApiClient {
     throw new Error(detail ? `HTTP ${res.status}: ${detail}` : `HTTP ${res.status}`);
   }
 
+  public resolveEndpointUrl(endpoint: string): string {
+    const trimmed = String(endpoint || '').trim();
+    if (/^https?:\/\//i.test(trimmed)) {
+      return trimmed;
+    }
+    const base = API_BASE.replace(/\/+$/, '');
+    const ep = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+    if (
+      (base && (ep === base || ep.startsWith(`${base}/`))) ||
+      ep === '/api/v1' ||
+      ep.startsWith('/api/v1/')
+    ) {
+      return ep;
+    }
+    return `${base}${ep}`;
+  }
+
   public async get<T = any>(endpoint: string, init?: RequestInit): Promise<T> {
-    const url = endpoint.startsWith('http') ? endpoint : `${API_BASE}${endpoint}`;
+    const url = this.resolveEndpointUrl(endpoint);
     const res = await this.fetch(url, { ...init, method: 'GET' });
     if (!res.ok) {
       await this.throwHttpError(res);
@@ -658,7 +661,7 @@ class ApiClient {
   }
 
   public async post<T = any>(endpoint: string, body?: any, init?: RequestInit): Promise<T> {
-    const url = endpoint.startsWith('http') ? endpoint : `${API_BASE}${endpoint}`;
+    const url = this.resolveEndpointUrl(endpoint);
     const headers = new Headers(init?.headers || {});
     if (body && !(body instanceof FormData) && !headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json');
@@ -678,7 +681,7 @@ class ApiClient {
   }
 
   public async patch<T = any>(endpoint: string, body?: any, init?: RequestInit): Promise<T> {
-    const url = endpoint.startsWith('http') ? endpoint : `${API_BASE}${endpoint}`;
+    const url = this.resolveEndpointUrl(endpoint);
     const headers = new Headers(init?.headers || {});
     if (body && !(body instanceof FormData) && !headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json');
@@ -698,7 +701,7 @@ class ApiClient {
   }
 
   public async delete<T = any>(endpoint: string, init?: RequestInit): Promise<T> {
-    const url = endpoint.startsWith('http') ? endpoint : `${API_BASE}${endpoint}`;
+    const url = this.resolveEndpointUrl(endpoint);
     const res = await this.fetch(url, { ...init, method: 'DELETE' });
     if (!res.ok) {
       await this.throwHttpError(res);
@@ -715,7 +718,7 @@ class ApiClient {
     formData: FormData,
     onProgress?: (percent: number) => void
   ): Promise<Response> {
-    const rawUrl = endpoint.startsWith('http') ? endpoint : `${API_BASE}${endpoint}`;
+    const rawUrl = this.resolveEndpointUrl(endpoint);
     const safeUrl = validateTrustedApiInput(rawUrl);
     if (typeof safeUrl !== 'string') {
       throw new Error('URL tải tệp không hợp lệ.');

@@ -13,7 +13,7 @@
 | Công cụ | Domain & Role | CapabilitySpec | Confirm Gate (A) | Hostile Args (B) | Error Catalog (AST) | Narrator | FE Cmd & Ledger |
 |---|---|---|---|---|---|---|---|
 | `account.manage` | ✔ | ✔ | ✔ (1 enum) | ✔ (5/15) | ✔ (33 mã) | ✔ (5 action) | ✔ (account.manage) |
-| `doc.manage` | ✔ | ✔ | ✔ (3 enum) | ✔ (42/42) | ✔ (26 mã) | ✔ (14 action) | ✔ (doc.manage) |
+| `doc.manage` | ✔ | ✔ | ✔ (3 enum) | ✔ (45/45) | ✔ (28 mã) | ✔ (15 action) | ✔ (doc.manage) |
 | `exam.export` | ✔ | ✔ | ✔ (0 enum) | ✔ (3/3) | ✔ (31 mã) | ✔ (1 action) | ✔ (exam.export) |
 | `exam.generate` | ✔ | Ngoại lệ (chỉ sinh nháp) | ✔ (0 enum) | ✔ (4/6) | ✔ (31 mã) | ✔ (2 action) | ✔ (exam.generate) |
 | `exam.reviewAction` | ✔ | ✔ | ✔ (3 enum) | ✔ (30/30) | ✔ (31 mã) | ✔ (10 action) | ✔ (exam.review) |
@@ -32,9 +32,9 @@
 | Công cụ | Domain & Role | CapabilitySpec (`readOnly` & `none`) | Error Catalog (AST) | Service Outage Honesty |
 |---|---|---|---|---|
 | `billing.read` | ✔ | ✔ (readOnly) | ✔ (33 mã) | ✔ (SERVICE_UNAVAILABLE) |
-| `doc.list` | ✔ | ✔ (readOnly) | ✔ (26 mã) | ✔ (SERVICE_UNAVAILABLE) |
-| `doc.readPages` | ✔ | ✔ (readOnly) | ✔ (26 mã) | ✔ (SERVICE_UNAVAILABLE) |
-| `doc.searchRag` | ✔ | ✔ (readOnly) | ✔ (26 mã) | ✔ (SERVICE_UNAVAILABLE) |
+| `doc.list` | ✔ | ✔ (readOnly) | ✔ (28 mã) | ✔ (SERVICE_UNAVAILABLE) |
+| `doc.readPages` | ✔ | ✔ (readOnly) | ✔ (28 mã) | ✔ (SERVICE_UNAVAILABLE) |
+| `doc.searchRag` | ✔ | ✔ (readOnly) | ✔ (28 mã) | ✔ (SERVICE_UNAVAILABLE) |
 | `exam.list` | ✔ | ✔ (readOnly) | ✔ (31 mã) | ✔ (SERVICE_UNAVAILABLE) |
 | `forum.listPosts` | ✔ | ✔ (readOnly) | ✔ (51 mã) | ✔ (SERVICE_UNAVAILABLE) |
 | `qgroup.findContacts` | ✔ | ✔ (readOnly) | ✔ (51 mã) | ✔ (SERVICE_UNAVAILABLE) |
@@ -53,7 +53,7 @@
 | Công cụ | Số action | Covered | Skipped | Lý do skip |
 |---|---:|---:|---:|---|
 | `account.manage` | 5 | 5 | 10 | `no_entity_id_param`: 5, `no_name_lookup_in_tool`: 5 |
-| `doc.manage` | 14 | 42 | 0 | — |
+| `doc.manage` | 15 | 45 | 0 | — |
 | `exam.export` | 1 | 3 | 0 | — |
 | `exam.generate` | 2 | 4 | 2 | `generates_draft_only`: 2 |
 | `exam.reviewAction` | 10 | 30 | 0 | — |

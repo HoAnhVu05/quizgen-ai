@@ -278,6 +278,11 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
                       <h3 className="text-sm font-extrabold text-slate-900 truncate">
                         {selectedDocument?.name || (isLoadingDocuments ? 'Đang đồng bộ giáo trình...' : 'Đang nạp thông tin giáo trình...')}
                       </h3>
+                      {selectedDocument && (
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-teal-50 text-[#008689] border border-teal-200 font-mono">
+                          v{selectedDocument.versionNumber || 1}
+                        </span>
+                      )}
                       {(() => {
                         const isSharedDoc = Boolean(
                           (selectedDocument as any)?.isShared ||

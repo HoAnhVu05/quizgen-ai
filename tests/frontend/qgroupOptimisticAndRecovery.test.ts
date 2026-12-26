@@ -154,7 +154,7 @@ describe('Q-Group optimistic merge & Quanta recovery guard', () => {
         httpStatus: 400,
       });
       expect(wakeEvents).toHaveLength(0);
-      expect(nudgeEvents).toHaveLength(1);
+      expect(nudgeEvents).toHaveLength(0);
 
       // Active Quanta task failure -> SHOULD wake Quanta to recover
       const tid = quantaRecoveryBus.beginTask('Sinh 10 câu Chương 1');

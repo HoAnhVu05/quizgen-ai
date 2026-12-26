@@ -73,7 +73,7 @@ export async function deliverOptimisticQGroupMessage({
       formData.append('file', fileToUpload);
 
       const resp = await apiClient.uploadWithProgress(
-        `${API_BASE}/documents/qgroups/upload-attachment`,
+        '/documents/qgroups/upload-attachment',
         formData,
         (pct) => {
           const stage = isVideo && pct >= 95 ? 'Đang tối ưu video...' : undefined;

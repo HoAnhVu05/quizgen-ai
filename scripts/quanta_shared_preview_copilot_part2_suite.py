@@ -63,16 +63,6 @@ def _scroll_card_into_view(page: Any, tid: str) -> None:
     page.wait_for_timeout(120)
 
 
-def _fire_nudge(page: Any, title: str) -> None:
-    page.evaluate(
-        """(t) => window.dispatchEvent(new CustomEvent('quanta:proactive-help-nudge', {
-            detail: { source: 'ui_toast', title: t, detail: 'Kiểm thử nudge s10', timestamp: Date.now() }
-        }))""",
-        title,
-    )
-    page.wait_for_selector('[data-testid="copilot-nudge-dismiss-btn"]', timeout=6000)
-
-
 def _start_fake_sequence(page: Any) -> None:
     page.evaluate(
         """async () => {
@@ -84,7 +74,7 @@ def _start_fake_sequence(page: Any) -> None:
             ], { delayBetweenMs: 2500 });
         }"""
     )
-    page.wait_for_selector('[data-testid="copilot-bridge-abort-btn"]', timeout=6000)
+    page.wait_for_selector('[data-testid="copilot-bridge-abort-btn"]', timeout=12000)
 
 
 def _test_fab_nudge_and_header(executor: Any, page: Any, user_ctx: Dict[str, Any], ledger: VerificationLedger, sweeper: DomSweeper) -> bool:
@@ -93,22 +83,28 @@ def _test_fab_nudge_and_header(executor: Any, page: Any, user_ctx: Dict[str, Any
         page.locator('[data-testid="copilot-header-close-btn"]').first.click()
         page.wait_for_timeout(200)
 
-    _fire_nudge(page, "__CAP_S10_ Gợi ý 1")
-    oks = [quanta_ui_step(executor, page, user_ctx, ledger, action_type="click", target_name="copilot-nudge-dismiss-btn", suite=suite, target_screen="forum", wait_ms=150)]
-    if not is_visible_tid(page, "copilot-nudge-assist-btn"):
-        if is_visible_tid(page, "copilot-header-close-btn"):
-            page.locator('[data-testid="copilot-header-close-btn"]').first.click()
-            page.wait_for_timeout(150)
-        _fire_nudge(page, "__CAP_S10_ Gợi ý 2")
-    oks.append(quanta_ui_step(executor, page, user_ctx, ledger, action_type="click", target_name="copilot-nudge-assist-btn", suite=suite, target_screen="forum", wait_ms=250))
-    # Close if opened by assist, then reopen via FAB explicitly
-    if is_visible_tid(page, "copilot-header-close-btn"):
-        oks.append(quanta_ui_step(executor, page, user_ctx, ledger, action_type="click", target_name="copilot-header-close-btn", suite=suite, target_screen="forum", wait_ms=350))
-    try:
-        page.wait_for_selector('[data-testid="copilot-header-close-btn"]', state="hidden", timeout=3000)
-    except Exception:
-        pass
+    # Đợt C2: Xác nhận popup nổi "Quanta thấy có sự cố" đã gỡ hoàn toàn (không render khi event bắn ra)
+    page.evaluate(
+        """() => window.dispatchEvent(new CustomEvent('quanta:proactive-help-nudge', {
+            detail: { source: 'ui_toast', title: '__CAP_S10_ NudgeRemoved', detail: 'Phải không hiển thị', timestamp: Date.now() }
+        }))"""
+    )
+    page.wait_for_timeout(250)
+    nudge_gone = (
+        not is_visible_tid(page, "copilot-nudge-dismiss-btn")
+        and not is_visible_tid(page, "copilot-nudge-assist-btn")
+    )
+    oks = [nudge_gone]
     oks.append(quanta_ui_step(executor, page, user_ctx, ledger, action_type="click", target_name="copilot-fab-open-btn", suite=suite, target_screen="forum", post_check=lambda p: (is_visible_tid(p, "copilot-header-close-btn"), "panel_opened")))
+    if not is_visible_tid(page, "copilot-header-close-btn"):
+        page.locator('[data-testid="copilot-fab-open-btn"]').first.click()
+        page.wait_for_timeout(700)
+    # Đợt C2: Vẫn xác nhận nút đóng panel copilot-header-close-btn qua pipeline thật rồi mở lại
+    oks.append(quanta_ui_step(executor, page, user_ctx, ledger, action_type="click", target_name="copilot-header-close-btn", suite=suite, target_screen="forum", post_check=lambda p: (_wait_tid_state(p, "copilot-header-close-btn", "hidden", 3000), "panel_closed")))
+    if is_visible_tid(page, "copilot-header-close-btn"):
+        page.locator('[data-testid="copilot-header-close-btn"]').first.click()
+        page.wait_for_timeout(300)
+    oks.append(quanta_ui_step(executor, page, user_ctx, ledger, action_type="click", target_name="copilot-fab-open-btn", suite=suite, target_screen="forum", post_check=lambda p: (is_visible_tid(p, "copilot-header-close-btn"), "panel_reopened")))
     if not is_visible_tid(page, "copilot-header-close-btn"):
         page.locator('[data-testid="copilot-fab-open-btn"]').first.click()
         page.wait_for_timeout(700)

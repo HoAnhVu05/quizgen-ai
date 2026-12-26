@@ -210,8 +210,8 @@ async def _enrich_recent_jobs_with_book_names_async(
     if wanted:
         headers = build_internal_headers(uid, email, role, ctx)
         my_raw, shared_raw = await asyncio.gather(
-            http_get_json(f"{document_service_url()}/documents", headers=headers, params={"scope": "my", "limit": 150}, timeout=2.0),
-            http_get_json(f"{document_service_url()}/documents", headers=headers, params={"scope": "shared", "limit": 250}, timeout=2.0),
+            http_get_json(f"{document_service_url()}/documents", headers=headers, params={"scope": "my", "limit": 150, "group_by_lineage": "false"}, timeout=2.0),
+            http_get_json(f"{document_service_url()}/documents", headers=headers, params={"scope": "shared", "limit": 250, "group_by_lineage": "false"}, timeout=2.0),
             return_exceptions=True,
         )
         for resp in (my_raw, shared_raw):
@@ -414,8 +414,8 @@ async def _fetch_accessible_docs_http(uid: str, email: str, ctx: Dict[str, Any])
     headers = build_internal_headers(uid, email, role, ctx)
     my_url = f"{document_service_url()}/documents"
     raw_my, raw_shared = await asyncio.gather(
-        http_get_json(my_url, headers=headers, params={"scope": "my", "limit": 150}, timeout=2.5),
-        http_get_json(my_url, headers=headers, params={"scope": "shared", "limit": 200}, timeout=2.5),
+        http_get_json(my_url, headers=headers, params={"scope": "my", "limit": 150, "group_by_lineage": "false"}, timeout=2.5),
+        http_get_json(my_url, headers=headers, params={"scope": "shared", "limit": 200, "group_by_lineage": "false"}, timeout=2.5),
     )
 
     def _unpack(p: Any) -> Optional[List[Dict[str, Any]]]:

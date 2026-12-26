@@ -836,6 +836,10 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
           totalPages: Number(item.totalPages ?? item.total_pages ?? 120),
           chaptersCount: Number(item.chaptersCount ?? item.chapters_count ?? 4),
           isShared: false,
+          lineageId: item.lineageId || item.lineage_id || String(item.id),
+          versionNumber: Number(item.versionNumber ?? item.version_number ?? 1),
+          versionCount: Number(item.versionCount ?? item.version_count ?? 1),
+          isActiveVersion: item.isActiveVersion ?? item.is_active_version ?? true,
         }));
       const uniqueMy = allMy.filter(
         (doc, index, self) => index === self.findIndex((d) => d.id === doc.id)
@@ -863,6 +867,10 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
           totalPages: Number(item.totalPages ?? item.total_pages ?? 120),
           chaptersCount: Number(item.chaptersCount ?? item.chapters_count ?? 4),
           isShared: true,
+          lineageId: item.lineageId || item.lineage_id || String(item.id),
+          versionNumber: Number(item.versionNumber ?? item.version_number ?? 1),
+          versionCount: Number(item.versionCount ?? item.version_count ?? 1),
+          isActiveVersion: item.isActiveVersion ?? item.is_active_version ?? true,
         }));
       const uniqueShared = allShared.filter(
         (doc, index, self) => index === self.findIndex((d) => d.id === doc.id)

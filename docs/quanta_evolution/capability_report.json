@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-26T00:40:04.597563+00:00",
+  "generatedAt": "2026-12-26T02:34:11.428531+00:00",
   "runner": "scripts/run_quanta_capability_runner.py --merge-shards",
   "shards": [
     {
@@ -68,7 +68,7 @@
       "passed": 26,
       "failed": 0,
       "total": 26,
-      "durationSec": 230.35,
+      "durationSec": 708.4,
       "geminiCalls": 0,
       "overallStatus": "PASS"
     },
@@ -88,7 +88,7 @@
       "passed": 9,
       "failed": 0,
       "total": 9,
-      "durationSec": 106.2,
+      "durationSec": 155.91,
       "geminiCalls": 0,
       "overallStatus": "PASS"
     },
@@ -105,8 +105,8 @@
   ],
   "geminiCalls": 2,
   "baseUrl": "http://localhost:3000",
-  "durationSec": 1315.16,
-  "cumulativeShardDurationSec": 1315.16,
+  "durationSec": 1842.92,
+  "cumulativeShardDurationSec": 1842.92,
   "summary": {
     "total": 121,
     "passed": 121,
@@ -122,10 +122,10 @@
     "type": "PASS",
     "set_value": "PASS"
   },
-  "verifiedElementsCount": 1204,
-  "pipelineVerifiedCount": 1204,
-  "pipelineBeFeCount": 1114,
-  "pipelineGuardedCount": 90,
+  "verifiedElementsCount": 1213,
+  "pipelineVerifiedCount": 1213,
+  "pipelineBeFeCount": 1120,
+  "pipelineGuardedCount": 93,
   "observeCount": 0,
   "verifiedElements": {
     "aigen-blueprint-add-section-btn": {
@@ -708,7 +708,7 @@
       "status": "PASS",
       "action": "wait_for",
       "observed": "pipeline:ready|ok",
-      "suite": "exam_generate",
+      "suite": "exam_generate_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -1227,7 +1227,7 @@
     "copilot-fab-open-btn": {
       "status": "PASS",
       "action": "click",
-      "observed": "pipeline:clicked|panel_opened",
+      "observed": "pipeline:clicked|panel_reopened",
       "suite": "s10_copilot_header",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
@@ -1243,7 +1243,7 @@
     "copilot-header-close-btn": {
       "status": "PASS",
       "action": "click",
-      "observed": "pipeline:clicked|ok",
+      "observed": "pipeline:clicked|panel_closed",
       "suite": "s10_copilot_header",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
@@ -1345,22 +1345,6 @@
       "domReadOnly": false
     },
     "copilot-memory-reset-btn": {
-      "status": "PASS",
-      "action": "click",
-      "observed": "pipeline:clicked|ok",
-      "suite": "s10_copilot_header",
-      "via": "pipeline:ui.interact",
-      "domReadOnly": false
-    },
-    "copilot-nudge-assist-btn": {
-      "status": "PASS",
-      "action": "click",
-      "observed": "pipeline:clicked|ok",
-      "suite": "s10_copilot_header",
-      "via": "pipeline:ui.interact",
-      "domReadOnly": false
-    },
-    "copilot-nudge-dismiss-btn": {
       "status": "PASS",
       "action": "click",
       "observed": "pipeline:clicked|ok",
@@ -8880,6 +8864,14 @@
       "via": "pipeline:be_guard+fe_treerunner",
       "domReadOnly": false
     },
+    "textbook-dedup-attach-lineage-btn": {
+      "status": "PASS",
+      "action": "click",
+      "observed": "pipeline:clicked|ok",
+      "suite": "exam_upload_p2",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
     "textbook-dedup-cancel-btn": {
       "status": "PASS",
       "action": "click",
@@ -8893,6 +8885,14 @@
       "action": "click",
       "observed": "pipeline:clicked|ok",
       "suite": "special_pro_dedup",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
+    "textbook-dedup-keep-new-btn": {
+      "status": "PASS",
+      "action": "click",
+      "observed": "pipeline:clicked|ok",
+      "suite": "exam_upload_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -8910,6 +8910,54 @@
       "observed": "pipeline:clicked|ok",
       "suite": "special_pro_dedup",
       "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
+    "textbook-dedup-version-note-input": {
+      "status": "PASS",
+      "action": "type",
+      "observed": "pipeline:typed|ok",
+      "suite": "exam_upload_p2",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
+    "textbook-delete-cancel-btn": {
+      "status": "PASS",
+      "action": "click",
+      "observed": "pipeline:clicked|ok",
+      "suite": "exam_upload_p2",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
+    "textbook-delete-close-btn": {
+      "status": "PASS",
+      "action": "click",
+      "observed": "pipeline:clicked|ok",
+      "suite": "exam_upload_p2",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
+    "textbook-delete-lineage-confirm-btn": {
+      "status": "PASS",
+      "action": "click",
+      "observed": "pipeline:be_guard_ok+clicked|ok",
+      "suite": "exam_upload_p2",
+      "via": "pipeline:be_guard+fe_treerunner",
+      "domReadOnly": false
+    },
+    "textbook-delete-modal": {
+      "status": "PASS",
+      "action": "wait_for",
+      "observed": "pipeline:ready|ok",
+      "suite": "exam_upload_p2",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
+    "textbook-delete-version-confirm-btn": {
+      "status": "PASS",
+      "action": "click",
+      "observed": "pipeline:be_guard_ok+clicked|ok",
+      "suite": "exam_upload_p2",
+      "via": "pipeline:be_guard+fe_treerunner",
       "domReadOnly": false
     },
     "textbook-header-qgroup-nav-btn": {
@@ -9128,6 +9176,22 @@
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
+    "textbook-lineage-delete-item-btn": {
+      "status": "PASS",
+      "action": "click",
+      "observed": "pipeline:be_guard_ok+clicked|ok",
+      "suite": "exam_upload_p2",
+      "via": "pipeline:be_guard+fe_treerunner",
+      "domReadOnly": false
+    },
+    "textbook-lineage-download-item-btn": {
+      "status": "PASS",
+      "action": "click",
+      "observed": "pipeline:clicked|ok",
+      "suite": "exam_upload_p2",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
     "textbook-lineage-note-input": {
       "status": "PASS",
       "action": "type",
@@ -9253,6 +9317,14 @@
       "action": "click",
       "observed": "pipeline:clicked|ocr_modal",
       "suite": "exam_upload",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
+    "textbook-my-resolve-similar-item-btn": {
+      "status": "PASS",
+      "action": "click",
+      "observed": "pipeline:clicked|ok",
+      "suite": "exam_upload_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     },
@@ -10736,7 +10808,7 @@
         "set_value",
         "wait_for"
       ],
-      "domCheck": "myRows={'total': 7, 'withId': 7}",
+      "domCheck": "myRows={'total': 8, 'withId': 8}",
       "reason": ""
     },
     {
@@ -11365,7 +11437,7 @@
       "capabilityId": "shared.docpreview.pdf",
       "category": "shared_preview_copilot",
       "status": "PASS",
-      "durationMs": 13371.9,
+      "durationMs": 11433.4,
       "startScreen": "qgroup",
       "domCheck": "docpreview.pdf_modal (6)",
       "reason": ""
@@ -11375,7 +11447,7 @@
       "capabilityId": "shared.docpreview.excel",
       "category": "shared_preview_copilot",
       "status": "PASS",
-      "durationMs": 15015.7,
+      "durationMs": 14757.8,
       "startScreen": "qgroup",
       "domCheck": "docpreview.excel_modal (8)",
       "reason": ""
@@ -11385,7 +11457,7 @@
       "capabilityId": "shared.docpreview.image",
       "category": "shared_preview_copilot",
       "status": "PASS",
-      "durationMs": 13476.5,
+      "durationMs": 14452.6,
       "startScreen": "qgroup",
       "domCheck": "docpreview.image_modal (9)",
       "reason": ""
@@ -11395,7 +11467,7 @@
       "capabilityId": "shared.docpreview.office",
       "category": "shared_preview_copilot",
       "status": "PASS",
-      "durationMs": 12657.8,
+      "durationMs": 13086.9,
       "startScreen": "qgroup",
       "domCheck": "docpreview.quicklook+office (10)",
       "reason": ""
@@ -11405,7 +11477,7 @@
       "capabilityId": "shared.lightbox",
       "category": "shared_preview_copilot",
       "status": "PASS",
-      "durationMs": 10303.2,
+      "durationMs": 10374.4,
       "startScreen": "forum",
       "domCheck": "lightbox.modal (7)",
       "reason": ""
@@ -11415,7 +11487,7 @@
       "capabilityId": "shared.copilot.header",
       "category": "shared_preview_copilot",
       "status": "PASS",
-      "durationMs": 9476.1,
+      "durationMs": 17465.1,
       "startScreen": "forum",
       "domCheck": "FAB/nudge/header/memory/load-older (14)",
       "reason": ""
@@ -11425,7 +11497,7 @@
       "capabilityId": "shared.copilot.confirm",
       "category": "shared_preview_copilot",
       "status": "PASS",
-      "durationMs": 2926.8,
+      "durationMs": 11306.9,
       "startScreen": "forum",
       "domCheck": "Input/stop + confirm modal (8)",
       "reason": ""
@@ -11435,7 +11507,7 @@
       "capabilityId": "shared.copilot.markdown",
       "category": "shared_preview_copilot",
       "status": "PASS",
-      "durationMs": 10818.1,
+      "durationMs": 41031.7,
       "startScreen": "forum",
       "domCheck": "Markdown cards + dismiss question (26)",
       "reason": ""
@@ -11445,7 +11517,7 @@
       "capabilityId": "shared.copilot.bridge",
       "category": "shared_preview_copilot",
       "status": "PASS",
-      "durationMs": 2245.1,
+      "durationMs": 7929.0,
       "startScreen": "review",
       "domCheck": "Bridge HUD + clear + maintenance (5)",
       "reason": ""

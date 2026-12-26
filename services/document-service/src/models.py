@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 def _utc_now():
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from pydantic import BaseModel
 from sqlalchemy import Column, String, Integer, Text, DateTime, ForeignKey
 from sqlalchemy.orm import relationship
@@ -61,6 +61,7 @@ class DocumentDB(Base):
     text_simhash = Column(String(20), nullable=True, index=True)
     text_shingles = Column(Text, nullable=True)
     ocr_meta_json = Column(Text, nullable=True)
+    similar_meta_json = Column(Text, nullable=True)
     active_run_id = Column(String(40), nullable=True)
     worker_status = Column(String(30), nullable=True, default="none", index=True)
     created_at = Column(DateTime, default=_utc_now, index=True)
@@ -261,6 +262,10 @@ class DocumentResponse(BaseModel):
     versionNumber: int = 1
     isActiveVersion: bool = True
     versionNote: Optional[str] = None
+    versionCount: Optional[int] = 1
+    latestVersionNumber: Optional[int] = 1
+    similarMeta: Optional[Dict[str, Any]] = None
+    pendingVersion: Optional[Dict[str, Any]] = None
     workerStatus: Optional[str] = "none"
     workerProgress: Optional[int] = None
     workerStage: Optional[str] = None

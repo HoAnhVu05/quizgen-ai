@@ -79,7 +79,7 @@ def list_document_versions(
         db.query(DocumentDB)
         .filter(
             or_(DocumentDB.lineage_id == eff_lineage, DocumentDB.id == eff_lineage),
-            ~DocumentDB.status.in_(["awaiting_ocr_confirm", "cancelled", "quarantined", "appealing", "rejected_final"]),
+            ~DocumentDB.status.in_(["awaiting_ocr_confirm", "awaiting_lineage_confirm", "cancelled", "quarantined", "appealing", "rejected_final"]),
         )
         .order_by(DocumentDB.version_number.asc(), DocumentDB.created_at.asc())
         .all()
@@ -125,6 +125,7 @@ def set_default_document_version(
 
     if target.status in (
         "awaiting_ocr_confirm",
+        "awaiting_lineage_confirm",
         "cancelled",
         "quarantined",
         "appealing",

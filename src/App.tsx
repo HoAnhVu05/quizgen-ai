@@ -1401,17 +1401,6 @@ const AppContent: React.FC = () => {
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 5500);
-
-    if (
-      type === 'error' ||
-      (type === 'warning' && /(?:lỗi|thất bại|hạn mức|bảo trì|không thể|chưa đủ|từ chối|hết lượt)/i.test(`${title} ${message}`))
-    ) {
-      quantaRecoveryBus.notifyProactiveNudge({
-        source: 'ui_toast',
-        title,
-        detail: message,
-      });
-    }
   }, []);
 
   // Real-time SEB violation alerts for Lecturers owning active assignments
