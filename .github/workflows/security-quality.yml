@@ -123,7 +123,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
 
       - name: Enforce npm audit Gate (Production Moderate+)
@@ -216,7 +216,7 @@ jobs:
       - uses: actions/setup-node@v4
         if: steps.check-sonar.outputs.configured == 'true'
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
 
       - name: Run Frontend Unit Tests & Coverage (Vitest)
@@ -233,7 +233,7 @@ jobs:
       - name: Run Backend Unit Tests & Coverage (pytest)
         if: steps.check-sonar.outputs.configured == 'true'
         run: |
-          pip install -q pytest pytest-cov sqlalchemy fastapi httpx python-multipart
+          pip install -q pytest pytest-cov sqlalchemy fastapi httpx python-multipart pydantic-settings email-validator PyJWT bcrypt python-dotenv redis defusedxml Pillow python-docx reportlab
           pytest --cov=shared --cov=services/support-service/src --cov-report=xml:coverage-python.xml tests/backend services/support-service/tests || pytest --cov=shared --cov-report=xml:coverage-python.xml tests/backend
 
       - name: SonarQube Cloud Scan
