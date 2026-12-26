@@ -5,6 +5,7 @@ import time
 import uuid
 import json
 import asyncio
+from contextlib import asynccontextmanager, suppress
 import random
 import secrets
 import hashlib
@@ -348,6 +349,7 @@ def create_access_token(
         "full_name": display_name,
         "token_type": "access",
         "sid": session_id or uuid.uuid4().hex[:16],
+        "jti": uuid.uuid4().hex,
         "iat": now_ts,
         "exp": expire
     }
@@ -376,6 +378,7 @@ def create_refresh_token(
         "role": user.role,
         "token_type": "refresh",
         "sid": session_id or uuid.uuid4().hex[:16],
+        "jti": uuid.uuid4().hex,
         "iat": now_ts,
         "exp": expire
     }
@@ -384,7 +387,6 @@ def create_refresh_token(
 
 
 # Khởi tạo bảng CSDL (Zero Mock Accounts: Không tự động chèn tài khoản giả)
-@app.on_event("startup")
 def startup_db():
     try:
         Base.metadata.create_all(bind=engine)
@@ -570,11 +572,27 @@ async def _auto_unlock_scheduler():
 _BACKGROUND_TASKS: set[asyncio.Task] = set()
 
 
-@app.on_event("startup")
 async def start_auto_unlock_worker():
     task = asyncio.create_task(_auto_unlock_scheduler())
     _BACKGROUND_TASKS.add(task)
     task.add_done_callback(_BACKGROUND_TASKS.discard)
+
+
+@asynccontextmanager
+async def _auth_lifespan(_app: FastAPI):
+    startup_db()
+    await start_auto_unlock_worker()
+    try:
+        yield
+    finally:
+        for task in list(_BACKGROUND_TASKS):
+            if not task.done():
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
+
+
+app.router.lifespan_context = _auth_lifespan
 
 
 @app.get("/health")
@@ -775,8 +793,8 @@ def _ai_verify_lecturer_proof(
                 if mime_type == "image/jpg":
                     mime_type = "image/jpeg"
                 parts.append({"inline_data": {"mime_type": mime_type, "data": b64_str}})
-        except Exception:
-            pass
+        except Exception as proof_err:
+            logger.warning("[AUTH] Failed to attach proof image: %s", proof_err)
 
     if api_key:
         try:

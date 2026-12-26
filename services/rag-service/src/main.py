@@ -2,6 +2,7 @@ import hmac
 import os
 import time
 import threading
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Dict, List, Literal, Optional, Any
 from uuid import uuid4
@@ -50,7 +51,6 @@ MAX_CONCURRENT_INDEXING = int(os.getenv("MAX_CONCURRENT_INDEXING", "2"))
 indexing_semaphore = threading.Semaphore(MAX_CONCURRENT_INDEXING)
 
 
-@app.on_event("startup")
 def startup_db():
     """Tự động khởi tạo schema và bảng cơ sở dữ liệu cho rag-service + đồng bộ tri thức toàn hệ thống."""
     try:
@@ -65,6 +65,15 @@ def startup_db():
             print(f"[RAG-SERVICE] System Knowledge auto-sync warning: {sync_err}")
 
     threading.Thread(target=_bg_sync_system_knowledge, daemon=True).start()
+
+
+@asynccontextmanager
+async def _rag_lifespan(_app: FastAPI):
+    startup_db()
+    yield
+
+
+app.router.lifespan_context = _rag_lifespan
 
 
 class IndexChunksRequest(BaseModel):

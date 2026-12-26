@@ -65,6 +65,8 @@ services:
   payment-service:
     environment:
       - ENVIRONMENT=production
+      - ALLOW_MOCK_AUTH=false
+      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set in production}
       - INTERNAL_GATEWAY_SECRET=${INTERNAL_GATEWAY_SECRET:?INTERNAL_GATEWAY_SECRET must be set in production}
       - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-quizgen}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in production}@postgres:5432/${POSTGRES_DB:-quizgen_db}
 

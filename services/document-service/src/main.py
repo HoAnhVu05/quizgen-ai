@@ -7,6 +7,7 @@ import shutil
 import tempfile
 import time
 import asyncio
+from contextlib import asynccontextmanager
 import threading
 import hashlib
 import json
@@ -256,7 +257,6 @@ def get_user_plan_tier(user_id: str, email: Optional[str] = None) -> str:
     return "FREE"
 
 
-@app.on_event("startup")
 def startup_db():
     """Tự động khởi tạo bảng cơ sở dữ liệu nếu chưa tồn tại và nâng cấp schema nếu thiếu cột"""
     try:
@@ -446,6 +446,15 @@ def startup_db():
             db.close()
     except Exception as e:
         print(f"[DOCUMENT-SERVICE] DB Startup Warning: {e}")
+
+
+@asynccontextmanager
+async def _document_lifespan(_app: FastAPI):
+    startup_db()
+    yield
+
+
+app.router.lifespan_context = _document_lifespan
 
 
 def _assign_new_run_id(document_id: str, db: Optional[Session] = None) -> str:

@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Optional, List, Dict, Any
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 # --- TICKET SCHEMAS ---
 
@@ -53,8 +53,7 @@ class AttachmentResponse(BaseModel):
     file_url: Optional[str] = None
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class MessageResponse(BaseModel):
     id: str
@@ -68,8 +67,7 @@ class MessageResponse(BaseModel):
     created_at: datetime
     attachments: Optional[List[AttachmentResponse]] = []
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class FeedbackResponse(BaseModel):
     id: str
@@ -79,8 +77,7 @@ class FeedbackResponse(BaseModel):
     resolved_efficiently: bool
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class TicketResponse(BaseModel):
     id: str
@@ -107,8 +104,7 @@ class TicketResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class TicketDetailResponse(TicketResponse):
     messages: List[MessageResponse] = []
@@ -131,8 +127,7 @@ class FAQArticleResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class FAQCategoryResponse(BaseModel):
     id: str
@@ -145,8 +140,7 @@ class FAQCategoryResponse(BaseModel):
     created_at: datetime
     articles_count: Optional[int] = 0
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class FAQArticleCreateRequest(BaseModel):
     category_id: str

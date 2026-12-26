@@ -9,6 +9,7 @@ if hasattr(sys.stdout, "reconfigure"):
         pass
 
 import asyncio
+from contextlib import asynccontextmanager
 import json
 import logging
 import re
@@ -120,7 +121,6 @@ generator = QuestionGenerator()
 RAG_SERVICE_URL = os.getenv("RAG_SERVICE_URL", "http://127.0.0.1:8003")
 DOCUMENT_SERVICE_URL = os.getenv("DOCUMENT_SERVICE_URL", "http://127.0.0.1:8002")
 
-@app.on_event("startup")
 def startup_db():
     try:
         Base.metadata.create_all(bind=engine)
@@ -168,6 +168,15 @@ def startup_db():
             db.close()
     except Exception as e:
         print(f"[AI-SERVICE] DB Startup Warning: {e}")
+
+
+@asynccontextmanager
+async def _ai_lifespan(_app: FastAPI):
+    startup_db()
+    yield
+
+
+app.router.lifespan_context = _ai_lifespan
 
 def _read_system_operational_config() -> Dict[str, Any]:
     try:
