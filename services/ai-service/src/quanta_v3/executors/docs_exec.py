@@ -1244,9 +1244,15 @@ async def exec_doc_manage(args: Dict[str, Any], ctx: Dict[str, Any], user_messag
     if not patch_body:
         return norm_result(False, item_id=doc_id, error="MISSING_UPDATE_FIELDS")
 
+    raw_apply_scope = str(args.get("applyScope") or args.get("apply_scope") or "lineage").strip().lower()
+    apply_scope = "version" if raw_apply_scope == "version" else "lineage"
     has_meta_fields = any(k in patch_body for k in ("name", "author_name", "subject", "major", "faculty", "university", "academic_level"))
     if action == "share" and not has_meta_fields and patch_body.get("sharing_scope", "public") in ("public", "department", "private", None):
-        share_req = {"is_shared": bool(patch_body.get("is_shared", True)), "sharing_scope": str(patch_body.get("sharing_scope") or ("public" if patch_body.get("is_shared", True) else "private"))}
+        share_req = {
+            "is_shared": bool(patch_body.get("is_shared", True)),
+            "sharing_scope": str(patch_body.get("sharing_scope") or ("department" if patch_body.get("is_shared", True) else "private")),
+            "apply_scope": apply_scope,
+        }
         res_upd = await http_json_with_status("POST", f"{document_service_url()}/documents/{quote(doc_id, safe='')}/share", headers=headers, json_body=share_req, timeout=5.0)
     else:
         res_upd = await http_json_with_status("PATCH", f"{document_service_url()}/documents/{quote(doc_id, safe='')}", headers=headers, json_body=patch_body, timeout=5.0)
@@ -1254,6 +1260,6 @@ async def exec_doc_manage(args: Dict[str, Any], ctx: Dict[str, Any], user_messag
         return norm_result(False, item_id=doc_id, error=str(res_upd.get("error") or "DOCUMENT_UPDATE_FAILED"))
     upd_doc = (res_upd.get("data") or {}).get("document") if isinstance(res_upd.get("data"), dict) else {}
     final_name = str((upd_doc or {}).get("name") or patch_body.get("name") or doc_name)
-    cmd_params = {"action": action, "documentId": doc_id, "documentName": final_name, **patch_body, "alreadyExecutedByBackend": True}
+    cmd_params = {"action": action, "documentId": doc_id, "documentName": final_name, "applyScope": apply_scope, **patch_body, "alreadyExecutedByBackend": True}
     delta = {"action": action, "id": doc_id, "documentId": doc_id, "documentName": final_name, "document": upd_doc or patch_body}
     return _doc_v3_result(action, doc_id, final_name, f"Cập nhật giáo trình {final_name}", cmd_params, delta, extra={"document": upd_doc})

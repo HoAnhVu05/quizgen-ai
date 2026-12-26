@@ -85,6 +85,9 @@ class ForumPostCreateRequest(BaseModel):
     attachmentFileName: Optional[str] = None
     attachmentFileSize: Optional[str] = None
     attachmentDownloadUrl: Optional[str] = None
+    documentId: Optional[str] = None
+    lineageId: Optional[str] = None
+    versionNumber: Optional[int] = None
     videoUrl: Optional[str] = None
     likes: Optional[int] = None
     likedByEmails: Optional[List[str]] = None
@@ -105,6 +108,9 @@ class ForumPostUpdateRequest(BaseModel):
     attachmentFileName: Optional[str] = None
     attachmentFileSize: Optional[str] = None
     attachmentDownloadUrl: Optional[str] = None
+    documentId: Optional[str] = None
+    lineageId: Optional[str] = None
+    versionNumber: Optional[int] = None
     linkUrl: Optional[str] = None
     linkLabel: Optional[str] = None
 
@@ -432,6 +438,9 @@ async def create_forum_post(
         "attachmentFileName": payload.get("attachmentFileName"),
         "attachmentFileSize": payload.get("attachmentFileSize"),
         "attachmentDownloadUrl": payload.get("attachmentDownloadUrl"),
+        "documentId": payload.get("documentId"),
+        "lineageId": payload.get("lineageId"),
+        "versionNumber": int(payload["versionNumber"]) if payload.get("versionNumber") is not None else None,
         "videoUrl": payload.get("videoUrl"),
         "likes": int(payload.get("likes") or 0),
         "likedByEmails": payload.get("likedByEmails") if isinstance(payload.get("likedByEmails"), list) else [],
@@ -499,6 +508,9 @@ async def update_forum_post(
         "attachmentFileName",
         "attachmentFileSize",
         "attachmentDownloadUrl",
+        "documentId",
+        "lineageId",
+        "versionNumber",
         "linkUrl",
         "linkLabel",
     ):

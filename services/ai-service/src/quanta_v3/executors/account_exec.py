@@ -193,6 +193,10 @@ async def _resolve_avatar_url_from_context(raw_val: Any, ctx: Dict[str, Any]) ->
 
     if not _is_valid_avatar_url(s):
         return "", "INVALID_AVATAR_URL"
+    if s and not s.startswith("/api/v1/") and not s.startswith("data:image/"):
+        from .media_grounding import is_trusted_media_url
+        if not is_trusted_media_url(s, ctx, ""):
+            return "", "INVALID_AVATAR_URL"
     return s, None
 
 

@@ -6534,7 +6534,14 @@
       "label": "Nút xem trước tệp giáo trình gốc đang chọn",
       "type": "modal_trigger",
       "selector": "[data-testid=\"aigen-config-view-original-btn\"]",
-      "file": "src/components/aigen/GenerationConfigPanel.tsx"
+      "file": "src/components/aigen/MultiDocFocusShowcase.tsx"
+    },
+    "aigen-config-version-dropdown-btn": {
+      "zone": "generate.main",
+      "label": "Nút mở danh sách đổi phiên bản Đời sách ngay tại Bước 2 sinh đề",
+      "type": "menu_trigger",
+      "selector": "[data-testid=\"aigen-config-version-dropdown-btn\"]",
+      "file": "src/components/aigen/MultiDocFocusShowcase.tsx"
     },
     "aigen-header-preset-cuoiky-btn": {
       "zone": "generate.main",
@@ -15630,6 +15637,20 @@
       "label": "Tab chọn kênh chia sẻ qua Email SMTP",
       "type": "button",
       "selector": "[data-testid=\"textbook-share-tab-email-btn\"]",
+      "file": "src/components/textbook/ShareEmailModal.tsx"
+    },
+    "share-email-version-select": {
+      "zone": "textbook.share_email_modal",
+      "label": "Ô chọn phiên bản Đời sách cần chia sẻ qua Email, Q-Group hoặc Diễn đàn",
+      "type": "select",
+      "selector": "[data-testid=\"share-email-version-select\"]",
+      "file": "src/components/textbook/ShareEmailModal.tsx"
+    },
+    "share-email-auto-share-checkbox": {
+      "zone": "textbook.share_email_modal",
+      "label": "Ô tích tự động bật chia sẻ phiên bản riêng tư lên Thư viện khi gửi qua Q-Group hoặc Diễn đàn",
+      "type": "checkbox",
+      "selector": "[data-testid=\"share-email-auto-share-checkbox\"]",
       "file": "src/components/textbook/ShareEmailModal.tsx"
     },
     "textbook-share-tab-forum-btn": {

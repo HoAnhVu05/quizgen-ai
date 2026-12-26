@@ -323,27 +323,47 @@ async def _resolve_chat_or_doc_attachments_async(args: Dict[str, Any], ctx: Dict
         doc_id = str(args.get("documentId") or "").strip()
         doc_name = str(args.get("documentName") or "").strip()
         if doc_id:
-            if not doc_name:
+            ver_num: Optional[int] = None
+            lineage_id = ""
+            is_shared_flag: Optional[bool] = None
+            if not doc_name or args.get("versionNumber") is None:
                 uid = str(ctx.get("userId") or "").strip()
                 email = str(ctx.get("userEmail") or "").strip().lower()
                 role = str(ctx.get("userRole") or ctx.get("role") or "lecturer").strip().lower()
                 headers = build_internal_headers(uid, email, role, ctx)
                 meta = await http_get_json(f"{document_service_url()}/documents/{quote(doc_id, safe='')}", headers=headers, timeout=2.0)
-                if isinstance(meta, dict) and meta.get("name"):
-                    doc_name = str(meta["name"])
+                if isinstance(meta, dict):
+                    if not doc_name and meta.get("name"):
+                        doc_name = str(meta["name"])
+                    if meta.get("versionNumber") or meta.get("version_number"):
+                        ver_num = int(meta.get("versionNumber") or meta.get("version_number") or 1)
+                    lineage_id = str(meta.get("lineageId") or meta.get("lineage_id") or "")
+                    if "isShared" in meta or "is_shared" in meta:
+                        is_shared_flag = bool(meta.get("isShared") if "isShared" in meta else meta.get("is_shared"))
                 elif is_cross_db_fallback_allowed() and has_backing_store(DOCS_DB):
                     rows = await asyncio.to_thread(
-                        fallback_get_documents_by_ids, [doc_id], "id, name", db_query, has_backing_store
+                        fallback_get_documents_by_ids, [doc_id], "id, name, version_number, lineage_id, is_shared", db_query, has_backing_store
                     )
                     if rows:
-                        doc_name = str(rows[0].get("name") or "")
-            raw_list.append({
+                        doc_name = doc_name or str(rows[0].get("name") or "")
+                        ver_num = int(rows[0].get("version_number") or 1)
+                        lineage_id = str(rows[0].get("lineage_id") or "")
+                        is_shared_flag = bool(rows[0].get("is_shared"))
+            tb_att: Dict[str, Any] = {
                 "id": doc_id,
                 "type": "textbook",
                 "name": doc_name or f"Giáo trình {doc_id}",
                 "documentId": doc_id,
                 "fileType": "application/pdf",
-            })
+                "fileUrl": f"/api/v1/documents/documents/{quote(doc_id, safe='')}/download",
+            }
+            if ver_num is not None:
+                tb_att["versionNumber"] = ver_num
+            if lineage_id:
+                tb_att["lineageId"] = lineage_id
+            if is_shared_flag is not None:
+                tb_att["isShared"] = is_shared_flag
+            raw_list.append(tb_att)
         elif isinstance(ctx.get("_chatAttachments"), list) and ctx["_chatAttachments"]:
             raw_list.extend(ctx["_chatAttachments"])
         elif isinstance(ctx.get("chatAttachments"), list) and ctx["chatAttachments"]:
@@ -1164,7 +1184,7 @@ async def _try_exec_forum_backend(
     return None
 
 
-async def exec_forum_manage_post(args: Dict[str, Any], ctx: Dict[str, Any], _user_message: str) -> Dict[str, Any]:
+async def exec_forum_manage_post(args: Dict[str, Any], ctx: Dict[str, Any], user_message: str) -> Dict[str, Any]:
     role = str(ctx.get("userRole") or ctx.get("role") or "").lower()
     if role != "admin":
         flags = await asyncio.to_thread(get_system_feature_flags, ctx)
@@ -1344,6 +1364,27 @@ async def exec_forum_manage_post(args: Dict[str, Any], ctx: Dict[str, Any], _use
             return norm_result(False, error="MISSING_COMMENT_CONTENT")
         payload["content"] = cmt_txt
     elif op == "create":
+        from .media_grounding import validate_or_ground_media_url, user_requests_media_post
+        if payload.get("imageUrl"):
+            g_img, g_err = validate_or_ground_media_url(payload.get("imageUrl"), ctx, user_message, prefer_image=True)
+            if g_err:
+                return norm_result(False, error=g_err)
+            if g_img:
+                payload["imageUrl"] = g_img
+            else:
+                payload.pop("imageUrl", None)
+        for uk in ("attachmentUrl", "attachmentDownloadUrl"):
+            if payload.get(uk):
+                g_att, g_err = validate_or_ground_media_url(payload.get(uk), ctx, user_message, prefer_image=False)
+                if g_err:
+                    return norm_result(False, error=g_err)
+                if g_att:
+                    payload[uk] = g_att
+                else:
+                    payload.pop(uk, None)
+        media_check = _extract_forum_media_body(payload)
+        if user_requests_media_post(user_message) and not media_check.get("imageUrl") and not media_check.get("attachmentDownloadUrl"):
+            return norm_result(False, error="MISSING_MEDIA_ATTACHMENT")
         raw_content = str(payload.get("content") or payload.get("text") or payload.get("title") or "").strip()
         if not raw_content:
             return norm_result(False, error="MISSING_POST_CONTENT")

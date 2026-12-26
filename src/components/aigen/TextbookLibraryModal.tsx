@@ -20,6 +20,7 @@ interface TextbookLibraryModalProps {
   myDocuments: DocumentItem[];
   sharedDocuments: DocumentItem[];
   selectedBook: string;
+  selectedBooks?: string[];
   onSelectBook: (doc: DocumentItem) => void;
   onNavigateUpload: () => void;
 }
@@ -34,6 +35,7 @@ export const TextbookLibraryModal: React.FC<TextbookLibraryModalProps> = ({
   myDocuments,
   sharedDocuments,
   selectedBook,
+  selectedBooks,
   onSelectBook,
   onNavigateUpload,
 }) => {
@@ -161,7 +163,8 @@ export const TextbookLibraryModal: React.FC<TextbookLibraryModalProps> = ({
             </div>
           ) : (
             filteredDocs.map((doc) => {
-              const isCurrent = selectedBook === doc.id;
+              const activeIds = selectedBooks && selectedBooks.length > 0 ? selectedBooks : (selectedBook ? [selectedBook] : []);
+              const isCurrent = activeIds.includes(doc.id);
               return (
                 <div
                   key={doc.id}

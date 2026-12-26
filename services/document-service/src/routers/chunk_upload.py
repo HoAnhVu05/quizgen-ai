@@ -213,7 +213,21 @@ async def init_chunk_upload(
 
     claimed_role = ((user_info or {}).get("role") or "").strip().lower()
     caller_email = ((user_info or {}).get("email") or "").strip().lower() or None
-    pre = await asyncio.to_thread(deps["precheck_upload_sync"], user_id, claimed_role, caller_email)
+    if payload.parent_document_id:
+        pre = await asyncio.to_thread(
+            deps["precheck_upload_sync"],
+            user_id,
+            claimed_role,
+            caller_email,
+            payload.parent_document_id,
+        )
+    else:
+        pre = await asyncio.to_thread(
+            deps["precheck_upload_sync"],
+            user_id,
+            claimed_role,
+            caller_email,
+        )
     plan_tier = pre["plan_tier"]
     max_upload_mb = int(pre["max_upload_mb"])
     max_bytes = max_upload_mb * 1024 * 1024

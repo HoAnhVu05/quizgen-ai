@@ -185,10 +185,13 @@ def reset_conversation_summary(db: Session, effective_user_id: str) -> None:
 
 
 _INTERNAL_CONTEXT_NOTE_RE = re.compile(r"\n?\(Ghi chú ngữ cảnh nội bộ[^)]*\)", re.IGNORECASE)
+_FE_CONFIRM_BADGE_RE = re.compile(r"\n*\s*>\s*\*\*✓\s*Đã\s+(?:xác nhận|thực thi)[^\n]*\*\*", re.IGNORECASE)
 
 
 def _norm_ws(txt: str) -> str:
-    return re.sub(r"\s+", " ", _INTERNAL_CONTEXT_NOTE_RE.sub("", str(txt or ""))).strip()
+    cleaned = _FE_CONFIRM_BADGE_RE.sub("", str(txt or ""))
+    cleaned = _INTERNAL_CONTEXT_NOTE_RE.sub("", cleaned)
+    return re.sub(r"\s+", " ", cleaned).strip()
 
 
 def load_authoritative_recent_history(

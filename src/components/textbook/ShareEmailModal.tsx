@@ -35,7 +35,10 @@ export interface ShareEmailModalProps {
   setTargetColleagueEmail: (email: string) => void;
   shareEmailMessage: string;
   setShareEmailMessage: (msg: string) => void;
-  onSubmit: (e: React.FormEvent, opts?: { attachFile?: boolean; recipientEmails?: string[] }) => void | Promise<void>;
+  onSubmit: (
+    e: React.FormEvent,
+    opts?: { attachFile?: boolean; recipientEmails?: string[]; targetBook?: TextbookFile }
+  ) => void | Promise<void>;
   currentUser?: UserProfile | null;
   onShowToast?: (type: 'success' | 'info' | 'warning' | 'error', title: string, message: string) => void;
 }
@@ -78,6 +81,9 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
   const [shareChannel, setShareChannel] = useState<'email' | 'qgroup' | 'forum'>('email');
   const [attachFile, setAttachFile] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  const [versionOptions, setVersionOptions] = useState<TextbookFile[]>([]);
+  const [activeShareDoc, setActiveShareDoc] = useState<TextbookFile | null>(null);
+  const [autoShareVersion, setAutoShareVersion] = useState(false);
 
   // Q-Group / Bạn bè picker state (hỗ trợ chọn nhiều nhóm / đồng nghiệp cùng lúc)
   const [qgroups, setQgroups] = useState<any[]>([]);
@@ -112,6 +118,38 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
     setForumTags(['Giáo trình', 'Học liệu']);
     setForumTagInput('');
     setQgroupNote(`Chia sẻ tài liệu giáo trình: ${cleanName}`);
+    setActiveShareDoc(selectedBook);
+    setVersionOptions([]);
+    setAutoShareVersion(false);
+
+    // Tải các phiên bản ready cùng Đời sách để người dùng chọn chính xác v1/v2 khi chia sẻ
+    void apiClient
+      .fetch(`${API_BASE}/documents/documents/${selectedBook.id}/versions`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const list = Array.isArray(data?.versions) ? data.versions : [];
+        const readyList: TextbookFile[] = list
+          .filter((v: any) => String(v?.status || '').toLowerCase() === 'ready')
+          .map((v: any) => ({
+            ...selectedBook,
+            id: String(v.id),
+            name: String(v.name || selectedBook.name),
+            size: String(v.size || selectedBook.size),
+            totalPages: Number(v.totalPages ?? selectedBook.totalPages ?? 0),
+            chaptersCount: Number(v.chaptersCount ?? selectedBook.chaptersCount ?? 0),
+            status: 'ready' as const,
+            lineageId: String(v.lineageId || selectedBook.lineageId || selectedBook.id),
+            versionNumber: Number(v.versionNumber ?? 1),
+            isActiveVersion: Boolean(v.isActiveVersion),
+            versionNote: v.versionNote || '',
+            isShared: Boolean(v.isShared),
+            sharingScope: (v.sharingScope || 'private') as TextbookFile['sharingScope'],
+          }));
+        setVersionOptions(readyList);
+        const matched = readyList.find((v) => v.id === selectedBook.id);
+        if (matched) setActiveShareDoc(matched);
+      })
+      .catch(() => {});
 
     let localGroups: any[] = [];
     try {
@@ -167,6 +205,41 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
 
   if (!isOpen || !selectedBook) return null;
 
+  const effDoc: TextbookFile = activeShareDoc || selectedBook;
+  const effVerNum = Number(effDoc.versionNumber || 1);
+  const effIsPublic =
+    Boolean(effDoc.isShared) && String(effDoc.sharingScope || 'private').toLowerCase() !== 'private';
+
+  const handleVersionChange = (nextDocId: string) => {
+    const picked = versionOptions.find((v) => v.id === nextDocId);
+    if (!picked) return;
+    setActiveShareDoc(picked);
+    setAutoShareVersion(false);
+    const cleanName = normalizeVietnameseLegacyFont(picked.name);
+    setForumTitle(`Chia sẻ giáo trình: ${cleanName} (v${picked.versionNumber || 1})`);
+    setForumContent(
+      `Thân gửi Quý Thầy/Cô giáo trình "${cleanName}" (phiên bản v${picked.versionNumber || 1}, ${picked.totalPages} trang, ${picked.chaptersCount} chương) để tham khảo giảng dạy và biên soạn đề thi.`
+    );
+    setQgroupNote(`Chia sẻ tài liệu giáo trình: ${cleanName} (v${picked.versionNumber || 1})`);
+  };
+
+  const ensureVersionSharedIfRequested = async (): Promise<TextbookFile> => {
+    if (effIsPublic || !autoShareVersion) return effDoc;
+    const res = await apiClient.fetch(`${API_BASE}/documents/documents/${effDoc.id}/share`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ is_shared: true, sharing_scope: 'department', apply_scope: 'version' }),
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData?.detail || `Không thể bật chia sẻ phiên bản v${effVerNum} lên Thư viện.`);
+    }
+    const updated: TextbookFile = { ...effDoc, isShared: true, sharingScope: 'department' };
+    setActiveShareDoc(updated);
+    setVersionOptions((prev) => prev.map((v) => (v.id === updated.id ? updated : v)));
+    return updated;
+  };
+
   const toggleGroupSelection = (gid: string) => {
     setSelectedGroupIds((prev) =>
       prev.includes(gid) ? prev.filter((id) => id !== gid) : [...prev, gid]
@@ -214,8 +287,9 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
       setIsSending(true);
       try {
         await onSubmit(e, {
-          attachFile: !selectedBook.isShared && attachFile,
+          attachFile: !effIsPublic && attachFile,
           recipientEmails: parsedEmailState.valid,
+          targetBook: effDoc,
         });
       } finally {
         setIsSending(false);
@@ -230,18 +304,24 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
       }
       setIsSending(true);
       try {
+        const docToSend = await ensureVersionSharedIfRequested();
+        const verTag = `v${docToSend.versionNumber || 1}`;
         const results = await Promise.allSettled(
           selectedGroupIds.map(async (gid) => {
             const cmdRes = await runCommand('qgroup.sendMessage', {
               targetId: gid,
-              message: qgroupNote.trim() || `Chia sẻ giáo trình: ${selectedBook.name}`,
+              message: qgroupNote.trim() || `Chia sẻ giáo trình: ${docToSend.name} (${verTag})`,
               attachment: {
                 type: 'textbook',
-                id: selectedBook.id,
-                name: selectedBook.name,
-                size: selectedBook.size,
-                totalPages: selectedBook.totalPages,
-                authorName: selectedBook.authorName || currentUser?.fullName || 'Giảng viên',
+                id: docToSend.id,
+                name: docToSend.name,
+                size: docToSend.size,
+                totalPages: docToSend.totalPages,
+                authorName: docToSend.authorName || currentUser?.fullName || 'Giảng viên',
+                versionNumber: docToSend.versionNumber || 1,
+                lineageId: docToSend.lineageId || docToSend.id,
+                versionNote: docToSend.versionNote || undefined,
+                fileUrl: `${API_BASE}/documents/documents/${docToSend.id}/download?inline=true`,
               },
               senderEmail: currentUser?.email || 'lecturer@quizgen.ai',
               senderName: currentUser?.fullName || 'Giảng viên',
@@ -262,12 +342,12 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
         if (selectedGroupIds.length === 1) {
           const targetGroup = qgroups.find((g) => String(g.id) === selectedGroupIds[0]);
           const targetName = targetGroup ? getCleanChatName(targetGroup, myName, myEmail) : 'nhóm Q-Group';
-          onShowToast?.('success', 'Đã gửi thành công', `Giáo trình "${selectedBook.name}" đã được gửi tới "${targetName}".`);
+          onShowToast?.('success', 'Đã gửi thành công', `Giáo trình "${docToSend.name}" (${verTag}) đã được gửi tới "${targetName}".`);
         } else {
           onShowToast?.(
             successCount === selectedGroupIds.length ? 'success' : 'warning',
             'Đã gửi giáo trình đa kênh',
-            `Đã gửi giáo trình "${selectedBook.name}" tới ${successCount}/${selectedGroupIds.length} hội nhóm & đồng nghiệp.`
+            `Đã gửi giáo trình "${docToSend.name}" (${verTag}) tới ${successCount}/${selectedGroupIds.length} hội nhóm & đồng nghiệp.`
           );
         }
         onClose();
@@ -282,7 +362,9 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
     if (shareChannel === 'forum') {
       setIsSending(true);
       try {
-        const postTitle = forumTitle.trim() || `Chia sẻ giáo trình: ${selectedBook.name}`;
+        const docToSend = await ensureVersionSharedIfRequested();
+        const verTag = `v${docToSend.versionNumber || 1}`;
+        const postTitle = forumTitle.trim() || `Chia sẻ giáo trình: ${docToSend.name} (${verTag})`;
         const cmdRes = await runCommand('forum.managePost', {
           action: 'create',
           id: `post-tb-${Date.now()}`,
@@ -298,9 +380,12 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
           category: forumCategory,
           tags: forumTags.length > 0 ? forumTags : ['Giáo trình'],
           content: forumContent.trim(),
-          attachmentFileName: selectedBook.name,
-          attachmentFileSize: selectedBook.size,
-          attachmentUrl: `${API_BASE}/documents/documents/${selectedBook.id}/download`,
+          attachmentFileName: docToSend.name,
+          attachmentFileSize: docToSend.size,
+          attachmentUrl: `${API_BASE}/documents/documents/${docToSend.id}/download`,
+          documentId: docToSend.id,
+          lineageId: docToSend.lineageId || docToSend.id,
+          versionNumber: docToSend.versionNumber || 1,
           skipVisual: true,
           skipNavigate: true,
           silentSync: true,
@@ -338,16 +423,54 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
         </div>
 
         <form onSubmit={handleChannelSubmit} className="p-6 space-y-4 overflow-y-auto flex-1 text-xs">
-          {/* Selected Textbook Banner */}
+          {/* Selected Textbook Banner + Version Picker */}
           <div className="p-3 bg-teal-50/60 rounded-2xl border border-teal-100 flex items-center gap-2.5">
             <FileText className="w-4 h-4 text-[#008689] shrink-0" />
             <div className="truncate flex-1">
-              <strong className="text-slate-900 block truncate">{normalizeVietnameseLegacyFont(selectedBook.name)}</strong>
+              <div className="flex items-center gap-1.5 min-w-0">
+                <strong className="text-slate-900 truncate">{normalizeVietnameseLegacyFont(effDoc.name)}</strong>
+                <span className="shrink-0 px-1.5 py-0.5 rounded bg-white border border-teal-200 text-[10px] font-bold text-[#008689] font-mono">
+                  v{effVerNum}
+                </span>
+              </div>
               <span className="text-[10px] text-slate-500 font-mono">
-                {selectedBook.size} • {selectedBook.totalPages} trang • {selectedBook.isShared ? 'Thư viện dùng chung' : 'Giáo trình cá nhân'}
+                {effDoc.size} • {effDoc.totalPages} trang • {effIsPublic ? 'Thư viện dùng chung' : 'Riêng tư'}
               </span>
             </div>
+            {versionOptions.length >= 2 && (
+              <select
+                data-testid="share-email-version-select"
+                value={effDoc.id}
+                onChange={(e) => handleVersionChange(e.target.value)}
+                aria-label="Chọn phiên bản giáo trình để chia sẻ"
+                className="shrink-0 px-2 py-1 rounded-lg bg-white border border-teal-200 text-[11px] font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#008689] cursor-pointer"
+              >
+                {versionOptions.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    v{v.versionNumber || 1} ({v.isShared ? 'Thư viện' : 'Riêng tư'})
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
+
+          {!effIsPublic && (shareChannel === 'qgroup' || shareChannel === 'forum') && (
+            <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 space-y-1.5">
+              <p>
+                Phiên bản <strong>v{effVerNum}</strong> đang ở chế độ <strong>Riêng tư</strong> — đồng nghiệp sẽ không tải được tệp nếu chưa chia sẻ.
+              </p>
+              <label className="inline-flex items-center gap-2 font-semibold cursor-pointer">
+                <input
+                  type="checkbox"
+                  data-testid="share-email-auto-share-checkbox"
+                  checked={autoShareVersion}
+                  onChange={(e) => setAutoShareVersion(e.target.checked)}
+                  className="rounded border-amber-400 text-[#008689] focus:ring-[#008689]"
+                />
+                <span>Tự động bật chia sẻ bản v{effVerNum} lên Thư viện khi gửi</span>
+              </label>
+            </div>
+          )}
 
           {/* Channel Switcher */}
           <div className="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">

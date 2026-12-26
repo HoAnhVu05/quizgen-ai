@@ -150,6 +150,9 @@ class RedisCacheClient:
         }
         if run_id:
             data["run_id"] = str(run_id)
+        status_detail = kwargs.get("status_detail") or kwargs.get("statusDetail")
+        if status_detail is not None:
+            data["status_detail"] = str(status_detail)[:300]
         try:
             if self.is_connected and self.client:
                 self.client.hset(key, mapping=data)
@@ -174,6 +177,7 @@ class RedisCacheClient:
                         "total_pages": int(res.get("total_pages", 0)),
                         "chapters_count": int(res.get("chapters_count", 0)),
                         "run_id": res.get("run_id", ""),
+                        "status_detail": res.get("status_detail", ""),
                         "updated_at": float(res.get("updated_at", 0))
                     }
         except Exception as e:
@@ -189,6 +193,7 @@ class RedisCacheClient:
                 "total_pages": int(mem_data.get("total_pages", 0)),
                 "chapters_count": int(mem_data.get("chapters_count", 0)),
                 "run_id": mem_data.get("run_id", ""),
+                "status_detail": mem_data.get("status_detail", ""),
                 "updated_at": float(mem_data.get("updated_at", 0))
             }
         return None

@@ -17,7 +17,18 @@ export const buildCopilotRequestBody = (params: {
   const { visibleTestIds, disabledTestIds } = collectVisibleTestIds();
   return JSON.stringify({
     message: text,
-    history: messages.slice(-12).map((m) => ({ role: m.role, content: m.content })),
+    history: messages.slice(-12).map((m) => ({
+      role: m.role,
+      content: m.content,
+      ...(Array.isArray(m.attachments) && m.attachments.length > 0
+        ? {
+            attachments: m.attachments.slice(0, 5).map((a) => ({
+              id: a.id, name: a.name, mimeType: a.mimeType, size: a.size,
+              ...(a.url ? { url: a.url } : {}),
+            })),
+          }
+        : {}),
+    })),
     context: {
       currentScreen,
       screenLabel,

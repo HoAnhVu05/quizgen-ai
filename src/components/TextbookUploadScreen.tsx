@@ -295,12 +295,25 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
 
       <BookLineageModal
         book={docState.lineageModalBook}
+        refreshTick={docState.lineageRefreshTick}
         onClose={() => docState.setLineageModalBook(null)}
         onUseBook={(doc) => docState.handleUseBook(doc)}
         onViewOriginalDocument={(doc) => docState.handleViewOriginalDocument(doc)}
         onUploadNewVersion={(files, opts) => docState.handleUploadFiles(files, opts)}
         onRefreshDocuments={() => docState.fetchDocuments(true)}
         onRequestDeleteVersion={(verBook) => docState.setDeleteModalState({ book: verBook, fixedVersionOnly: true })}
+        onShareVersion={(verBook) => {
+          docState.setSelectedBookForEmail(verBook);
+          docState.setIsShareEmailModalOpen(true);
+        }}
+        onConfirmOcrVersion={(verBook) => docState.setOcrConfirmBook(verBook)}
+        onResolveSimilarVersion={(verBook) => {
+          if (verBook.similarMeta) {
+            docState.openSimilarConfirmModal(verBook.id, verBook.name, verBook.similarMeta, verBook);
+          } else {
+            void docState.fetchDocuments(true);
+          }
+        }}
         onShowToast={onShowToast}
       />
 

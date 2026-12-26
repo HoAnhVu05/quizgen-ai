@@ -1116,6 +1116,8 @@ class QuestionGenerator:
         pedagogical_prompt: Optional[str] = "",
         domain: Optional[str] = "auto",
         bloom_matrix: Optional[Dict[str, int]] = None,
+        chunk_doc_map: Optional[Dict[str, Dict[str, Any]]] = None,
+        doc_meta_map: Optional[Dict[str, Dict[str, Any]]] = None,
     ) -> List[Dict[str, Any]]:
         """Sinh câu hỏi AI theo cấu trúc đa phần (Exam Blueprint) kết hợp tỷ lệ nhận thức Bloom mặc định/theo phần."""
         sections = blueprint.get("sections") or []
@@ -1140,10 +1142,13 @@ class QuestionGenerator:
                     all_images_meta.append(im)
         for c in chunks:
             assoc = c.get("associated_images") or c.get("images") or []
+            c_doc_id = str(c.get("document_id") or c.get("documentId") or document_id)
             if isinstance(assoc, list):
                 for img_item in assoc:
-                    if isinstance(img_item, dict) and img_item not in all_images_meta and self._is_usable_academic_image(img_item):
-                        all_images_meta.append(img_item)
+                    if isinstance(img_item, dict) and self._is_usable_academic_image(img_item):
+                        tagged = {**img_item, "document_id": img_item.get("document_id") or img_item.get("documentId") or c_doc_id}
+                        if tagged not in all_images_meta:
+                            all_images_meta.append(tagged)
 
         images_prompt_desc = ""
         loaded_pil_images: List[Image.Image] = []
@@ -1560,6 +1565,8 @@ YÊU CẦU SỐ LƯỢNG NGHIÊM NGẶT:
             expected_total=len(all_raw_blueprint_questions),
             is_blueprint=True,
             target_lang=target_lang,
+            chunk_doc_map=chunk_doc_map,
+            doc_meta_map=doc_meta_map,
         )
         verified_bp, critic_audit = await run_ai_critic_pass(
             normalized_bp,
@@ -1580,7 +1587,9 @@ YÊU CẦU SỐ LƯỢNG NGHIÊM NGẶT:
         images: Optional[List[Dict[str, Any]]] = None,
         pedagogical_prompt: Optional[str] = "",
         domain: Optional[str] = "auto",
-        blueprint: Optional[Dict[str, Any]] = None
+        blueprint: Optional[Dict[str, Any]] = None,
+        chunk_doc_map: Optional[Dict[str, Dict[str, Any]]] = None,
+        doc_meta_map: Optional[Dict[str, Dict[str, Any]]] = None,
     ) -> List[Dict[str, Any]]:
         """
         Sinh danh sách câu hỏi trắc nghiệm Đa phương thức:
@@ -1614,6 +1623,8 @@ YÊU CẦU SỐ LƯỢNG NGHIÊM NGẶT:
                 pedagogical_prompt=pedagogical_prompt,
                 domain=domain,
                 bloom_matrix=bloom_matrix,
+                chunk_doc_map=chunk_doc_map,
+                doc_meta_map=doc_meta_map,
             )
 
         # Đọc chính xác ma trận Bloom, tránh lỗi '0 or default' làm sai lệch số lượng
@@ -1656,10 +1667,13 @@ YÊU CẦU SỐ LƯỢNG NGHIÊM NGẶT:
                     all_images_meta.append(im)
         for c in chunks:
             assoc = c.get("associated_images") or c.get("images") or []
+            c_doc_id = str(c.get("document_id") or c.get("documentId") or document_id)
             if isinstance(assoc, list):
                 for img_item in assoc:
-                    if isinstance(img_item, dict) and img_item not in all_images_meta and self._is_usable_academic_image(img_item):
-                        all_images_meta.append(img_item)
+                    if isinstance(img_item, dict) and self._is_usable_academic_image(img_item):
+                        tagged = {**img_item, "document_id": img_item.get("document_id") or img_item.get("documentId") or c_doc_id}
+                        if tagged not in all_images_meta:
+                            all_images_meta.append(tagged)
 
         images_prompt_desc = ""
         loaded_pil_images: List[Image.Image] = []
@@ -1788,6 +1802,8 @@ LƯU Ý QUAN TRỌNG:
                         expected_total=total_questions,
                         bloom_matrix=target_matrix_clean,
                         target_lang=target_lang,
+                        chunk_doc_map=chunk_doc_map,
+                        doc_meta_map=doc_meta_map,
                     )
                     verified_std, critic_audit = await run_ai_critic_pass(
                         normalized_std,
@@ -1832,6 +1848,8 @@ LƯU Ý QUAN TRỌNG:
                 expected_total=total_questions,
                 bloom_matrix=target_matrix_clean,
                 target_lang=target_lang,
+                chunk_doc_map=chunk_doc_map,
+                doc_meta_map=doc_meta_map,
             )
             verified_single, critic_audit = await run_ai_critic_pass(
                 normalized_single,
@@ -1995,6 +2013,8 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
         bloom_matrix: Optional[Dict[str, int]] = None,
         is_blueprint: bool = False,
         target_lang: Optional[str] = None,
+        chunk_doc_map: Optional[Dict[str, Dict[str, Any]]] = None,
+        doc_meta_map: Optional[Dict[str, Dict[str, Any]]] = None,
     ) -> List[Dict[str, Any]]:
         """Bổ sung đầy đủ các trường tương thích kép camelCase và snake_case cho Frontend & Database"""
         if not target_lang:
@@ -2034,6 +2054,24 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                 m_cid = matched_chunk.get("chunk_id") or matched_chunk.get("chunkId") or matched_chunk.get("id")
                 if m_cid and chunk_id == default_chunk_id:
                     chunk_id = str(m_cid)
+            mapped_doc_info = (chunk_doc_map or {}).get(chunk_id) or {}
+            q_doc_id = str(
+                mapped_doc_info.get("documentId")
+                or (matched_chunk.get("document_id") or matched_chunk.get("documentId") if matched_chunk else None)
+                or document_id
+            )
+            q_doc_meta = (doc_meta_map or {}).get(q_doc_id) or {}
+            q_textbook_name = str(
+                mapped_doc_info.get("textbookName")
+                or q_doc_meta.get("name")
+                or (matched_chunk.get("textbook_name") or matched_chunk.get("textbookName") if matched_chunk else None)
+                or textbook_name
+                or "Tài liệu học phần"
+            )
+            q_chapter = str(
+                (matched_chunk.get("chapter") or matched_chunk.get("chapter_name") if matched_chunk else None)
+                or chapter_name
+            )
             page_num = (
                 q.get("page_number")
                 or q.get("pageNumber")
@@ -2109,11 +2147,14 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                     return True
                 return False
 
-            # Lập chỉ mục URL -> metadata để đối soát trang và lọc mã vạch
+            # Lập chỉ mục URL -> metadata để đối soát trang, ĐÚNG document_id và lọc mã vạch
             images_by_url: Dict[str, Dict[str, Any]] = {}
             usable_images_meta: List[Dict[str, Any]] = []
             for im in (images_meta or []):
                 if not self._is_usable_academic_image(im):
+                    continue
+                im_doc_id = str(im.get("document_id") or im.get("documentId") or "").strip()
+                if im_doc_id and q_doc_id and im_doc_id != q_doc_id:
                     continue
                 usable_images_meta.append(im)
                 u_key = im.get("url") or im.get("image_url") or im.get("path")
@@ -2427,17 +2468,17 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
 
             item = {
                 "id": q_id,
-                "documentId": document_id,
-                "document_id": document_id,
+                "documentId": q_doc_id,
+                "document_id": q_doc_id,
                 "sourceChunkId": chunk_id,
                 "source_chunk_id": chunk_id,
                 "sourceEvidence": clean_evidence,
                 "source_evidence": clean_evidence,
                 "pageNumber": page_num,
                 "page_number": page_num,
-                "textbookName": textbook_name or "Tài liệu học phần",
-                "textbook_name": textbook_name or "Tài liệu học phần",
-                "chapter": chapter_name,
+                "textbookName": q_textbook_name,
+                "textbook_name": q_textbook_name,
+                "chapter": q_chapter,
                 "bloomLevel": bloom,
                 "bloom_level": bloom,
                 "question": q_text,

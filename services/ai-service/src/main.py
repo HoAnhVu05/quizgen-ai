@@ -271,32 +271,49 @@ async def _execute_generation_job(
         db.add(job)
         db.commit()
 
-    # 2. Lấy tên giáo trình thực tế (HTTP-first qua DOCUMENT_SERVICE_URL -> fallback DB nếu bật)
-    textbook_name = getattr(req, "document_name", None) or getattr(req, "documentName", None) or ""
-    if not textbook_name and document_id:
+    # 2. Lấy metadata thực tế cho toàn bộ giáo trình mục tiêu (Multi-Document Provenance)
+    target_docs = [str(d) for d in (document_ids or ([document_id] if document_id else [])) if d]
+    doc_meta_map: Dict[str, Dict[str, Any]] = {}
+    client_doc_name = getattr(req, "document_name", None) or getattr(req, "documentName", None) or ""
+    if client_doc_name and document_id:
+        doc_meta_map[str(document_id)] = {"name": str(client_doc_name), "versionNumber": 1}
+    for d_id in target_docs:
+        if d_id in doc_meta_map and doc_meta_map[d_id].get("name"):
+            continue
         try:
             from .quanta_v3.executors.common import build_internal_headers
             hdrs = build_internal_headers(effective_user_id, "", "", None)
             async with httpx.AsyncClient(timeout=3.0) as client:
-                d_res = await client.get(f"{DOCUMENT_SERVICE_URL}/documents/{document_id}", headers=hdrs)
+                d_res = await client.get(f"{DOCUMENT_SERVICE_URL}/documents/{d_id}", headers=hdrs)
                 if d_res.status_code == 200:
-                    textbook_name = d_res.json().get("name", "")
+                    d_json = d_res.json()
+                    if isinstance(d_json, dict) and d_json.get("name"):
+                        doc_meta_map[d_id] = {
+                            "name": str(d_json.get("name")),
+                            "versionNumber": int(d_json.get("versionNumber") or d_json.get("version_number") or 1),
+                        }
         except Exception:
             pass
-    if not textbook_name and document_id:
+    missing_meta_ids = [d_id for d_id in target_docs if not doc_meta_map.get(d_id, {}).get("name")]
+    if missing_meta_ids:
         try:
             from .quanta_v3.dev_db_fallback import fallback_get_documents_by_ids
-            doc_rows = await asyncio.to_thread(fallback_get_documents_by_ids, [str(document_id)], "id, name")
-            if doc_rows and doc_rows[0].get("name"):
-                textbook_name = str(doc_rows[0]["name"])
+            doc_rows = await asyncio.to_thread(fallback_get_documents_by_ids, missing_meta_ids, "id, name, version_number")
+            for dr in (doc_rows or []):
+                did_s = str(dr.get("id") or "")
+                if did_s and dr.get("name"):
+                    doc_meta_map[did_s] = {
+                        "name": str(dr["name"]),
+                        "versionNumber": int(dr.get("version_number") or 1),
+                    }
         except Exception:
             pass
-    if not textbook_name:
-        textbook_name = f"Tài liệu #{document_id}"
+    textbook_name = doc_meta_map.get(str(document_id), {}).get("name") or client_doc_name or f"Tài liệu #{document_id}"
 
     query_text = " ".join(req.chapters) if req.chapters else (textbook_name or "kiến thức học thuật")
     primary_chapter = req.chapters[0] if req.chapters else "Nội dung trích xuất"
-    retrieved_chunks = []
+    retrieved_chunks: List[Dict[str, Any]] = []
+    chunk_doc_map: Dict[str, Dict[str, Any]] = {}
 
     # [SCRUM-145] Thu thập đoạn trích (chunks) từ tất cả tài liệu đã chọn (Multi-Document + Stratified Sampling)
     rag_top_k = 20 if total_req > 25 else max(10, min(18, total_req))
@@ -305,7 +322,6 @@ async def _execute_generation_job(
         "sampledChaptersCount": len(req.chapters or []),
         "sampledChunksCount": 0,
     }
-    target_docs = document_ids or [document_id]
     per_doc_quota = max(12, total_req // max(1, len(target_docs)))
 
     for d_id in target_docs:
@@ -352,6 +368,23 @@ async def _execute_generation_job(
         else:
             d_chunks = rag_chunks
 
+        d_name = doc_meta_map.get(d_id, {}).get("name") or f"Tài liệu #{d_id}"
+        d_ver = int(doc_meta_map.get(d_id, {}).get("versionNumber") or 1)
+        for ch in (d_chunks or []):
+            if not isinstance(ch, dict):
+                continue
+            ch["document_id"] = d_id
+            ch["documentId"] = d_id
+            ch["textbook_name"] = d_name
+            ch["textbookName"] = d_name
+            ch["version_number"] = d_ver
+            cid = str(ch.get("chunkId") or ch.get("id") or ch.get("chunk_id") or "").strip()
+            if cid:
+                chunk_doc_map[cid] = {
+                    "documentId": d_id,
+                    "textbookName": d_name,
+                    "versionNumber": d_ver,
+                }
         if d_chunks:
             retrieved_chunks.extend(d_chunks)
 
@@ -374,33 +407,52 @@ async def _execute_generation_job(
             detail=f"Không tìm thấy nội dung văn bản nào từ tài liệu '{textbook_name}' để sinh câu hỏi. Vui lòng kiểm tra lại tài liệu đã tải lên."
         )
 
-    # Bổ sung danh sách hình ảnh bóc tách từ Document Service nếu các chunks chưa có
-    for d_id in (document_ids or [document_id]):
+    # Bổ sung danh sách hình ảnh bóc tách từ Document Service (khóa theo cặp (document_id, page_number), chống trộn ảnh đa sách!)
+    page_images_map: Dict[tuple, List[Dict[str, Any]]] = {}
+    cid_images_map: Dict[str, List[Dict[str, Any]]] = {}
+    for d_id in target_docs:
         if retrieved_chunks:
             try:
-                async with httpx.AsyncClient(timeout=4.0) as client:
-                    c_res = await client.get(f"{DOCUMENT_SERVICE_URL}/documents/{d_id}/chunks?limit=100")
+                async with httpx.AsyncClient(timeout=5.0) as client:
+                    c_res = await client.get(f"{DOCUMENT_SERVICE_URL}/documents/{d_id}/chunks?limit=500")
                     if c_res.status_code == 200:
                         raw_chunks_data = c_res.json().get("chunks", [])
-                        cid_images_map = {
-                            c.get("chunkId") or c.get("id"): c.get("images", [])
-                            for c in raw_chunks_data
-                            if c.get("images")
-                        }
-                        page_images_map = {
-                            c.get("pageNumber") or c.get("page_number"): c.get("images", [])
-                            for c in raw_chunks_data
-                            if c.get("images")
-                        }
-                        for r_chunk in retrieved_chunks:
-                            cid = r_chunk.get("chunkId") or r_chunk.get("id") or r_chunk.get("chunk_id")
-                            pnum = r_chunk.get("pageNumber") or r_chunk.get("page_number")
-                            imgs = cid_images_map.get(cid) or page_images_map.get(pnum, [])
-                            if imgs and not r_chunk.get("images"):
-                                r_chunk["images"] = imgs
-                                r_chunk["associated_images"] = imgs
+                        for c in raw_chunks_data:
+                            c_imgs = c.get("images") or []
+                            if not c_imgs:
+                                continue
+                            tagged_imgs = [
+                                {**im, "document_id": d_id, "documentId": d_id} if isinstance(im, dict) else im
+                                for im in c_imgs
+                            ]
+                            c_cid = str(c.get("chunkId") or c.get("id") or "")
+                            if c_cid:
+                                cid_images_map[c_cid] = tagged_imgs
+                            c_pnum = c.get("pageNumber") or c.get("page_number")
+                            if c_pnum is not None:
+                                pk = (str(d_id), int(c_pnum)) if str(c_pnum).isdigit() else (str(d_id), str(c_pnum))
+                                existing = page_images_map.setdefault(pk, [])
+                                seen_u = {str(x.get("url") or x.get("image_url") or "") for x in existing if isinstance(x, dict)}
+                                for im in tagged_imgs:
+                                    u = str(im.get("url") or im.get("image_url") or "") if isinstance(im, dict) else ""
+                                    if not u or u not in seen_u:
+                                        existing.append(im)
+                                        if u:
+                                            seen_u.add(u)
             except Exception as enrich_err:
-                print(f"[AI-SERVICE] Bổ qua cảnh báo nạp ảnh đính kèm: {enrich_err}")
+                print(f"[AI-SERVICE] Bỏ qua cảnh báo nạp ảnh đính kèm: {enrich_err}")
+
+    for r_chunk in retrieved_chunks:
+        if r_chunk.get("images"):
+            continue
+        r_doc_id = str(r_chunk.get("document_id") or r_chunk.get("documentId") or document_id)
+        cid = str(r_chunk.get("chunkId") or r_chunk.get("id") or r_chunk.get("chunk_id") or "")
+        pnum = r_chunk.get("pageNumber") or r_chunk.get("page_number")
+        pk = (r_doc_id, int(pnum)) if (pnum is not None and str(pnum).isdigit()) else (r_doc_id, str(pnum))
+        imgs = cid_images_map.get(cid) or page_images_map.get(pk, [])
+        if imgs:
+            r_chunk["images"] = imgs
+            r_chunk["associated_images"] = imgs
 
     # 3. Kích hoạt sinh câu hỏi bằng LLM Gemini hoặc Fallback ma trận chuẩn / Blueprint
     try:
@@ -417,7 +469,9 @@ async def _execute_generation_job(
                 images=req.get_images(),
                 pedagogical_prompt=req.get_pedagogical_prompt(),
                 domain=req.get_domain(),
-                blueprint=blueprint
+                blueprint=blueprint,
+                chunk_doc_map=chunk_doc_map,
+                doc_meta_map=doc_meta_map,
             )
             p_tok = int(run_metrics.get("prompt_tokens") or 0)
             c_tok = int(run_metrics.get("completion_tokens") or 0)
@@ -1014,6 +1068,37 @@ def _compact_attachments(attachments: Optional[List[Dict[str, Any]]]) -> Optiona
     return persist_chat_attachments(attachments)
 
 
+def load_recent_chat_attachments(
+    db: Session,
+    effective_user_id: str,
+    limit_turns: int = 6,
+    max_age_minutes: int = 30,
+) -> Optional[List[Dict[str, Any]]]:
+    """Đọc trực tiếp ảnh/tệp gần nhất từ CopilotChatMessageDB (không phụ thuộc history fallback của FE)."""
+    try:
+        cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(minutes=max_age_minutes)
+        rows = (
+            db.query(CopilotChatMessageDB)
+            .filter(
+                CopilotChatMessageDB.user_id == effective_user_id,
+                CopilotChatMessageDB.role == "user",
+                CopilotChatMessageDB.created_at >= cutoff,
+            )
+            .order_by(CopilotChatMessageDB.created_at.desc())
+            .limit(max(1, limit_turns))
+            .all()
+        )
+        for row in rows:
+            atts = getattr(row, "attachments", None)
+            if isinstance(atts, list) and atts:
+                valid = [a for a in atts if isinstance(a, dict) and (a.get("url") or a.get("data") or a.get("textContent"))]
+                if valid:
+                    return valid
+    except Exception as exc:
+        logger.debug("[AI-SERVICE] load_recent_chat_attachments skipped: %s", exc)
+    return None
+
+
 def _save_chat_turn(
     db: Session,
     effective_user_id: str,
@@ -1107,15 +1192,20 @@ async def chat_copilot_endpoint(
     history = load_authoritative_recent_history(db, effective_user_id, history, limit=12)
 
     academic_memory = _get_user_memory_dict(db, effective_user_id)
+    persisted_att: Optional[List[Dict[str, Any]]] = None
     if attachments:
         persisted_att = await asyncio.to_thread(persist_chat_attachments, attachments)
         if persisted_att:
             context["_chatAttachments"] = persisted_att
-    elif history:
-        for h_item in reversed(history[-6:]):
-            if isinstance(h_item, dict) and isinstance(h_item.get("attachments"), list) and h_item.get("attachments"):
-                context["_chatAttachments"] = h_item["attachments"]
-                break
+    else:
+        recent_atts = load_recent_chat_attachments(db, effective_user_id, limit_turns=6, max_age_minutes=30)
+        if recent_atts:
+            context["_chatAttachments"] = recent_atts
+        elif history:
+            for h_item in reversed(history[-6:]):
+                if isinstance(h_item, dict) and isinstance(h_item.get("attachments"), list) and h_item.get("attachments"):
+                    context["_chatAttachments"] = h_item["attachments"]
+                    break
     try:
         result = await generator.chat_with_copilot(
             message=message,
@@ -1135,7 +1225,7 @@ async def chat_copilot_endpoint(
     usage = result.get("usage") or {}
 
     assigned_trace_id = f"tr-{uuid4().hex[:14]}"
-    _save_chat_turn(db, effective_user_id, message, attachments, reply_text, actions, suggestions, rag_sources, context, trace_id=assigned_trace_id)
+    _save_chat_turn(db, effective_user_id, message, persisted_att or attachments, reply_text, actions, suggestions, rag_sources, context, trace_id=assigned_trace_id)
     _learn_from_interaction(db, effective_user_id, message, context, actions)
     _spawn_background_task(update_rolling_conversation_summary(effective_user_id, generator, skip_llm=is_sim_llm))
     trace_id = record_observatory_turn(
@@ -1219,15 +1309,26 @@ async def chat_copilot_stream_endpoint(
 
     effective_user_id, history, academic_memory = await asyncio.to_thread(_prepare_stream_state_sync)
 
+    persisted_att: Optional[List[Dict[str, Any]]] = None
     if attachments:
         persisted_att = await asyncio.to_thread(persist_chat_attachments, attachments)
         if persisted_att:
             context["_chatAttachments"] = persisted_att
-    elif history:
-        for h_item in reversed(history[-6:]):
-            if isinstance(h_item, dict) and isinstance(h_item.get("attachments"), list) and h_item.get("attachments"):
-                context["_chatAttachments"] = h_item["attachments"]
-                break
+    else:
+        def _load_recent_atts_sync():
+            r_db = SessionLocal()
+            try:
+                return load_recent_chat_attachments(r_db, effective_user_id, limit_turns=6, max_age_minutes=30)
+            finally:
+                r_db.close()
+        recent_atts = await asyncio.to_thread(_load_recent_atts_sync)
+        if recent_atts:
+            context["_chatAttachments"] = recent_atts
+        elif history:
+            for h_item in reversed(history[-6:]):
+                if isinstance(h_item, dict) and isinstance(h_item.get("attachments"), list) and h_item.get("attachments"):
+                    context["_chatAttachments"] = h_item["attachments"]
+                    break
 
     async def event_generator():
         final_event = None
@@ -1281,7 +1382,7 @@ async def chat_copilot_stream_endpoint(
                                 save_db,
                                 effective_user_id,
                                 message,
-                                attachments,
+                                persisted_att or attachments,
                                 reply_text,
                                 actions_list,
                                 sugg_list,

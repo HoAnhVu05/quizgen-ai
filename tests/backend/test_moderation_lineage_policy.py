@@ -625,13 +625,13 @@ class TestSinglePassScreenerAndLineage(_IsolatedServiceTestCase):
             d1 = models.DocumentDB(
                 id="tb-001", user_id="owner-1", name="GiaiTich_v1.pdf",
                 file_path="/tmp/v1.pdf", file_size="1.0 MB", total_pages=100, chapters_count=5,
-                status="ready", progress=100, is_shared=1, lineage_id="tb-001",
+                status="ready", progress=100, is_shared=1, sharing_scope="department", lineage_id="tb-001",
                 version_number=1, is_active_version=1,
             )
             d2 = models.DocumentDB(
                 id="tb-002", user_id="owner-1", name="GiaiTich_v2.pdf",
                 file_path="/tmp/v2.pdf", file_size="1.2 MB", total_pages=110, chapters_count=6,
-                status="ready", progress=100, is_shared=1, lineage_id="tb-001",
+                status="ready", progress=100, is_shared=1, sharing_scope="department", lineage_id="tb-001",
                 version_number=2, is_active_version=0, version_note="Bổ sung bài tập",
             )
             db.add_all([d1, d2])

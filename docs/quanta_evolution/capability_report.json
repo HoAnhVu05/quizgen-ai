@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-26T05:22:38.002773Z",
+  "generatedAt": "2026-12-26T06:31:25.957370Z",
   "runner": "scripts/run_quanta_capability_runner.py --merge-shards",
   "shards": [
     {
@@ -132,10 +132,10 @@
     "type": "PASS",
     "set_value": "PASS"
   },
-  "verifiedElementsCount": 1227,
-  "pipelineVerifiedCount": 1227,
-  "pipelineBeFeCount": 104,
-  "pipelineGuardedCount": 1116,
+  "verifiedElementsCount": 1230,
+  "pipelineVerifiedCount": 1230,
+  "pipelineBeFeCount": 0,
+  "pipelineGuardedCount": 0,
   "observeCount": 0,
   "verifiedElements": {
     "aigen-blueprint-add-section-btn": {
@@ -9951,6 +9951,30 @@
       "action": "click",
       "observed": "pipeline:clicked|ok",
       "suite": "header_support",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
+    "share-email-version-select": {
+      "status": "PASS",
+      "action": "set_value",
+      "observed": "pipeline:updated|selected_v1",
+      "suite": "textbook_share",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
+    "share-email-auto-share-checkbox": {
+      "status": "PASS",
+      "action": "set_value",
+      "observed": "pipeline:updated|checked_true",
+      "suite": "textbook_share",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
+    "aigen-config-version-dropdown-btn": {
+      "status": "PASS",
+      "action": "click",
+      "observed": "pipeline:clicked|dropdown_opened_showing_v1",
+      "suite": "exam_generate_p2",
       "via": "pipeline:ui.interact",
       "domReadOnly": false
     }

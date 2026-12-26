@@ -594,14 +594,20 @@ async def _verify_accessible_book_async(
             return {"ok": True, "bookId": str(match_id.get("id") or book_id), "bookName": str(match_id.get("name") or "").strip() or book_name}
         if book_name:
             scored = [
-                (-match_text_score(book_name, str(r.get("name") or "")), i, r)
+                (
+                    -match_text_score(book_name, str(r.get("name") or "")),
+                    0 if bool(r.get("isActiveVersion", r.get("is_active_version", True))) else 1,
+                    -int(r.get("versionNumber") or r.get("version_number") or 1),
+                    i,
+                    r,
+                )
                 for i, r in enumerate(accessible)
                 if match_text_score(book_name, str(r.get("name") or "")) > 0.0
             ]
-            scored.sort(key=lambda x: (x[0], x[1]))
+            scored.sort(key=lambda x: (x[0], x[1], x[2], x[3]))
             if not scored:
                 return {"ok": False, "error": f"DOCUMENT_NOT_FOUND:{book_name}"}
-            best = scored[0][2]
+            best = scored[0][4]
             return {"ok": True, "bookId": str(best.get("id") or ""), "bookName": str(best.get("name") or book_name)}
         return {"ok": True, "bookId": book_id, "bookName": book_name}
     return await asyncio.to_thread(_verify_accessible_book_sync, book_id, book_name, uid, email)
