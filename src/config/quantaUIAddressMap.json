@@ -7034,42 +7034,42 @@
       "label": "Nút mở bảng giá khi chưa có đơn hàng gói cước",
       "type": "button",
       "selector": "[data-testid=\"billing-empty-open-pricing-btn\"]",
-      "file": "src/components/Sidebar.tsx"
+      "file": "src/components/shell/SidebarBillingModal.tsx"
     },
     "billing-filter-all-btn": {
       "zone": "billing.modal",
       "label": "Nút lọc tất cả giao dịch thanh toán",
       "type": "button",
       "selector": "[data-testid=\"billing-filter-all-btn\"]",
-      "file": "src/components/Sidebar.tsx"
+      "file": "src/components/shell/SidebarBillingModal.tsx"
     },
     "billing-filter-completed-btn": {
       "zone": "billing.modal",
       "label": "Nút lọc giao dịch thanh toán thành công",
       "type": "button",
       "selector": "[data-testid=\"billing-filter-completed-btn\"]",
-      "file": "src/components/Sidebar.tsx"
+      "file": "src/components/shell/SidebarBillingModal.tsx"
     },
     "billing-filter-expired-btn": {
       "zone": "billing.modal",
       "label": "Nút lọc giao dịch hết hạn hoặc đang chờ",
       "type": "button",
       "selector": "[data-testid=\"billing-filter-expired-btn\"]",
-      "file": "src/components/Sidebar.tsx"
+      "file": "src/components/shell/SidebarBillingModal.tsx"
     },
     "billing-open-pricing-btn": {
       "zone": "billing.modal",
       "label": "Nút Nâng cấp / Gia hạn gói để mở Bảng giá",
       "type": "modal_trigger",
       "selector": "[data-testid=\"billing-open-pricing-btn\"]",
-      "file": "src/components/Sidebar.tsx"
+      "file": "src/components/shell/SidebarBillingModal.tsx"
     },
     "billing-open-profile-btn": {
       "zone": "billing.modal",
       "label": "Nút chuyển nhanh sang hộp thoại Chỉnh sửa Hồ sơ Giảng viên",
       "type": "modal_trigger",
       "selector": "[data-testid=\"billing-open-profile-btn\"]",
-      "file": "src/components/Sidebar.tsx"
+      "file": "src/components/shell/SidebarBillingModal.tsx"
     },
     "chat-header-leave-btn": {
       "zone": "qgroup.header_menu",
@@ -7256,56 +7256,56 @@
       "label": "Nút truy cập nhanh Ngân hàng đề thi Bước 4",
       "type": "button",
       "selector": "[data-testid=\"dashboard-bank-shortcut-btn\"]",
-      "file": "src/components/DashboardScreen.tsx"
+      "file": "src/components/dashboard/DashboardActivityPanel.tsx"
     },
     "dashboard-hero-admin-bank-btn": {
       "zone": "dashboard.main",
       "label": "Nút mở ngân hàng đề dành cho Quản trị viên",
       "type": "button",
       "selector": "[data-testid=\"dashboard-hero-admin-bank-btn\"]",
-      "file": "src/components/DashboardScreen.tsx"
+      "file": "src/components/dashboard/DashboardHeroBanner.tsx"
     },
     "dashboard-hero-admin-review-btn": {
       "zone": "dashboard.main",
       "label": "Nút duyệt đề thi dành cho Quản trị viên",
       "type": "button",
       "selector": "[data-testid=\"dashboard-hero-admin-review-btn\"]",
-      "file": "src/components/DashboardScreen.tsx"
+      "file": "src/components/dashboard/DashboardHeroBanner.tsx"
     },
     "dashboard-hero-generate-btn": {
       "zone": "dashboard.main",
       "label": "Nút bắt đầu tạo đề thi AI từ màn hình tổng quan",
       "type": "button",
       "selector": "[data-testid=\"dashboard-hero-generate-btn\"]",
-      "file": "src/components/DashboardScreen.tsx"
+      "file": "src/components/dashboard/DashboardHeroBanner.tsx"
     },
     "dashboard-hero-hod-bank-btn": {
       "zone": "dashboard.main",
       "label": "Nút mở ngân hàng đề dành cho Trưởng bộ môn",
       "type": "button",
       "selector": "[data-testid=\"dashboard-hero-hod-bank-btn\"]",
-      "file": "src/components/DashboardScreen.tsx"
+      "file": "src/components/dashboard/DashboardHeroBanner.tsx"
     },
     "dashboard-hero-hod-review-btn": {
       "zone": "dashboard.main",
       "label": "Nút duyệt câu hỏi dành cho Trưởng bộ môn",
       "type": "button",
       "selector": "[data-testid=\"dashboard-hero-hod-review-btn\"]",
-      "file": "src/components/DashboardScreen.tsx"
+      "file": "src/components/dashboard/DashboardHeroBanner.tsx"
     },
     "dashboard-hero-upload-btn": {
       "zone": "dashboard.main",
       "label": "Nút tải lên giáo trình mới từ màn hình tổng quan",
       "type": "button",
       "selector": "[data-testid=\"dashboard-hero-upload-btn\"]",
-      "file": "src/components/DashboardScreen.tsx"
+      "file": "src/components/dashboard/DashboardHeroBanner.tsx"
     },
     "dashboard-library-open-btn": {
       "zone": "dashboard.main",
       "label": "Nút mở thư viện giáo trình từ tổng quan",
       "type": "button",
       "selector": "[data-testid=\"dashboard-library-open-btn\"]",
-      "file": "src/components/DashboardScreen.tsx"
+      "file": "src/components/dashboard/DashboardLibraryShortcuts.tsx"
     },
     "dashboard-library-use-item-btn": {
       "zone": "dashboard.main",
@@ -7319,14 +7319,14 @@
       "label": "Nút xem tất cả giáo trình trong thư viện",
       "type": "button",
       "selector": "[data-testid=\"dashboard-library-view-more-btn\"]",
-      "file": "src/components/DashboardScreen.tsx"
+      "file": "src/components/dashboard/DashboardLibraryShortcuts.tsx"
     },
     "dashboard-review-shortcut-btn": {
       "zone": "dashboard.main",
       "label": "Nút truy cập nhanh màn hình duyệt câu hỏi Bước 3",
       "type": "button",
       "selector": "[data-testid=\"dashboard-review-shortcut-btn\"]",
-      "file": "src/components/DashboardScreen.tsx"
+      "file": "src/components/dashboard/DashboardActivityPanel.tsx"
     },
     "dashboard-workflow-step-item-btn": {
       "zone": "dashboard.main",
@@ -13713,28 +13713,28 @@
       "label": "Nút đóng hộp thoại Gói cước và Lịch sử thanh toán",
       "type": "button",
       "selector": "[data-testid=\"sidebar-account-close-btn\"]",
-      "file": "src/components/Sidebar.tsx"
+      "file": "src/components/shell/SidebarBillingModal.tsx"
     },
     "sidebar-account-footer-close-btn": {
       "zone": "billing.modal",
       "label": "Nút đóng hộp thoại thông tin tài khoản và gói cước",
       "type": "button",
       "selector": "[data-testid=\"sidebar-account-footer-close-btn\"]",
-      "file": "src/components/Sidebar.tsx"
+      "file": "src/components/shell/SidebarBillingModal.tsx"
     },
     "sidebar-account-modal": {
       "zone": "billing.modal",
       "label": "Khung Modal Tài khoản & Lịch sử mua gói",
       "type": "heading",
       "selector": "[data-testid=\"sidebar-account-modal\"]",
-      "file": "src/components/Sidebar.tsx"
+      "file": "src/components/shell/SidebarBillingModal.tsx"
     },
     "sidebar-billing-btn": {
       "zone": "app.sidebar",
       "label": "Nút xem gói cước và lịch sử thanh toán",
       "type": "modal_trigger",
       "selector": "[data-testid=\"sidebar-billing-btn\"]",
-      "file": "src/components/Sidebar.tsx"
+      "file": "src/components/shell/SidebarProfileFooter.tsx"
     },
     "sidebar-brand-home-btn": {
       "zone": "app.sidebar",
@@ -13748,7 +13748,7 @@
       "label": "Đăng xuất khỏi hệ thống",
       "type": "button",
       "selector": "[data-testid=\"sidebar-logout-btn\"]",
-      "file": "src/components/Sidebar.tsx"
+      "file": "src/components/shell/SidebarProfileFooter.tsx"
     },
     "sidebar-mobile-close-btn": {
       "zone": "app.sidebar",
@@ -13762,7 +13762,7 @@
       "label": "Nút mở hộp thoại Hồ sơ cá nhân & đổi ảnh đại diện",
       "type": "modal_trigger",
       "selector": "[data-testid=\"sidebar-profile-btn\"]",
-      "file": "src/components/Sidebar.tsx"
+      "file": "src/components/shell/SidebarProfileFooter.tsx"
     },
     "sidebar-social-facebook-link": {
       "zone": "app.sidebar",
@@ -13770,7 +13770,7 @@
       "type": "button",
       "selector": "[data-testid=\"sidebar-social-facebook-link\"]",
       "href": "https://www.facebook.com/share/1DiSUsCpWQ/?mibextid=wwXIfr",
-      "file": "src/components/Sidebar.tsx"
+      "file": "src/components/shell/SidebarProfileFooter.tsx"
     },
     "sidebar-social-tiktok-link": {
       "zone": "app.sidebar",
@@ -13778,7 +13778,7 @@
       "type": "button",
       "selector": "[data-testid=\"sidebar-social-tiktok-link\"]",
       "href": "https://www.tiktok.com/@quizgen.ai.team?_r=1&_t=ZS-9C6MLt0Fjxl",
-      "file": "src/components/Sidebar.tsx"
+      "file": "src/components/shell/SidebarProfileFooter.tsx"
     },
     "sidebar-social-youtube-link": {
       "zone": "app.sidebar",
@@ -13786,7 +13786,7 @@
       "type": "button",
       "selector": "[data-testid=\"sidebar-social-youtube-link\"]",
       "href": "https://www.youtube.com/@QuizGenAI-r5f",
-      "file": "src/components/Sidebar.tsx"
+      "file": "src/components/shell/SidebarProfileFooter.tsx"
     },
     "sidebar-workflow-toggle-btn": {
       "zone": "app.sidebar",
@@ -15558,14 +15558,14 @@
       "label": "Mở giao diện chat trực tiếp với Antigravity Agent",
       "type": "button",
       "selector": "[data-testid=\"topheader-admin-chat-agent-btn\"]",
-      "file": "src/components/TopHeader.tsx"
+      "file": "src/components/shell/TopHeaderAdminActions.tsx"
     },
     "topheader-admin-health-btn": {
       "zone": "app.header",
       "label": "Kiểm tra trạng thái sức khỏe các dịch vụ hệ thống",
       "type": "button",
       "selector": "[data-testid=\"topheader-admin-health-btn\"]",
-      "file": "src/components/TopHeader.tsx"
+      "file": "src/components/shell/TopHeaderAdminActions.tsx"
     },
     "topheader-admin-logout-btn": {
       "zone": "app.header",
@@ -15579,35 +15579,35 @@
       "label": "Quay lại Cổng Quản trị Admin",
       "type": "button",
       "selector": "[data-testid=\"topheader-admin-portal-back-btn\"]",
-      "file": "src/components/TopHeader.tsx"
+      "file": "src/components/shell/TopHeaderAdminActions.tsx"
     },
     "topheader-admin-profile-btn": {
       "zone": "app.header",
       "label": "Hồ sơ tài khoản Quản trị viên",
       "type": "button",
       "selector": "[data-testid=\"topheader-admin-profile-btn\"]",
-      "file": "src/components/TopHeader.tsx"
+      "file": "src/components/shell/TopHeaderAdminActions.tsx"
     },
     "topheader-admin-themes-btn": {
       "zone": "app.header",
       "label": "Đổi chủ đề giao diện 4 mùa & ngày lễ",
       "type": "button",
       "selector": "[data-testid=\"topheader-admin-themes-btn\"]",
-      "file": "src/components/TopHeader.tsx"
+      "file": "src/components/shell/TopHeaderAdminActions.tsx"
     },
     "topheader-admin-tokens-btn": {
       "zone": "app.header",
       "label": "Mở trang quản lý Token AI toàn hệ thống",
       "type": "button",
       "selector": "[data-testid=\"topheader-admin-tokens-btn\"]",
-      "file": "src/components/TopHeader.tsx"
+      "file": "src/components/shell/TopHeaderAdminActions.tsx"
     },
     "topheader-logout-btn": {
       "zone": "app.header",
       "label": "Đăng xuất khỏi hệ thống",
       "type": "button",
       "selector": "[data-testid=\"topheader-logout-btn\"]",
-      "file": "src/components/TopHeader.tsx"
+      "file": "src/components/shell/TopHeaderLecturerActions.tsx"
     },
     "topheader-mobile-menu-btn": {
       "zone": "app.header",
@@ -15628,21 +15628,21 @@
       "label": "Nút bật/tắt hiệu ứng hạt theo mùa trên thanh Header",
       "type": "button",
       "selector": "[data-testid=\"topheader-particle-toggle-btn\"]",
-      "file": "src/components/TopHeader.tsx"
+      "file": "src/components/shell/TopHeaderLecturerActions.tsx"
     },
     "topheader-pricing-active-btn": {
       "zone": "app.header",
       "label": "Nút xem hoặc thay đổi gói cước đang sử dụng",
       "type": "button",
       "selector": "[data-testid=\"topheader-pricing-active-btn\"]",
-      "file": "src/components/TopHeader.tsx"
+      "file": "src/components/shell/TopHeaderLecturerActions.tsx"
     },
     "topheader-pricing-free-btn": {
       "zone": "app.header",
       "label": "Bấm để xem bảng giá và nâng cấp gói cước",
       "type": "button",
       "selector": "[data-testid=\"topheader-pricing-free-btn\"]",
-      "file": "src/components/TopHeader.tsx"
+      "file": "src/components/shell/TopHeaderLecturerActions.tsx"
     },
     "topheader-search-desktop-btn": {
       "zone": "app.header",
@@ -15663,21 +15663,21 @@
       "label": "Xóa từ khóa tìm kiếm",
       "type": "button",
       "selector": "[data-testid=\"topheader-spotlight-clear-btn\"]",
-      "file": "src/components/TopHeader.tsx"
+      "file": "src/components/shell/SpotlightCommandModal.tsx"
     },
     "topheader-spotlight-close-btn": {
       "zone": "app.header",
       "label": "Đóng thanh tìm kiếm (Phím ESC)",
       "type": "button",
       "selector": "[data-testid=\"topheader-spotlight-close-btn\"]",
-      "file": "src/components/TopHeader.tsx"
+      "file": "src/components/shell/SpotlightCommandModal.tsx"
     },
     "topheader-spotlight-search-input": {
       "zone": "app.header",
       "label": "Ô tìm kiếm nhanh toàn hệ thống trên thanh đầu trang",
       "type": "input",
       "selector": "[data-testid=\"topheader-spotlight-search-input\"]",
-      "file": "src/components/TopHeader.tsx",
+      "file": "src/components/shell/SpotlightCommandModal.tsx",
       "inputMode": "replace"
     },
     "topheader-support-btn": {
@@ -15685,7 +15685,7 @@
       "label": "Nút mở Trung tâm Hỗ trợ từ thanh đầu trang",
       "type": "button",
       "selector": "[data-testid=\"topheader-support-btn\"]",
-      "file": "src/components/TopHeader.tsx"
+      "file": "src/components/shell/TopHeaderLecturerActions.tsx"
     },
     "admin-library-ocr-filter": {
       "zone": "admin.library",
@@ -16049,6 +16049,55 @@
       "selector": "[data-testid=\"qgroup-dm-refriend-btn\"]",
       "file": "src/components/QGroupScreen.tsx",
       "aiCallable": false
+    },
+    "dashboard-retry-sync-btn": {
+      "zone": "dashboard.main",
+      "label": "Nút thử tải lại số liệu tổng quan khi mất kết nối",
+      "type": "button",
+      "selector": "[data-testid=\"dashboard-retry-sync-btn\"]",
+      "file": "src/components/DashboardScreen.tsx"
+    },
+    "sidebar-collapse-toggle-btn": {
+      "zone": "app.sidebar",
+      "label": "Nút thu gọn hoặc mở rộng thanh điều hướng bên trái",
+      "type": "button",
+      "selector": "[data-testid=\"sidebar-collapse-toggle-btn\"]",
+      "file": "src/components/Sidebar.tsx"
+    },
+    "dashboard-kpi-card-upload-btn": {
+      "zone": "dashboard.main",
+      "label": "Thẻ thống kê giáo trình đã nạp mở Bước 1",
+      "type": "button",
+      "selector": "[data-testid=\"dashboard-kpi-card-upload-btn\"]",
+      "file": "src/components/dashboard/DashboardKpiGrid.tsx"
+    },
+    "dashboard-kpi-card-generate-btn": {
+      "zone": "dashboard.main",
+      "label": "Thẻ thống kê tổng câu hỏi đã tạo mở Bước 2",
+      "type": "button",
+      "selector": "[data-testid=\"dashboard-kpi-card-generate-btn\"]",
+      "file": "src/components/dashboard/DashboardKpiGrid.tsx"
+    },
+    "dashboard-kpi-card-review-btn": {
+      "zone": "dashboard.main",
+      "label": "Thẻ thống kê câu hỏi chờ đối soát mở Bước 3",
+      "type": "button",
+      "selector": "[data-testid=\"dashboard-kpi-card-review-btn\"]",
+      "file": "src/components/dashboard/DashboardKpiGrid.tsx"
+    },
+    "dashboard-kpi-card-bank-btn": {
+      "zone": "dashboard.main",
+      "label": "Thẻ thống kê đề thi đã lưu mở Bước 4",
+      "type": "button",
+      "selector": "[data-testid=\"dashboard-kpi-card-bank-btn\"]",
+      "file": "src/components/dashboard/DashboardKpiGrid.tsx"
+    },
+    "dashboard-kpi-card-admin_portal-btn": {
+      "zone": "dashboard.main",
+      "label": "Thẻ thống kê hệ thống mở Cổng quản trị",
+      "type": "button",
+      "selector": "[data-testid=\"dashboard-kpi-card-admin_portal-btn\"]",
+      "file": "src/components/dashboard/DashboardKpiGrid.tsx"
     }
   }
 }
