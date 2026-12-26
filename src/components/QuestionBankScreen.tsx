@@ -10,11 +10,14 @@ import {
   resolveQuestionAnswerMode,
 } from '../utils/examPartitionUtils';
 import { createBlankQuestion } from '../utils/questionConversionUtils';
+import { applyNormalizedQuestionPatch } from '../utils/questionPatchNormalizer';
 import apiClient, { API_BASE } from '../services/apiClient';
+import { runCommand } from '../services/quantaCommandRegistry';
 import { ImageLightboxModal } from './ImageLightboxModal';
 import { cleanMathForPlainText } from '../utils/vietnameseFontUtils';
 import { getCachedSystemConfig } from '../utils/systemConfig';
 import { ModuleMaintenanceNotice } from './common/ModuleMaintenanceNotice';
+import { AssignToStudyGroupModal } from './lecturer/AssignToStudyGroupModal';
 import { useQuantaStateObserver } from '../hooks/useQuantaAction';
 import {
   SavedExamItem,
@@ -29,6 +32,7 @@ import {
   buildExamVariants,
   ExamVariantQuestion,
 } from './questionbank';
+import { EmptyApprovedBankState } from './questionbank/EmptyApprovedBankState';
 import {
   ExportConfigModal,
   ExportActionType,
@@ -36,6 +40,11 @@ import {
 } from './questionbank/ExportConfigModal';
 
 export type { SavedExamItem };
+
+export function filterBankEligibleQuestions(list: Question[]): Question[] {
+  if (!Array.isArray(list)) return [];
+  return list.filter((q) => q && (q.status === 'approved' || q.status === 'locked_for_exam'));
+}
 
 interface QuestionBankScreenProps {
   questions: Question[];
@@ -59,6 +68,7 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
   syncEpoch = 0,
 }) => {
   const [internalLoadedQuestions, setInternalLoadedQuestions] = useState<Question[] | null>(null);
+  const workspaceRef = useRef<HTMLDivElement>(null);
   const [viewMode, setViewMode] = useState<'preview_paper' | 'question_list' | 'answer_key' | 'analytics'>(
     'preview_paper'
   );
@@ -87,6 +97,18 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
   });
   const [showQtiMaintenanceModal, setShowQtiMaintenanceModal] = useState(false);
   const [pendingExportAction, setPendingExportAction] = useState<ExportActionType | null>(null);
+  const [isSavingExam, setIsSavingExam] = useState(false);
+  const [assignTarget, setAssignTarget] = useState<{ questions: Question[]; title: string } | null>(null);
+  const [activeExamId, setActiveExamId] = useState<string>(() => {
+    try {
+      const uid = currentUser?.id || 'guest';
+      const raw = localStorage.getItem(`quizgen_active_exam_meta_${uid}`);
+      const parsed = raw ? JSON.parse(raw) : null;
+      return parsed?.activeExamId ? String(parsed.activeExamId) : '';
+    } catch {
+      return '';
+    }
+  });
   const [activePrintJob, setActivePrintJob] = useState<{
     codes: string[];
     includeAnswerKey: boolean;
@@ -109,12 +131,22 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
     } catch {}
     return 'ĐỀ KIỂM TRA GIỮA KỲ / KẾT THÚC HỌC PHẦN';
   });
-  const [universityName, setUniversityName] = useState<string>(
-    currentUser?.university || 'TRƯỜNG ĐẠI HỌC GIAO THÔNG VẬN TẢI TP.HCM (UTH)'
-  );
-  const [facultyName, setFacultyName] = useState<string>(
-    currentUser?.faculty || currentUser?.department || 'KHOA CÔNG NGHỆ THÔNG TIN'
-  );
+  const [universityName, setUniversityName] = useState<string>(() => {
+    try {
+      const raw = localStorage.getItem(activeExamMetaKey);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed?.universityName) return String(parsed.universityName);
+    } catch {}
+    return currentUser?.university || 'TRƯỜNG ĐẠI HỌC GIAO THÔNG VẬN TẢI TP.HCM (UTH)';
+  });
+  const [facultyName, setFacultyName] = useState<string>(() => {
+    try {
+      const raw = localStorage.getItem(activeExamMetaKey);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed?.facultyName) return String(parsed.facultyName);
+    } catch {}
+    return currentUser?.faculty || currentUser?.department || 'KHOA CÔNG NGHỆ THÔNG TIN';
+  });
   const [subjectName, setSubjectName] = useState<string>(() => {
     try {
       const raw = localStorage.getItem(activeExamMetaKey);
@@ -162,6 +194,8 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
     return true;
   });
   const [exportPartScope, setExportPartScope] = useState<'all' | 'separate_sheets' | 'omr' | 'written'>('all');
+  const [defaultIncludeAnswerKey, setDefaultIncludeAnswerKey] = useState<boolean>(true);
+  const [defaultIncludeExplanation, setDefaultIncludeExplanation] = useState<boolean>(true);
   const [examLanguageMode, setExamLanguageMode] = useState<'auto' | ExamLanguage>(() => {
     try {
       const raw = localStorage.getItem(activeExamMetaKey);
@@ -315,10 +349,10 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
 
   const savedExamIdBySignatureRef = useRef<Record<string, string>>({});
 
-  const saveExamToStorageAndApi = async (exportFormat: string) => {
+  const saveExamToStorageAndApi = async (exportFormat: string, opts?: { notify?: boolean }): Promise<SavedExamItem | null> => {
     const signature = `${examTitle}|${subjectName || ''}|${targetExamQuestions.map((q) => q.id).join(',')}`;
     const existingSigId = savedExamIdBySignatureRef.current[signature];
-    const newExamId = existingSigId || `exam-${Date.now()}`;
+    const newExamId = activeExamId || existingSigId || `exam-${Date.now()}`;
     savedExamIdBySignatureRef.current[signature] = newExamId;
     const newRecord: SavedExamItem = {
       id: newExamId,
@@ -336,21 +370,14 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
     };
 
     const userExamsKey = getSavedExamsStorageKey(currentUser?.id);
-    setSavedExams((prev) => {
-      const next = [newRecord, ...prev.filter((e) => e.id !== newRecord.id)].slice(0, 50);
-      try {
-        localStorage.setItem(userExamsKey, JSON.stringify(next));
-      } catch {}
-      return next;
-    });
-
+    setIsSavingExam(true);
     try {
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (currentUser?.id) headers['X-User-Id'] = currentUser.id;
-      await apiClient.fetch(`${API_BASE}/exams/save`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
+      const saveRes = await runCommand('exam.export', {
+        bankAction: 'save',
+        mode: 'api',
+        executeApi: true,
+        userId: currentUser?.id,
+        payload: {
           id: newExamId,
           userId: currentUser?.id,
           user_id: currentUser?.id,
@@ -364,12 +391,69 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
           selectedQuestionIds: targetExamQuestions.map((q) => q.id),
           format: exportFormat,
           questions: targetExamQuestions,
-        }),
+        },
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
       });
-    } catch {}
+
+      if (!saveRes.ok) {
+        onShowToast(
+          'error',
+          'Lưu đề thi thất bại',
+          saveRes.error || 'Không thể lưu đề thi lên máy chủ. Vui lòng thử lại.',
+        );
+        return null;
+      }
+
+      const persistedId = String(saveRes.data?.examId || newExamId);
+      const persistedRecord: SavedExamItem = { ...newRecord, id: persistedId };
+      savedExamIdBySignatureRef.current[signature] = persistedId;
+      setActiveExamId(persistedId);
+      setSavedExams((prev) => {
+        const next = [persistedRecord, ...prev.filter((e) => e.id !== persistedRecord.id)].slice(0, 50);
+        try {
+          localStorage.setItem(userExamsKey, JSON.stringify(next));
+        } catch (err) {
+          console.warn('Không lưu được kho đề cục bộ:', err);
+        }
+        return next;
+      });
+      if (opts?.notify) {
+        onShowToast('success', 'Đã lưu đề thi', `Đề "${examTitle}" (${targetExamQuestions.length} câu) đã được lưu vào Kho Đề.`);
+      }
+      return persistedRecord;
+    } catch (err: any) {
+      onShowToast('error', 'Lưu đề thi thất bại', err?.message || 'Không thể kết nối máy chủ để lưu đề thi.');
+      return null;
+    } finally {
+      setIsSavingExam(false);
+    }
+  };
+
+  const handleSaveExamFromHeader = async () => {
+    if (targetExamQuestions.length === 0) {
+      onShowToast('warning', 'Chưa có câu hỏi', 'Cần ít nhất 1 câu hỏi đã duyệt để lưu đề thi.');
+      return;
+    }
+    await saveExamToStorageAndApi('docx', { notify: true });
+  };
+
+  const handleAssignToGroupFromHeader = async () => {
+    if (targetExamQuestions.length === 0) {
+      onShowToast('warning', 'Chưa có câu hỏi', 'Cần ít nhất 1 câu hỏi đã duyệt để giao cho lớp học.');
+      return;
+    }
+    const saved = await saveExamToStorageAndApi('docx', { notify: false });
+    setIsExamHistoryOpen(false);
+    setAssignTarget({
+      questions: saved?.questions || targetExamQuestions,
+      title: saved?.title || examTitle || 'Đề ôn tập / Thi thử',
+    });
   };
 
   const handleLoadSavedExam = async (item: SavedExamItem) => {
+    setActiveExamId(item.id);
     setExamTitle(item.title);
     setSubjectName(item.subject);
     if (item.university) setUniversityName(item.university);
@@ -417,7 +501,20 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
     }
   };
 
-  const handleQuickExportSavedExam = async (item: SavedExamItem, format: 'docx' | 'pdf') => {
+  const handleQuickExportSavedExam = async (
+    item: SavedExamItem,
+    format: 'docx' | 'pdf' | 'bundle',
+    overrides?: {
+      examTitle?: string;
+      universityName?: string;
+      facultyName?: string;
+      subject?: string;
+      duration?: number;
+      includeAnswerKey?: boolean;
+      includeExplanation?: boolean;
+      includeOmrSheet?: boolean;
+    }
+  ): Promise<boolean> => {
     let examQs: Question[] = [];
     if (item.questions && item.questions.length > 0) {
       examQs = item.questions;
@@ -432,78 +529,127 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
     }
     if (examQs.length === 0) {
       onShowToast('warning', 'Thiếu dữ liệu câu hỏi', `Đề "${item.title}" chưa có câu hỏi chi tiết để xuất ${format.toUpperCase()}.`);
-      return;
+      return false;
     }
+
+    const resolvedTitle = overrides?.examTitle || item.title;
+    const resolvedUni = overrides?.universityName || item.university || universityName;
+    const resolvedFac = overrides?.facultyName || item.faculty || facultyName;
+    const resolvedSub = overrides?.subject || item.subject || subjectName;
+    const resolvedDur = overrides?.duration || item.durationMinutes || examDuration || 60;
+    const resolvedAns = overrides?.includeAnswerKey !== undefined ? overrides.includeAnswerKey : true;
+    const resolvedExp = overrides?.includeExplanation !== undefined ? overrides.includeExplanation : true;
+    const resolvedOmr = overrides?.includeOmrSheet !== undefined ? overrides.includeOmrSheet : (format === 'pdf' || format === 'docx');
 
     const codeToExport = (item.examCodes && item.examCodes[0]) || activeExamCode || '101';
     try {
-      const exportHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (currentUser?.id) exportHeaders['X-User-Id'] = currentUser.id;
-      const response = await apiClient.fetch(`${API_BASE}/exams/export`, {
-        method: 'POST',
-        headers: exportHeaders,
-        body: JSON.stringify({
+      const ext = format === 'pdf' ? 'pdf' : format === 'bundle' ? 'zip' : 'docx';
+      const quickFilename = `QuizGen_AI_${resolvedTitle.replace(/[^\w\s-]/g, '').slice(0, 28) || 'DeThi'}_${codeToExport}.${ext}`;
+      const exportRes = await runCommand('exam.export', {
+        bankAction: 'export',
+        mode: 'api',
+        executeApi: true,
+        format,
+        examId: item.id,
+        examTitle: resolvedTitle,
+        userId: currentUser?.id,
+        filename: quickFilename,
+        payload: {
           format,
           examCode: codeToExport,
           exam_code: codeToExport,
           code: codeToExport,
-          universityName: item.university || universityName,
-          facultyName: item.faculty || facultyName,
-          university: item.university || universityName,
-          faculty: item.faculty || facultyName,
-          subjectName: item.subject || subjectName,
-          subject: item.subject || subjectName,
+          universityName: resolvedUni,
+          facultyName: resolvedFac,
+          university: resolvedUni,
+          faculty: resolvedFac,
+          subjectName: resolvedSub,
+          subject: resolvedSub,
+          examTitle: resolvedTitle,
+          durationMinutes: resolvedDur,
           config: {
-            universityName: item.university || universityName,
-            facultyName: item.faculty || facultyName,
-            subjectName: item.subject || subjectName,
-            examTitle: item.title,
-            durationMinutes: item.durationMinutes || 60,
+            universityName: resolvedUni,
+            facultyName: resolvedFac,
+            subjectName: resolvedSub,
+            examTitle: resolvedTitle,
+            durationMinutes: resolvedDur,
             examCode: codeToExport,
             examCodes: item.examCodes || availableCodes,
-            includeAnswerKey: true,
-            includeExplanation: true,
-            includeOmrSheet: format === 'pdf' || format === 'docx',
+            includeAnswerKey: resolvedAns,
+            includeExplanation: resolvedExp,
+            includeOmrSheet: resolvedOmr,
             format,
           },
           questions: examQs,
-        }),
+        },
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
       });
-      if (!response.ok) throw new Error('Xuất file thất bại.');
-      const blob = await response.blob();
-      const ext = format === 'pdf' ? 'pdf' : 'docx';
-      triggerDownload(blob, `QuizGen_AI_${item.title.replace(/[^\w\s-]/g, '').slice(0, 28) || 'DeThi'}_${codeToExport}.${ext}`);
+      if (!exportRes.ok || !exportRes.data?.blob) throw new Error('Xuất file thất bại.');
+      triggerDownload(exportRes.data.blob, exportRes.data.filename || quickFilename);
       onShowToast('success', `Đã xuất ${format.toUpperCase()}`, `Đã xuất trực tiếp đề "${item.title}" (${examQs.length} câu).`);
+      return true;
     } catch (err: any) {
       onShowToast('error', 'Xuất đề thất bại', err?.message || 'Không thể kết nối máy chủ xuất đề.');
+      return false;
     }
   };
 
   const handleDeleteSavedExam = async (id: string) => {
     const userExamsKey = getSavedExamsStorageKey(currentUser?.id);
+    const snapshot = savedExams;
     setSavedExams((prev) => {
       const next = prev.filter((e) => e.id !== id);
       try {
         localStorage.setItem(userExamsKey, JSON.stringify(next));
-      } catch {}
+      } catch (err) {
+        console.warn('Không cập nhật được kho đề cục bộ:', err);
+      }
       return next;
     });
     try {
-      const headers: Record<string, string> = {};
-      if (currentUser?.id) headers['X-User-Id'] = currentUser.id;
-      await apiClient.fetch(`${API_BASE}/exams/${id}`, { method: 'DELETE', headers });
-    } catch {}
-    onShowToast('info', 'Đã xóa bản ghi đề thi', 'Đã xóa đề thi khỏi danh sách đã lưu.');
+      const delRes = await runCommand('exam.export', {
+        bankAction: 'delete',
+        mode: 'api',
+        executeApi: true,
+        examId: id,
+        userId: currentUser?.id,
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
+      });
+      if (!delRes.ok) {
+        setSavedExams(snapshot);
+        try {
+          localStorage.setItem(userExamsKey, JSON.stringify(snapshot));
+        } catch (err) {
+          console.warn('Không khôi phục được kho đề cục bộ:', err);
+        }
+        onShowToast('error', 'Xóa đề thi thất bại', delRes.error || 'Không thể xóa đề thi trên máy chủ.');
+        return;
+      }
+      if (activeExamId === id) setActiveExamId('');
+      onShowToast('info', 'Đã xóa bản ghi đề thi', 'Đã xóa đề thi khỏi danh sách đã lưu.');
+    } catch (err: any) {
+      setSavedExams(snapshot);
+      try {
+        localStorage.setItem(userExamsKey, JSON.stringify(snapshot));
+      } catch (storageErr) {
+        console.warn('Không khôi phục được kho đề cục bộ:', storageErr);
+      }
+      onShowToast('error', 'Xóa đề thi thất bại', err?.message || 'Lỗi kết nối máy chủ khi xóa đề thi.');
+    }
   };
 
   const [shuffleCounter, setShuffleCounter] = useState<number>(1);
 
   useEffect(() => {
     if (currentUser?.university) {
-      setUniversityName(currentUser.university);
+      setUniversityName((prev) => prev || currentUser.university || '');
     }
     if (currentUser?.faculty || currentUser?.department) {
-      setFacultyName(currentUser.faculty || currentUser.department || '');
+      setFacultyName((prev) => prev || currentUser.faculty || currentUser.department || '');
     }
   }, [currentUser]);
 
@@ -571,11 +717,12 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
           includeOmrDefault: includeOmrSheet,
           examLanguageMode,
           customPaperConfig,
+          activeExamId,
         })
       );
       window.dispatchEvent(new CustomEvent('quizgen:exam-meta-changed'));
     } catch {}
-  }, [examTitle, subjectName, facultyName, universityName, examDuration, examCodeCount, customExamCodes, examStandard, partNumberingMode, includeOmrSheet, examLanguageMode, customPaperConfig, activeExamMetaKey]);
+  }, [examTitle, subjectName, facultyName, universityName, examDuration, examCodeCount, customExamCodes, examStandard, partNumberingMode, includeOmrSheet, examLanguageMode, customPaperConfig, activeExamId, activeExamMetaKey]);
 
   useEffect(() => {
     setInternalLoadedQuestions(null);
@@ -603,11 +750,13 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
   }, [questions?.length, internalLoadedQuestions, onLoadQuestions, currentUser?.id]);
 
   const activeQuestionsPool =
-    internalLoadedQuestions && internalLoadedQuestions.length > 0
+    internalLoadedQuestions !== null
       ? internalLoadedQuestions
       : questions;
-  const bankPool = activeQuestionsPool.filter((q) => q.status !== 'rejected');
-  const effectivePool = bankPool.length > 0 ? bankPool : activeQuestionsPool;
+  const effectivePool = useMemo(
+    () => filterBankEligibleQuestions(activeQuestionsPool),
+    [activeQuestionsPool]
+  );
 
   const subjects = Array.from(new Set(effectivePool.map((q) => q.textbookName)));
 
@@ -629,10 +778,10 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
   }, [filteredQuestions, currentDisplayPage, itemsPerPage]);
 
   const targetExamQuestions = useMemo(() => {
-    if (selectedIds.length === 0) return filteredQuestions;
-    const activeSelected = filteredQuestions.filter((q) => selectedIds.includes(q.id));
-    return activeSelected.length > 0 ? activeSelected : filteredQuestions;
-  }, [filteredQuestions, selectedIds]);
+    if (selectedIds.length === 0) return effectivePool;
+    const activeSelected = effectivePool.filter((q) => selectedIds.includes(q.id));
+    return activeSelected.length > 0 ? activeSelected : effectivePool;
+  }, [effectivePool, selectedIds]);
 
   // Generate shuffled exam variants with dynamic codes (101..10N), preserving Part/Section structure & configured shuffle mode
   const examVariants = useMemo(
@@ -823,8 +972,17 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
   };
 
   const handleDeleteQuestion = (questionId: string) => {
-    const updated = effectivePool.filter((q) => q.id !== questionId);
+    const updated = activeQuestionsPool.filter((q) => q.id !== questionId);
     setInternalLoadedQuestions(updated);
+    if (currentUser?.id) {
+      try {
+        const uid = currentUser.id;
+        localStorage.setItem(`quizgen_questions_${uid}`, JSON.stringify(updated));
+        localStorage.setItem(`quizgen_pending_review_questions_${uid}`, JSON.stringify(updated));
+      } catch (err) {
+        console.warn('Không lưu được danh sách câu hỏi sau khi xóa:', err);
+      }
+    }
     if (onLoadQuestions) {
       onLoadQuestions(updated);
     }
@@ -932,6 +1090,77 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
     );
   };
 
+  const handleExportOmrOnly = async (overrideOmrMode?: 'single_shared' | 'per_variant'): Promise<boolean> => {
+    if (targetExamQuestions.length === 0) {
+      onShowToast('warning', 'Chưa có câu hỏi', 'Không có câu hỏi đã duyệt nào để xuất phiếu OMR.');
+      return false;
+    }
+    setIsExporting('omr');
+    try {
+      const currentSubject =
+        subjectName ||
+        (selectedSubject !== 'all'
+          ? selectedSubject.replace(/\.[^/.]+$/, '')
+          : targetExamQuestions[0]?.textbookName?.replace(/\.[^/.]+$/, '') || 'Chưa đặt tên học phần');
+      const resolvedOmrMode = overrideOmrMode || (availableCodes.length > 1 ? 'single_shared' : 'per_variant');
+      const filename = `QuizGen_AI_Phieu_OMR_${availableCodes[0] || '101'}_${Date.now()}.pdf`;
+      const exportRes = await runCommand('exam.export', {
+        bankAction: 'export',
+        mode: 'api',
+        executeApi: true,
+        format: 'omr',
+        examTitle,
+        userId: currentUser?.id,
+        filename,
+        payload: {
+          format: 'omr',
+          examCode: activeExamCode || availableCodes[0] || '101',
+          selectedCodes: availableCodes,
+          omrMode: resolvedOmrMode,
+          sharedBlankCode: resolvedOmrMode === 'single_shared',
+          universityName,
+          facultyName,
+          subjectName: currentSubject,
+          examTitle,
+          durationMinutes: examDuration,
+          examStandard,
+          partNumberingMode,
+          includeOmrSheet: true,
+          config: {
+            universityName,
+            facultyName,
+            subjectName: currentSubject,
+            examTitle,
+            durationMinutes: examDuration,
+            examCode: activeExamCode || availableCodes[0] || '101',
+            examCodes: availableCodes,
+            selectedCodes: availableCodes,
+            examStandard,
+            partNumberingMode,
+            includeOmrSheet: true,
+            omrMode: resolvedOmrMode,
+            format: 'omr',
+          },
+          questions: activeVariantQuestions.length > 0 ? activeVariantQuestions : targetExamQuestions,
+        },
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
+      });
+      if (!exportRes.ok || !exportRes.data?.blob) {
+        throw new Error(exportRes.error || 'Không xuất được phiếu OMR từ máy chủ.');
+      }
+      triggerDownload(exportRes.data.blob, exportRes.data.filename || filename);
+      onShowToast('success', 'Đã tải Phiếu Tô OMR', 'Phiếu trả lời OMR chuẩn khổ A4 đã được tải xuống.');
+      return true;
+    } catch (err: any) {
+      onShowToast('error', 'Xuất phiếu OMR thất bại', err?.message || 'Không thể kết nối máy chủ xuất OMR.');
+      return false;
+    } finally {
+      setIsExporting(null);
+    }
+  };
+
   const handleExport = (format: 'docx' | 'pdf' | 'qti') => {
     if (
       format === 'qti' &&
@@ -948,7 +1177,7 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
     setPendingExportAction(format);
   };
 
-  const handleConfirmExport = async (cfg: ExportConfirmConfig) => {
+  const handleConfirmExport = async (cfg: ExportConfirmConfig): Promise<boolean> => {
     const activeScope = cfg.partScope || exportPartScope;
     if (activeScope !== exportPartScope) {
       setExportPartScope(activeScope);
@@ -962,7 +1191,7 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
         includeExplanation: cfg.includeExplanation,
         variants: examVariants,
       });
-      return;
+      return true;
     }
 
     const format = cfg.action;
@@ -1018,7 +1247,7 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
       const primaryQuestions = selectedVariantsPayload[0]?.questions || [];
       if (primaryQuestions.length === 0) {
         onShowToast('warning', 'Không có câu hỏi thuộc phần đã chọn', 'Vui lòng chuyển phạm vi về Đầy đủ hoặc phần còn lại để xuất file.');
-        return;
+        return false;
       }
 
       const shouldIncludeOmr =
@@ -1027,12 +1256,16 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
         activeScope !== 'written' &&
         primaryQuestions.some((q) => resolveQuestionAnswerMode(q as any, examStandard) !== 'WRITTEN');
 
-      const exportHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (currentUser?.id) exportHeaders['X-User-Id'] = currentUser.id;
-      const response = await apiClient.fetch(`${API_BASE}/exams/export`, {
-        method: 'POST',
-        headers: exportHeaders,
-        body: JSON.stringify({
+      const resolvedOmrMode = cfg.omrMode || 'single_shared';
+      const exportRes = await runCommand('exam.export', {
+        bankAction: 'export',
+        mode: 'api',
+        executeApi: true,
+        format,
+        examTitle,
+        userId: currentUser?.id,
+        filename,
+        payload: {
           format,
           examCode: cfg.selectedCodes[0] || activeExamCode,
           exam_code: cfg.selectedCodes[0] || activeExamCode,
@@ -1042,6 +1275,7 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
           includeAnswerKey: cfg.includeAnswerKey,
           includeExplanation: cfg.includeExplanation,
           includeOmrSheet: shouldIncludeOmr,
+          omrMode: resolvedOmrMode,
           universityName,
           facultyName,
           university: universityName,
@@ -1083,32 +1317,29 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
             includeAnswerKey: cfg.includeAnswerKey,
             includeExplanation: cfg.includeExplanation,
             includeOmrSheet: shouldIncludeOmr,
+            omrMode: resolvedOmrMode,
             baseExamCode: Number(cfg.selectedCodes[0] || activeExamCode) || 101,
             format,
           },
           questions: primaryQuestions,
-        }),
+        },
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
       });
 
-      if (response.status === 403 && format === 'qti') {
+      if (exportRes.data?.httpStatus === 403 && format === 'qti') {
         setPendingExportAction(null);
         setShowQtiMaintenanceModal(true);
-        return;
+        return false;
       }
 
-      if (!response.ok) {
-        const errJson = await response.json().catch(() => null);
-        throw new Error(errJson?.detail || `Máy chủ xuất đề phản hồi mã lỗi ${response.status}.`);
-      }
-
-      const contentType = response.headers.get('content-type') || '';
-      if (contentType.includes('application/json')) {
-        throw new Error('Máy chủ không trả về tệp nhị phân hợp lệ.');
+      if (!exportRes.ok || !exportRes.data?.blob) {
+        throw new Error(exportRes.error || `Máy chủ xuất đề phản hồi mã lỗi ${exportRes.data?.httpStatus || 500}.`);
       }
 
       void saveExamToStorageAndApi(format);
-      const blob = await response.blob();
-      triggerDownload(blob, filename);
+      triggerDownload(exportRes.data.blob, exportRes.data.filename || filename);
       setPendingExportAction(null);
 
       const formatLabels = {
@@ -1122,16 +1353,251 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
         `Đã tải ${formatLabels[format]}`,
         `Đã xuất thành công "${filename}" (${cfg.selectedCodes.length} mã đề • ${primaryQuestions.length} câu/đề).`
       );
+      return true;
     } catch (err: any) {
       onShowToast(
         'error',
         'Lỗi xuất đề thi từ máy chủ',
         err?.message || 'Không thể kết nối dịch vụ xuất bản đề thi. Vui lòng thử lại sau.'
       );
+      return false;
     } finally {
       setIsExporting(null);
     }
   };
+
+  const onQBankActionRef = useRef<(e: Event) => void>(() => {});
+  onQBankActionRef.current = (e: Event) => {
+      const d = (e as CustomEvent)?.detail || {};
+      const act = String(d.bankAction || '').toLowerCase();
+      const preserveScroll = () => {
+        const prevTop = workspaceRef.current?.scrollTop ?? 0;
+        window.requestAnimationFrame(() => {
+          if (workspaceRef.current) {
+            workspaceRef.current.scrollTop = prevTop;
+          }
+        });
+      };
+      const examStorageKey = getSavedExamsStorageKey(currentUser?.id);
+      const findSaved = () =>
+        savedExams.find(
+          (item) =>
+            (d.examId && item.id === d.examId) ||
+            (d.examTitle && item.title.toLowerCase().includes(String(d.examTitle).toLowerCase()))
+        );
+      if (d.deletedExamId || (act === 'delete' && d.examId)) {
+        const targetExamId = String(d.deletedExamId || d.examId);
+        preserveScroll();
+        setSavedExams((prev) => {
+          const next = prev.filter((item) => item.id !== targetExamId);
+          try {
+            localStorage.setItem(examStorageKey, JSON.stringify(next));
+          } catch {}
+          return next;
+        });
+      }
+      if (d.updatedExam && d.updatedExam.id) {
+        const updExam = d.updatedExam;
+        preserveScroll();
+        setSavedExams((prev) => {
+          const next = prev.map((item) => (item.id === updExam.id ? { ...item, ...updExam } : item));
+          try {
+            localStorage.setItem(examStorageKey, JSON.stringify(next));
+          } catch {}
+          return next;
+        });
+      }
+      if (d.updatedQuestion && d.updatedQuestion.id) {
+        const updQ = d.updatedQuestion as Question;
+        preserveScroll();
+        const updatedPool = activeQuestionsPool.map((q) =>
+          q.id === updQ.id ? applyNormalizedQuestionPatch(q, updQ) : q
+        );
+        setInternalLoadedQuestions(updatedPool);
+        if (onLoadQuestions) {
+          onLoadQuestions(updatedPool);
+        }
+        setSavedExams((prev) => {
+          let changed = false;
+          const next = prev.map((exam) => {
+            if (!Array.isArray(exam.questions) || exam.questions.length === 0) return exam;
+            let examChanged = false;
+            const nextQs = exam.questions.map((eq) => {
+              if (eq.id === updQ.id) {
+                examChanged = true;
+                return applyNormalizedQuestionPatch(eq, updQ);
+              }
+              return eq;
+            });
+            if (!examChanged) return exam;
+            changed = true;
+            return { ...exam, questions: nextQs };
+          });
+          if (changed) {
+            try {
+              localStorage.setItem(examStorageKey, JSON.stringify(next));
+            } catch {}
+          }
+          return changed ? next : prev;
+        });
+      }
+      if (d.deletedQuestionId) {
+        const delQId = String(d.deletedQuestionId);
+        preserveScroll();
+        const updatedPool = activeQuestionsPool.filter((q) => q.id !== delQId);
+        setInternalLoadedQuestions(updatedPool);
+        if (onLoadQuestions) {
+          onLoadQuestions(updatedPool);
+        }
+        setSelectedIds((prev) => prev.filter((id) => id !== delQId));
+        if (expandedId === delQId) setExpandedId(null);
+        setSavedExams((prev) => {
+          let changed = false;
+          const next = prev.map((exam) => {
+            if (!Array.isArray(exam.questions) || exam.questions.length === 0) return exam;
+            const filtered = exam.questions.filter((eq) => eq.id !== delQId);
+            if (filtered.length === exam.questions.length) return exam;
+            changed = true;
+            return { ...exam, questions: filtered, questionCount: filtered.length };
+          });
+          if (changed) {
+            try {
+              localStorage.setItem(examStorageKey, JSON.stringify(next));
+            } catch {}
+          }
+          return changed ? next : prev;
+        });
+      }
+      if (act === 'filter') {
+        setViewMode('question_list');
+        if (typeof d.keyword === 'string') setSearchQuery(d.keyword);
+      } else if (act === 'reshuffle') {
+        handleReshuffleCodes();
+      } else if (act === 'view') {
+        const match = findSaved();
+        if (match) void handleLoadSavedExam(match);
+        else setIsExamHistoryOpen(true);
+      } else if (act === 'export') {
+        if (typeof d.claim === 'function') d.claim();
+        if (typeof d.examTitle === 'string' && d.examTitle.trim()) setExamTitle(d.examTitle.trim());
+        if (typeof d.universityName === 'string' && d.universityName.trim()) setUniversityName(d.universityName.trim());
+        if (typeof d.facultyName === 'string' && d.facultyName.trim()) setFacultyName(d.facultyName.trim());
+        const subj = typeof d.subject === 'string' ? d.subject : typeof d.subjectName === 'string' ? d.subjectName : '';
+        if (subj.trim()) setSubjectName(subj.trim());
+        const durVal = Number(d.duration ?? d.durationMinutes ?? 0);
+        if (durVal > 0) setExamDuration(durVal);
+        const codeCntVal = Number(d.codeCount ?? 0);
+        if (codeCntVal > 0) setExamCodeCount(codeCntVal);
+        if (typeof d.includeAnswerKey === 'boolean') setDefaultIncludeAnswerKey(d.includeAnswerKey);
+        if (typeof d.includeExplanation === 'boolean') setDefaultIncludeExplanation(d.includeExplanation);
+        if (typeof d.includeOmrSheet === 'boolean') setIncludeOmrSheet(d.includeOmrSheet);
+        if (d.examStandard === 'UNIVERSITY_ABCD' || d.examStandard === 'THPT_2025' || d.examStandard === 'GENERAL_PAPER') {
+          setExamStandard(d.examStandard);
+        }
+        if (d.partScope === 'all' || d.partScope === 'separate_sheets' || d.partScope === 'omr' || d.partScope === 'written') {
+          setExportPartScope(d.partScope);
+        }
+
+        const fmt =
+          d.format === 'print'
+            ? 'print'
+            : d.format === 'omr'
+            ? 'omr'
+            : d.format === 'pdf'
+            ? 'pdf'
+            : d.format === 'qti'
+            ? 'qti'
+            : d.format === 'bundle'
+            ? 'bundle'
+            : 'docx';
+        const requestedOmrMode: 'single_shared' | 'per_variant' | undefined =
+          d.omrMode === 'per_variant' || d.omrMode === 'single_shared' ? d.omrMode : undefined;
+        if (fmt === 'omr') {
+          void (async () => {
+            const exportedOk = await handleExportOmrOnly(requestedOmrMode);
+            if (typeof d.ack === 'function') {
+              d.ack({ ok: exportedOk, status: exportedOk ? 'exported' : 'failed', error: exportedOk ? undefined : 'Xuất phiếu OMR thất bại.' });
+            }
+          })();
+          return;
+        }
+        if (fmt === 'print') {
+          if (targetExamQuestions.length === 0) {
+            onShowToast('warning', 'Chưa có câu hỏi', 'Ngân hàng Đề hiện chưa có câu hỏi nào để in.');
+            if (typeof d.ack === 'function') d.ack({ ok: false, status: 'empty', error: 'Ngân hàng Đề hiện chưa có câu hỏi nào để in.' });
+            return;
+          }
+          handlePrintExamPaper();
+          if (typeof d.ack === 'function') d.ack({ ok: true, status: 'printed' });
+          return;
+        }
+        const match = findSaved();
+        const explicitExamId = typeof d.examId === 'string' ? d.examId.trim() : '';
+        if (explicitExamId && !match && !d.useWorkspace) {
+          const notFoundMsg = 'Không tìm thấy đề thi tương ứng trong Ngân hàng Đề để xuất.';
+          onShowToast('warning', 'Không tìm thấy đề thi', notFoundMsg);
+          if (typeof d.ack === 'function') {
+            d.ack({ ok: false, status: 'not_found', error: notFoundMsg });
+          }
+          return;
+        }
+        if (match && (fmt === 'docx' || fmt === 'pdf' || fmt === 'bundle')) {
+          void (async () => {
+            const exportedOk = await handleQuickExportSavedExam(match, fmt, {
+              examTitle: typeof d.examTitle === 'string' && d.examTitle.trim() ? d.examTitle.trim() : undefined,
+              universityName: typeof d.universityName === 'string' && d.universityName.trim() ? d.universityName.trim() : undefined,
+              facultyName: typeof d.facultyName === 'string' && d.facultyName.trim() ? d.facultyName.trim() : undefined,
+              subject: subj.trim() || undefined,
+              duration: durVal > 0 ? durVal : undefined,
+              includeAnswerKey: typeof d.includeAnswerKey === 'boolean' ? d.includeAnswerKey : undefined,
+              includeExplanation: typeof d.includeExplanation === 'boolean' ? d.includeExplanation : undefined,
+              includeOmrSheet: typeof d.includeOmrSheet === 'boolean' ? d.includeOmrSheet : undefined,
+            });
+            if (typeof d.ack === 'function') {
+              d.ack({
+                ok: exportedOk,
+                status: exportedOk ? 'exported' : 'failed',
+                error: exportedOk ? undefined : `Xuất đề "${match.title}" thất bại.`,
+              });
+            }
+          })();
+        } else if (targetExamQuestions.length > 0) {
+          const effAction: 'docx' | 'pdf' | 'qti' = fmt === 'bundle' ? 'qti' : fmt;
+          const autoCfg: ExportConfirmConfig = {
+            action: effAction,
+            selectedCodes: [activeExamCode],
+            mergeMode: 'single',
+            includeAnswerKey: typeof d.includeAnswerKey === 'boolean' ? d.includeAnswerKey : defaultIncludeAnswerKey,
+            includeExplanation: typeof d.includeExplanation === 'boolean' ? d.includeExplanation : defaultIncludeExplanation,
+            includeOmrSheet: typeof d.includeOmrSheet === 'boolean' ? d.includeOmrSheet : includeOmrSheet,
+            omrMode: requestedOmrMode || 'single_shared',
+            partScope:
+              d.partScope === 'all' || d.partScope === 'separate_sheets' || d.partScope === 'omr' || d.partScope === 'written'
+                ? d.partScope
+                : exportPartScope,
+          };
+          void (async () => {
+            const exportedOk = await handleConfirmExport(autoCfg);
+            if (typeof d.ack === 'function') {
+              d.ack({
+                ok: exportedOk,
+                status: exportedOk ? 'exported' : 'failed',
+                error: exportedOk ? undefined : 'Xuất đề thi thất bại.',
+              });
+            }
+          })();
+        } else {
+          onShowToast('warning', 'Chưa có câu hỏi', 'Ngân hàng Đề hiện chưa có câu hỏi nào đã duyệt để xuất.');
+          if (typeof d.ack === 'function') d.ack({ ok: false, status: 'empty', error: 'Ngân hàng Đề hiện chưa có câu hỏi nào đã duyệt để xuất.' });
+        }
+      }
+  };
+
+  useEffect(() => {
+    const onQBankAction = (e: Event) => onQBankActionRef.current(e);
+    window.addEventListener('quanta:qbank-action', onQBankAction);
+    return () => window.removeEventListener('quanta:qbank-action', onQBankAction);
+  }, []);
 
   const resolvedSubjectName =
     subjectName ||
@@ -1140,7 +1606,7 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
       : targetExamQuestions[0]?.textbookName?.replace(/\.[^/.]+$/, '') || 'Chưa đặt tên học phần');
 
   return (
-    <div data-testid="qbank-main-workspace" className="flex-1 overflow-y-auto p-3 sm:p-5 md:p-6 space-y-3.5 sm:space-y-5">
+    <div ref={workspaceRef} data-testid="qbank-main-workspace" className="flex-1 overflow-y-auto p-3 sm:p-5 md:p-6 space-y-3.5 sm:space-y-5">
       {/* Top Studio Header & Direct Output Bar for Lecturer */}
       <ExamStudioHeader
         universityName={universityName}
@@ -1164,6 +1630,10 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
         targetQuestionsCount={targetExamQuestions.length}
         isExporting={isExporting}
         onExport={handleExport}
+        onExportOmr={() => { void handleExportOmrOnly(); }}
+        onSaveExam={() => { void handleSaveExamFromHeader(); }}
+        onAssignToGroup={() => { void handleAssignToGroupFromHeader(); }}
+        isSavingExam={isSavingExam}
         onDownloadAnswerKey={handleDownloadAnswerKey}
         viewMode={viewMode}
         onViewModeChange={setViewMode}
@@ -1174,6 +1644,8 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
       {/* VIEW 1: LIVE A4 EXAM PAPER PREVIEW + OMR SHEET */}
       {viewMode === 'preview_paper' && (
         <PaperPreviewView
+          totalApprovedPoolCount={effectivePool.length}
+          onBackToReview={onNavigate ? () => onNavigate('review') : undefined}
           activeExamCode={activeExamCode}
           availableCodes={availableCodes}
           onSelectExamCode={setActiveExamCode}
@@ -1213,16 +1685,23 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
 
       {/* VIEW 2: ANSWER KEY MATRIX FOR ALL DYNAMIC EXAM CODES */}
       {viewMode === 'answer_key' && (
+        effectivePool.length === 0 ? (
+          <EmptyApprovedBankState onBackToReview={onNavigate ? () => onNavigate('review') : undefined} />
+        ) : (
         <AnswerKeyView
           availableCodes={availableCodes}
           targetExamQuestions={targetExamQuestions}
           examVariants={examVariants}
           onDownloadAnswerKey={handleDownloadAnswerKey}
         />
+        )
       )}
 
       {/* VIEW 3: QUESTION BANK LIST & FILTERS */}
       {viewMode === 'question_list' && (
+        effectivePool.length === 0 ? (
+          <EmptyApprovedBankState onBackToReview={onNavigate ? () => onNavigate('review') : undefined} />
+        ) : (
         <QuestionListView
           searchQuery={searchQuery}
           onSearchQueryChange={setSearchQuery}
@@ -1258,16 +1737,21 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
             setLightboxData({ isOpen: true, url, caption })
           }
         />
+        )
       )}
 
       {/* VIEW 4: EXAM ANALYTICS & BLOOM MATRIX */}
       {viewMode === 'analytics' && (
+        effectivePool.length === 0 ? (
+          <EmptyApprovedBankState onBackToReview={onNavigate ? () => onNavigate('review') : undefined} />
+        ) : (
         <ExamAnalyticsView
           questions={targetExamQuestions}
           examDuration={examDuration}
           subjectName={resolvedSubjectName}
           universityName={universityName}
         />
+        )
       )}
 
       {/* MODAL: KHO ĐỀ THI ĐÃ SINH & LỊCH SỬ ĐÓNG GÓI */}
@@ -1277,7 +1761,8 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
         savedExams={savedExams}
         onLoadExam={handleLoadSavedExam}
         onDeleteExam={handleDeleteSavedExam}
-        onQuickExportExam={handleQuickExportSavedExam}
+        onQuickExportExam={(exam, format) => { void handleQuickExportSavedExam(exam, format); }}
+        onOpenAssignModal={(target) => setAssignTarget(target)}
         currentUser={currentUser}
         onShowToast={onShowToast}
       />
@@ -1333,6 +1818,8 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
             writtenCount={modalPart.writtenQuestions.length}
             defaultPartScope={exportPartScope}
             defaultIncludeOmr={includeOmrSheet}
+            defaultIncludeAnswerKey={defaultIncludeAnswerKey}
+            defaultIncludeExplanation={defaultIncludeExplanation}
             isExporting={isExporting !== null}
             onClose={() => setPendingExportAction(null)}
             onConfirm={handleConfirmExport}
@@ -1361,6 +1848,15 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
           </div>
         </div>
       )}
+
+      <AssignToStudyGroupModal
+        isOpen={!!assignTarget}
+        onClose={() => setAssignTarget(null)}
+        currentUser={currentUser || null}
+        questions={assignTarget?.questions || []}
+        defaultTitle={assignTarget?.title || 'Đề ôn tập / Thi thử'}
+        onShowToast={onShowToast}
+      />
     </div>
   );
 };

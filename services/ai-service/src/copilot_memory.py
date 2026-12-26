@@ -11,7 +11,7 @@ import json
 import re
 import unicodedata
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
@@ -32,6 +32,7 @@ except Exception:
 _SCHEMA_ENSURED = False
 _SUMMARY_LOCKS: Dict[str, asyncio.Lock] = {}
 _FOLLOWUPS_TAG_RE = re.compile(r"\s*\[\[\s*FOLLOWUPS\s*:.*?\]\]\s*", re.IGNORECASE | re.DOTALL)
+_PREV_EVAL_TAG_RE = re.compile(r"\s*\[\[\s*PREV_EVAL\s*:.*?\]\]\s*", re.IGNORECASE | re.DOTALL)
 _RECOVERY_NOISE_PREFIXES = (
     "[QUANTA_INCIDENT_RECOVERY]",
     "🛠️ [Tự động thức giấc xử lý sự cố]",
@@ -46,7 +47,7 @@ def _is_recovery_noise(txt: str) -> bool:
 
 
 def _clean_summary_text(txt: str) -> str:
-    return _FOLLOWUPS_TAG_RE.sub("", str(txt or "")).strip()
+    return _PREV_EVAL_TAG_RE.sub("", _FOLLOWUPS_TAG_RE.sub("", str(txt or ""))).strip()
 
 
 def _strip_accents(value: str) -> str:
@@ -183,13 +184,27 @@ def reset_conversation_summary(db: Session, effective_user_id: str) -> None:
         print(f"[COPILOT-MEMORY] Reset summary warning: {exc}")
 
 
+_INTERNAL_CONTEXT_NOTE_RE = re.compile(r"\n?\(Ghi chú ngữ cảnh nội bộ[^)]*\)", re.IGNORECASE)
+_FE_CONFIRM_BADGE_RE = re.compile(r"\n*\s*>\s*\*\*✓\s*Đã\s+(?:xác nhận|thực thi)[^\n]*\*\*", re.IGNORECASE)
+
+
+def _norm_ws(txt: str) -> str:
+    cleaned = _FE_CONFIRM_BADGE_RE.sub("", str(txt or ""))
+    cleaned = _INTERNAL_CONTEXT_NOTE_RE.sub("", cleaned)
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
 def load_authoritative_recent_history(
     db: Session,
     effective_user_id: str,
     fallback_history: Optional[List[Dict[str, Any]]] = None,
     limit: int = 12,
 ) -> List[Dict[str, Any]]:
-    """Ưu tiên nối từ lịch sử mới nhất lưu bền vững trong DB để không bị đứt mạch khi chuyển tab/reload."""
+    """Ưu tiên nối từ lịch sử mới nhất lưu bền vững trong DB để không bị đứt mạch khi chuyển tab/reload, nhưng tôn trọng fallback_history nếu caller truyền ngữ cảnh riêng chưa có trong DB."""
+    fb_clean = [
+        item for item in (fallback_history or [])
+        if isinstance(item, dict) and str(item.get("content") or "").strip()
+    ]
     try:
         rows = (
             db.query(CopilotChatMessageDB)
@@ -200,6 +215,11 @@ def load_authoritative_recent_history(
         )
         if rows:
             ordered = list(reversed(rows))
+            if fb_clean:
+                last_fb = _norm_ws(str(fb_clean[-1].get("content") or ""))
+                db_tails = [_norm_ws(str(r.content or "")) for r in ordered[-6:]]
+                if last_fb and not any(last_fb == dt for dt in db_tails if dt):
+                    return fb_clean[-limit:]
             history_out: List[Dict[str, Any]] = []
             claim_ui_re = re.compile(
                 r"(?:đang|đã|vừa)\s+(?:điều\s+khiển\s+bàn\s+tay\s+ảo|cho\s+bàn\s+tay\s+ảo|gửi\s+tin\s+nhắn|phát\s+sóng|"
@@ -228,10 +248,17 @@ def load_authoritative_recent_history(
                             txt += f"\n(Ghi chú ngữ cảnh nội bộ — KHÔNG chép lại ra câu trả lời: đã gọi {', '.join(act_tags)})"
                     elif claim_ui_re.search(txt):
                         txt += "\n(Ghi chú ngữ cảnh nội bộ — KHÔNG chép lại: lượt trên có 0 action được thực thi)"
-                history_out.append({"role": role_val, "content": txt})
+                entry: Dict[str, Any] = {"role": role_val, "content": txt}
+                att_list = getattr(r, "attachments", None)
+                if isinstance(att_list, list) and att_list:
+                    entry["attachments"] = att_list
+                created_at = getattr(r, "created_at", None)
+                if created_at is not None and hasattr(created_at, "isoformat"):
+                    entry["createdAt"] = created_at.isoformat()
+                history_out.append(entry)
             return history_out
-    except Exception:
-        pass
+    except Exception as exc:
+        print(f"[COPILOT-MEMORY] Warning loading authoritative history: {exc}")
     return list(fallback_history or [])[-limit:]
 
 
@@ -437,12 +464,22 @@ def _fallback_condense_summary(prev_summary: str, chunk_rows: List[CopilotChatMe
     return _clean_summary_text(combined)[-1200:]
 
 
-async def update_rolling_conversation_summary(user_id: str, generator: Any = None) -> None:
+async def update_rolling_conversation_summary(
+    user_id: str,
+    generator: Any = None,
+    skip_llm: bool = False,
+) -> None:
     """
     Lớp 1: Tóm tắt cuốn chiếu không chặn luồng chính khi lịch sử hội thoại vượt quá 12 tin nhắn.
+    Luôn đóng DB session trước khi await tác vụ mạng để tránh giữ Postgres connection khi Gemini chờ.
     """
     lock = _SUMMARY_LOCKS.setdefault(user_id, asyncio.Lock())
     async with lock:
+        prev_summary = ""
+        target_end = 0
+        transcript_lines: List[str] = []
+        fallback_rows: List[Tuple[str, str]] = []
+
         db = SessionLocal()
         try:
             total = (
@@ -471,51 +508,83 @@ async def update_rolling_conversation_summary(user_id: str, generator: Any = Non
                 return
 
             prev_summary = _clean_summary_text(mem.conversation_summary or "")
-            new_summary = ""
+            for r in rows:
+                txt = _clean_summary_text(re.sub(r"\s+", " ", str(r.content or "")).strip())
+                if not txt or _is_recovery_noise(txt):
+                    continue
+                who = "Giảng viên" if r.role == "user" else "Quanta"
+                transcript_lines.append(f"{who} [{r.screen or ''}]: {txt[:280]}")
+                fallback_rows.append((who, txt))
+        except Exception as exc:
+            print(f"[COPILOT-MEMORY] Rolling summary read warning: {exc}")
+            return
+        finally:
+            db.close()
 
-            if generator and (getattr(generator, "api_keys", None) or getattr(generator, "model", None)):
-                transcript_lines = []
-                for r in rows:
-                    txt = _clean_summary_text(re.sub(r"\s+", " ", str(r.content or "")).strip())
-                    if not txt or _is_recovery_noise(txt):
-                        continue
-                    who = "Giảng viên" if r.role == "user" else "Quanta"
-                    transcript_lines.append(f"{who} [{r.screen or ''}]: {txt[:280]}")
-                if transcript_lines:
-                    prompt = (
-                        "Hãy tóm tắt ngắn gọn (tối đa 8 gạch đầu dòng tiếng Việt, <= 1000 ký tự, KHÔNG chèn thẻ [[FOLLOWUPS]]) "
-                        "những thông tin cốt lõi cần nhớ dài hạn từ mạch hội thoại dưới đây "
-                        "(giáo trình, đề thi, nhóm Q-Group, đồng nghiệp, quyết định đã chốt, việc đang dở).\n\n"
-                        f"TÓM TẮT CŨ:\n{prev_summary or '(Chưa có)'}\n\n"
-                        "DIỄN BIẾN MỚI CẦN GỘP:\n" + "\n".join(transcript_lines)
+        new_summary = ""
+        if (
+            not skip_llm
+            and transcript_lines
+            and generator
+            and (getattr(generator, "api_keys", None) or getattr(generator, "model", None))
+        ):
+            prompt = (
+                "Hãy tóm tắt ngắn gọn (tối đa 8 gạch đầu dòng tiếng Việt, <= 1000 ký tự, KHÔNG chèn thẻ [[FOLLOWUPS]]) "
+                "những thông tin cốt lõi cần nhớ dài hạn từ mạch hội thoại dưới đây "
+                "(giáo trình, đề thi, nhóm Q-Group, đồng nghiệp, quyết định đã chốt, việc đang dở).\n\n"
+                f"TÓM TẮT CŨ:\n{prev_summary or '(Chưa có)'}\n\n"
+                "DIỄN BIẾN MỚI CẦN GỘP:\n" + "\n".join(transcript_lines)
+            )
+            try:
+                from google import genai
+                from google.genai import types
+                try:
+                    from .generator import get_genai_client_for_key
+                except ImportError:
+                    from src.generator import get_genai_client_for_key
+
+                def _run_clean_summary():
+                    active_key = generator._get_active_key() if hasattr(generator, "_get_active_key") else None
+                    cand_model = getattr(generator, "model_name", "gemini-2.5-flash") or "gemini-2.5-flash"
+                    client = get_genai_client_for_key(active_key) if active_key else None
+                    if client is None or not hasattr(client, "models"):
+                        fallback_client = getattr(generator, "model", None)
+                        client = fallback_client if hasattr(fallback_client, "models") else None
+                    if client is None:
+                        client = genai.Client(api_key=active_key) if active_key else genai.Client()
+                    cfg = types.GenerateContentConfig(
+                        http_options=types.HttpOptions(timeout=20_000),
                     )
-                    try:
-                        import google.generativeai as genai
+                    return client.models.generate_content(
+                        model=cand_model,
+                        contents=prompt,
+                        config=cfg,
+                    )
 
-                        def _run_clean_summary():
-                            active_key = generator._get_active_key() if hasattr(generator, "_get_active_key") else None
-                            if active_key:
-                                genai.configure(api_key=active_key)
-                            cand_model = getattr(generator, "model_name", "gemini-2.5-flash") or "gemini-2.5-flash"
-                            clean_m = genai.GenerativeModel(cand_model)
-                            return clean_m.generate_content(prompt, request_options={"timeout": 20.0, "retry": None})
+                resp = await asyncio.to_thread(_run_clean_summary)
+                cand = _clean_summary_text(getattr(resp, "text", "") or "")
+                if cand:
+                    new_summary = cand[:1400]
+            except Exception:
+                new_summary = ""
 
-                        resp = await asyncio.to_thread(_run_clean_summary)
-                        cand = _clean_summary_text(getattr(resp, "text", "") or "")
-                        if cand:
-                            new_summary = cand[:1400]
-                    except Exception:
-                        new_summary = ""
+        if not new_summary:
+            from types import SimpleNamespace
+            pseudo_rows = [
+                SimpleNamespace(role="user" if who == "Giảng viên" else "assistant", content=txt)
+                for who, txt in fallback_rows
+            ]
+            new_summary = _fallback_condense_summary(prev_summary, pseudo_rows)
 
-            if not new_summary:
-                new_summary = _fallback_condense_summary(prev_summary, rows)
-
+        save_db = SessionLocal()
+        try:
+            mem = _get_or_create_memory(save_db, user_id)
             mem.conversation_summary = _clean_summary_text(new_summary)[:1400]
             mem.summarized_until_count = target_end
             mem.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
-            db.commit()
+            save_db.commit()
         except Exception as exc:
-            db.rollback()
+            save_db.rollback()
             print(f"[COPILOT-MEMORY] Rolling summary warning: {exc}")
         finally:
-            db.close()
+            save_db.close()

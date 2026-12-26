@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect } from 'react';
 import type { QGroup, QGroupInvitation, FriendRequest, UserProfile } from '../../types';
 import apiClient, { API_BASE } from '../../services/apiClient';
+import { runCommand } from '../../services/quantaCommandRegistry';
 import { removeFromBlacklist } from './qgroupHelpers';
 import { normalizeAllowlistedAscii } from '../../utils/safeStorageValue';
 
@@ -115,32 +116,38 @@ export function useQGroupInvitations({
 
   const handleCancelFriendRequest = useCallback(async (reqId: string) => {
     try {
-      await apiClient.fetch(`${API_BASE}/documents/friend-requests/${reqId}`, {
-        method: 'DELETE',
+      const cmdRes = await runCommand('qgroup.membership', {
+        action: 'cancel_friend_request',
+        requestId: reqId,
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
       });
+      if (!cmdRes.ok) {
+        onShowToast('error', 'Lỗi', 'Không thể thu hồi lời mời kết bạn.');
+        return;
+      }
       setSentFriendRequests((prev) => prev.filter((r) => r.id !== reqId));
       onShowToast('info', 'Đã thu hồi', 'Đã thu hồi lời mời kết bạn.');
     } catch {
       onShowToast('error', 'Lỗi', 'Không thể thu hồi lời mời kết bạn.');
     }
-  }, [onShowToast]);
+  }, [sentGroupInvitations, onShowToast]);
 
   const handleAcceptFriendRequest = useCallback(async (req: FriendRequest) => {
     try {
-      const res = await apiClient.fetch(
-        `${API_BASE}/documents/friend-requests/${req.id}/respond`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'accept',
-            userEmail: myEmail,
-            userName: myName,
-            userAvatarUrl: currentUser?.avatarUrl || '',
-          }),
-        }
-      );
-      if (res.ok) {
+      const cmdRes = await runCommand('qgroup.membership', {
+        action: 'respond_friend',
+        requestId: req.id,
+        decision: 'accept',
+        userEmail: myEmail,
+        userName: myName,
+        userAvatarUrl: currentUser?.avatarUrl || '',
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
+      });
+      if (cmdRes.ok) {
         setFriendRequests((prev) => prev.filter((r) => r.id !== req.id));
         await fetchQGroups();
         onShowToast('success', 'Đã kết bạn thành công', req.senderName || req.senderEmail);
@@ -150,70 +157,94 @@ export function useQGroupInvitations({
 
   const handleRejectFriendRequest = useCallback(async (req: FriendRequest) => {
     try {
-      await apiClient.fetch(
-        `${API_BASE}/documents/friend-requests/${req.id}/respond`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'reject', userEmail: myEmail }),
-        }
-      );
-      setFriendRequests((prev) => prev.filter((r) => r.id !== req.id));
-      onShowToast('info', 'Đã từ chối', req.senderName || req.senderEmail);
+      const cmdRes = await runCommand('qgroup.membership', {
+        action: 'respond_friend',
+        requestId: req.id,
+        decision: 'reject',
+        userEmail: myEmail,
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
+      });
+      if (cmdRes.ok) {
+        setFriendRequests((prev) => prev.filter((r) => r.id !== req.id));
+        onShowToast('info', 'Đã từ chối', req.senderName || req.senderEmail);
+      }
     } catch {}
   }, [myEmail, onShowToast]);
 
   const handleAcceptGroupInv = useCallback(async (inv: QGroupInvitation) => {
     try {
       removeFromBlacklist(myEmail, inv.groupId, inv.groupCode);
-      await apiClient.fetch(
-        `${API_BASE}/documents/qgroups/invitations/${inv.id}/respond`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'accept',
-            userEmail: myEmail,
-            userName: myName,
-            userAvatarUrl: currentUser?.avatarUrl || '',
-          }),
-        }
-      );
-      setGroupInvitations((prev) => prev.filter((i) => i.id !== inv.id));
-      await fetchQGroups();
-      setSelectedGroupId(inv.groupId);
-      setShowMobileChat(true);
-      setFilterTab('groups');
-      onShowToast('success', 'Đã tham gia nhóm', inv.groupName);
+      const cmdRes = await runCommand('qgroup.membership', {
+        action: 'respond_invitation',
+        invitationId: inv.id,
+        decision: 'accept',
+        userEmail: myEmail,
+        userName: myName,
+        userAvatarUrl: currentUser?.avatarUrl || '',
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
+      });
+      if (cmdRes.ok) {
+        setGroupInvitations((prev) => prev.filter((i) => i.id !== inv.id));
+        await fetchQGroups();
+        setSelectedGroupId(inv.groupId);
+        setShowMobileChat(true);
+        setFilterTab('all');
+        setIsInvitationsOpen(false);
+        onShowToast('success', 'Đã tham gia nhóm', inv.groupName);
+      }
     } catch {}
   }, [myEmail, myName, currentUser, fetchQGroups, setSelectedGroupId, setShowMobileChat, setFilterTab, onShowToast]);
 
   const handleRejectGroupInv = useCallback(async (inv: QGroupInvitation) => {
     try {
-      await apiClient.fetch(
-        `${API_BASE}/documents/qgroups/invitations/${inv.id}/respond`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'reject', userEmail: myEmail }),
-        }
-      );
-      setGroupInvitations((prev) => prev.filter((i) => i.id !== inv.id));
-      onShowToast('info', 'Đã từ chối', inv.groupName);
+      const cmdRes = await runCommand('qgroup.membership', {
+        action: 'respond_invitation',
+        invitationId: inv.id,
+        decision: 'reject',
+        userEmail: myEmail,
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
+      });
+      if (cmdRes.ok) {
+        setGroupInvitations((prev) => prev.filter((i) => i.id !== inv.id));
+        onShowToast('info', 'Đã từ chối', inv.groupName);
+      }
     } catch {}
   }, [myEmail, onShowToast]);
 
   const handleCancelGroupInvitation = useCallback(async (invId: string) => {
     try {
-      await apiClient.fetch(`${API_BASE}/documents/qgroups/invitations/${invId}`, {
-        method: 'DELETE',
+      const cmdRes = await runCommand('qgroup.membership', {
+        action: 'cancel_invitation',
+        invitationId: invId,
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
       });
+      if (!cmdRes.ok) {
+        onShowToast('error', 'Lỗi', 'Không thể thu hồi lời mời nhóm.');
+        return;
+      }
+      const removed = sentGroupInvitations.find((i) => i.id === invId);
       setSentGroupInvitations((prev) => prev.filter((i) => i.id !== invId));
+      if (removed?.groupId && removed?.targetEmail) {
+        const cleanTarget = removed.targetEmail.trim().toLowerCase();
+        setLocallyInvitedGroupMembers((prev) => {
+          const next = new Set(prev);
+          next.delete(`${removed.groupId}:${cleanTarget}`);
+          return next;
+        });
+      }
       onShowToast('info', 'Đã thu hồi', 'Đã thu hồi lời mời tham gia nhóm.');
     } catch {
       onShowToast('error', 'Lỗi', 'Không thể thu hồi lời mời nhóm.');
     }
-  }, [onShowToast]);
+  }, [sentGroupInvitations, onShowToast]);
 
   return {
     groupInvitations,

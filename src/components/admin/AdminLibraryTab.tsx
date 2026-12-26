@@ -622,9 +622,9 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
     setDeletingId(doc.id);
     try {
       await apiClient.delete(`/documents/${doc.id}`);
-      setDocuments((prev) => prev.filter((d) => d.id !== doc.id));
       setSelectedIds((prev) => prev.filter((id) => id !== doc.id));
       setConfirmDeleteDoc(null);
+      await fetchAllDocs();
       onShowToast?.('success', 'Đã xóa giáo trình', `Đã xóa "${doc.name}" cùng dữ liệu RAG liên quan.`);
     } catch (err: any) {
       onShowToast?.('error', 'Lỗi khi xóa tài liệu', err?.message || 'Máy chủ không thể xóa giáo trình này.');
@@ -1272,6 +1272,10 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                             {doc.name}
                           </div>
                           <div className="flex flex-wrap items-center gap-1 mt-1">
+                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold font-mono">
+                              v{doc.versionNumber || 1}
+                              {(doc.versionCount || 1) > 1 ? ` · ${doc.versionCount} bản` : ''}
+                            </span>
                             {doc.major && (
                               <span className="px-1.5 py-0.5 rounded bg-teal-50 text-[#008689] border border-teal-200/80 text-[10px] font-semibold">
                                 {doc.major}
@@ -1418,6 +1422,15 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                             >
                               <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
                               <span>Lỗi xử lý RAG</span>
+                            </div>
+                          );
+                        }
+
+                        if (doc.status === 'awaiting_lineage_confirm') {
+                          return (
+                            <div className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700">
+                              <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                              <span>Chờ xác nhận trùng lặp</span>
                             </div>
                           );
                         }
@@ -1735,9 +1748,17 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
             </div>
             <div className="p-6 space-y-2 text-xs text-slate-600">
               <p>
-                Bạn có chắc chắn muốn xóa hoàn toàn giáo trình{' '}
+                Bạn có chắc chắn muốn xóa{' '}
+                {(confirmDeleteDoc.versionCount || 1) > 1
+                  ? `phiên bản v${confirmDeleteDoc.versionNumber || 1} của giáo trình `
+                  : 'hoàn toàn giáo trình '}
                 <strong className="text-slate-900">"{confirmDeleteDoc.name}"</strong>?
               </p>
+              {(confirmDeleteDoc.versionCount || 1) > 1 && (
+                <p className="text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                  Đời sách này có {confirmDeleteDoc.versionCount} phiên bản. Thao tác này chỉ xóa riêng bản đang chọn; các bản anh em còn lại sẽ được giữ nguyên (tự đôn bản khỏe mạnh làm mặc định nếu cần).
+                </p>
+              )}
               <p className="text-rose-600">
                 Thao tác này sẽ dọn sạch tệp vật lý, siêu dữ liệu và toàn bộ vector ChromaDB trong RAG và không thể hoàn tác.
               </p>

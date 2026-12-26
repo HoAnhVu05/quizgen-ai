@@ -415,6 +415,30 @@ def _social_table_config(fallback_json_path: str):
                  updated_at = CURRENT_TIMESTAMP""",
         )
     if base == "forum_posts.json":
+        def _extract_forum_created_at_ms(p: Dict[str, Any]) -> int:
+            raw_ms = p.get("createdAtMs")
+            try:
+                if raw_ms is not None and int(raw_ms) > 0:
+                    return int(raw_ms)
+            except (TypeError, ValueError):
+                pass
+            raw_iso = str(p.get("createdAt") or "").strip()
+            if raw_iso:
+                try:
+                    from datetime import datetime, timezone
+                    norm = raw_iso[:-1] + "+00:00" if raw_iso.endswith("Z") else raw_iso
+                    dt = datetime.fromisoformat(norm)
+                    if dt.tzinfo is None:
+                        dt = dt.replace(tzinfo=timezone.utc)
+                    return int(dt.timestamp() * 1000)
+                except Exception:
+                    pass
+            m_id = re.match(r"^post-(\d{12,14})$", str(p.get("id") or "").strip())
+            if m_id:
+                return int(m_id.group(1))
+            import time as _t
+            return int(_t.time() * 1000)
+
         return (
             "forum_posts",
             "created_at_ms DESC",
@@ -422,7 +446,7 @@ def _social_table_config(fallback_json_path: str):
                 str(p.get("id")),
                 str(p.get("authorEmail") or "").strip().lower(),
                 str(p.get("category") or p.get("tag") or "general").strip(),
-                int(p.get("createdAtMs") or 0),
+                _extract_forum_created_at_ms(p),
                 json.dumps(p, ensure_ascii=False),
             ),
             """INSERT INTO social.forum_posts (id, author_email, category, created_at_ms, payload, updated_at)

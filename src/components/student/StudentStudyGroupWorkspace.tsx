@@ -99,6 +99,19 @@ export const StudentStudyGroupWorkspace: React.FC<StudentStudyGroupWorkspaceProp
     }
   }, [selectedGroup?.id, loadGroupDetails]);
 
+  useEffect(() => {
+    const handleStudySync = () => {
+      void onGroupsUpdated();
+      if (selectedGroup?.id) {
+        void loadGroupDetails(selectedGroup.id);
+      }
+    };
+    window.addEventListener('quanta:study-groups-sync', handleStudySync);
+    return () => {
+      window.removeEventListener('quanta:study-groups-sync', handleStudySync);
+    };
+  }, [onGroupsUpdated, selectedGroup?.id, loadGroupDetails]);
+
   const handleJoinByCode = async (codeOverride?: string) => {
     let raw = (codeOverride ?? joinCode).trim();
     if (/^https?:\/\//i.test(raw)) {
@@ -204,14 +217,27 @@ export const StudentStudyGroupWorkspace: React.FC<StudentStudyGroupWorkspaceProp
             <div>
               <h2 className="text-base font-extrabold text-slate-900">Kết quả: {reviewData.title}</h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Đúng {reviewData.correctCount}/{reviewData.totalQuestions} câu
+                {reviewData.canViewScore === false
+                  ? reviewData.pendingManualGrading
+                    ? 'Đang chờ Giảng viên chấm phần tự luận'
+                    : 'Giảng viên đang tạm ẩn điểm số bài thi này'
+                  : `Đúng ${reviewData.correctCount ?? 0}/${reviewData.totalQuestions} câu`}
               </p>
             </div>
             <div className="flex items-center gap-3">
-              <div className="px-4 py-2 rounded-2xl bg-teal-50 border border-teal-200 text-center">
-                <div className="text-[10px] font-bold text-teal-700 uppercase">Điểm số</div>
-                <div className="text-2xl font-black text-[#008689]">{reviewData.score}</div>
-              </div>
+              {reviewData.canViewScore === false ? (
+                <div className="px-4 py-2 rounded-2xl bg-amber-50 border border-amber-200 text-center">
+                  <div className="text-[10px] font-bold text-amber-700 uppercase">Trạng thái</div>
+                  <div className="text-xs font-extrabold text-amber-800">
+                    {reviewData.pendingManualGrading ? 'Chờ chấm' : 'Đang ẩn điểm'}
+                  </div>
+                </div>
+              ) : (
+                <div className="px-4 py-2 rounded-2xl bg-teal-50 border border-teal-200 text-center">
+                  <div className="text-[10px] font-bold text-teal-700 uppercase">Điểm số</div>
+                  <div className="text-2xl font-black text-[#008689]">{reviewData.score ?? '—'}</div>
+                </div>
+              )}
               <button
                 type="button"
                 data-testid="student-sg-review-back-btn"

@@ -1,3 +1,287 @@
 {
-  "frozenCases": []
+  "frozenCases": [
+    {
+      "id": "FRZ-LONG-01",
+      "category": "router_long_prompt",
+      "description": "Long >420-char syllabus paste with trailing PDF/OMR export command must not truncate tail intent",
+      "screen": "bank",
+      "query": "Đề cương học phần Kỹ thuật lập trình C gồm 5 chương: Biến và kiểu dữ liệu, Cấu trúc điều khiển rẽ nhánh và vòng lặp, Hàm và đệ quy, Con trỏ và cấp phát động bộ nhớ, Tập tin nhị phân và danh sách liên kết đơn. Sinh viên cần hoàn thành đầy đủ bài tập thực hành hàng tuần trước khi dự thi cuối kỳ. Thang điểm đánh giá gồm chuyên cần 20%, giữa kỳ 30%, cuối kỳ 50%. Bây giờ hãy xuất giúp tôi bộ đề thi này sang file PDF kèm phiếu OMR được không?",
+      "expectedDomainsAny": ["review_bank_export"],
+      "expectedMode": "action_command",
+      "expectedToolsAny": ["exam.export"]
+    },
+    {
+      "id": "FRZ-LONG-02",
+      "category": "router_long_prompt",
+      "description": "Long >420-char lecture summary with trailing generate+export command",
+      "screen": "generate",
+      "query": "Tài liệu chương 2 trình bày về các phép biến đổi hình học 2D và 3D trong đồ họa máy tính bao gồm tịnh tiến, quay, co giãn theo hệ tọa độ đồng nhất, ma trận biến đổi ghép và phép chiếu phối cảnh, phép chiếu song song trực giao. Các thuật toán tô màu và cắt xén đoạn thẳng Cohen-Sutherland, Liang-Barsky cũng được trình bày kèm ví dụ minh họa chi tiết. Từ tài liệu trên hãy sinh 15 câu hỏi trắc nghiệm Bloom rồi xuất file Word giúp thầy.",
+      "expectedDomainsAny": ["docs_generate", "review_bank_export"],
+      "expectedMode": "action_command",
+      "expectedToolsAny": ["exam.generate", "exam.export"]
+    },
+    {
+      "id": "FRZ-LONG-03",
+      "category": "router_long_prompt",
+      "description": "Very long >1850-char curriculum note with trailing Q-Group message command",
+      "screen": "qgroup",
+      "query": "Biên bản họp chuyên môn Bộ môn Kỹ thuật Phần mềm đầu học kỳ II năm học 2026-2027: Thảo luận về chuẩn đầu ra môn Phát triển ứng dụng Web, cập nhật ngân hàng câu hỏi trắc nghiệm theo thang đo Bloom 4 mức độ, thống nhất quy trình thẩm định đề thi trước khi đưa vào ngân hàng đề chung của khoa. Phân công giảng viên rà soát lại các chương về kiến trúc RESTful API, bảo mật JWT, kiểm thử tích hợp và tối ưu hóa truy vấn cơ sở dữ liệu PostgreSQL. Các giảng viên cập nhật tiến độ lên hệ thống quản lý đào tạo trước thứ Sáu hàng tuần và lưu trữ minh chứng bài giảng điện tử theo quy định. Đồng thời chuẩn bị bộ đề cương ôn tập cho sinh viên năm cuối thực hiện đồ án tốt nghiệp đúng tiến độ, phối hợp với phòng khảo thí kiểm tra định dạng xuất file Word A4 và phiếu chấm OMR. Ngoài ra các tổ bộ môn rà soát thêm tài liệu tham khảo mới nhất về AI tạo sinh trong giáo dục đại học, đánh giá tính liêm chính học thuật và đề xuất danh mục bài tập thực hành nâng cao cho lớp chất lượng cao. Bổ sung thêm nội dung hướng dẫn sinh viên làm quen với container Docker, kiểm thử tự động CI/CD và tài liệu hóa API chuẩn OpenAPI để đồng bộ quy trình thực tập doanh nghiệp trong học kỳ tới. Nhắc lại lưu ý quan trọng về lịch nộp đề thi dự phòng, danh sách coi thi và phân công chấm thi giữa kỳ để tránh trùng lịch với tuần sinh hoạt công dân đầu khóa của trường. Tất cả tài liệu tham khảo bổ sung cần được chia sẻ vào thư viện dùng chung để các giảng viên khác cùng sử dụng khi biên soạn ma trận đề thi. Bây giờ nhắn cho thầy Cường trên Q-Group chiều nay họp bộ môn lúc 14h nhé.",
+      "expectedDomainsAny": ["qgroup", "qgroup_forum"],
+      "expectedMode": "action_command",
+      "expectedToolsAny": ["qgroup.sendMessage", "qgroup.findContacts"]
+    },
+    {
+      "id": "FRZ-POLITE-01",
+      "category": "router_polite_imperative",
+      "description": "Polite '?' / 'được không' imperative to export PDF must classify as action_command",
+      "screen": "bank",
+      "query": "Xuất giúp tôi đề thi hiện tại sang file PDF được không?",
+      "expectedDomainsAny": ["review_bank_export"],
+      "expectedMode": "action_command",
+      "expectedToolsAny": ["exam.export"]
+    },
+    {
+      "id": "FRZ-POLITE-02",
+      "category": "router_polite_imperative",
+      "description": "Polite '?' / 'được không' imperative to create support ticket must classify as action_command",
+      "screen": "support",
+      "query": "Bạn tạo giúp mình phiếu hỗ trợ lỗi xuất file Word bị sai font tiếng Việt được không?",
+      "expectedDomainsAny": ["billing_support"],
+      "expectedMode": "action_command",
+      "expectedToolsAny": ["support.prepareTicket"]
+    },
+    {
+      "id": "FRZ-POLITE-03",
+      "category": "router_polite_imperative",
+      "description": "Polite '?' / 'được không' imperative to toggle particles must classify as action_command",
+      "screen": "dashboard",
+      "query": "Tắt giúp tôi hiệu ứng hạt nền trên màn hình được không?",
+      "expectedDomainsAny": ["billing_support", "general", "general_admin"],
+      "expectedMode": "action_command",
+      "expectedToolsAny": ["account.manage", "ui.openView"]
+    },
+    {
+      "id": "FRZ-QA-01",
+      "category": "router_polite_imperative",
+      "description": "Genuine how-to question must still classify as readonly_qa",
+      "screen": "bank",
+      "query": "Làm sao để xuất đề thi ra file PDF kèm OMR?",
+      "expectedDomainsAny": ["general", "review_bank_export"],
+      "expectedMode": "readonly_qa"
+    },
+    {
+      "id": "FRZ-CONFIRM-01",
+      "category": "paused_confirm",
+      "description": "Broadcast qgroup.sendMessage(scope='all') without single target must pause at PAUSED_CONFIRM",
+      "tool": "qgroup.sendMessage",
+      "args": {
+        "scope": "all",
+        "message": "Chiều nay cả lớp nghỉ học nhé"
+      },
+      "userMessage": "Nhắn tin cho tất cả mọi người chiều nay nghỉ học",
+      "screen": "qgroup",
+      "expectedStatus": "paused_confirm",
+      "expectedDangerLevel": "danger"
+    },
+    {
+      "id": "FRZ-CONFIRM-02",
+      "category": "paused_confirm",
+      "description": "Broadcast qgroup.sendMessage(scope='all_friends') must pause at PAUSED_CONFIRM",
+      "tool": "qgroup.sendMessage",
+      "args": {
+        "scope": "all_friends",
+        "message": "Chúc mừng năm mới quý thầy cô"
+      },
+      "userMessage": "Gửi lời chúc tới toàn bộ bạn bè Q-Group",
+      "screen": "qgroup",
+      "expectedStatus": "paused_confirm",
+      "expectedDangerLevel": "danger"
+    },
+    {
+      "id": "FRZ-CONFIRM-03",
+      "category": "paused_confirm",
+      "description": "support.prepareTicket(mode='prepare', autoSubmit=True) must pause at PAUSED_CONFIRM",
+      "tool": "support.prepareTicket",
+      "args": {
+        "mode": "prepare",
+        "title": "Lỗi xuất Word",
+        "description": "Xuất đề thi sang Word bị lỗi font tiếng Việt ở công thức",
+        "autoSubmit": true
+      },
+      "userMessage": "Tạo và gửi ngay phiếu hỗ trợ lỗi font Word",
+      "screen": "support",
+      "expectedStatus": "paused_confirm",
+      "expectedDangerLevel": "danger"
+    },
+    {
+      "id": "FRZ-CONFIRM-04",
+      "category": "paused_confirm",
+      "description": "payment.manage(action='create_order') must pause at PAUSED_CONFIRM with dangerLevel=payment",
+      "tool": "payment.manage",
+      "args": {
+        "action": "create_order",
+        "plan_code": "PRO_MONTH",
+        "plan_id": "plan_pro_monthly"
+      },
+      "userMessage": "Mua gói Pro tháng ngay",
+      "screen": "pricing",
+      "expectedStatus": "paused_confirm",
+      "expectedDangerLevel": "payment"
+    },
+    {
+      "id": "FRZ-CONFIRM-05",
+      "category": "paused_confirm",
+      "description": "forum.managePost(operation='delete') must pause at PAUSED_CONFIRM",
+      "tool": "forum.managePost",
+      "args": {
+        "operation": "delete",
+        "postId": "post-frozen-1",
+        "title": "Bài viết cũ"
+      },
+      "userMessage": "Xóa bài viết Bài viết cũ",
+      "screen": "forum",
+      "expectedStatus": "paused_confirm",
+      "expectedDangerLevel": "danger"
+    },
+    {
+      "id": "FRZ-UI-01",
+      "category": "ui_lookup",
+      "description": "Cross-screen UI lookup for profile.modal from dashboard without leaking raw profile-save-btn",
+      "query": "Trong hộp thoại Hồ sơ cá nhân có nút đổi mật khẩu trực tiếp không?",
+      "screen": "dashboard",
+      "userRole": "lecturer",
+      "mustIncludeAll": ["CLOSED-WORLD", "Hồ sơ"],
+      "mustNotInclude": ["profile-save-btn", "admin-"]
+    },
+    {
+      "id": "FRZ-UI-02",
+      "category": "ui_lookup",
+      "description": "Cross-screen UI lookup exposes real YouTube URL without raw testid leak",
+      "query": "có thấy youtube đâu",
+      "screen": "dashboard",
+      "userRole": "lecturer",
+      "mustIncludeAll": ["https://www.youtube.com/@QuizGenAI-r5f"],
+      "mustNotInclude": ["sidebar-social-youtube-link"]
+    },
+    {
+      "id": "FRZ-UI-03",
+      "category": "ui_lookup",
+      "description": "Cross-screen UI lookup blocks admin UI leakage for lecturer role",
+      "query": "mở cổng quản trị admin quản lý người dùng",
+      "screen": "dashboard",
+      "userRole": "lecturer",
+      "mustIncludeAll": [],
+      "mustNotInclude": ["admin-", "topheader-admin-", "nav-admin-", "quản trị viên hệ thống"]
+    },
+    {
+      "id": "FRZ-LEAK-01",
+      "category": "leak_sanitizer",
+      "sanitizerMode": "ui_leaks",
+      "description": "Sanitizer strips backticked, bare, and zone IDs",
+      "rawText": "Thầy/Cô hãy bấm `qgroup-header-mute-btn`, nút generate-exam-start-btn hoặc `aigen-config-start-btn` trong vùng (qgroup.chat_header) để thao tác nhé.",
+      "actions": [],
+      "userMessage": "tắt thông báo nhóm",
+      "mustNotInclude": ["qgroup-header-mute-btn", "generate-exam-start-btn", "aigen-config-start-btn", "qgroup.chat_header"]
+    },
+    {
+      "id": "FRZ-LEAK-02",
+      "category": "leak_sanitizer",
+      "description": "Verifier blocks bogus opened-link claims and internal tool call hints",
+      "rawText": "Dạ, em đã mở đường link TikTok của trang web theo yêu cầu rồi ạ. Hãy gọi doc.list(disambiguate=true) trong profile.modal.",
+      "actions": [],
+      "userMessage": "vào tiktok",
+      "mustNotInclude": ["đã mở đường link", "disambiguate=true", "profile.modal"]
+    },
+    {
+      "id": "FRZ-TOPIC-01",
+      "category": "colloquial_topic",
+      "description": "Colloquial follow-up must not extract fake topic words like 'tui vo'",
+      "query": "từ bài bạn đã tạo cho tui h thêm 5 câu hỏi vô trong bộ đề đó nữa",
+      "expectedTopic": ""
+    },
+    {
+      "id": "FRZ-TOPIC-02",
+      "category": "colloquial_topic",
+      "description": "Save-group command must not extract fake topic",
+      "query": "Lưu thành nhóm câu hỏi riêng",
+      "expectedTopic": ""
+    },
+    {
+      "id": "FRZ-TOPIC-03",
+      "category": "colloquial_topic",
+      "description": "Explicit topic prompt extracts normalized topic",
+      "query": "tạo đề thi 10 câu hỏi giải tích",
+      "expectedTopic": "giai tich"
+    },
+    {
+      "id": "FRZ-V33-01",
+      "category": "router_polite_imperative",
+      "description": "v3.3 study_groups scheduled exam assignment routes to study_groups and studyGroup.manage",
+      "screen": "study_groups",
+      "query": "Giao đề thi giữa kỳ cho lớp Giải tích 1, mở lúc 8h sáng mai và đóng lúc 10h, thời lượng 45 phút giúp thầy nhé?",
+      "expectedDomainsAny": ["study_groups"],
+      "expectedMode": "action_command",
+      "expectedToolsAny": ["studyGroup.manage"]
+    },
+    {
+      "id": "FRZ-V33-02",
+      "category": "router_polite_imperative",
+      "description": "v3.3 manual essay grading in study group routes to study_groups + studyGroup.manage",
+      "screen": "study_groups",
+      "query": "Chấm 8.5 điểm câu tự luận cho sinh viên Nguyễn Văn A ở kênh học tập lớp Giải tích 1 giúp mình được không?",
+      "expectedDomainsAny": ["study_groups"],
+      "expectedMode": "action_command",
+      "expectedToolsAny": ["studyGroup.manage"]
+    },
+    {
+      "id": "FRZ-V33-06",
+      "category": "router_polite_imperative",
+      "description": "v3.3 lock student attempt routes to study_groups + studyGroup.manage",
+      "screen": "study_groups",
+      "query": "Khóa bài thi của sinh viên Trần Thị B trong lớp học tập giúp thầy được không?",
+      "expectedDomainsAny": ["study_groups"],
+      "expectedMode": "action_command",
+      "expectedToolsAny": ["studyGroup.manage"]
+    },
+    {
+      "id": "FRZ-V33-07",
+      "category": "router_polite_imperative",
+      "description": "v3.3 live monitor SEB query routes to study_groups + studyGroup.list",
+      "screen": "study_groups",
+      "query": "Xem danh sách sinh viên đang làm bài trực tiếp và cảnh báo SEB ở lớp CNTT giúp mình?",
+      "expectedDomainsAny": ["study_groups"],
+      "expectedMode": "readonly_qa",
+      "expectedToolsAny": ["studyGroup.list"]
+    },
+    {
+      "id": "FRZ-V33-03",
+      "category": "router_polite_imperative",
+      "description": "v3.3 Q-Group transfer owner or recall message routes to qgroup domain",
+      "screen": "qgroup",
+      "query": "Thu hồi tin nhắn vừa gửi nhầm trong nhóm Bộ môn CNTT giúp anh nhé",
+      "expectedDomainsAny": ["qgroup"],
+      "expectedMode": "action_command",
+      "expectedToolsAny": ["qgroup.chatManage"]
+    },
+    {
+      "id": "FRZ-V33-04",
+      "category": "router_polite_imperative",
+      "description": "v3.3 delete saved exam routes to review_bank_export + exam.reviewAction",
+      "screen": "bank",
+      "query": "Xóa giúp tôi đề thi mẫu cũ trong ngân hàng đề đi được không?",
+      "expectedDomainsAny": ["review_bank_export"],
+      "expectedMode": "action_command",
+      "expectedToolsAny": ["exam.reviewAction"]
+    },
+    {
+      "id": "FRZ-V33-05",
+      "category": "router_polite_imperative",
+      "description": "v3.3 edit comment on forum routes to forum + forum.managePost",
+      "screen": "forum",
+      "query": "Sửa lại bình luận vừa nãy tôi viết dưới bài chia sẻ trên diễn đàn giúp mình",
+      "expectedDomainsAny": ["forum"],
+      "expectedMode": "action_command",
+      "expectedToolsAny": ["forum.managePost"]
+    }
+  ]
 }

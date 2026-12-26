@@ -11,6 +11,7 @@ export interface ExportConfirmConfig {
   includeAnswerKey: boolean;
   includeExplanation: boolean;
   includeOmrSheet: boolean;
+  omrMode?: 'single_shared' | 'per_variant';
   partScope: ExportPartScope;
 }
 
@@ -24,6 +25,8 @@ interface ExportConfigModalProps {
   writtenCount?: number;
   defaultPartScope?: ExportPartScope;
   defaultIncludeOmr: boolean;
+  defaultIncludeAnswerKey?: boolean;
+  defaultIncludeExplanation?: boolean;
   isExporting: boolean;
   onClose: () => void;
   onConfirm: (config: ExportConfirmConfig) => void;
@@ -73,6 +76,8 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
   writtenCount = 0,
   defaultPartScope = 'all',
   defaultIncludeOmr,
+  defaultIncludeAnswerKey,
+  defaultIncludeExplanation,
   isExporting,
   onClose,
   onConfirm,
@@ -83,6 +88,7 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
   const [includeAnswerKey, setIncludeAnswerKey] = useState<boolean>(false);
   const [includeExplanation, setIncludeExplanation] = useState<boolean>(false);
   const [includeOmrSheet, setIncludeOmrSheet] = useState<boolean>(defaultIncludeOmr);
+  const [omrMode, setOmrMode] = useState<'single_shared' | 'per_variant'>('single_shared');
   const [partScope, setPartScope] = useState<ExportPartScope>(defaultPartScope);
 
   useEffect(() => {
@@ -94,17 +100,18 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
       setIncludeExplanation(false);
     } else if (action === 'qti') {
       setSelectedCodes([activeExamCode || codes[0]]);
-      setIncludeAnswerKey(true);
-      setIncludeExplanation(true);
+      setIncludeAnswerKey(defaultIncludeAnswerKey !== undefined ? defaultIncludeAnswerKey : true);
+      setIncludeExplanation(defaultIncludeExplanation !== undefined ? defaultIncludeExplanation : true);
     } else {
       setSelectedCodes(codes);
-      setIncludeAnswerKey(true);
-      setIncludeExplanation(true);
+      setIncludeAnswerKey(defaultIncludeAnswerKey !== undefined ? defaultIncludeAnswerKey : true);
+      setIncludeExplanation(defaultIncludeExplanation !== undefined ? defaultIncludeExplanation : true);
     }
     setMergeMode('single');
+    setOmrMode('single_shared');
     setPartScope(defaultPartScope);
     setIncludeOmrSheet(defaultIncludeOmr && hasOmrQuestions && defaultPartScope !== 'written');
-  }, [isOpen, action, availableCodes, activeExamCode, defaultIncludeOmr, hasOmrQuestions, defaultPartScope]);
+  }, [isOpen, action, availableCodes, activeExamCode, defaultIncludeOmr, defaultIncludeAnswerKey, defaultIncludeExplanation, hasOmrQuestions, defaultPartScope]);
 
   if (!isOpen || !initialAction) return null;
 
@@ -390,19 +397,49 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
             )}
 
             {(action === 'pdf' || action === 'docx') && hasOmrQuestions && partScope !== 'written' && (
-              <label className="flex items-center justify-between gap-2 cursor-pointer pt-1 border-t border-slate-200/80">
-                <div>
-                  <div className="font-semibold text-slate-800">Kèm Phiếu Tô Trắc Nghiệm OMR</div>
-                  <div className="text-[10.5px] text-slate-500">Đính kèm phiếu trả lời OMR 50 câu chuẩn khổ A4</div>
-                </div>
-                <input
-                  data-testid="qbank-export-modal-omr-checkbox"
-                  type="checkbox"
-                  checked={includeOmrSheet}
-                  onChange={(e) => setIncludeOmrSheet(e.target.checked)}
-                  className="w-4 h-4 accent-[#008689] cursor-pointer"
-                />
-              </label>
+              <div className="space-y-2 pt-1 border-t border-slate-200/80">
+                <label className="flex items-center justify-between gap-2 cursor-pointer">
+                  <div>
+                    <div className="font-semibold text-slate-800">Kèm Phiếu Tô Trắc Nghiệm OMR</div>
+                    <div className="text-[10.5px] text-slate-500">Đính kèm phiếu trả lời OMR động chuẩn khổ A4 (dùng chung Word/PDF)</div>
+                  </div>
+                  <input
+                    data-testid="qbank-export-modal-omr-checkbox"
+                    type="checkbox"
+                    checked={includeOmrSheet}
+                    onChange={(e) => setIncludeOmrSheet(e.target.checked)}
+                    className="w-4 h-4 accent-[#008689] cursor-pointer"
+                  />
+                </label>
+                {includeOmrSheet && selectedCodes.length > 1 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pl-3 border-l-2 border-teal-300">
+                    <button
+                      type="button"
+                      data-testid="qbank-export-modal-omr-mode-shared-btn"
+                      onClick={() => setOmrMode('single_shared')}
+                      className={`px-2.5 py-2 rounded-lg text-[11px] font-semibold border text-left transition-colors cursor-pointer ${
+                        omrMode === 'single_shared'
+                          ? 'bg-teal-50 border-[#008689] text-[#006d70]'
+                          : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      1 phiếu chung (trống mã đề)
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="qbank-export-modal-omr-mode-per-variant-btn"
+                      onClick={() => setOmrMode('per_variant')}
+                      className={`px-2.5 py-2 rounded-lg text-[11px] font-semibold border text-left transition-colors cursor-pointer ${
+                        omrMode === 'per_variant'
+                          ? 'bg-teal-50 border-[#008689] text-[#006d70]'
+                          : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      Mỗi mã đề 1 phiếu riêng
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
           </div>
         </div>
@@ -428,6 +465,7 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
                 includeAnswerKey,
                 includeExplanation,
                 includeOmrSheet: partScope === 'written' ? false : includeOmrSheet,
+                omrMode,
                 partScope,
               })
             }

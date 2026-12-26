@@ -405,17 +405,36 @@ export const HuddleCallModal: React.FC<{
                 members: allMembers,
               }),
             })
+            .then(async (res) => {
+              if (res.status === 409) {
+                const body = await res.json().catch(() => ({}));
+                ringtoneManager.stop();
+                if (!isCancelled) {
+                  setConnectionStatus('error');
+                  setErrorMessage(
+                    body?.message || 'Người nhận hiện đang bận trong một cuộc gọi Huddle khác.'
+                  );
+                  if (currentIsDirect) {
+                    window.setTimeout(() => {
+                      if (!isCancelled) onClose();
+                    }, 1800);
+                  }
+                }
+              }
+            })
             .catch(() => {});
           void ringtoneManager.playSingleNotificationChime(`ring_${normalizedRoomId}`);
         };
 
         // Gửi beacon rời phòng tức thời khi người dùng đóng tab hoặc khóa điện thoại
+        let leaveToken = '';
         const sendBeaconLeave = () => {
           try {
             const beaconPayload = JSON.stringify({
               roomId: normalizedRoomId,
               clientId: myPeerId,
               email: myEmail,
+              leaveToken,
             });
             navigator.sendBeacon?.(
               resolveApiUrl('/api/v1/huddle/beacon-leave'),
@@ -427,8 +446,8 @@ export const HuddleCallModal: React.FC<{
         window.addEventListener('beforeunload', sendBeaconLeave);
         (window as any).__huddleBeaconLeave = sendBeaconLeave;
 
-        // 2. Xin token LiveKit SFU + TURN UDP từ Gateway (tự fallback Mesh nếu chưa cấu hình LiveKit)
-        let tokenData: { mode?: string; url?: string; token?: string } = { mode: 'mesh' };
+        // 2. Xin token LiveKit SFU + TURN UDP từ Gateway (KHÔNG fallback Mesh khi 401/403/409)
+        let tokenData: { mode?: string; url?: string; token?: string; leaveToken?: string; message?: string } = { mode: 'mesh' };
         try {
           const tokRes = await apiClient.fetch(`${API_BASE}/huddle/token`, {
             method: 'POST',
@@ -436,15 +455,22 @@ export const HuddleCallModal: React.FC<{
             body: JSON.stringify({
               roomId: normalizedRoomId,
               clientId: myPeerId,
-              email: myEmail,
               name: myName,
               isDirect: isDirectCall,
               directPartnerEmail: actualPartnerEmail,
               members: allMembers,
             }),
           });
+          if (tokRes.status === 401 || tokRes.status === 403 || tokRes.status === 409) {
+            const errBody = await tokRes.json().catch(() => ({}));
+            stream.getTracks().forEach((t) => t.stop());
+            setConnectionStatus('error');
+            setErrorMessage(errBody?.detail || errBody?.message || 'Bạn không thể tham gia cuộc gọi Huddle này.');
+            return;
+          }
           if (tokRes.ok) {
             tokenData = await tokRes.json();
+            if (tokenData.leaveToken) leaveToken = tokenData.leaveToken;
           }
         } catch {}
         if (isCancelled) {
@@ -452,9 +478,10 @@ export const HuddleCallModal: React.FC<{
           return;
         }
 
+        const accessToken = apiClient.getAccessToken() || '';
         const wsUrl = validateTrustedWsUrl(
           resolveWsUrl(
-            `/ws/huddle/${encodeURIComponent(normalizedRoomId)}?email=${encodeURIComponent(myEmail)}&name=${encodeURIComponent(myName)}&client_id=${encodeURIComponent(myPeerId)}`
+            `/ws/huddle/${encodeURIComponent(normalizedRoomId)}?email=${encodeURIComponent(myEmail)}&name=${encodeURIComponent(myName)}&client_id=${encodeURIComponent(myPeerId)}&token=${encodeURIComponent(accessToken)}`
           )
         );
 
@@ -507,9 +534,34 @@ export const HuddleCallModal: React.FC<{
                   return;
                 }
                 if (msgType === 'call_declined') {
+                  ringtoneManager.stop();
                   setErrorMessage('Đồng nghiệp hiện đang bận hoặc đã từ chối cuộc gọi.');
+                  if (isDirectCallRef.current) {
+                    window.setTimeout(() => {
+                      if (!isCancelled) onClose();
+                    }, 1800);
+                  }
+                } else if (msgType === 'call_missed') {
+                  ringtoneManager.stop();
+                  setErrorMessage('Không có phản hồi — cuộc gọi đã kết thúc.');
+                  if (isDirectCallRef.current) {
+                    window.setTimeout(() => {
+                      if (!isCancelled) onClose();
+                    }, 1800);
+                  }
+                } else if (msgType === 'call_ended') {
+                  ringtoneManager.stop();
+                  setErrorMessage('Cuộc gọi đã kết thúc.');
+                  if (isDirectCallRef.current) {
+                    window.setTimeout(() => {
+                      if (!isCancelled) onClose();
+                    }, 1500);
+                  }
                 } else if (msgType === 'peer_left' && data.callEnded && isDirectCallRef.current) {
                   setErrorMessage('Đối phương đã rời khỏi cuộc gọi 1-1.');
+                  window.setTimeout(() => {
+                    if (!isCancelled) onClose();
+                  }, 1500);
                 }
               } catch {}
             };
@@ -559,6 +611,11 @@ export const HuddleCallModal: React.FC<{
               setInputLevel(level);
             },
             onDisconnected: () => {
+              if (wsRef.current && wsRef.current.readyState <= WebSocket.OPEN) {
+                try {
+                  wsRef.current.close();
+                } catch {}
+              }
               if (!isCancelled) setConnectionStatus('error');
             },
           });
@@ -758,7 +815,33 @@ export const HuddleCallModal: React.FC<{
               }
 
               if (msgType === 'call_declined') {
+                ringtoneManager.stop();
                 setErrorMessage('Đồng nghiệp hiện đang bận hoặc đã từ chối cuộc gọi.');
+                if (isDirectCallRef.current) {
+                  window.setTimeout(() => {
+                    if (!isCancelled) onClose();
+                  }, 1800);
+                }
+                return;
+              }
+              if (msgType === 'call_missed') {
+                ringtoneManager.stop();
+                setErrorMessage('Không có phản hồi — cuộc gọi đã kết thúc.');
+                if (isDirectCallRef.current) {
+                  window.setTimeout(() => {
+                    if (!isCancelled) onClose();
+                  }, 1800);
+                }
+                return;
+              }
+              if (msgType === 'call_ended') {
+                ringtoneManager.stop();
+                setErrorMessage('Cuộc gọi đã kết thúc.');
+                if (isDirectCallRef.current) {
+                  window.setTimeout(() => {
+                    if (!isCancelled) onClose();
+                  }, 1500);
+                }
                 return;
               }
 

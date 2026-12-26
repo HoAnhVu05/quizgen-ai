@@ -70,23 +70,8 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
   useEffect(() => {
     if (!isOpen || (!userEmail && !userName)) return;
 
-    let email = (userEmail || '').trim().toLowerCase();
+    const email = (userEmail || '').trim().toLowerCase();
     const cleanUName = (userName || '').toLowerCase().trim();
-
-    // Nếu chưa có email nhưng có userName, tìm kiếm hoặc ánh xạ chuẩn xác
-    if (!email && userName) {
-      if (cleanUName.includes('vũ') || cleanUName.includes('anh vũ')) {
-        email = 'avanimechannel@gmail.com';
-      } else if (cleanUName.includes('hậu') || cleanUName.includes('liêu')) {
-        email = 'lieuthanhau@gmail.com';
-      } else if (cleanUName.includes('tân')) {
-        email = 'nguyentann0804@gmail.com';
-      } else if (cleanUName.includes('hân')) {
-        email = 'hanbich1506@gmail.com';
-      } else {
-        email = `${userName.toLowerCase().replace(/[^a-z0-9]/g, '')}@uth.edu.vn`;
-      }
-    }
 
     const isMe = Boolean(
       email
@@ -94,44 +79,19 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
         : currentUser?.fullName && userName && currentUser.fullName.toLowerCase() === cleanUName
     );
 
-    // Load public shared textbooks
+    // Load public shared textbooks owned by this user from local cache / current sync
     let publicBooks: any[] = [];
     try {
-      // 1. Get from shared books
-      const sharedDocs = [
-        {
-          id: 'tb-001',
-          name: 'BAI GIANG Tu tuong HCM - LLCT.pdf',
-          totalPages: 102,
-          chaptersCount: 12,
-          subject: 'Lý Luận Chính Trị',
-          authorEmail: 'hanbich1506@gmail.com',
-          authorName: 'ThS. Hân Bích',
-        },
-        {
-          id: 'tb-002',
-          name: '2018-Operating System Concepts-10th.pdf',
-          totalPages: 1278,
-          chaptersCount: 20,
-          subject: 'Hệ Điều Hành & Mạng',
-          authorEmail: 'vuha3608@ut.edu.vn',
-          authorName: 'TS. Hồ Anh Vũ',
-        },
-      ];
-
-      // Add any custom shared books matching email
       const localBooks = JSON.parse(localStorage.getItem('quizgen_uploaded_documents') || '[]');
-      const userBooks = localBooks
-        .filter((b: any) => b && (b.isShared || b.is_shared) && b.authorEmail && b.authorEmail.toLowerCase() === email)
+      publicBooks = localBooks
+        .filter((b: any) => b && (b.isShared || b.is_shared) && email && b.authorEmail && b.authorEmail.toLowerCase() === email)
         .map((b: any) => ({
           id: b.id,
           name: b.name,
-          totalPages: b.totalPages || 120,
-          chaptersCount: b.chaptersCount || 5,
+          totalPages: b.totalPages || 0,
+          chaptersCount: b.chaptersCount || 0,
           subject: b.subject || 'Khoa Chuyên Ngành',
         }));
-
-      publicBooks = [...sharedDocs.filter((b) => b.authorEmail?.toLowerCase() === email), ...userBooks];
     } catch {}
 
     // Load forum posts created by this user
@@ -139,7 +99,7 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
     try {
       const savedPosts = JSON.parse(localStorage.getItem('quizgen_forum_posts') || '[]');
       userPosts = savedPosts
-        .filter((p: any) => p && (p.authorEmail?.toLowerCase() === email || p.authorName === userName))
+        .filter((p: any) => p && ((email && p.authorEmail?.toLowerCase() === email) || (userName && p.authorName === userName)))
         .map((p: any) => ({
           id: p.id,
           title: p.title || 'Bài chia sẻ học thuật',
@@ -150,31 +110,14 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
         }));
     } catch {}
 
-    // Fallback info based on known users or synthesized academic profile
+    // Neutral defaults while fetching real profile from backend API
     let academicTitle = 'ThS.';
-    let faculty = 'Khoa Công nghệ Thông tin';
-    let department = 'Bộ môn Kỹ thuật Phần mềm';
-    let office = 'P. A2-304, Tòa nhà Trung tâm UTH';
-    let subjects = 'Hệ điều hành, Kiến trúc Máy tính, An toàn Mạng';
-    let researchFocus = 'Trí tuệ Nhân tạo, Hệ thống Nhúng & Cloud Computing';
-    let bio = 'Giảng viên chuyên môn tại Đại học Giao thông Vận tải TP.HCM (UTH). Quan tâm đến nghiên cứu ứng dụng AI trong khảo thí và biên soạn ngân hàng câu hỏi chuẩn đầu ra.';
-
-    if (email.includes('vuha') || email.includes('avanime') || (userName && userName.includes('Vũ'))) {
-      academicTitle = 'TS.';
-      department = 'Bộ Môn Mạng & Hệ Điều Hành';
-      subjects = 'Hệ Điều Hành, Mạng Máy Tính, Điện toán Đám mây';
-      researchFocus = 'Phân tích Dữ liệu Lớn, Khảo thí Tự động Hóa với AI';
-    } else if (email.includes('hanbich') || (userName && userName.includes('Hân'))) {
-      academicTitle = 'ThS.';
-      faculty = 'Khoa Lý luận Chính trị';
-      department = 'Tổ Bộ Môn Lý Luận Chính Trị';
-      subjects = 'Triết học Mác - Lênin, Tư tưởng Hồ Chí Minh';
-      researchFocus = 'Đổi mới Phương pháp Giảng dạy Học phần Đại cương';
-    } else if (email === 'nguyentann0804@gmail.com') {
-      academicTitle = 'ThS.';
-      department = 'Bộ môn Khoa học Dữ liệu & AI';
-      subjects = 'Cơ sở Dữ liệu Phân tán, Machine Learning, RAG Pipeline';
-    }
+    let faculty = '';
+    let department = '';
+    let office = '';
+    let subjects = '';
+    let researchFocus = '';
+    let bio = '';
 
     if (isMe && currentUser) {
       academicTitle = currentUser.academicTitle || academicTitle;
@@ -363,8 +306,6 @@ export const PublicProfileModal: React.FC<PublicProfileModalProps> = ({
   const handleUnfriendAction = () => {
     if (onUnfriend && profile) {
       onUnfriend(profile.email, profile.fullName);
-      setIsFriend(false);
-      setHasSentRequest(false);
     }
   };
 

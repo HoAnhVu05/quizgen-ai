@@ -169,33 +169,15 @@ class QuantaRecoveryBus {
   private listeners = new Set<IncidentListener>();
   private aborted = false;
 
-  public notifyProactiveNudge(raw: {
+  public notifyProactiveNudge(_raw: {
     source: 'api_error' | 'ui_toast';
     title: string;
     detail: string;
     endpoint?: string;
     httpStatus?: number;
   }): void {
-    if (this.activeTask || typeof window === 'undefined') return;
-    const cleanTitle = (raw.title || 'Sự cố thao tác').replace(/\s+/g, ' ').trim();
-    const cleanDetail = (raw.detail || '').replace(/\s+/g, ' ').trim();
-    const key = `${raw.source}:${raw.httpStatus || ''}:${raw.endpoint || ''}:${cleanTitle}:${cleanDetail.slice(0, 60)}`;
-    const now = Date.now();
-    if (key === this.lastNudgeKey && now - this.lastNudgeAt < NUDGE_COOLDOWN_MS) {
-      return;
-    }
-    this.lastNudgeKey = key;
-    this.lastNudgeAt = now;
-
-    const nudge: ProactiveHelpNudge = {
-      source: raw.source,
-      title: cleanTitle,
-      detail: cleanDetail,
-      endpoint: raw.endpoint,
-      httpStatus: raw.httpStatus,
-      timestamp: now,
-    };
-    window.dispatchEvent(new CustomEvent('quanta:proactive-help-nudge', { detail: nudge }));
+    // Đợt C2: Đã gỡ popup nổi "Quanta thấy có sự cố" theo yêu cầu UX (toast đỏ góc dưới đã đủ rõ).
+    // Giữ nguyên cơ chế [QUANTA_INCIDENT_RECOVERY] nội bộ khi chính Bàn tay ảo Quanta đang chạy task.
   }
 
   public beginTask(goal: string): string {
@@ -281,15 +263,6 @@ class QuantaRecoveryBus {
       incident.source === 'textbook_upload' || incident.source === 'exam_generation';
 
     if (!this.activeTask && !isDirectDriverFailure) {
-      if (isCriticalDomainError) {
-        this.notifyProactiveNudge({
-          source: 'api_error',
-          title: incident.operationLabel || 'Thao tác gặp sự cố',
-          detail: incident.errorMessage,
-          endpoint: incident.endpoint,
-          httpStatus: incident.httpStatus,
-        });
-      }
       return;
     }
 

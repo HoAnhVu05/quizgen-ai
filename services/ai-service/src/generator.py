@@ -16,11 +16,17 @@ import base64
 import io
 import re
 import asyncio
+import contextvars
 import hashlib
 import threading
+
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Dict, Any, Optional, Tuple
+
+_RUN_METRICS_VAR: contextvars.ContextVar[Optional[Dict[str, Any]]] = contextvars.ContextVar(
+    "quizgen_generator_run_metrics", default=None
+)
 
 if hasattr(sys.stdout, "reconfigure"):
     try:
@@ -41,8 +47,8 @@ except Exception:
     pass
 
 from PIL import Image
-import google.generativeai as genai
-from google.generativeai import client as genai_client
+from google import genai
+from google.genai import types
 try:
     from dotenv import load_dotenv
     load_dotenv()
@@ -74,10 +80,42 @@ except ImportError:
     )
 
 
+try:
+    from .quanta_v3.shared_runtime_store import (
+        get_congested_models,
+        get_generator_fallback_models,
+        get_generator_model_map,
+        get_model_timeouts,
+        get_ram_cooldown_map,
+        is_model_in_cooldown,
+        record_gemini_error_cooldown,
+    )
+except ImportError:
+    try:
+        from src.quanta_v3.shared_runtime_store import (
+            get_congested_models,
+            get_generator_fallback_models,
+            get_generator_model_map,
+            get_model_timeouts,
+            get_ram_cooldown_map,
+            is_model_in_cooldown,
+            record_gemini_error_cooldown,
+        )
+    except ImportError:
+        from quanta_v3.shared_runtime_store import (
+            get_congested_models,
+            get_generator_fallback_models,
+            get_generator_model_map,
+            get_model_timeouts,
+            get_ram_cooldown_map,
+            is_model_in_cooldown,
+            record_gemini_error_cooldown,
+        )
+
 _GEN_CONFIG_LOCK = threading.Lock()
 _GEN_CLIENT_CACHE: Dict[str, Any] = {}
-_GEN_MODEL_COOLDOWN_UNTIL: Dict[Tuple[str, str], float] = {}
-_GEN_CONGESTED_MODELS = {"gemini-flash-latest", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash"}
+_GEN_MODEL_COOLDOWN_UNTIL: Dict[Tuple[str, str], float] = get_ram_cooldown_map()
+_GEN_CONGESTED_MODELS = get_congested_models()
 _ROOT_ENV_FILE = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../.env"))
 MAX_KEY_PROBES_PER_MODEL = 5
 
@@ -90,22 +128,101 @@ def key_fingerprint(api_key: str) -> str:
     return hashlib.sha256(k.encode("utf-8")).hexdigest()[:12]
 
 
-def get_genai_client_for_key(api_key: str) -> Any:
-    """Lấy hoặc tạo client độc lập cho từng API key (đã giữ _GEN_CONFIG_LOCK bên ngoài hoặc tự khóa)."""
+def get_genai_client_for_key(api_key: str) -> Optional[genai.Client]:
+    """Lấy hoặc tạo `genai.Client` độc lập cho từng API key (thread-safe, không dùng global state)."""
     k = (api_key or "").strip()
     if not k:
         return None
-    cached = _GEN_CLIENT_CACHE.get(k)
-    if cached is not None:
-        return cached
-    genai.configure(api_key=k)
-    try:
-        c = genai_client.get_default_generative_client()
-    except Exception:
-        c = None
-    if c is not None:
-        _GEN_CLIENT_CACHE[k] = c
-    return c
+    with _GEN_CONFIG_LOCK:
+        cached = _GEN_CLIENT_CACHE.get(k)
+        if cached is not None:
+            return cached
+        try:
+            c = genai.Client(api_key=k)
+        except Exception:
+            c = None
+        if c is not None:
+            _GEN_CLIENT_CACHE[k] = c
+        return c
+
+
+def _to_genai_part(part: Any) -> types.Part:
+    """Chuyển đổi string / PIL.Image / inline dict / types.Part sang `google.genai.types.Part`."""
+    if isinstance(part, types.Part):
+        return part
+    if isinstance(part, str):
+        return types.Part.from_text(text=part)
+    if isinstance(part, dict):
+        if "mime_type" in part and "data" in part:
+            return types.Part.from_bytes(data=part["data"], mime_type=str(part["mime_type"]))
+        if "text" in part:
+            return types.Part.from_text(text=str(part["text"]))
+        return types.Part.model_validate(part)
+    if hasattr(part, "save") and hasattr(part, "mode"):
+        buf = io.BytesIO()
+        img_to_save = part if part.mode in ("RGB", "RGBA", "L", "LA") else part.convert("RGB")
+        img_to_save.save(buf, format="PNG")
+        return types.Part.from_bytes(data=buf.getvalue(), mime_type="image/png")
+    return types.Part.from_text(text=str(part))
+
+
+def _normalize_genai_contents(contents: Any) -> Any:
+    """Chuẩn hóa payload `contents` (dict role/parts cũ, list part, hoặc types.Content) cho `google-genai`."""
+    if contents is None or isinstance(contents, str):
+        return contents
+    if isinstance(contents, types.Content):
+        return [contents]
+    if isinstance(contents, list):
+        normalized: List[Any] = []
+        for item in contents:
+            if isinstance(item, types.Content):
+                normalized.append(item)
+            elif isinstance(item, dict) and "parts" in item:
+                raw_parts = item.get("parts") or []
+                parts = [_to_genai_part(p) for p in raw_parts if p is not None]
+                normalized.append(types.Content(role=str(item.get("role") or "user"), parts=parts))
+            elif isinstance(item, (str, types.Part, dict)) or (hasattr(item, "save") and hasattr(item, "mode")):
+                normalized.append(_to_genai_part(item))
+            else:
+                normalized.append(item)
+        return normalized
+    return contents
+
+
+def _build_generate_config(
+    system_instruction: Optional[str] = None,
+    generation_config: Any = None,
+    config: Any = None,
+    request_options: Any = None,
+    default_timeout_sec: float = 45.0,
+) -> types.GenerateContentConfig:
+    """Tạo `types.GenerateContentConfig` từ tham số mới hoặc dict `generation_config`/`request_options` cũ."""
+    timeout_sec = default_timeout_sec
+    if isinstance(request_options, dict) and request_options.get("timeout") is not None:
+        try:
+            timeout_sec = float(request_options["timeout"])
+        except (TypeError, ValueError):
+            timeout_sec = default_timeout_sec
+    timeout_ms = max(1000, int(round(timeout_sec * 1000)))
+    http_opts = types.HttpOptions(timeout=timeout_ms)
+
+    if isinstance(config, types.GenerateContentConfig):
+        updates: Dict[str, Any] = {}
+        if system_instruction and not config.system_instruction:
+            updates["system_instruction"] = system_instruction
+        if config.http_options is None:
+            updates["http_options"] = http_opts
+        return config.model_copy(update=updates) if updates else config
+
+    cfg_kwargs: Dict[str, Any] = {"http_options": http_opts}
+    if system_instruction:
+        cfg_kwargs["system_instruction"] = system_instruction
+    for src in (generation_config, config):
+        if isinstance(src, dict):
+            for k, v in src.items():
+                if v is not None:
+                    cfg_kwargs[k] = v
+    return types.GenerateContentConfig(**cfg_kwargs)
 
 
 def parse_gemini_keys_from_env_file(env_path: str = _ROOT_ENV_FILE) -> List[str]:
@@ -149,9 +266,46 @@ class QuestionGenerator:
         self.current_key_idx = 0
         self.api_key = self.api_keys[0] if self.api_keys else ""
         self.model = None
-        self.model_name = "gemini-2.5-flash"
+        self.model_name = os.getenv("AI_MODEL", "gemini-3-flash-preview").strip() or "gemini-3-flash-preview"
         self.last_critic_audit: Dict[str, Any] = {}
         self._init_model()
+
+    def begin_run_metrics(self) -> Tuple[Dict[str, Any], contextvars.Token]:
+        """Khởi tạo bộ đếm token & critic audit cô lập theo từng request/coroutine (chống race condition)."""
+        bucket: Dict[str, Any] = {
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "critic_audit": {},
+            "lock": threading.Lock(),
+        }
+        tok = _RUN_METRICS_VAR.set(bucket)
+        return bucket, tok
+
+    def end_run_metrics(self, token: contextvars.Token) -> None:
+        try:
+            _RUN_METRICS_VAR.reset(token)
+        except Exception:
+            pass
+
+    def _add_run_tokens(self, prompt_tok: int, completion_tok: int) -> None:
+        p = int(prompt_tok or 0)
+        c = int(completion_tok or 0)
+        bucket = _RUN_METRICS_VAR.get()
+        if bucket is not None:
+            with bucket["lock"]:
+                bucket["prompt_tokens"] += p
+                bucket["completion_tokens"] += c
+        else:
+            self.last_prompt_tokens = int(getattr(self, "last_prompt_tokens", 0) or 0) + p
+            self.last_completion_tokens = int(getattr(self, "last_completion_tokens", 0) or 0) + c
+
+    def _set_run_critic_audit(self, audit: Dict[str, Any]) -> None:
+        bucket = _RUN_METRICS_VAR.get()
+        if bucket is not None:
+            with bucket["lock"]:
+                bucket["critic_audit"] = dict(audit or {})
+        else:
+            self.last_critic_audit = audit
 
     def refresh_keys_if_changed(self, force: bool = False) -> List[str]:
         """Tự động nạp nóng .env khi có key mới thêm/bớt mà không cần khởi động lại service."""
@@ -201,8 +355,7 @@ class QuestionGenerator:
             self.current_key_idx = (self.current_key_idx + 1) % len(self.api_keys)
             self.api_key = self.api_keys[self.current_key_idx]
             try:
-                with _GEN_CONFIG_LOCK:
-                    genai.configure(api_key=self.api_key)
+                get_genai_client_for_key(self.api_key)
                 print(f"[AI-SERVICE] Đã xoay sang API Key dự phòng #{self.current_key_idx + 1}/{len(self.api_keys)}")
             except Exception as e:
                 print(f"[AI-SERVICE] Lỗi cấu hình API Key dự phòng: {e}")
@@ -212,23 +365,15 @@ class QuestionGenerator:
         active_key = self._get_active_key()
         if active_key:
             # Ưu tiên các model khả dụng nhanh nhất trước để tránh 404 retry gây trễ
-            preferred_candidates = [
-                "gemini-2.5-flash",
-                "gemini-flash-latest",
-                "gemini-3-flash-preview",
-                "gemini-3.5-flash-lite",
-                "gemini-3.1-flash-lite",
-                "gemini-flash-lite-latest",
-                "gemini-2.5-flash-lite",
-                "gemini-4-hydrogen",
-                "gemini-3.8-flash",
-                "gemini-3.6-flash",
-                "gemini-2.5-pro"
-            ]
+            preferred_candidates = [self.model_name, *get_generator_fallback_models()]
+            seen_pref = set()
+            preferred_candidates = [c for c in preferred_candidates if c and not (c in seen_pref or seen_pref.add(c))]
             for candidate in preferred_candidates:
                 try:
-                    genai.configure(api_key=active_key)
-                    self.model = genai.GenerativeModel(candidate)
+                    client = get_genai_client_for_key(active_key)
+                    if client is None:
+                        client = genai.Client(api_key=active_key)
+                    self.model = client
                     self.model_name = candidate
                     print(f"[AI-SERVICE] Model {candidate} kết nối thành công với API Key (Pool size: {len(self.api_keys)}).")
                     break
@@ -238,140 +383,102 @@ class QuestionGenerator:
 
     def _get_configured_default_model(self) -> Optional[str]:
         try:
-            import sys as _sys
-            _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-            if _repo_root not in _sys.path:
-                _sys.path.insert(0, _repo_root)
-            from shared.db_compat import open_db_connection
-
-            admin_db = os.path.abspath(
-                os.path.join(os.path.dirname(__file__), "..", "..", "admin-service", "data", "admin.db")
-            )
-            conn = open_db_connection(admin_db, search_path="admin,public", readonly=True, timeout=2.0)
-            if not conn:
-                return None
             try:
-                row = conn.execute(
-                    "SELECT value FROM admin_configs WHERE key = ?",
-                    ("system_master_config",),
-                ).fetchone()
-                if row and row[0]:
-                    cfg = json.loads(row[0])
-                    m = cfg.get("default_ai_model") if isinstance(cfg, dict) else None
-                    if isinstance(m, str) and m.strip():
-                        return m.strip()
-            finally:
-                conn.close()
+                from .quanta_v3.executors.common import fetch_system_master_config_sync
+            except ImportError:
+                try:
+                    from src.quanta_v3.executors.common import fetch_system_master_config_sync
+                except ImportError:
+                    from quanta_v3.executors.common import fetch_system_master_config_sync
+            cfg = fetch_system_master_config_sync(timeout=0.5)
+            m = cfg.get("default_ai_model") if isinstance(cfg, dict) else None
+            if isinstance(m, str) and m.strip():
+                return m.strip()
         except Exception:
             pass
         return None
 
     def _resolve_candidate_models(self) -> List[str]:
         configured = self._get_configured_default_model() or self.model_name
-        model_map: Dict[str, List[str]] = {
-            "gemini-2.5-flash": [
-                "gemini-2.5-flash",
-                "gemini-flash-latest",
-                "gemini-3-flash-preview",
-                "gemini-3.5-flash-lite",
-                "gemini-3.1-flash-lite",
-                "gemini-flash-lite-latest",
-                "gemini-2.5-flash-lite",
-            ],
-            "gemini-2.5-pro": ["gemini-2.5-pro", "gemini-1.5-pro", "gemini-3-flash-preview", "gemini-2.5-flash"],
-            "gemini-1.5-pro": ["gemini-2.5-pro", "gemini-1.5-pro", "gemini-3-flash-preview", "gemini-2.5-flash"],
-            "claude-3-5-sonnet": ["gemini-3-flash-preview", "gemini-2.5-pro", "gemini-2.5-flash"],
-            "local-ollama": ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite", "gemini-2.5-flash"],
-        }
+        model_map = get_generator_model_map()
         prioritized = model_map.get(configured, [configured])
-        candidates = [
-            *prioritized,
-            self.model_name,
-            "gemini-2.5-flash",
-            "gemini-flash-latest",
-            "gemini-3-flash-preview",
-            "gemini-3.5-flash-lite",
-            "gemini-3.1-flash-lite",
-            "gemini-flash-lite-latest",
-            "gemini-2.5-flash-lite",
-            "gemini-4-hydrogen",
-            "gemini-3.8-flash",
-            "gemini-3.6-flash",
-            "gemini-2.5-pro",
-        ]
+        candidates = [*prioritized, self.model_name, *get_generator_fallback_models()]
         seen = set()
         return [c for c in candidates if c and not (c in seen or seen.add(c))]
 
     def _record_gen_error(self, cand: str, key_fp: str, e: Exception) -> str:
-        """Ghi nhận cooldown theo (model, key_fingerprint) hoặc toàn model ('*') khi 503/timeout. Trả về: 'rotate' | 'skip_model' | 'raise'."""
-        err_str = str(e).lower()
-        now_m = time.monotonic()
-        if any(x in err_str for x in ("429", "quota", "resource_exhausted")):
-            is_daily = any(x in err_str for x in ("perday", "daily", "per_day", "limit: 20", "free_tier_requests"))
-            _GEN_MODEL_COOLDOWN_UNTIL[(cand, key_fp)] = now_m + (600.0 if is_daily else 45.0)
+        """Ghi nhận cooldown qua shared_runtime_store; trả về 'rotate' | 'skip_model' | 'raise'."""
+        err_kind = record_gemini_error_cooldown(cand, key_fp, e)
+        if err_kind in ("rate_limit", "not_found"):
             return "rotate"
-        if "not found" in err_str or "404" in err_str:
-            _GEN_MODEL_COOLDOWN_UNTIL[(cand, key_fp)] = now_m + 3600.0
-            return "rotate"
-        if any(x in err_str for x in ("500", "502", "503", "504", "timeout", "deadline", "unavailable")):
-            _GEN_MODEL_COOLDOWN_UNTIL[(cand, "*")] = now_m + 90.0
+        if err_kind == "server_error":
             return "skip_model"
         return "raise"
 
-    def _build_bound_model(self, cand: str, active_key: str, system_instruction: Optional[str] = None):
-        with _GEN_CONFIG_LOCK:
-            key_client = get_genai_client_for_key(active_key)
-            if active_key and key_client is None:
-                genai.configure(api_key=active_key)
-            m = genai.GenerativeModel(cand, system_instruction=system_instruction) if system_instruction else genai.GenerativeModel(cand)
-            if key_client is not None and hasattr(m, "_client"):
-                m._client = key_client
-            return m
+    def _build_bound_model(self, cand: str, active_key: str, system_instruction: Optional[str] = None) -> genai.Client:
+        key_client = get_genai_client_for_key(active_key) if active_key else None
+        if key_client is not None:
+            return key_client
+        return genai.Client(api_key=active_key) if active_key else genai.Client()
 
     def _generate_with_fallback(self, system_instruction: Optional[str] = None, **kwargs):
         """Phân bổ Round-Robin song song theo từng key (gắn client độc lập) và fallback model khi gặp 429/404/503/timeout."""
         unique_candidates = self._resolve_candidate_models()
         keys, start_idx = self.acquire_key_ring()
+        congested_models = get_congested_models()
+        timeouts = get_model_timeouts()
         last_err = None
-        overall_deadline = time.monotonic() + 65.0
+        overall_deadline = time.monotonic() + float(timeouts.get("generator_overall_deadline", 65.0))
         max_probes = min(len(keys), MAX_KEY_PROBES_PER_MODEL)
         call_kwargs = dict(kwargs)
+        raw_contents = call_kwargs.pop("contents", None)
+        norm_contents = _normalize_genai_contents(raw_contents)
+        generation_config = call_kwargs.pop("generation_config", None)
+        explicit_config = call_kwargs.pop("config", None)
+        explicit_req_opts = call_kwargs.pop("request_options", None)
 
         for cand in unique_candidates:
-            now_cand = time.monotonic()
-            if now_cand < _GEN_MODEL_COOLDOWN_UNTIL.get((cand, "*"), 0.0):
+            if is_model_in_cooldown(cand, "*"):
                 continue
-            if now_cand >= overall_deadline:
+            if time.monotonic() >= overall_deadline:
                 break
-            per_req_kwargs = dict(call_kwargs)
-            if "request_options" not in per_req_kwargs:
-                per_req_kwargs["request_options"] = {
-                    "timeout": 15.0 if cand in _GEN_CONGESTED_MODELS else 45.0,
-                    "retry": None,
-                }
+            default_t = (
+                float(timeouts.get("generator_congested", 15.0))
+                if cand in congested_models
+                else float(timeouts.get("generator_default", 45.0))
+            )
+            gen_cfg = _build_generate_config(
+                system_instruction=system_instruction,
+                generation_config=generation_config,
+                config=explicit_config,
+                request_options=explicit_req_opts,
+                default_timeout_sec=default_t,
+            )
             probes_made = 0
             for offset in range(len(keys)):
-                now_m = time.monotonic()
-                if now_m < _GEN_MODEL_COOLDOWN_UNTIL.get((cand, "*"), 0.0) or now_m >= overall_deadline:
+                if is_model_in_cooldown(cand, "*") or time.monotonic() >= overall_deadline:
                     break
                 if probes_made >= max_probes:
                     break
                 active_key = keys[(start_idx + offset) % len(keys)]
                 fp = key_fingerprint(active_key)
-                if now_m < _GEN_MODEL_COOLDOWN_UNTIL.get((cand, fp), 0.0):
+                if is_model_in_cooldown(cand, fp):
                     continue
                 probes_made += 1
                 try:
-                    m = self._build_bound_model(cand, active_key, system_instruction=system_instruction)
-                    res = m.generate_content(**per_req_kwargs)
+                    client = self._build_bound_model(cand, active_key, system_instruction=system_instruction)
+                    res = client.models.generate_content(
+                        model=cand,
+                        contents=norm_contents,
+                        config=gen_cfg,
+                    )
                     if not system_instruction:
-                        self.model = m
-                    if "lite" not in cand.lower() and cand not in _GEN_CONGESTED_MODELS and cand != "gemini-3-flash-preview":
+                        self.model = client
+                    if "lite" not in cand.lower() and cand not in congested_models and cand != "gemini-3-flash-preview":
                         self.model_name = cand
                     usage = getattr(res, "usage_metadata", None)
                     if usage is not None:
-                        self.last_prompt_tokens = int(getattr(self, "last_prompt_tokens", 0) or 0) + int(getattr(usage, "prompt_token_count", 0) or 0)
-                        self.last_completion_tokens = int(getattr(self, "last_completion_tokens", 0) or 0) + int(getattr(usage, "candidates_token_count", 0) or 0)
+                        self._add_run_tokens(getattr(usage, "prompt_token_count", 0), getattr(usage, "candidates_token_count", 0))
                     return res
                 except Exception as e:
                     last_err = e
@@ -389,42 +496,57 @@ class QuestionGenerator:
         """Phiên bản streaming song song của _generate_with_fallback: tự động Round-Robin Key Pool & Model dự phòng."""
         unique_candidates = self._resolve_candidate_models()
         keys, start_idx = self.acquire_key_ring()
+        congested_models = get_congested_models()
+        timeouts = get_model_timeouts()
         last_err = None
-        overall_deadline = time.monotonic() + 65.0
+        overall_deadline = time.monotonic() + float(timeouts.get("generator_overall_deadline", 65.0))
         max_probes = min(len(keys), MAX_KEY_PROBES_PER_MODEL)
         call_kwargs = dict(kwargs)
+        raw_contents = call_kwargs.pop("contents", None)
+        norm_contents = _normalize_genai_contents(raw_contents)
+        generation_config = call_kwargs.pop("generation_config", None)
+        explicit_config = call_kwargs.pop("config", None)
+        explicit_req_opts = call_kwargs.pop("request_options", None)
 
         for cand in unique_candidates:
-            now_cand = time.monotonic()
-            if now_cand < _GEN_MODEL_COOLDOWN_UNTIL.get((cand, "*"), 0.0):
+            if is_model_in_cooldown(cand, "*"):
                 continue
-            if now_cand >= overall_deadline:
+            if time.monotonic() >= overall_deadline:
                 break
-            per_req_kwargs = dict(call_kwargs)
-            if "request_options" not in per_req_kwargs:
-                per_req_kwargs["request_options"] = {
-                    "timeout": 15.0 if cand in _GEN_CONGESTED_MODELS else 45.0,
-                    "retry": None,
-                }
+            default_t = (
+                float(timeouts.get("generator_congested", 15.0))
+                if cand in congested_models
+                else float(timeouts.get("generator_default", 45.0))
+            )
+            gen_cfg = _build_generate_config(
+                system_instruction=system_instruction,
+                generation_config=generation_config,
+                config=explicit_config,
+                request_options=explicit_req_opts,
+                default_timeout_sec=default_t,
+            )
             probes_made = 0
             for offset in range(len(keys)):
-                now_m = time.monotonic()
-                if now_m < _GEN_MODEL_COOLDOWN_UNTIL.get((cand, "*"), 0.0) or now_m >= overall_deadline:
+                if is_model_in_cooldown(cand, "*") or time.monotonic() >= overall_deadline:
                     break
                 if probes_made >= max_probes:
                     break
                 active_key = keys[(start_idx + offset) % len(keys)]
                 fp = key_fingerprint(active_key)
-                if now_m < _GEN_MODEL_COOLDOWN_UNTIL.get((cand, fp), 0.0):
+                if is_model_in_cooldown(cand, fp):
                     continue
                 probes_made += 1
                 yielded_any = False
                 try:
-                    m = self._build_bound_model(cand, active_key, system_instruction=system_instruction)
-                    res_stream = m.generate_content(stream=True, **per_req_kwargs)
+                    client = self._build_bound_model(cand, active_key, system_instruction=system_instruction)
+                    res_stream = client.models.generate_content_stream(
+                        model=cand,
+                        contents=norm_contents,
+                        config=gen_cfg,
+                    )
                     if not system_instruction:
-                        self.model = m
-                    if "lite" not in cand.lower() and cand not in _GEN_CONGESTED_MODELS and cand != "gemini-3-flash-preview":
+                        self.model = client
+                    if "lite" not in cand.lower() and cand not in congested_models and cand != "gemini-3-flash-preview":
                         self.model_name = cand
                     last_usage = None
                     for chunk in res_stream:
@@ -434,8 +556,7 @@ class QuestionGenerator:
                         yielded_any = True
                         yield chunk
                     if last_usage is not None:
-                        self.last_prompt_tokens = int(getattr(self, "last_prompt_tokens", 0) or 0) + int(getattr(last_usage, "prompt_token_count", 0) or 0)
-                        self.last_completion_tokens = int(getattr(self, "last_completion_tokens", 0) or 0) + int(getattr(last_usage, "candidates_token_count", 0) or 0)
+                        self._add_run_tokens(getattr(last_usage, "prompt_token_count", 0), getattr(last_usage, "candidates_token_count", 0))
                     return
                 except Exception as e:
                     if yielded_any:
@@ -955,10 +1076,10 @@ class QuestionGenerator:
                         pass
             return 0.0
 
-        nb = _val("nhanBiet", "nhan_biet", "Nhận biết")
-        th = _val("thongHieu", "thong_hieu", "Thông hiểu")
-        vd = _val("vanDung", "van_dung", "Vận dụng")
-        pt = _val("phanTich", "phan_tich", "Phân tích")
+        nb = _val("nhanBiet", "nhan_biet", "Nhận biết", "know", "remember")
+        th = _val("thongHieu", "thong_hieu", "Thông hiểu", "understand")
+        vd = _val("vanDung", "van_dung", "Vận dụng", "apply")
+        pt = _val("phanTich", "phan_tich", "Phân tích", "analyze", "evaluate")
         total = nb + th + vd + pt
         if total <= 0:
             return None
@@ -995,6 +1116,8 @@ class QuestionGenerator:
         pedagogical_prompt: Optional[str] = "",
         domain: Optional[str] = "auto",
         bloom_matrix: Optional[Dict[str, int]] = None,
+        chunk_doc_map: Optional[Dict[str, Dict[str, Any]]] = None,
+        doc_meta_map: Optional[Dict[str, Dict[str, Any]]] = None,
     ) -> List[Dict[str, Any]]:
         """Sinh câu hỏi AI theo cấu trúc đa phần (Exam Blueprint) kết hợp tỷ lệ nhận thức Bloom mặc định/theo phần."""
         sections = blueprint.get("sections") or []
@@ -1002,8 +1125,8 @@ class QuestionGenerator:
             return []
 
         default_ratios = (
-            self._extract_bloom_ratios(blueprint.get("defaultBloomRatio") or blueprint.get("default_bloom_ratio"))
-            or self._extract_bloom_ratios(bloom_matrix)
+            self._extract_bloom_ratios(bloom_matrix)
+            or self._extract_bloom_ratios(blueprint.get("defaultBloomRatio") or blueprint.get("default_bloom_ratio"))
             or {"nhanBiet": 0.3, "thongHieu": 0.4, "vanDung": 0.2, "phanTich": 0.1}
         )
 
@@ -1019,10 +1142,13 @@ class QuestionGenerator:
                     all_images_meta.append(im)
         for c in chunks:
             assoc = c.get("associated_images") or c.get("images") or []
+            c_doc_id = str(c.get("document_id") or c.get("documentId") or document_id)
             if isinstance(assoc, list):
                 for img_item in assoc:
-                    if isinstance(img_item, dict) and img_item not in all_images_meta and self._is_usable_academic_image(img_item):
-                        all_images_meta.append(img_item)
+                    if isinstance(img_item, dict) and self._is_usable_academic_image(img_item):
+                        tagged = {**img_item, "document_id": img_item.get("document_id") or img_item.get("documentId") or c_doc_id}
+                        if tagged not in all_images_meta:
+                            all_images_meta.append(tagged)
 
         images_prompt_desc = ""
         loaded_pil_images: List[Image.Image] = []
@@ -1194,18 +1320,31 @@ LOẠI CÂU HỎI: GHÉP ĐÔI / NỐI CỘT TƯƠNG ỨNG (CỘT A - CỘT B).
 {match_omr_rule}
 """
             elif q_type == "ESSAY":
+                s_p1 = round(sec_score * 0.4, 2)
+                s_p2 = round(sec_score * 0.4, 2)
+                s_p3 = round(max(0.1, sec_score - s_p1 - s_p2), 2)
                 type_spec = f"""
 LOẠI CÂU HỎI: TỰ LUẬN / BÀI TẬP TRÌNH BÀY LỜI GIẢI CHI TIẾT (+ THANG ĐIỂM RUBRIC).
 - Bạn PHẢI sinh CHÍNH XÁC {count} bài tập / câu hỏi tự luận (thang điểm mỗi câu: {sec_score} điểm).
-- Mỗi câu hỏi gồm đề bài ('question'), lời giải/đáp án mẫu chi tiết từng bước trong 'sampleAnswer', và mảng 'essayRubric' gồm 3-4 ý chấm điểm sao cho tổng 'score' bằng {sec_score}:
-  [{{"id": "rb-1", "step": "Bước/Ý cần đạt 1", "score": ...}}, ...].
-- KHÔNG tạo các phương án A, B, C, D.
+- BẮT BUỘC dùng đúng schema JSON sau cho MỖI phần tử trong "questions" (KHÔNG tạo "options" hay "correct_answer_id"):
+  {{
+    "source_chunk_id": "ID chunk",
+    "bloom_level": "Thông hiểu" | "Vận dụng" | "Phân tích",
+    "question": "Đề bài tự luận đầy đủ dữ kiện",
+    "sampleAnswer": "Lời giải mẫu chi tiết từng bước (BẮT BUỘC có)",
+    "essayRubric": [
+      {{"id": "rb-1", "step": "Bước/Ý 1", "score": {s_p1}}},
+      {{"id": "rb-2", "step": "Bước/Ý 2", "score": {s_p2}}},
+      {{"id": "rb-3", "step": "Kết luận chuẩn xác", "score": {s_p3}}}
+    ],
+    "explanation": "Tóm tắt phương pháp giải & lưu ý chấm bài"
+  }}
 """
             else:
                 type_spec = f"""
-LOẠI CÂU HỎI: TRẮC NGHIỆM ĐƠN (4 LỰA CHỌN CHỌN 1 ĐÁP ÁN ĐÚNG).
+LOẠI CÂU HỎI: TRẮC NGHIỆM ĐƠN (CHÍNH XÁC 4 LỰA CHỌN A, B, C, D — CHỌN 1 ĐÁP ÁN ĐÚNG).
 - Bạn PHẢI sinh CHÍNH XÁC {count} câu hỏi.
-- Mỗi câu hỏi gồm 4 phương án A, B, C, D ('options') và 1 'correctAnswerId'.
+- Mỗi câu hỏi BẮT BUỘC gồm ĐÚNG 4 phương án A, B, C, D ('options' có chính xác 4 phần tử opt-a, opt-b, opt-c, opt-d — TUYỆT ĐỐI KHÔNG tạo Phương án E/F), 1 'correctAnswerId', VÀ 1 'explanation' là LỜI GIẢI CHI TIẾT TỪNG BƯỚC (không viết chung chung "theo tài liệu").
 """
 
             sec_ratios = (
@@ -1214,14 +1353,19 @@ LOẠI CÂU HỎI: TRẮC NGHIỆM ĐƠN (4 LỰA CHỌN CHỌN 1 ĐÁP ÁN ĐÚ
             )
             sec_bloom_counts = self._allocate_bloom_counts(count, sec_ratios)
             bloom_parts_desc = []
-            if sec_bloom_counts["nhanBiet"] > 0:
-                bloom_parts_desc.append(f"- Nhận biết: {sec_bloom_counts['nhanBiet']} câu")
-            if sec_bloom_counts["thongHieu"] > 0:
-                bloom_parts_desc.append(f"- Thông hiểu: {sec_bloom_counts['thongHieu']} câu")
-            if sec_bloom_counts["vanDung"] > 0:
-                bloom_parts_desc.append(f"- Vận dụng: {sec_bloom_counts['vanDung']} câu")
-            if sec_bloom_counts["phanTich"] > 0:
-                bloom_parts_desc.append(f"- Phân tích: {sec_bloom_counts['phanTich']} câu")
+            zero_bloom_labels = []
+            for _bk, _bl in [
+                ("nhanBiet", "Nhận biết"),
+                ("thongHieu", "Thông hiểu"),
+                ("vanDung", "Vận dụng"),
+                ("phanTich", "Phân tích"),
+            ]:
+                if sec_bloom_counts[_bk] > 0:
+                    bloom_parts_desc.append(f"- {_bl}: {sec_bloom_counts[_bk]} câu")
+                else:
+                    zero_bloom_labels.append(_bl)
+            if zero_bloom_labels:
+                bloom_parts_desc.append(f"- TUYỆT ĐỐI KHÔNG sinh câu mức: {', '.join(zero_bloom_labels)} (0 câu).")
             sec_bloom_spec = "\n".join(bloom_parts_desc) if bloom_parts_desc else f"- Phân bổ hợp lý cho {count} câu"
 
             def _build_sec_prompt(batch_count: int, batch_bloom_spec: str, ctx_override: Optional[str] = None) -> str:
@@ -1315,6 +1459,62 @@ YÊU CẦU SỐ LƯỢNG NGHIÊM NGẶT:
                     except Exception as call_err:
                         print(f"[AI-SERVICE] Gọi Gemini cho phần {sec_title}: {call_err}, dùng fallback...")
 
+                # Bù tự động tối đa 2 lượt nếu batch chính bị cắt cụt/thiếu câu (không để hụt 1/6 câu im lặng)
+                retry_round = 0
+                while q_type != "GROUP_PASSAGE" and len(sec_questions) < count and retry_round < 2:
+                    retry_round += 1
+                    missing_cnt = count - len(sec_questions)
+                    existing_stems = [
+                        str(q.get("question") or "")[:100].strip()
+                        for q in sec_questions
+                        if isinstance(q, dict) and q.get("question")
+                    ]
+                    avoid_hint = (
+                        "\nTRÁNH TRÙNG LẶP VỚI CÁC CÂU ĐÃ SINH:\n- " + "\n- ".join(existing_stems[:12])
+                        if existing_stems
+                        else ""
+                    )
+                    missing_bloom = self._allocate_bloom_counts(missing_cnt, sec_ratios)
+                    missing_bloom_desc = "\n".join(
+                        f"- {lbl}: {missing_bloom[k]} câu"
+                        for k, lbl in [
+                            ("nhanBiet", "Nhận biết"),
+                            ("thongHieu", "Thông hiểu"),
+                            ("vanDung", "Vận dụng"),
+                            ("phanTich", "Phân tích"),
+                        ]
+                        if missing_bloom[k] > 0
+                    ) or f"- Phân bổ hợp lý cho {missing_cnt} câu"
+                    retry_ctx = section_contexts[(active_sec_ptr + retry_round - 1) % len(section_contexts)]
+                    retry_prompt = _build_sec_prompt(missing_cnt, missing_bloom_desc, ctx_override=retry_ctx) + avoid_hint
+                    try:
+                        retry_parts: List[Any] = [effective_system_prompt, retry_prompt]
+                        if loaded_pil_images:
+                            retry_parts.extend(loaded_pil_images)
+                        retry_resp = await asyncio.to_thread(
+                            self._generate_with_fallback,
+                            contents=[{"role": "user", "parts": retry_parts}],
+                            generation_config={"response_mime_type": "application/json"},
+                        )
+                        retry_parsed = self._parse_json_safely(retry_resp.text)
+                        retry_qs = retry_parsed.get("questions", [])
+                        if isinstance(retry_qs, list) and retry_qs:
+                            seen_norm = {re.sub(r"\s+", " ", s.lower()) for s in existing_stems}
+                            for rq in retry_qs:
+                                if len(sec_questions) >= count:
+                                    break
+                                if not isinstance(rq, dict):
+                                    continue
+                                rstem = re.sub(r"\s+", " ", str(rq.get("question") or "").lower())[:100].strip()
+                                if rstem and rstem in seen_norm:
+                                    continue
+                                if rstem:
+                                    seen_norm.add(rstem)
+                                sec_questions.append(rq)
+                    except Exception as retry_err:
+                        print(f"[AI-SERVICE] Lượt bù phần {sec_title} (#{retry_round}) lỗi: {retry_err}")
+                        break
+
             if sec_questions:
                 ai_sections_ok += 1
             else:
@@ -1368,8 +1568,11 @@ YÊU CẦU SỐ LƯỢNG NGHIÊM NGẶT:
             textbook_name=textbook_name,
             images_meta=all_images_meta,
             expected_total=len(all_raw_blueprint_questions),
+            bloom_matrix=bloom_matrix,
             is_blueprint=True,
             target_lang=target_lang,
+            chunk_doc_map=chunk_doc_map,
+            doc_meta_map=doc_meta_map,
         )
         verified_bp, critic_audit = await run_ai_critic_pass(
             normalized_bp,
@@ -1377,7 +1580,7 @@ YÊU CẦU SỐ LƯỢNG NGHIÊM NGẶT:
             parse_json_fn=self._parse_json_safely,
         )
         critic_audit["fallbackCount"] = sum(1 for q in verified_bp if q.get("isFallback"))
-        self.last_critic_audit = critic_audit
+        self._set_run_critic_audit(critic_audit)
         return verified_bp
 
     async def generate_questions_from_context(
@@ -1390,7 +1593,9 @@ YÊU CẦU SỐ LƯỢNG NGHIÊM NGẶT:
         images: Optional[List[Dict[str, Any]]] = None,
         pedagogical_prompt: Optional[str] = "",
         domain: Optional[str] = "auto",
-        blueprint: Optional[Dict[str, Any]] = None
+        blueprint: Optional[Dict[str, Any]] = None,
+        chunk_doc_map: Optional[Dict[str, Dict[str, Any]]] = None,
+        doc_meta_map: Optional[Dict[str, Dict[str, Any]]] = None,
     ) -> List[Dict[str, Any]]:
         """
         Sinh danh sách câu hỏi trắc nghiệm Đa phương thức:
@@ -1424,6 +1629,8 @@ YÊU CẦU SỐ LƯỢNG NGHIÊM NGẶT:
                 pedagogical_prompt=pedagogical_prompt,
                 domain=domain,
                 bloom_matrix=bloom_matrix,
+                chunk_doc_map=chunk_doc_map,
+                doc_meta_map=doc_meta_map,
             )
 
         # Đọc chính xác ma trận Bloom, tránh lỗi '0 or default' làm sai lệch số lượng
@@ -1466,10 +1673,13 @@ YÊU CẦU SỐ LƯỢNG NGHIÊM NGẶT:
                     all_images_meta.append(im)
         for c in chunks:
             assoc = c.get("associated_images") or c.get("images") or []
+            c_doc_id = str(c.get("document_id") or c.get("documentId") or document_id)
             if isinstance(assoc, list):
                 for img_item in assoc:
-                    if isinstance(img_item, dict) and img_item not in all_images_meta and self._is_usable_academic_image(img_item):
-                        all_images_meta.append(img_item)
+                    if isinstance(img_item, dict) and self._is_usable_academic_image(img_item):
+                        tagged = {**img_item, "document_id": img_item.get("document_id") or img_item.get("documentId") or c_doc_id}
+                        if tagged not in all_images_meta:
+                            all_images_meta.append(tagged)
 
         images_prompt_desc = ""
         loaded_pil_images: List[Image.Image] = []
@@ -1598,6 +1808,8 @@ LƯU Ý QUAN TRỌNG:
                         expected_total=total_questions,
                         bloom_matrix=target_matrix_clean,
                         target_lang=target_lang,
+                        chunk_doc_map=chunk_doc_map,
+                        doc_meta_map=doc_meta_map,
                     )
                     verified_std, critic_audit = await run_ai_critic_pass(
                         normalized_std,
@@ -1605,7 +1817,7 @@ LƯU Ý QUAN TRỌNG:
                         parse_json_fn=self._parse_json_safely,
                     )
                     critic_audit["fallbackCount"] = sum(1 for q in verified_std if q.get("isFallback"))
-                    self.last_critic_audit = critic_audit
+                    self._set_run_critic_audit(critic_audit)
                     return verified_std
             except Exception as e:
                 print(f"[AI GENERATOR] Warning in parallel batch: {e}, falling back to single batch.")
@@ -1642,6 +1854,8 @@ LƯU Ý QUAN TRỌNG:
                 expected_total=total_questions,
                 bloom_matrix=target_matrix_clean,
                 target_lang=target_lang,
+                chunk_doc_map=chunk_doc_map,
+                doc_meta_map=doc_meta_map,
             )
             verified_single, critic_audit = await run_ai_critic_pass(
                 normalized_single,
@@ -1649,7 +1863,7 @@ LƯU Ý QUAN TRỌNG:
                 parse_json_fn=self._parse_json_safely,
             )
             critic_audit["fallbackCount"] = sum(1 for q in verified_single if q.get("isFallback"))
-            self.last_critic_audit = critic_audit
+            self._set_run_critic_audit(critic_audit)
             return verified_single
         except Exception as exc:
             raise RuntimeError(f"Lỗi khi gọi mô hình Gemini AI: {str(exc)}")
@@ -1805,6 +2019,8 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
         bloom_matrix: Optional[Dict[str, int]] = None,
         is_blueprint: bool = False,
         target_lang: Optional[str] = None,
+        chunk_doc_map: Optional[Dict[str, Dict[str, Any]]] = None,
+        doc_meta_map: Optional[Dict[str, Dict[str, Any]]] = None,
     ) -> List[Dict[str, Any]]:
         """Bổ sung đầy đủ các trường tương thích kép camelCase và snake_case cho Frontend & Database"""
         if not target_lang:
@@ -1844,6 +2060,24 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                 m_cid = matched_chunk.get("chunk_id") or matched_chunk.get("chunkId") or matched_chunk.get("id")
                 if m_cid and chunk_id == default_chunk_id:
                     chunk_id = str(m_cid)
+            mapped_doc_info = (chunk_doc_map or {}).get(chunk_id) or {}
+            q_doc_id = str(
+                mapped_doc_info.get("documentId")
+                or (matched_chunk.get("document_id") or matched_chunk.get("documentId") if matched_chunk else None)
+                or document_id
+            )
+            q_doc_meta = (doc_meta_map or {}).get(q_doc_id) or {}
+            q_textbook_name = str(
+                mapped_doc_info.get("textbookName")
+                or q_doc_meta.get("name")
+                or (matched_chunk.get("textbook_name") or matched_chunk.get("textbookName") if matched_chunk else None)
+                or textbook_name
+                or "Tài liệu học phần"
+            )
+            q_chapter = str(
+                (matched_chunk.get("chapter") or matched_chunk.get("chapter_name") if matched_chunk else None)
+                or chapter_name
+            )
             page_num = (
                 q.get("page_number")
                 or q.get("pageNumber")
@@ -1919,11 +2153,14 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                     return True
                 return False
 
-            # Lập chỉ mục URL -> metadata để đối soát trang và lọc mã vạch
+            # Lập chỉ mục URL -> metadata để đối soát trang, ĐÚNG document_id và lọc mã vạch
             images_by_url: Dict[str, Dict[str, Any]] = {}
             usable_images_meta: List[Dict[str, Any]] = []
             for im in (images_meta or []):
                 if not self._is_usable_academic_image(im):
+                    continue
+                im_doc_id = str(im.get("document_id") or im.get("documentId") or "").strip()
+                if im_doc_id and q_doc_id and im_doc_id != q_doc_id:
                     continue
                 usable_images_meta.append(im)
                 u_key = im.get("url") or im.get("image_url") or im.get("path")
@@ -2013,14 +2250,18 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                         })
                     elif isinstance(opt_item, dict):
                         lbl = opt_item.get("label") or (opt_labels[opt_idx] if opt_idx < len(opt_labels) else str(opt_idx + 1))
-                        opt_id = opt_item.get("id") or f"opt-{str(lbl).lower()}"
-                        opt_txt = opt_item.get("text") or opt_item.get("content") or f"Phương án {lbl}"
-                        m_prefix = re.match(r"^([A-F])[\.\:\)]\s*(.*)$", str(opt_txt).strip(), re.IGNORECASE)
-                        if m_prefix and m_prefix.group(1).upper() == str(lbl).upper():
+                        lbl_str = str(lbl).strip().upper()
+                        raw_txt = str(opt_item.get("text") or opt_item.get("content") or "").strip()
+                        if opt_idx >= 4 and not raw_txt:
+                            continue
+                        opt_id = opt_item.get("id") or f"opt-{lbl_str.lower()}"
+                        opt_txt = raw_txt or f"Phương án {lbl_str}"
+                        m_prefix = re.match(r"^([A-F])[\.\:\)]\s*(.*)$", opt_txt, re.IGNORECASE)
+                        if m_prefix and m_prefix.group(1).upper() == lbl_str:
                             opt_txt = m_prefix.group(2).strip()
                         normalized_options.append({
                             "id": str(opt_id),
-                            "label": str(lbl).upper(),
+                            "label": lbl_str,
                             "text": str(opt_txt).strip()
                         })
 
@@ -2031,6 +2272,25 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                 q.get("answerMode") or q.get("answer_mode") or ("MCQ_OMR" if normalized_options else None),
                 q_exam_std,
             )
+
+            if q_answer_mode == "MCQ_OMR" and len(normalized_options) > 4:
+                # Khóa chuẩn 4 lựa chọn A-D cho phiếu tô OMR (loại bỏ E/F dư hoặc stub "Phương án E")
+                kept_4 = [o for o in normalized_options if str(o.get("text") or "").strip().lower() not in ("phương án e", "phương án f", "option e", "option f")]
+                if len(kept_4) > 4:
+                    corr_idx = next((i for i, o in enumerate(kept_4) if o["id"] == correct_id), -1)
+                    if corr_idx >= 4:
+                        kept_4[3] = {**kept_4[corr_idx], "id": "opt-d", "label": "D"}
+                        correct_id = "opt-d"
+                    kept_4 = kept_4[:4]
+                for slot_i, slot_opt in enumerate(kept_4[:4]):
+                    std_lbl = ["A", "B", "C", "D"][slot_i]
+                    old_id = slot_opt["id"]
+                    new_id = f"opt-{std_lbl.lower()}"
+                    if correct_id == old_id:
+                        correct_id = new_id
+                    slot_opt["id"] = new_id
+                    slot_opt["label"] = std_lbl
+                normalized_options = kept_4
 
             # Nếu tài liệu/câu hỏi không dùng Tiếng Việt -> chuẩn hóa nhãn Đúng/Sai sang T/F thay vì Đ/S
             q_has_vi_diacritics = any(ch in "àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴĐ" for ch in str(q_text or ""))
@@ -2190,19 +2450,41 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                 else:
                     clean_short = s_val if s_val and s_val.lower() not in ("null", "none") else None
 
+            norm_sample_ans = q.get("sampleAnswer") or q.get("sample_answer")
+            norm_rubric = q.get("essayRubric") or q.get("essay_rubric") or q.get("rubric")
+            if q_type == "ESSAY":
+                if not str(norm_sample_ans or "").strip():
+                    norm_sample_ans = str(q.get("explanation") or q.get("answer") or q.get("shortAnswer") or "").strip() or None
+                if isinstance(norm_rubric, list):
+                    norm_rubric = [
+                        {
+                            "id": str(rb.get("id") or f"rb-{ri + 1}"),
+                            "step": str(rb.get("step") or rb.get("criterion") or rb.get("description") or "").strip(),
+                            "score": float(rb.get("score") or rb.get("points") or 0.5),
+                        }
+                        for ri, rb in enumerate(norm_rubric)
+                        if isinstance(rb, dict) and str(rb.get("step") or rb.get("criterion") or rb.get("description") or "").strip()
+                    ] or None
+                if not norm_rubric and norm_sample_ans:
+                    norm_rubric = [
+                        {"id": "rb-1", "step": "Xác định đúng giả thiết & cơ sở lý thuyết liên quan", "score": 0.4},
+                        {"id": "rb-2", "step": "Trình bày các bước lập luận/biến đổi chính xác", "score": 0.4},
+                        {"id": "rb-3", "step": "Kết luận chuẩn xác & đầy đủ đơn vị/điều kiện", "score": 0.2},
+                    ]
+
             item = {
                 "id": q_id,
-                "documentId": document_id,
-                "document_id": document_id,
+                "documentId": q_doc_id,
+                "document_id": q_doc_id,
                 "sourceChunkId": chunk_id,
                 "source_chunk_id": chunk_id,
                 "sourceEvidence": clean_evidence,
                 "source_evidence": clean_evidence,
                 "pageNumber": page_num,
                 "page_number": page_num,
-                "textbookName": textbook_name or "Tài liệu học phần",
-                "textbook_name": textbook_name or "Tài liệu học phần",
-                "chapter": chapter_name,
+                "textbookName": q_textbook_name,
+                "textbook_name": q_textbook_name,
+                "chapter": q_chapter,
                 "bloomLevel": bloom,
                 "bloom_level": bloom,
                 "question": q_text,
@@ -2235,14 +2517,18 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                 "correct_answer_ids": normalized_c_ids,
                 "matchingPairs": q.get("matchingPairs") or q.get("matching_pairs"),
                 "matching_pairs": q.get("matchingPairs") or q.get("matching_pairs"),
-                "sampleAnswer": q.get("sampleAnswer") or q.get("sample_answer"),
-                "sample_answer": q.get("sampleAnswer") or q.get("sample_answer"),
-                "essayRubric": q.get("essayRubric") or q.get("essay_rubric"),
-                "essay_rubric": q.get("essayRubric") or q.get("essay_rubric"),
+                "sampleAnswer": norm_sample_ans,
+                "sample_answer": norm_sample_ans,
+                "essayRubric": norm_rubric,
+                "essay_rubric": norm_rubric,
                 "options": normalized_options,
                 "correctAnswerId": correct_id,
                 "correct_answer_id": correct_id,
-                "explanation": q.get("explanation", "Căn cứ theo nội dung tài liệu trích xuất."),
+                "explanation": (
+                    str(q.get("explanation") or "").strip()
+                    or (str(norm_sample_ans or "").strip() if q_type == "ESSAY" else "")
+                    or "Căn cứ theo nội dung tài liệu trích xuất."
+                ),
                 "confidenceScore": 0 if (q.get("isFallback") or q.get("is_fallback")) else conf,
                 "confidence_score": 0 if (q.get("isFallback") or q.get("is_fallback")) else conf,
                 "isFallback": bool(q.get("isFallback") or q.get("is_fallback")),
@@ -2259,7 +2545,7 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
             normalized.append(item)
 
         # [SỬA LỖI LỆCH SỐ LƯỢNG CÂU HỎI]: Đảm bảo trả về CHÍNH XÁC đúng số câu hỏi yêu cầu, tuyệt đối không thừa / thiếu
-        if not is_blueprint and expected_total is not None and expected_total > 0:
+        if expected_total is not None and expected_total > 0 and (not is_blueprint or bool(bloom_matrix)):
             if bloom_matrix:
                 nb_target = bloom_matrix.get("nhanBiet", bloom_matrix.get("nhan_biet", 0))
                 th_target = bloom_matrix.get("thongHieu", bloom_matrix.get("thong_hieu", 0))
@@ -2453,45 +2739,58 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
         message: str,
         history: Optional[List[Dict[str, Any]]] = None,
         attachments: Optional[List[Dict[str, Any]]] = None,
-    ) -> List[Dict[str, Any]]:
-        """Xây dựng payload multi-turn cho Gemini hỗ trợ ảnh, PDF và tệp văn bản đính kèm."""
-        contents: List[Dict[str, Any]] = []
+    ) -> List[types.Content]:
+        """Xây dựng payload multi-turn (`types.Content`) cho Gemini hỗ trợ ảnh, PDF và tệp văn bản đính kèm."""
+        contents: List[types.Content] = []
         if history:
             for h in history[-10:]:
                 role_tag = "user" if h.get("role") == "user" else "model"
                 h_content = str(h.get("content") or "").strip()
                 if h_content:
-                    contents.append({"role": role_tag, "parts": [h_content]})
+                    contents.append(types.Content(role=role_tag, parts=[types.Part.from_text(text=h_content)]))
 
-        user_parts: List[Any] = []
+        user_parts: List[types.Part] = []
         text_prompt = message or ""
 
         if attachments:
-            for att in attachments[:5]:
+            for att_idx, att in enumerate(attachments[:5]):
                 name = str(att.get("name") or "file")
                 mime = str(att.get("mimeType") or att.get("type") or "").lower()
                 text_content = att.get("textContent")
                 raw_data = att.get("data") or ""
+                att_url = str(att.get("url") or att.get("fileUrl") or "").strip()
 
                 if text_content:
-                    text_prompt += f"\n\n[Nội dung tệp đính kèm '{name}']:\n{str(text_content)[:15000]}"
+                    text_prompt += f"\n\n[Nội dung tệp đính kèm '{name}'" + (f" | url={att_url}]" if att_url else "]") + f":\n{str(text_content)[:15000]}"
                 elif raw_data:
                     b64_part = raw_data.split(",", 1)[1] if "," in raw_data else raw_data
                     try:
                         decoded_bytes = base64.b64decode(b64_part)
                         if mime.startswith("image/"):
-                            img = Image.open(io.BytesIO(decoded_bytes))
-                            if max(img.size) > 2048:
-                                img.thumbnail((2048, 2048))
-                            user_parts.append(img)
+                            try:
+                                img = Image.open(io.BytesIO(decoded_bytes))
+                                if max(img.size) > 2048:
+                                    img.thumbnail((2048, 2048))
+                                user_parts.append(_to_genai_part(img))
+                            except Exception:
+                                user_parts.append(types.Part.from_bytes(data=decoded_bytes, mime_type=mime))
+                            text_prompt += f"\n[Ảnh đính kèm #{att_idx}: '{name}'" + (f" | url={att_url}]" if att_url else "]")
                         elif mime == "application/pdf":
-                            user_parts.append({"mime_type": "application/pdf", "data": decoded_bytes})
+                            user_parts.append(types.Part.from_bytes(data=decoded_bytes, mime_type="application/pdf"))
+                            text_prompt += f"\n[Tệp PDF đính kèm #{att_idx}: '{name}'" + (f" | url={att_url}]" if att_url else "]")
+                        elif mime.startswith("text/") or name.lower().endswith((".txt", ".csv", ".md")):
+                            txt_preview = decoded_bytes.decode("utf-8", errors="ignore")[:12000]
+                            text_prompt += f"\n\n[Nội dung tệp '{name}'" + (f" | url={att_url}]" if att_url else "]") + f":\n{txt_preview}"
+                        else:
+                            text_prompt += f"\n[Người dùng đã đính kèm tệp '{name}' ({mime or 'file'})" + (f" | url={att_url}]" if att_url else "]")
                     except Exception as att_err:
                         print(f"[AI-COPILOT] Lỗi giải mã tệp đính kèm {name}: {att_err}")
-                        text_prompt += f"\n[Người dùng đã đính kèm tệp: {name} ({mime})]"
+                        text_prompt += f"\n[Người dùng đã đính kèm tệp: {name} ({mime})" + (f" | url={att_url}]" if att_url else "]")
+                elif att_url:
+                    text_prompt += f"\n[Tệp đính kèm sẵn #{att_idx}: '{name}' ({mime or 'file'}) | url={att_url}]"
 
-        user_parts.insert(0, text_prompt.strip() or "Hãy phân tích tệp đính kèm giúp tôi.")
-        contents.append({"role": "user", "parts": user_parts})
+        user_parts.insert(0, types.Part.from_text(text=text_prompt.strip() or "Hãy phân tích tệp đính kèm giúp tôi."))
+        contents.append(types.Content(role="user", parts=user_parts))
         return contents
 
     def _build_chat_system_instruction(

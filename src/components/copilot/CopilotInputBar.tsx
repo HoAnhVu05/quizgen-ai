@@ -82,7 +82,7 @@ export const CopilotInputBar: React.FC<CopilotInputBarProps> = ({
           data-testid="copilot-input-file"
           ref={chatFileInputRef}
           type="file"
-          accept="image/*,application/pdf,.txt,.md,.csv,.json,.py,.ts,.tsx,.js"
+          accept="image/*,application/pdf,.docx,.doc,.xlsx,.xls,.pptx,.ppt,.zip,.txt,.md,.csv,.json,.py,.ts,.tsx,.js"
           multiple
           className="hidden"
           onChange={(e) => {
@@ -95,7 +95,7 @@ export const CopilotInputBar: React.FC<CopilotInputBarProps> = ({
           data-testid="copilot-input-attach-btn"
           disabled={isLoading}
           onClick={() => chatFileInputRef.current?.click()}
-          title="Đính kèm ảnh, PDF hoặc tệp văn bản (hoặc kéo thả / Ctrl+V dán ảnh)"
+          title="Đính kèm ảnh, PDF, Word, Excel, PowerPoint, ZIP hoặc tệp văn bản (hoặc kéo thả / Ctrl+V dán ảnh)"
           className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center shrink-0 transition-colors disabled:opacity-50"
         >
           <Paperclip className="w-3.5 h-3.5" />

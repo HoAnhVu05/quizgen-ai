@@ -35,6 +35,7 @@ import {
 } from 'lucide-react';
 import { UserProfile } from '../types';
 import apiClient, { API_BASE, resolveApiUrl } from '../services/apiClient';
+import { runCommand } from '../services/quantaCommandRegistry';
 import { ImageLightboxModal } from './ImageLightboxModal';
 import { openUserProfile } from '../utils/userProfileModalHelper';
 
@@ -112,9 +113,14 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
   onNavigateHome
 }) => {
   const [activeTab, setActiveTab] = useState<'faq' | 'my_tickets' | 'create_ticket'>('faq');
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
   const [categories, setCategories] = useState<FAQCategory[]>([]);
   const [articles, setArticles] = useState<FAQArticle[]>([]);
   const [selectedArticle, setSelectedArticle] = useState<FAQArticle | null>(null);
+  const [helpfulVotedIds, setHelpfulVotedIds] = useState<Record<string, boolean>>({});
+  const [helpfulVotingId, setHelpfulVotingId] = useState<string | null>(null);
+  const [helpfulFeedback, setHelpfulFeedback] = useState<{ id: string; text: string; isError?: boolean } | null>(null);
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [selectedTicket, setSelectedTicket] = useState<SupportTicket | null>(null);
   const selectedTicketIdRef = useRef<string | null>(null);
@@ -235,6 +241,56 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
     return () => window.removeEventListener('paste', handlePaste);
   }, [activeTab, selectedTicket]);
 
+  useEffect(() => {
+    const onOpenSupportTab = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail || {};
+      const nextTab = detail.tab;
+      if (nextTab === 'faq' || nextTab === 'my_tickets' || nextTab === 'create_ticket') {
+        setActiveTab(nextTab);
+      }
+      if (typeof detail.keyword === 'string') {
+        setSearchQuery(detail.keyword);
+      }
+      if (typeof detail.title === 'string') {
+        setFormSubject(detail.title);
+      }
+      if (typeof detail.description === 'string') {
+        setFormDescription(detail.description);
+      }
+      if (typeof detail.category === 'string' && detail.category) {
+        setFormCategory(detail.category);
+      }
+      if (typeof detail.priority === 'string' && detail.priority) {
+        setFormPriority(detail.priority);
+      }
+    };
+    const onReplayReset = (e: Event) => {
+      const targetDomain = (e as CustomEvent)?.detail?.targetDomain;
+      if (targetDomain && targetDomain !== 'support') return;
+      setFormSubject('');
+      setFormDescription('');
+    };
+    const onSupportSync = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail || {};
+      const created = detail.createdTicket as SupportTicket | undefined;
+      if (created && typeof created === 'object') {
+        setTickets((prev) =>
+          created.id && prev.some((t) => t.id === created.id) ? prev : [created, ...prev]
+        );
+      } else if (activeTabRef.current === 'my_tickets') {
+        void fetchTickets(true);
+      }
+    };
+    window.addEventListener('quanta:open-support-tab', onOpenSupportTab);
+    window.addEventListener('quanta:replay-reset', onReplayReset);
+    window.addEventListener('quanta:support-sync', onSupportSync);
+    return () => {
+      window.removeEventListener('quanta:open-support-tab', onOpenSupportTab);
+      window.removeEventListener('quanta:replay-reset', onReplayReset);
+      window.removeEventListener('quanta:support-sync', onSupportSync);
+    };
+  }, []);
+
   const appendCreateFiles = (newFiles: File[]) => {
     const combined = [...createFiles, ...newFiles].slice(0, 5);
     setCreateFiles(combined);
@@ -312,17 +368,53 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
     return () => clearInterval(interval);
   }, [selectedTicket?.id]);
 
+  const withSupportToken = (rawUrl: string): string => {
+    try {
+      const tok =
+        sessionStorage.getItem('quizgen_token') ||
+        localStorage.getItem('quizgen_token') ||
+        '';
+      if (!tok || rawUrl.startsWith('data:')) return rawUrl;
+      const u = new URL(rawUrl, window.location.origin);
+      if (!u.searchParams.has('token')) u.searchParams.set('token', tok);
+      return u.toString();
+    } catch {
+      return rawUrl;
+    }
+  };
+
+  const handleUpdateTicketStatus = async (newStatus: 'CLOSED' | 'OPEN') => {
+    if (!selectedTicket) return;
+    try {
+      const res = await apiClient.fetch(`${API_BASE}/support/tickets/${selectedTicket.id}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          status: newStatus,
+          note: newStatus === 'CLOSED' ? 'Người dùng xác nhận đóng phiếu hỗ trợ.' : 'Người dùng mở lại phiếu hỗ trợ.',
+        }),
+      });
+      if (!res.ok) return;
+      const updated = await res.json();
+      setSelectedTicket((prev) => (prev ? { ...prev, status: updated.status || newStatus } : prev));
+      setTickets((prev) =>
+        prev.map((t) => (t.id === selectedTicket.id ? { ...t, status: updated.status || newStatus } : t))
+      );
+    } catch {
+      // Ignore transient failure; keep current ticket state
+    }
+  };
+
   const fetchTicketDetail = async (ticketId: string, silent = false) => {
     if (selectedTicketIdRef.current !== ticketId) return;
     if (isFetchingDetailRef.current) return;
     isFetchingDetailRef.current = true;
     try {
-      const headers: Record<string, string> = {
-        'x-user-id': currentUser?.id || 'usr-lec-001',
-        'x-user-email': currentUser?.email || 'nguyentann0804@gmail.com',
-        'x-user-role': (currentUser?.role || 'lecturer').toUpperCase(),
-        'x-user-tier': currentUser?.planTier || 'FREE'
-      };
+      const headers: Record<string, string> = {};
+      if (currentUser?.id) headers['x-user-id'] = currentUser.id;
+      if (currentUser?.email) headers['x-user-email'] = currentUser.email;
+      if (currentUser?.role) headers['x-user-role'] = currentUser.role.toUpperCase();
+      if (currentUser?.planTier) headers['x-user-tier'] = currentUser.planTier;
       const res = await apiClient.fetch(`${API_BASE}/support/tickets/${ticketId}`, { headers });
       if (res.ok) {
         if (selectedTicketIdRef.current !== ticketId) return; // Loại bỏ phản hồi trễ nếu người dùng đã đổi phiếu
@@ -412,12 +504,11 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
     isFetchingTicketsRef.current = true;
     if (!silent) setIsRefreshingTickets(true);
     try {
-      const headers: Record<string, string> = {
-        'x-user-id': currentUser?.id || 'usr-lec-001',
-        'x-user-email': currentUser?.email || 'nguyentann0804@gmail.com',
-        'x-user-role': (currentUser?.role || 'lecturer').toUpperCase(),
-        'x-user-tier': currentUser?.planTier || 'FREE'
-      };
+      const headers: Record<string, string> = {};
+      if (currentUser?.id) headers['x-user-id'] = currentUser.id;
+      if (currentUser?.email) headers['x-user-email'] = currentUser.email;
+      if (currentUser?.role) headers['x-user-role'] = currentUser.role.toUpperCase();
+      if (currentUser?.planTier) headers['x-user-tier'] = currentUser.planTier;
       const res = await apiClient.fetch(`${API_BASE}/support/tickets`, { headers });
       if (res.ok) {
         const data = await res.json();
@@ -460,47 +551,27 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
     setIsSubmitting(true);
     setSubmitErrorMessage(null);
     try {
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        'x-user-id': currentUser?.id || 'usr-lec-001',
-        'x-user-email': currentUser?.email || 'lecturer@uth.edu.vn',
-        'x-user-role': (currentUser?.role || 'lecturer').toUpperCase(),
-        'x-user-tier': currentUser?.planTier || 'FREE'
-      };
-
-      const payload = {
+      const cmdRes = await runCommand('support.ticket', {
+        action: 'create',
         subject: formSubject,
+        title: formSubject,
         description: formDescription,
         category: formCategory,
         priority: formPriority,
-        user_tier: currentUser?.planTier || 'FREE',
-        error_context_json: getAutoErrorContext()
-      };
-
-      const res = await apiClient.fetch(`${API_BASE}/support/tickets`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(payload)
+        userId: currentUser?.id || '',
+        userEmail: currentUser?.email || '',
+        userRole: (currentUser?.role || 'lecturer').toUpperCase(),
+        userTier: currentUser?.planTier || 'FREE',
+        errorContextJson: getAutoErrorContext(),
+        attachments: createFiles,
+        autoSubmit: true,
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
       });
 
-      if (res.ok) {
-        const newTicket = await res.json();
-
-        // Nếu có ảnh/tệp đính kèm, upload ngay
-        if (createFiles.length > 0) {
-          const formData = new FormData();
-          createFiles.forEach((f) => formData.append('files', f));
-
-          await apiClient.fetch(`${API_BASE}/support/tickets/${newTicket.id}/attachments`, {
-            method: 'POST',
-            headers: {
-              'x-user-id': currentUser?.id || 'usr-lec-001',
-              'x-user-email': currentUser?.email || 'lecturer@uth.edu.vn',
-              'x-user-role': (currentUser?.role || 'lecturer').toUpperCase()
-            },
-            body: formData
-          });
-        }
+      if (cmdRes.ok && cmdRes.data?.createdTicket) {
+        const newTicket = cmdRes.data.createdTicket as SupportTicket;
 
         setSubmitSuccess(true);
         setFormSubject('');
@@ -513,8 +584,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
         handleBackToList();
         void fetchTickets(false);
       } else {
-        const errJson = await res.json().catch(() => null);
-        setSubmitErrorMessage(formatApiErrorMessage(errJson?.detail));
+        setSubmitErrorMessage(formatApiErrorMessage(cmdRes.data?.detail || cmdRes.error));
       }
     } catch (err: any) {
       setSubmitErrorMessage(err?.message || 'Lỗi kết nối máy chủ hỗ trợ.');
@@ -528,47 +598,25 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
 
     setIsSendingReply(true);
     try {
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        'x-user-id': currentUser?.id || 'usr-lec-001',
-        'x-user-email': currentUser?.email || 'lecturer@uth.edu.vn',
-        'x-user-role': (currentUser?.role || 'lecturer').toUpperCase()
-      };
-
       const msgBody = replyMessage.trim() || 'Đã gửi ảnh/tệp minh chứng bổ sung.';
-      const res = await apiClient.fetch(`${API_BASE}/support/tickets/${selectedTicket.id}/messages`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ message_body: msgBody })
+      const cmdRes = await runCommand('support.ticket', {
+        action: 'reply',
+        ticketId: selectedTicket.id,
+        messageBody: msgBody,
+        attachments: replyFiles,
+        userId: currentUser?.id || '',
+        userEmail: currentUser?.email || '',
+        userRole: (currentUser?.role || 'lecturer').toUpperCase(),
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
       });
 
-      if (res.ok) {
-        const newMsg = await res.json();
-
-        // Upload kèm file nếu có
-        if (replyFiles.length > 0) {
-          const formData = new FormData();
-          replyFiles.forEach((f) => formData.append('files', f));
-          formData.append('message_id', newMsg.id);
-
-          const attRes = await apiClient.fetch(`${API_BASE}/support/tickets/${selectedTicket.id}/attachments`, {
-            method: 'POST',
-            headers: {
-              'x-user-id': currentUser?.id || 'usr-lec-001',
-              'x-user-email': currentUser?.email || 'lecturer@uth.edu.vn',
-              'x-user-role': (currentUser?.role || 'lecturer').toUpperCase()
-            },
-            body: formData
-          });
-          if (attRes.ok) {
-            const uploadedAtts = await attRes.json();
-            newMsg.attachments = uploadedAtts;
-          }
-        }
-
+      if (cmdRes.ok && cmdRes.data?.message) {
+        const newMsg = cmdRes.data.message;
         const updated = {
           ...selectedTicket,
-          messages: [...(selectedTicket.messages || []), newMsg]
+          messages: [...(selectedTicket.messages || []), newMsg],
         };
         setSelectedTicket(updated);
         setReplyMessage('');
@@ -584,24 +632,21 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
     if (!selectedTicket) return;
     setIsSubmittingCsat(true);
     try {
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        'x-user-id': currentUser?.id || 'usr-lec-001',
-        'x-user-email': currentUser?.email || 'nguyentann0804@gmail.com',
-        'x-user-role': (currentUser?.role || 'lecturer').toUpperCase(),
-      };
-
-      const res = await apiClient.fetch(`${API_BASE}/support/tickets/${selectedTicket.id}/feedback`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          rating_stars: csatRating,
-          feedback_text: csatComment.trim() || 'Hài lòng với tốc độ và giải pháp của kỹ thuật viên QuizGen AI.',
-          resolved_efficiently: true,
-        }),
+      const cmdRes = await runCommand('support.ticket', {
+        action: 'feedback',
+        ticketId: selectedTicket.id,
+        ratingStars: csatRating,
+        feedbackText: csatComment.trim() || 'Hài lòng với tốc độ và giải pháp của kỹ thuật viên QuizGen AI.',
+        resolvedEfficiently: true,
+        userId: currentUser?.id || '',
+        userEmail: currentUser?.email || '',
+        userRole: (currentUser?.role || 'lecturer').toUpperCase(),
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
       });
-      if (res.ok) {
-        const fbData = await res.json();
+      if (cmdRes.ok && cmdRes.data?.feedback) {
+        const fbData = cmdRes.data.feedback;
         setSelectedTicket((prev) => (prev ? { ...prev, feedback: fbData } : null));
         setTickets((prev) =>
           prev.map((t) => (t.id === selectedTicket.id ? { ...t, feedback: fbData } : t))
@@ -700,6 +745,8 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
               type="button"
               data-testid="support-tab-create-ticket-btn"
               onClick={() => {
+                setSubmitSuccess(false);
+                setSubmitErrorMessage('');
                 setActiveTab('create_ticket');
                 handleBackToList();
               }}
@@ -765,16 +812,61 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                 <div className="text-slate-700 text-xs sm:text-sm leading-relaxed whitespace-pre-line py-2">
                   {selectedArticle.content_markdown}
                 </div>
-                <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
-                  <span className="text-xs text-slate-500">Bài viết này có giúp Thầy/Cô giải quyết sự cố không?</span>
+                <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                  <div className="space-y-0.5">
+                    <span className="text-xs text-slate-500 block">Bài viết này có giúp Thầy/Cô giải quyết sự cố không?</span>
+                    {helpfulFeedback && helpfulFeedback.id === selectedArticle.id && (
+                      <span
+                        role="status"
+                        className={`text-[11px] font-medium block ${helpfulFeedback.isError ? 'text-rose-600' : 'text-emerald-700'}`}
+                      >
+                        {helpfulFeedback.text}
+                      </span>
+                    )}
+                  </div>
                   <button
                     type="button"
                     data-testid="support-faq-helpful-btn"
-                    onClick={() => alert('Cảm ơn Thầy/Cô đã gửi phản hồi đánh giá!')}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-50 text-[#008689] hover:bg-teal-100 text-xs font-bold border border-teal-200 cursor-pointer"
+                    disabled={Boolean(helpfulVotedIds[selectedArticle.id]) || helpfulVotingId === selectedArticle.id}
+                    onClick={async () => {
+                      const artId = selectedArticle.id;
+                      if (helpfulVotedIds[artId] || helpfulVotingId === artId) return;
+                      setHelpfulVotingId(artId);
+                      setHelpfulFeedback(null);
+                      try {
+                        const res = await apiClient.fetch(`${API_BASE}/support/faq/articles/${encodeURIComponent(artId)}/vote`, {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ helpful: true }),
+                        });
+                        if (!res.ok) {
+                          setHelpfulFeedback({ id: artId, text: 'Không thể gửi đánh giá lúc này. Vui lòng thử lại.', isError: true });
+                          return;
+                        }
+                        const data = await res.json().catch(() => ({}));
+                        const nextCount = typeof data?.helpful_count === 'number'
+                          ? data.helpful_count
+                          : selectedArticle.helpful_count + 1;
+                        setSelectedArticle((prev) => (prev && prev.id === artId ? { ...prev, helpful_count: nextCount } : prev));
+                        setArticles((prev) => prev.map((a) => (a.id === artId ? { ...a, helpful_count: nextCount } : a)));
+                        setHelpfulVotedIds((prev) => ({ ...prev, [artId]: true }));
+                        setHelpfulFeedback({ id: artId, text: 'Cảm ơn Thầy/Cô đã gửi đánh giá hữu ích!' });
+                      } catch {
+                        setHelpfulFeedback({ id: artId, text: 'Lỗi kết nối khi gửi đánh giá. Vui lòng thử lại.', isError: true });
+                      } finally {
+                        setHelpfulVotingId(null);
+                      }
+                    }}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                      helpfulVotedIds[selectedArticle.id]
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 cursor-default'
+                        : 'bg-teal-50 text-[#008689] hover:bg-teal-100 border-teal-200 cursor-pointer disabled:opacity-60'
+                    }`}
                   >
                     <ThumbsUp className="w-3.5 h-3.5" />
-                    <span>Hữu ích ({selectedArticle.helpful_count + 1})</span>
+                    <span>
+                      {helpfulVotedIds[selectedArticle.id] ? 'Đã đánh giá hữu ích' : 'Hữu ích'} ({selectedArticle.helpful_count})
+                    </span>
                   </button>
                 </div>
               </div>
@@ -882,7 +974,27 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                     <span>Quay lại danh sách phiếu</span>
                   </button>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {selectedTicket.status !== 'CLOSED' && selectedTicket.status !== 'CANCELLED' && (
+                      <button
+                        type="button"
+                        data-testid="support-ticket-close-btn"
+                        onClick={() => void handleUpdateTicketStatus('CLOSED')}
+                        className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-200 hover:border-rose-200 text-[11px] font-bold transition-colors cursor-pointer"
+                      >
+                        Đóng phiếu
+                      </button>
+                    )}
+                    {(selectedTicket.status === 'CLOSED' || selectedTicket.status === 'RESOLVED') && (
+                      <button
+                        type="button"
+                        data-testid="support-ticket-reopen-btn"
+                        onClick={() => void handleUpdateTicketStatus('OPEN')}
+                        className="px-2.5 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-[#008689] border border-teal-200 text-[11px] font-bold transition-colors cursor-pointer"
+                      >
+                        Mở lại phiếu
+                      </button>
+                    )}
                     <span className="flex items-center gap-1.5 text-[11px] text-emerald-700 font-mono bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
                       Live Chat Sync (3.5s)
@@ -946,8 +1058,8 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                         <div className="flex flex-wrap gap-2">
                           {selectedTicket.attachments.map((att) => {
                             const isImg = att.mime_type.startsWith('image/');
-                            const attSrc = resolveApiUrl(
-                              `/api/v1/support/attachments/${encodeURIComponent(att.file_name)}`
+                            const attSrc = withSupportToken(
+                              resolveApiUrl(`/api/v1/support/attachments/${encodeURIComponent(att.file_name)}`)
                             );
                             return isImg ? (
                               <div
@@ -988,7 +1100,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                   {/* Khung trò chuyện Zalo / Messenger 2 bên */}
                   <div className="space-y-4 max-h-[460px] overflow-y-auto p-4 bg-slate-50/70 rounded-2xl border border-slate-200/80">
                     {selectedTicket.messages?.map((msg) => {
-                      const isMe = msg.sender_role === 'USER' || msg.sender_id === (currentUser?.id || 'usr-lec-001');
+                      const isMe = msg.sender_role === 'USER' || (currentUser?.id && msg.sender_id === currentUser.id);
                       const text = msg.message_body || (msg as any).content || '';
 
                       return (
@@ -1041,8 +1153,8 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                               <div className="mt-2.5 pt-2 border-t border-white/20 flex flex-wrap gap-2">
                                 {msg.attachments.map((att) => {
                                   const isImg = att.mime_type.startsWith('image/');
-                                  const msgAttSrc = resolveApiUrl(
-                                    `/api/v1/support/attachments/${encodeURIComponent(att.file_name)}`
+                                  const msgAttSrc = withSupportToken(
+                                    resolveApiUrl(`/api/v1/support/attachments/${encodeURIComponent(att.file_name)}`)
                                   );
                                   return isImg ? (
                                     <div
@@ -1235,6 +1347,11 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                 )}
 
                 {/* Khung gửi phản hồi 2 chiều & Đính kèm */}
+                {selectedTicket.status === 'CLOSED' || selectedTicket.status === 'CANCELLED' ? (
+                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3 bg-slate-50 rounded-xl px-4 py-3 text-xs text-slate-600">
+                    <span>Phiếu hỗ trợ này đã đóng. Nhấn &ldquo;Mở lại phiếu&rdquo; nếu bạn cần trao đổi thêm.</span>
+                  </div>
+                ) : (
                 <div className="pt-2 border-t border-slate-100 flex items-center gap-2">
                   <input
                     data-testid="support-reply-file-input"
@@ -1284,6 +1401,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                     <span>{isSendingReply ? 'Đang gửi...' : 'Gửi'}</span>
                   </button>
                 </div>
+                )}
               </div>
             ) : (
               // Bảng danh sách ticket (XÓA DỮ LIỆU MẪU - EMPTY STATE HỌC THUẬT)
@@ -1305,7 +1423,11 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                   <button
                     type="button"
                     data-testid="support-tickets-new-btn"
-                    onClick={() => setActiveTab('create_ticket')}
+                    onClick={() => {
+                      setSubmitSuccess(false);
+                      setSubmitErrorMessage('');
+                      setActiveTab('create_ticket');
+                    }}
                     className="flex items-center gap-1.5 text-xs text-[#008689] hover:underline font-bold cursor-pointer"
                   >
                     <PlusCircle className="w-4 h-4" />
@@ -1328,7 +1450,11 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                     <button
                       type="button"
                       data-testid="support-empty-create-ticket-btn"
-                      onClick={() => setActiveTab('create_ticket')}
+                      onClick={() => {
+                        setSubmitSuccess(false);
+                        setSubmitErrorMessage('');
+                        setActiveTab('create_ticket');
+                      }}
                       className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#006d70] text-white font-bold text-xs shadow-xs transition-all cursor-pointer"
                     >
                       <PlusCircle className="w-3.5 h-3.5" />
@@ -1340,6 +1466,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                     {tickets.map((t) => (
                       <div
                         key={t.id}
+                        data-ticket-id={t.id}
                         onClick={() => handleSelectTicket(t)}
                         className="bg-white hover:bg-slate-50 border border-slate-200/90 hover:border-[#008689]/60 rounded-xl p-4.5 cursor-pointer transition-all flex flex-col md:flex-row items-start md:items-center justify-between gap-4 group shadow-2xs"
                       >
@@ -1493,7 +1620,8 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                   </div>
 
                   {/* Vùng Dropzone & Chọn Tệp */}
-                  <div
+                  <label
+                    data-testid="support-create-file-dropzone"
                     onDragOver={(e) => {
                       e.preventDefault();
                       setIsDraggingCreate(true);
@@ -1506,14 +1634,14 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                         appendCreateFiles(Array.from(e.dataTransfer.files));
                       }
                     }}
-                    onClick={() => createFileInputRef.current?.click()}
-                    className={`p-5 rounded-2xl border-2 border-dashed transition-all text-center cursor-pointer ${
+                    className={`block p-5 rounded-2xl border-2 border-dashed transition-all text-center cursor-pointer ${
                       isDraggingCreate
                         ? 'border-[#008689] bg-teal-50/50 scale-[1.01]'
                         : 'border-slate-300 hover:border-[#008689] bg-slate-50/60'
                     }`}
                   >
                     <input
+                      id="support-create-file-input"
                       data-testid="support-create-file-input"
                       type="file"
                       ref={createFileInputRef}
@@ -1523,6 +1651,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                         if (e.target.files && e.target.files.length > 0) {
                           appendCreateFiles(Array.from(e.target.files));
                         }
+                        e.target.value = '';
                       }}
                       className="hidden"
                     />
@@ -1537,7 +1666,7 @@ export const SupportCenterScreen: React.FC<SupportCenterScreenProps> = ({
                         Hỗ trợ ảnh PNG, JPG, WEBP hoặc tệp Word, PDF, ZIP (Tối đa 5 tệp, 15MB/tệp)
                       </p>
                     </div>
-                  </div>
+                  </label>
 
                   {/* Khay hiển thị xem trước (Thumbnail Tray) */}
                   {createPreviews.length > 0 && (

@@ -25,8 +25,9 @@ import {
   LogOut,
 } from 'lucide-react';
 import { UserProfile } from '../types';
-import apiClient from '../services/apiClient';
+import { runCommand } from '../services/quantaCommandRegistry';
 import { UserAvatar } from './common/UserAvatar';
+import { ChangePasswordSection } from './profile/ChangePasswordSection';
 
 interface UserProfileModalProps {
   isOpen: boolean;
@@ -95,11 +96,23 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
     setShowRevokeConfirmModal(false);
     setIsRevokingSessions(true);
     try {
-      const res = await apiClient.revokeOtherSessions();
+      const res = await runCommand('account.manage', {
+        action: 'revoke_sessions',
+        skipVisual: true,
+        skipNavigate: true,
+      });
+      if (!res.ok) {
+        onShowToast(
+          'error',
+          'Lỗi đăng xuất từ xa',
+          res.error || 'Không thể đăng xuất các thiết bị khác.'
+        );
+        return;
+      }
       onShowToast(
         'success',
         'Đã đăng xuất các thiết bị khác',
-        res.message || 'Toàn bộ phiên làm việc khác đã được thu hồi an toàn.'
+        res.data?.message || 'Toàn bộ phiên làm việc khác đã được thu hồi an toàn.'
       );
     } catch (err: any) {
       onShowToast(
@@ -112,27 +125,54 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
     }
   };
 
+  const syncDraftsFromUser = React.useCallback((user: UserProfile) => {
+    setDraftTitle(user.academicTitle || '');
+    setDraftName(user.fullName || '');
+    setDraftStaffId(user.staffId || '');
+    setDraftPosition(user.academicPosition || '');
+    setDraftFaculty(user.faculty || user.department || '');
+    setDraftDept(user.department || '');
+    setDraftUniversity(user.university || '');
+    setDraftPhone(user.phoneNumber || '');
+    setDraftOffice(user.officeRoom || '');
+    setDraftSubjects(user.primarySubjects || '');
+    setDraftResearch(user.researchInterests || '');
+    setDraftBio(user.bio || '');
+    setDraftAvatarUrl(user.avatarUrl || '');
+  }, []);
+
   useEffect(() => {
     const curEmail = String(currentUser?.email || '').trim().toLowerCase();
     const openedNow = isOpen && (!wasOpenRef.current || curEmail !== lastUserEmailRef.current);
     wasOpenRef.current = isOpen;
     if (currentUser && openedNow) {
       lastUserEmailRef.current = curEmail;
-      setDraftTitle(currentUser.academicTitle || '');
-      setDraftName(currentUser.fullName || '');
-      setDraftStaffId(currentUser.staffId || '');
-      setDraftPosition(currentUser.academicPosition || '');
-      setDraftFaculty(currentUser.faculty || currentUser.department || '');
-      setDraftDept(currentUser.department || '');
-      setDraftUniversity(currentUser.university || '');
-      setDraftPhone(currentUser.phoneNumber || '');
-      setDraftOffice(currentUser.officeRoom || '');
-      setDraftSubjects(currentUser.primarySubjects || '');
-      setDraftResearch(currentUser.researchInterests || '');
-      setDraftBio(currentUser.bio || '');
-      setDraftAvatarUrl(currentUser.avatarUrl || '');
+      syncDraftsFromUser(currentUser);
     }
-  }, [currentUser, isOpen]);
+  }, [currentUser, isOpen, syncDraftsFromUser]);
+
+  useEffect(() => {
+    const onReplayReset = (e: Event) => {
+      const targetDomain = (e as CustomEvent)?.detail?.targetDomain;
+      if (targetDomain && targetDomain !== 'profile') return;
+      if (currentUser) {
+        syncDraftsFromUser(currentUser);
+      }
+    };
+    window.addEventListener('quanta:replay-reset', onReplayReset);
+    return () => window.removeEventListener('quanta:replay-reset', onReplayReset);
+  }, [currentUser, syncDraftsFromUser]);
+
+  useEffect(() => {
+    const onOpenProfile = (e: Event) => {
+      const tab = (e as CustomEvent)?.detail?.tab;
+      if (tab === 'profile' || tab === 'academic' || tab === 'security') {
+        setActiveTab(tab);
+      }
+    };
+    window.addEventListener('quanta:open-profile', onOpenProfile);
+    return () => window.removeEventListener('quanta:open-profile', onOpenProfile);
+  }, []);
 
   if (!isOpen) return null;
 
@@ -193,30 +233,58 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!draftName.trim()) {
       onShowToast('warning', 'Thiếu thông tin', 'Họ và tên giảng viên không được để trống.');
       return;
     }
 
+    const updates: Partial<UserProfile> = {
+      fullName: draftName.trim(),
+      academicTitle: draftTitle.trim(),
+      staffId: draftStaffId.trim(),
+      academicPosition: draftPosition.trim(),
+      department: draftDept.trim(),
+      faculty: draftFaculty.trim(),
+      university: draftUniversity.trim(),
+      phoneNumber: draftPhone.trim(),
+      officeRoom: draftOffice.trim(),
+      primarySubjects: draftSubjects.trim(),
+      researchInterests: draftResearch.trim(),
+      bio: draftBio.trim(),
+      avatarUrl: draftAvatarUrl.trim(),
+    };
+
     setIsSubmitting(true);
     try {
-      onUpdateProfile({
-        fullName: draftName.trim(),
-        academicTitle: draftTitle.trim(),
-        staffId: draftStaffId.trim(),
-        academicPosition: draftPosition.trim(),
-        department: draftDept.trim(),
-        faculty: draftFaculty.trim(),
-        university: draftUniversity.trim(),
-        phoneNumber: draftPhone.trim(),
-        officeRoom: draftOffice.trim(),
-        primarySubjects: draftSubjects.trim(),
-        researchInterests: draftResearch.trim(),
-        bio: draftBio.trim(),
-        avatarUrl: draftAvatarUrl.trim(),
+      const res = await runCommand('account.manage', {
+        action: 'update_profile',
+        email: currentUser?.email,
+        ...updates,
+        skipVisual: true,
+        skipNavigate: true,
       });
+
+      if (res.status === 'not_found') {
+        onUpdateProfile(updates);
+      } else if (!res.ok) {
+        if (res.data?.httpStatus === 401 || res.data?.httpStatus === 403) {
+          onShowToast(
+            'warning',
+            'Phiên tab khác tài khoản',
+            res.error || 'Trình duyệt vừa đăng nhập tài khoản khác ở tab khác. Hãy tải lại tab này để đồng bộ đúng phiên trước khi lưu hồ sơ.'
+          );
+        } else {
+          onShowToast(
+            'error',
+            'Không thể cập nhật hồ sơ',
+            res.error || 'Không thể lưu hồ sơ Giảng viên lên máy chủ.'
+          );
+        }
+        return;
+      }
+
       onShowToast(
         'success',
         'Cập nhật thành công',
@@ -771,6 +839,9 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   </p>
                 </div>
               </div>
+
+              {/* Đổi mật khẩu tài khoản */}
+              <ChangePasswordSection currentUser={currentUser} onShowToast={onShowToast} />
 
               {/* Quản lý phiên đăng nhập & Thiết bị */}
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">

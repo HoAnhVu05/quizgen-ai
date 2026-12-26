@@ -1,6 +1,6 @@
 # QuizGen AI — Engineering & Quanta UI Rules (Mandatory for All Engineers & AI Agents)
 
-Mọi kỹ sư và mọi công cụ AI (Antigravity, Cursor, Codex, Claude Code, Copilot...) khi làm việc trên repository này **BẮT BUỘC** tuân thủ đầy đủ 3 bộ quy tắc sau:
+Mọi kỹ sư và mọi công cụ AI (Antigravity, Cursor, Codex, Claude Code, Copilot...) khi làm việc trên repository này **BẮT BUỘC** tuân thủ đầy đủ 4 bộ quy tắc sau:
 
 1. **Quanta UI Address Registry (`data-testid` + `quantaUIAddressMap.json`):**
    - Xem chi tiết tại [quanta-ui-address-rules.md](.agents/rules/quanta-ui-address-rules.md).
@@ -20,3 +20,7 @@ Mọi kỹ sư và mọi công cụ AI (Antigravity, Cursor, Codex, Claude Code,
    - Tuân thủ chuẩn làm sạch dữ liệu `localStorage`/URL (`safeStorageValue.ts`, `URL` + `searchParams`), `.sort((a, b) => a.localeCompare(b))`, `void` cho Promise, và KHÔNG dùng `xlsx`.
    - Container Docker chạy `USER appuser` (`non-root`) + `HEALTHCHECK` + `requirements.lock` (`--require-hashes`); mọi dữ liệu runtime ghi trong `/app/data/`, KHÔNG dùng `datetime.utcnow()`, KHÔNG sync `open()`/`subprocess` trong `async def`.
    - Cộng tác viên phát triển qua nhánh tách từ `develop` -> Pull Request (không cần SSH VM), chỉ merge vào `main` sau khi qua `npm test`, `python -m unittest discover -s tests/backend`, `check:ui-map` và `tsc --noEmit`.
+
+4. **Quanta Root-Cause Architecture & Anti-Band-Aid Policy:**
+   - Xem chi tiết tại [quanta-root-cause-architecture-rules.md](.agents/rules/quanta-root-cause-architecture-rules.md).
+   - **CẤM TUYỆT ĐỐI** sửa Quanta kiểu "bịt lỗ cho cái áo" (thêm regex/từ khóa cục bộ cho từng câu chat hay từng nút lẻ). Mọi lỗi phải xử lý ở gốc kiến trúc (UI Map discovery tổng quát vào Phase 1 Planner, Schema/Clarify contract chống AI tự bịa tham số, Shared Command Execution cho cả tab/link, và Grounded Narrator bám sát `ExecutionResult`).

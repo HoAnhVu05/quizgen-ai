@@ -272,12 +272,14 @@ class TestQuantaVerifierAndQGroupUpload(unittest.TestCase):
         self.assertNotIn("[Lưu ý hệ thống", cleaned)
 
     def test_verify_prevents_record_voice_from_claiming_already_sent(self):
+        # Dot C6 Mục 10: post-narrator Vietnamese rewrite regexes removed; verify technical/badge sanitizer stays active.
         cleaned = verify_and_sanitize_reply(
-            "Dạ em đã chọn phòng Nhóm 2 và gửi bản ghi tin nhắn thoại lên khung chat thành công rồi ạ!",
+            "Dạ em đã mở ghi âm.\n> **✓ Đã xác nhận hoàn tất trên giao diện thực tế** (1/1 bước).",
             [{"type": "virtual_hands", "data": {"actionType": "record_voice"}}],
             "Gửi tin nhắn voice vào Nhóm 2",
         )
-        self.assertIn("mở sẵn nút ghi âm", cleaned)
+        self.assertNotIn("Đã xác nhận hoàn tất", cleaned)
+        self.assertIn("mở ghi âm", cleaned)
 
     def test_upload_qgroup_attachment_returns_413_over_25mb(self):
         qgroups_mod = _load_doc_qgroups_module()
@@ -289,7 +291,10 @@ class TestQuantaVerifierAndQGroupUpload(unittest.TestCase):
         )
 
         async def _run():
-            return await qgroups_mod.upload_qgroup_attachment(fake_file)
+            return await qgroups_mod.upload_qgroup_attachment(
+                fake_file,
+                user_info={"id": "u-gv", "email": "gv@uth.edu.vn", "role": "lecturer", "is_admin": False},
+            )
 
         with self.assertRaises(HTTPException) as ctx:
             asyncio.run(_run())
@@ -354,7 +359,7 @@ class TestQuantaVerifierAndQGroupUpload(unittest.TestCase):
         from decimal import Decimal
         from uuid import UUID
 
-        agent_path = Path(__file__).resolve().parents[2] / "services" / "ai-service" / "src" / "copilot_agent.py"
+        agent_path = Path(__file__).resolve().parents[2] / "services" / "ai-service" / "src" / "quanta_v3" / "llm_runtime.py"
         src = agent_path.read_text("utf-8")
         tree = ast.parse(src)
         fn_node = next(
@@ -384,3 +389,12 @@ class TestQuantaVerifierAndQGroupUpload(unittest.TestCase):
         self.assertEqual(out["result"]["exam"]["totalScore"], 9.75)
         self.assertEqual(out["result"]["exam"]["ownerId"], str(uid))
         self.assertEqual(out["result"]["exam"]["codes"], ["101", "102"])
+
+    def test_verifier_catches_ticket_card_hallucination_and_testid_leak(self):
+        cleaned = verify_and_sanitize_reply(
+            "Dạ em đã soạn sẵn Thẻ Phiếu Hỗ Trợ ở bên dưới rồi ạ, hoặc Thầy bấm (qbank-header-code-count-select).\n> **✓ Đã xác nhận hoàn tất trên giao diện thực tế** (1/1 bước).",
+            [],
+            "tạo ticket hỗ trợ đi",
+        )
+        self.assertNotIn("qbank-header-code-count-select", cleaned)
+        self.assertNotIn("Đã xác nhận hoàn tất", cleaned)

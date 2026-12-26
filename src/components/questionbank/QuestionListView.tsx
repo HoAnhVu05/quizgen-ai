@@ -256,12 +256,16 @@ export const QuestionListView: React.FC<QuestionListViewProps> = ({
                         ) : q.questionType === 'ESSAY' ? (
                           <div className="p-2.5 rounded-lg bg-rose-50/50 border border-rose-200 text-xs space-y-1">
                             <div className="font-bold text-rose-800">Tự luận — Bài giải mẫu &amp; Rubric:</div>
-                            {q.sampleAnswer && <div className="text-slate-700 whitespace-pre-wrap">{q.sampleAnswer}</div>}
+                            {q.sampleAnswer && (
+                              <div className="text-slate-700 whitespace-pre-wrap">
+                                <MathRenderer content={q.sampleAnswer} />
+                              </div>
+                            )}
                             {q.essayRubric && q.essayRubric.length > 0 && (
                               <div className="flex flex-wrap gap-1 pt-1">
                                 {q.essayRubric.map((rb, rIdx) => (
                                   <span key={rIdx} className="px-2 py-0.5 rounded bg-white border border-rose-200 text-rose-800 font-semibold">
-                                    {rb.step} ({rb.score}đ)
+                                    <MathRenderer content={rb.step} inline /> ({rb.score}đ)
                                   </span>
                                 ))}
                               </div>

@@ -2,12 +2,27 @@ import React, { useState, useEffect, useRef } from 'react';
 
 interface UseDraggableFabOptions {
   onOpenChat: () => void;
+  currentScreen?: string;
+}
+
+/**
+ * Computes the default bottom-right FAB style before the user drags it.
+ * On Q-Group, lift above the chat composer so it never covers the Send button.
+ */
+export function getDefaultFabStyle(currentScreen?: string): React.CSSProperties {
+  return {
+    position: 'fixed',
+    bottom: currentScreen === 'qgroup' ? '132px' : '24px',
+    right: '16px',
+    touchAction: 'none',
+    transition: 'all 0.35s cubic-bezier(0.16, 1, 0.3, 1)',
+  };
 }
 
 /**
  * Manages the draggable Quanta FAB position with edge-snapping and click-vs-drag detection.
  */
-export function useDraggableFab({ onOpenChat }: UseDraggableFabOptions) {
+export function useDraggableFab({ onOpenChat, currentScreen }: UseDraggableFabOptions) {
   const [fabPosition, setFabPosition] = useState<{ x: number; y: number; side?: 'left' | 'right' } | null>(() => {
     try {
       const saved = localStorage.getItem('quizgen_quanta_fab_pos');
@@ -158,13 +173,7 @@ export function useDraggableFab({ onOpenChat }: UseDraggableFabOptions) {
           touchAction: 'none',
           transition: 'all 0.35s cubic-bezier(0.16, 1, 0.3, 1)',
         }
-      : {
-          position: 'fixed',
-          bottom: '24px',
-          right: '16px',
-          touchAction: 'none',
-          transition: 'all 0.35s cubic-bezier(0.16, 1, 0.3, 1)',
-        };
+      : getDefaultFabStyle(currentScreen);
 
   return {
     fabElementRef,

@@ -61,7 +61,6 @@ export function sanitizeStaleWorkflowMessages(msgs: ChatMessage[]): ChatMessage[
 
 interface UseCopilotChatParams {
   isOpen: boolean;
-  isMinimized: boolean;
   currentScreen: ScreenId;
   screenLabel: string;
   currentUser: UserProfile | null;
@@ -76,7 +75,6 @@ interface UseCopilotChatParams {
 
 export function useCopilotChat({
   isOpen,
-  isMinimized,
   currentScreen,
   screenLabel,
   currentUser,
@@ -507,7 +505,8 @@ export function useCopilotChat({
         botMsgId?: string
       ) => void,
       textToSend?: string,
-      attachmentsOverride?: ChatAttachment[]
+      attachmentsOverride?: ChatAttachment[],
+      extraContext?: Record<string, any>
     ) => {
       const text = (textToSend || inputMessage).trim();
       const attachmentsToSend = attachmentsOverride
@@ -527,31 +526,25 @@ export function useCopilotChat({
         quantaRecoveryBus.resetRecoveryAttempts();
       }
 
-      const displayContent = isRecoveryWake
-        ? (() => {
-            const errMatch = text.match(/• Lý do lỗi:\s*(.+)/);
-            const reason = errMatch ? errMatch[1].trim() : 'Phát hiện sự cố khi thực thi.';
-            return `🛠️ [Bán theo dõi] Quanta vừa phát hiện sự cố và tự động thức giấc xử lý: ${reason}`;
-          })()
-        : text || '(Đã gửi tệp đính kèm)';
       isLoadingRef.current = true;
       lastLocalMutationAtRef.current = Date.now();
-      const userMsg: ChatMessage = {
-        id: `usr-${Date.now()}`,
-        role: 'user',
-        content: displayContent,
-        attachments: attachmentsToSend.length > 0 ? attachmentsToSend : undefined,
-        timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-      };
-
-      setMessages((prev) => [...prev, userMsg]);
+      if (!isRecoveryWake) {
+        const userMsg: ChatMessage = {
+          id: `usr-${Date.now()}`,
+          role: 'user',
+          content: text || '(Đã gửi tệp đính kèm)',
+          attachments: attachmentsToSend.length > 0 ? attachmentsToSend : undefined,
+          timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+        };
+        setMessages((prev) => [...prev, userMsg]);
+      }
       if (!textToSend) {
         setInputMessage('');
         setPendingAttachments([]);
         if (textareaRef.current) textareaRef.current.style.height = 'auto';
       }
       setIsLoading(true);
-      setStreamStatus('Đang kết nối Quanta...');
+      setStreamStatus(isRecoveryWake ? 'Đang kiểm tra trạng thái thực tế trên màn hình...' : 'Đang kết nối Quanta...');
 
       const statusProgressTimer = setTimeout(() => {
         setStreamStatus((prev) => (prev === 'Đang kết nối Quanta...' ? 'Quanta đang phân tích ngữ cảnh...' : prev));
@@ -590,6 +583,7 @@ export function useCopilotChat({
           uploadedBooks,
           effectiveActiveQuestion,
           questions,
+          extraContext,
         });
 
         let streamReceivedAnyEvent = false;

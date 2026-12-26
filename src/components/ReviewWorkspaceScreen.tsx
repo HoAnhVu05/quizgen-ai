@@ -56,10 +56,12 @@ import {
   QUESTION_TYPE_OPTIONS,
 } from '../utils/questionConversionUtils';
 import { EssayLinesControl } from './common/EssayLinesControl';
+import { applyNormalizedQuestionPatch, normalizeQuestionPatch } from '../utils/questionPatchNormalizer';
 import { InteractiveExamImage } from './common/InteractiveExamImage';
 import { MultiTypeReviewEditor, PassageReviewBanner } from './review/MultiTypeReviewEditor';
 import MathRenderer from './MathRenderer';
-import apiClient, { API_BASE, resolveApiUrl, resolveImageUrl } from '../services/apiClient';
+import apiClient, { API_BASE, resolveImageUrl } from '../services/apiClient';
+import { runCommand } from '../services/quantaCommandRegistry';
 import { cleanExtractedChunkPreview, normalizeVietnameseLegacyFont } from '../utils/vietnameseFontUtils';
 import { normalizeGeneratedQuestion } from '../utils/questionNormalizer';
 import { LatexFormulaToolbar } from './LatexFormulaToolbar';
@@ -327,6 +329,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
   const [isSnipperOpen, setIsSnipperOpen] = useState(false);
   const [isAttachPopoverOpen, setIsAttachPopoverOpen] = useState(false);
   const [showUrlInput, setShowUrlInput] = useState(false);
+  const [showApproveAllModal, setShowApproveAllModal] = useState(false);
   const attachPopoverRef = useRef<HTMLDivElement>(null);
   const [evidenceCache, setEvidenceCache] = useState<
     Record<string, { text: string; pageNumber?: number | string; documentId?: string; chapter?: string }>
@@ -381,11 +384,11 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
       ['none', 'null', 'undefined', 'manual-studio', 'manual', 'local', 'chunk-1', 'chunk-2', 'chunk-3'].includes(cidLower) ||
       cidLower.startsWith('chunk-quanta-') ||
       ['chunk-nlp-215', 'chunk-micro-42', 'chunk-rag-218', 'chunk-cobb-78', 'chunk-opt-94'].includes(cidLower);
+    const needsChunkDocCheck = Boolean(activeQuestion && cid && !isSyntheticChunk && !evidenceCache[cid]?.documentId);
     if (
       !activeQuestion ||
-      activeQuestion.sourceEvidence ||
       isSyntheticChunk ||
-      evidenceCache[cid]
+      (!needsChunkDocCheck && (activeQuestion.sourceEvidence || evidenceCache[cid]))
     ) {
       return;
     }
@@ -431,8 +434,8 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
   const handleOpenSourceDocument = async () => {
     if (!activeQuestion) return;
     const cached = evidenceCache[activeQuestion.sourceChunkId];
-    let targetDocId = activeQuestion.documentId || cached?.documentId || '';
-    const targetPage = Number(activeQuestion.pageNumber || cached?.pageNumber || 1) || 1;
+    let targetDocId = cached?.documentId || activeQuestion.documentId || '';
+    const targetPage = Number(cached?.pageNumber || activeQuestion.pageNumber || 1) || 1;
 
     if (!targetDocId) {
       try {
@@ -523,30 +526,77 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
       let hasImg = !!activeQuestion.hasImage;
       let imgUrl = activeQuestion.imageUrl || '';
       let imgCap = activeQuestion.imageCaption || '';
+      let qType: QuestionType = (activeQuestion.questionType as QuestionType) || 'SINGLE_CHOICE';
+      let aMode: AnswerMode = resolveQuestionAnswerMode(activeQuestion);
+      let secTitle = activeQuestion.sectionTitle || '';
+      let ptsStr =
+        activeQuestion.points !== undefined && Number(activeQuestion.points) > 0
+          ? String(activeQuestion.points)
+          : '';
+      let statements = (activeQuestion.statements || []).map((s) => ({ ...s }));
+      let shortAns = activeQuestion.shortAnswer !== undefined ? String(activeQuestion.shortAnswer) : '';
+      let correctIds =
+        activeQuestion.correctAnswerIds && activeQuestion.correctAnswerIds.length > 0
+          ? [...activeQuestion.correctAnswerIds]
+          : activeQuestion.correctAnswerId
+          ? [activeQuestion.correctAnswerId]
+          : [];
+      let passageTitle = activeQuestion.passageData?.title || '';
+      let passageContent = activeQuestion.passageData?.content || '';
+      let matchingPairs = (activeQuestion.matchingPairs || []).map((p) => ({ ...p }));
+      let sampleAns = activeQuestion.sampleAnswer || '';
+      let essayRubric = (activeQuestion.essayRubric || []).map((r) => ({ ...r }));
       let restoredDraft = false;
 
-      // Kiểm tra và tự động khôi phục bản nháp chưa lưu (phục hồi khi máy tắt đột ngột)
+      // Kiểm tra và tự động khôi phục bản nháp chưa lưu (đủ 7 dạng câu hỏi)
       try {
         const savedDraftStr = localStorage.getItem(`quizgen_draft_q_${activeQuestion.id}`);
         if (savedDraftStr) {
           const draft = JSON.parse(savedDraftStr);
-          if (
+          const hasChanges = Boolean(
             draft &&
-            draft.stem &&
-            (draft.stem !== activeQuestion.question || draft.correctId !== activeQuestion.correctAnswerId)
-          ) {
-            stem = draft.stem;
+              ((draft.stem !== undefined && draft.stem !== activeQuestion.question) ||
+                (draft.correctId !== undefined && draft.correctId !== activeQuestion.correctAnswerId) ||
+                (draft.explanation !== undefined && draft.explanation !== activeQuestion.explanation) ||
+                (draft.shortAnswer !== undefined && draft.shortAnswer !== (activeQuestion.shortAnswer !== undefined ? String(activeQuestion.shortAnswer) : '')) ||
+                (draft.sampleAnswer !== undefined && draft.sampleAnswer !== (activeQuestion.sampleAnswer || '')) ||
+                (Array.isArray(draft.statements) && JSON.stringify(draft.statements) !== JSON.stringify(activeQuestion.statements || [])) ||
+                (Array.isArray(draft.matchingPairs) && JSON.stringify(draft.matchingPairs) !== JSON.stringify(activeQuestion.matchingPairs || [])) ||
+                (Array.isArray(draft.essayRubric) && JSON.stringify(draft.essayRubric) !== JSON.stringify(activeQuestion.essayRubric || [])) ||
+                (Array.isArray(draft.correctIds) && JSON.stringify(draft.correctIds) !== JSON.stringify(correctIds)) ||
+                (draft.questionType && draft.questionType !== qType) ||
+                (draft.sectionTitle !== undefined && draft.sectionTitle !== secTitle) ||
+                (draft.points !== undefined && draft.points !== ptsStr) ||
+                (draft.passageTitle !== undefined && draft.passageTitle !== passageTitle) ||
+                (draft.passageContent !== undefined && draft.passageContent !== passageContent))
+          );
+          if (hasChanges) {
+            if (draft.stem !== undefined) stem = draft.stem;
             if (Array.isArray(draft.options)) opts = draft.options;
-            if (draft.correctId) correctId = draft.correctId;
+            if (draft.correctId !== undefined) correctId = draft.correctId;
             if (draft.explanation !== undefined) expl = draft.explanation;
             if (draft.bloom) bloom = draft.bloom;
             if (draft.hasImage !== undefined) hasImg = draft.hasImage;
             if (draft.imageUrl !== undefined) imgUrl = draft.imageUrl;
             if (draft.imageCaption !== undefined) imgCap = draft.imageCaption;
+            if (draft.questionType) qType = draft.questionType as QuestionType;
+            if (draft.answerMode) aMode = draft.answerMode as AnswerMode;
+            if (draft.sectionTitle !== undefined) secTitle = draft.sectionTitle;
+            if (draft.points !== undefined) ptsStr = String(draft.points);
+            if (Array.isArray(draft.statements)) statements = draft.statements;
+            if (draft.shortAnswer !== undefined) shortAns = String(draft.shortAnswer);
+            if (Array.isArray(draft.correctIds)) correctIds = draft.correctIds;
+            if (draft.passageTitle !== undefined) passageTitle = draft.passageTitle;
+            if (draft.passageContent !== undefined) passageContent = draft.passageContent;
+            if (Array.isArray(draft.matchingPairs)) matchingPairs = draft.matchingPairs;
+            if (draft.sampleAnswer !== undefined) sampleAns = draft.sampleAnswer;
+            if (Array.isArray(draft.essayRubric)) essayRubric = draft.essayRubric;
             restoredDraft = true;
           }
         }
-      } catch {}
+      } catch (err) {
+        console.warn('Không đọc được bản nháp câu hỏi:', err);
+      }
 
       setEditStem(stem);
       setEditOptions(opts);
@@ -556,28 +606,18 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
       setEditHasImage(hasImg);
       setEditImageUrl(imgUrl);
       setEditImageCaption(imgCap);
-      setEditStatements((activeQuestion.statements || []).map((s) => ({ ...s })));
-      setEditShortAnswer(activeQuestion.shortAnswer !== undefined ? String(activeQuestion.shortAnswer) : '');
-      setEditCorrectIds(
-        activeQuestion.correctAnswerIds && activeQuestion.correctAnswerIds.length > 0
-          ? [...activeQuestion.correctAnswerIds]
-          : activeQuestion.correctAnswerId
-          ? [activeQuestion.correctAnswerId]
-          : []
-      );
-      setEditPassageTitle(activeQuestion.passageData?.title || '');
-      setEditPassageContent(activeQuestion.passageData?.content || '');
-      setEditMatchingPairs((activeQuestion.matchingPairs || []).map((p) => ({ ...p })));
-      setEditSampleAnswer(activeQuestion.sampleAnswer || '');
-      setEditEssayRubric((activeQuestion.essayRubric || []).map((r) => ({ ...r })));
-      setEditQuestionType((activeQuestion.questionType as QuestionType) || 'SINGLE_CHOICE');
-      setEditAnswerMode(resolveQuestionAnswerMode(activeQuestion));
-      setEditSectionTitle(activeQuestion.sectionTitle || '');
-      setEditPoints(
-        activeQuestion.points !== undefined && Number(activeQuestion.points) > 0
-          ? String(activeQuestion.points)
-          : ''
-      );
+      setEditStatements(statements);
+      setEditShortAnswer(shortAns);
+      setEditCorrectIds(correctIds);
+      setEditPassageTitle(passageTitle);
+      setEditPassageContent(passageContent);
+      setEditMatchingPairs(matchingPairs);
+      setEditSampleAnswer(sampleAns);
+      setEditEssayRubric(essayRubric);
+      setEditQuestionType(qType);
+      setEditAnswerMode(aMode);
+      setEditSectionTitle(secTitle);
+      setEditPoints(ptsStr);
       setIsEditing(restoredDraft);
       if (restoredDraft) {
         onShowToast?.(
@@ -599,19 +639,56 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
             stem: editStem,
             options: editOptions,
             correctId: editCorrectId,
+            correctIds: editCorrectIds,
             explanation: editExplanation,
             bloom: editBloom,
             hasImage: editHasImage,
             imageUrl: editImageUrl,
             imageCaption: editImageCaption,
+            questionType: editQuestionType,
+            answerMode: editAnswerMode,
+            sectionTitle: editSectionTitle,
+            points: editPoints,
+            statements: editStatements,
+            shortAnswer: editShortAnswer,
+            matchingPairs: editMatchingPairs,
+            sampleAnswer: editSampleAnswer,
+            essayRubric: editEssayRubric,
+            passageTitle: editPassageTitle,
+            passageContent: editPassageContent,
             updatedAt: Date.now(),
           };
           localStorage.setItem(`quizgen_draft_q_${activeQuestion.id}`, JSON.stringify(draft));
-        } catch {}
+        } catch (err) {
+          console.warn('Không lưu được bản nháp câu hỏi:', err);
+        }
       }, 500);
       return () => clearTimeout(timer);
     }
-  }, [isEditing, activeQuestion?.id, editStem, editOptions, editCorrectId, editExplanation, editBloom, editHasImage, editImageUrl, editImageCaption]);
+  }, [
+    isEditing,
+    activeQuestion?.id,
+    editStem,
+    editOptions,
+    editCorrectId,
+    editCorrectIds,
+    editExplanation,
+    editBloom,
+    editHasImage,
+    editImageUrl,
+    editImageCaption,
+    editQuestionType,
+    editAnswerMode,
+    editSectionTitle,
+    editPoints,
+    editStatements,
+    editShortAnswer,
+    editMatchingPairs,
+    editSampleAnswer,
+    editEssayRubric,
+    editPassageTitle,
+    editPassageContent,
+  ]);
 
   const handleStatusChange = useCallback(
     (status: QuestionStatus) => {
@@ -630,9 +707,8 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
         onShowToast(
           'success',
           'Hoàn tất kiểm duyệt câu cuối cùng',
-          'Toàn bộ câu hỏi đã được chốt. Tự động chuyển sang Bước 4: Ngân hàng & Xuất đề!'
+          'Toàn bộ câu hỏi đã được chốt. Nhấn "Duyệt nhanh & Sang Bước 4" khi sẵn sàng xuất đề.'
         );
-        onNavigate('bank');
         return;
       }
 
@@ -666,8 +742,10 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
   // Keyboard shortcuts for fast teacher review (A = Approve, R = Reject, E = Edit)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || isEditing) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const targetEl = e.target as HTMLElement | null;
+      const tag = targetEl?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || targetEl?.isContentEditable || isEditing) return;
 
       if (e.key === 'a' || e.key === 'A') {
         e.preventDefault();
@@ -719,14 +797,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
       const targetId = payload.id || payload.questionId || activeQuestion?.id;
       const current = questions.find((q) => q.id === targetId);
       if (current) {
-        const updated: Question = {
-          ...current,
-          ...(payload.question ? { question: payload.question } : {}),
-          ...(payload.explanation ? { explanation: payload.explanation } : {}),
-          ...(payload.correctAnswerId ? { correctAnswerId: payload.correctAnswerId } : {}),
-          ...(payload.bloomLevel ? { bloomLevel: payload.bloomLevel } : {}),
-          ...(Array.isArray(payload.options) ? { options: payload.options } : {}),
-        };
+        const updated: Question = applyNormalizedQuestionPatch(current, payload);
         onUpdateQuestion(updated);
         onShowToast('success', 'Quanta Bàn tay ảo', `Đã cập nhật nội dung câu hỏi [${targetId}] trên giao diện.`);
       }
@@ -797,6 +868,10 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
 
   const handleSaveEdit = () => {
     if (!activeQuestion) return;
+    if (!editStem.trim()) {
+      onShowToast('warning', 'Nội dung câu hỏi trống', 'Vui lòng nhập nội dung câu hỏi trước khi lưu.');
+      return;
+    }
     const hasFormula =
       editStem.includes('$') ||
       editExplanation.includes('$') ||
@@ -805,21 +880,20 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
 
     const qType = editQuestionType || activeQuestion.questionType || 'SINGLE_CHOICE';
     const parsedPts = editPoints.trim() ? Number.parseFloat(editPoints) : NaN;
-    onUpdateQuestion({
-      ...activeQuestion,
+    const rawPatch: Record<string, any> = {
       questionType: qType,
       answerMode: editAnswerMode,
       sectionTitle: editSectionTitle.trim() || activeQuestion.sectionTitle,
       points: Number.isFinite(parsedPts) && parsedPts >= 0 ? Math.round(parsedPts * 100) / 100 : undefined,
-      question: editStem,
+      question: editStem.trim(),
       options: editOptions,
       correctAnswerId: qType === 'MULTIPLE_RESPONSE' ? (editCorrectIds[0] || editCorrectId) : editCorrectId,
-      correctAnswerIds: qType === 'MULTIPLE_RESPONSE' ? editCorrectIds : activeQuestion.correctAnswerIds,
-      statements: qType === 'TRUE_FALSE_GROUP' ? editStatements : activeQuestion.statements,
-      shortAnswer: qType === 'SHORT_ANSWER' ? editShortAnswer : activeQuestion.shortAnswer,
-      matchingPairs: qType === 'MATCHING' ? editMatchingPairs : activeQuestion.matchingPairs,
-      sampleAnswer: qType === 'ESSAY' ? editSampleAnswer : activeQuestion.sampleAnswer,
-      essayRubric: qType === 'ESSAY' ? editEssayRubric : activeQuestion.essayRubric,
+      correctAnswerIds: qType === 'MULTIPLE_RESPONSE' ? editCorrectIds : undefined,
+      statements: qType === 'TRUE_FALSE_GROUP' ? editStatements : undefined,
+      shortAnswer: qType === 'SHORT_ANSWER' ? editShortAnswer : undefined,
+      matchingPairs: qType === 'MATCHING' ? editMatchingPairs : undefined,
+      sampleAnswer: qType === 'ESSAY' ? editSampleAnswer : undefined,
+      essayRubric: qType === 'ESSAY' ? editEssayRubric : undefined,
       passageData: activeQuestion.passageData
         ? {
             ...activeQuestion.passageData,
@@ -829,10 +903,17 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
         : activeQuestion.passageData,
       explanation: editExplanation,
       bloomLevel: editBloom,
-      hasImage: editHasImage && !!editImageUrl,
       imageUrl: editHasImage ? editImageUrl : undefined,
       imageCaption: editHasImage ? editImageCaption : undefined,
       hasFormula,
+    };
+    const normalizedPatch = normalizeQuestionPatch(rawPatch, activeQuestion.questionType);
+    onUpdateQuestion({
+      ...activeQuestion,
+      ...normalizedPatch,
+      hasImage: editHasImage && !!editImageUrl,
+      imageUrl: editHasImage ? editImageUrl : undefined,
+      imageCaption: editHasImage ? editImageCaption : undefined,
       isFallback: false,
       needsReview: false,
       criticStatus: 'pass',
@@ -840,7 +921,9 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
     });
     try {
       localStorage.removeItem(`quizgen_draft_q_${activeQuestion.id}`);
-    } catch {}
+    } catch (err) {
+      console.warn('Không xóa được bản nháp câu hỏi:', err);
+    }
     setIsEditing(false);
     onShowToast('info', 'Đã lưu chỉnh sửa', 'Nội dung câu hỏi, công thức và hình ảnh minh họa đã được cập nhật.');
   };
@@ -903,10 +986,10 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
         Array.isArray(lastReq?.chapters) && lastReq.chapters.length > 0
           ? lastReq.chapters
           : Array.from(new Set(questions.map((q) => q.chapter).filter(Boolean)));
-      const res = await apiClient.fetch(`${API_BASE}/ai/generate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const genRes = await runCommand('exam.generate', {
+        mode: 'api',
+        action: 'regenerate_question',
+        payload: {
           documentId: refDocId,
           document_id: refDocId,
           documentIds: Array.isArray(lastReq?.documentIds) && lastReq.documentIds.length > 0 ? lastReq.documentIds : [refDocId],
@@ -917,13 +1000,15 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
           bloom_matrix: bloomMatrix,
           domain: lastReq?.domain || genAudit.effectiveDomain || 'auto',
           pedagogicalPrompt: lastReq?.pedagogicalPrompt || `Sinh bổ sung ${missing} câu mới không trùng các câu đã có.`,
-        }),
+        },
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
       });
-      if (!res.ok) {
-        const errText = await res.text().catch(() => '');
-        throw new Error(errText || `HTTP ${res.status}`);
+      if (!genRes.ok) {
+        throw new Error(genRes.data?.errorText || genRes.error || `HTTP ${genRes.data?.httpStatus || 500}`);
       }
-      const data = await res.json();
+      const data = genRes.data?.payload;
       const rawNew: any[] = Array.isArray(data) ? data : Array.isArray(data?.questions) ? data.questions : [];
       if (rawNew.length === 0) {
         throw new Error('Không sinh thêm được câu hỏi mới từ ngữ cảnh này.');
@@ -951,9 +1036,18 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
     }
   };
 
-  const handleApproveAllAndProceedToExport = () => {
-    onBatchApprove();
+  const executeApproveAllAndProceed = async () => {
+    setShowApproveAllModal(false);
+    await Promise.resolve(onBatchApprove());
     onNavigate('bank');
+  };
+
+  const handleApproveAllAndProceedToExport = () => {
+    if (flaggedCount > 0) {
+      setShowApproveAllModal(true);
+      return;
+    }
+    void executeApproveAllAndProceed();
   };
 
   const pendingCount = questions.filter((q) => q.status === 'pending').length;
@@ -1074,7 +1168,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold uppercase tracking-wider bg-amber-50 text-amber-800 border border-amber-200 shadow-2xs">
               <CheckSquare className="w-3.5 h-3.5 text-amber-600" />
-              Bước 3/4 • Đối Soát Minh Chứng & Biên Tập Đề (Amber)
+              Bước 3/4 • Đối Soát Minh Chứng & Biên Tập Đề
             </span>
             <span className="text-xs text-slate-500 font-semibold bg-slate-100 px-2 py-0.5 rounded-md hidden md:inline-block">
               Đối chiếu song song giáo trình gốc
@@ -1179,7 +1273,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
               onClick={handleApproveAllAndProceedToExport}
               className="flex items-center gap-1.5 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs rounded-lg transition-all shadow-sm shadow-purple-600/20"
             >
-              <span>Duyệt nhanh &amp; Sang Bước 4 ({questions.length} câu)</span>
+              <span>Duyệt nhanh &amp; Sang Bước 4 ({approvedCount + pendingCount} câu)</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -1683,19 +1777,17 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                                   if (file) {
                                     setIsAttachPopoverOpen(false);
                                     try {
-                                      const formData = new FormData();
-                                      formData.append('file', file);
-                                      const uploadRes = await fetch(resolveApiUrl('/api/v1/documents/questions/upload-image'), {
-                                        method: 'POST',
-                                        body: formData,
+                                      const uploadRes = await runCommand('exam.review', {
+                                        action: 'upload_image',
+                                        file,
+                                        skipVisual: true,
+                                        skipNavigate: true,
+                                        silentSync: true,
                                       });
-                                      if (uploadRes.ok) {
-                                        const uploadData = await uploadRes.json();
-                                        if (uploadData.imageUrl) {
-                                          setEditImageUrl(uploadData.imageUrl);
-                                          setEditHasImage(true);
-                                          return;
-                                        }
+                                      if (uploadRes.ok && uploadRes.data?.imageUrl) {
+                                        setEditImageUrl(uploadRes.data.imageUrl);
+                                        setEditHasImage(true);
+                                        return;
                                       }
                                     } catch (err) {
                                       console.warn('Lỗi tải ảnh server, dùng Data URL', err);
@@ -1774,7 +1866,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                           data-testid="review-editor-preview-zoom-btn"
                           type="button"
                           onClick={() => setLightboxData({ isOpen: true, url: resolveImageUrl(editImageUrl), caption: editImageCaption })}
-                          className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity text-[10px] font-medium"
+                          className="absolute inset-0 bg-black/35 hover:bg-black/50 opacity-85 hover:opacity-100 focus:opacity-100 flex items-center justify-center text-white transition-opacity text-[10px] font-medium cursor-pointer"
                         >
                           Phóng to
                         </button>
@@ -1793,7 +1885,10 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                               <PenTool className="w-3 h-3 text-slate-500" />
                               <span>Sửa trong Studio</span>
                             </button>
-                            <label className="px-2 py-0.5 rounded text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 cursor-pointer transition-colors flex items-center gap-1">
+                            <label
+                              data-testid="review-editor-change-image-label"
+                              className="px-2 py-0.5 rounded text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 cursor-pointer transition-colors flex items-center gap-1"
+                            >
                               <Upload className="w-3 h-3 text-slate-500" />
                               <span>Đổi ảnh</span>
                               <input
@@ -1805,18 +1900,16 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
                                   const file = e.target.files?.[0];
                                   if (file) {
                                     try {
-                                      const formData = new FormData();
-                                      formData.append('file', file);
-                                      const uploadRes = await fetch(resolveApiUrl('/api/v1/documents/questions/upload-image'), {
-                                        method: 'POST',
-                                        body: formData,
+                                      const uploadRes = await runCommand('exam.review', {
+                                        action: 'upload_image',
+                                        file,
+                                        skipVisual: true,
+                                        skipNavigate: true,
+                                        silentSync: true,
                                       });
-                                      if (uploadRes.ok) {
-                                        const uploadData = await uploadRes.json();
-                                        if (uploadData.imageUrl) {
-                                          setEditImageUrl(uploadData.imageUrl);
-                                          return;
-                                        }
+                                      if (uploadRes.ok && uploadRes.data?.imageUrl) {
+                                        setEditImageUrl(uploadRes.data.imageUrl);
+                                        return;
                                       }
                                     } catch (err) {
                                       console.warn('Lỗi tải ảnh server, dùng Data URL', err);
@@ -2276,12 +2369,12 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
             {(isDocSplitExpanded || isFullscreenSplit) && (() => {
               const tName = normalizeVietnameseLegacyFont(activeQuestion.textbookName || '').toLowerCase().trim();
               const resolvedId =
-                activeQuestion.documentId ||
                 evidenceCache[activeQuestion.sourceChunkId]?.documentId ||
+                activeQuestion.documentId ||
                 resolvedDocIdsByName[tName] ||
                 '';
               const targetPage = Number(
-                activeQuestion.pageNumber || evidenceCache[activeQuestion.sourceChunkId]?.pageNumber || 1
+                evidenceCache[activeQuestion.sourceChunkId]?.pageNumber || activeQuestion.pageNumber || 1
               ) || 1;
               if (!resolvedId) {
                 return (
@@ -2478,6 +2571,47 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
           }
         }}
       />
+
+      {showApproveAllModal && (
+        <div
+          data-testid="review-approve-all-modal"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+        >
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full p-5 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-sm font-bold text-slate-900">
+                  Còn {flaggedCount} câu hỏi có cảnh báo cần rà soát
+                </h3>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Thầy/Cô có chắc chắn muốn chốt toàn bộ {pendingCount} câu chờ duyệt (tổng hợp lệ {approvedCount + pendingCount} câu, loại bỏ {rejectedCount} câu) và chuyển sang Bước 4 không?
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                data-testid="review-approve-all-cancel-btn"
+                onClick={() => setShowApproveAllModal(false)}
+                className="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer"
+              >
+                Quay lại rà soát
+              </button>
+              <button
+                type="button"
+                data-testid="review-approve-all-confirm-btn"
+                onClick={() => { void executeApproveAllAndProceed(); }}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 transition-colors shadow-xs cursor-pointer"
+              >
+                Vẫn chốt &amp; Sang Bước 4
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

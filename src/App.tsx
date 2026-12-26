@@ -21,12 +21,12 @@ import { AIChatCopilot } from './components/AIChatCopilot';
 import { QuantaUIBridge } from './components/copilot/QuantaUIBridge';
 import { SupportCenterScreen } from './components/SupportCenterScreen';
 import { StudentPortalScreen } from './components/student/StudentPortalScreen';
-import { LecturerStudyGroupsScreen } from './components/lecturer/LecturerStudyGroupsScreen';
 import { ScreenId, AuthScreenId, UserProfile, UserRole, Question, QuestionStatus, ToastMessage, UserSubscriptionInfo, OrderData, QGroup } from './types';
 import apiClient, { API_BASE, decodeJwtClaimsClient, decodeJwtEmailClient, isMockAuthAllowedClient } from './services/apiClient';
 import { realtimeClient, RealtimeEvent } from './services/realtimeClient';
 import { normalizeAllowlistedAscii, sanitizeStorageProfile, serializeSafeStorageObject } from './utils/safeStorageValue';
 import { quantaRecoveryBus } from './services/quantaRecoveryBus';
+import { runCommand } from './services/quantaCommandRegistry';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { ThemeParticleOverlay } from './components/ThemeParticleOverlay';
 import { ThemeLuckyMoneyModal } from './components/ThemeFestiveComponents';
@@ -41,6 +41,7 @@ import { ringtoneManager } from './utils/huddleRingtone';
 import { primeHuddleAudioOutput } from './components/qgroup/huddleAudioEngine';
 import { sanitizeHuddleId, getCanonicalHuddleRoomId, type TargetHuddleSession } from './utils/huddleRoomId';
 import { syncGlobalAvatarsFromBackend, saveUserAvatarSync, clearUserAvatarSync, getUserAvatarUrl } from './utils/avatarHelper';
+import { usePresenceHeartbeat, sendOfflinePresence } from './hooks/usePresenceHeartbeat';
 import {
   fetchPublicSystemConfig,
   getCachedSystemConfig,
@@ -136,6 +137,7 @@ const AppContent: React.FC = () => {
   // ─── Authentication State ────────────────────────────────────────────────
   const initialSession = useMemo(() => getInitialAuthSession(), []);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(initialSession.user);
+  usePresenceHeartbeat(Boolean(currentUser?.email));
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(initialSession.isAuth);
 
   const [authScreen, setAuthScreen] = useState<AuthScreenId>('login');
@@ -250,6 +252,23 @@ const AppContent: React.FC = () => {
       }
       if (nextSub) {
         setSubscriptionInfo({ ...nextSub, token_quota: tokenQuotaData });
+        const effTier =
+          String(nextSub.status || '').toLowerCase() === 'expired'
+            ? 'FREE'
+            : String(nextSub.effective_plan_code || nextSub.plan_code || 'FREE').toUpperCase();
+        setCurrentUser((prev) => {
+          if (!prev) return prev;
+          if (String(prev.planTier || 'FREE').toUpperCase() === effTier) return prev;
+          const updated = { ...prev, planTier: effTier };
+          try {
+            const raw = JSON.stringify(updated);
+            if (sessionStorage.getItem('quizgen_user')) sessionStorage.setItem('quizgen_user', raw);
+            if (localStorage.getItem('quizgen_user')) localStorage.setItem('quizgen_user', raw);
+          } catch {
+            // Ignore storage quota error
+          }
+          return updated;
+        });
       } else if (tokenQuotaData) {
         setSubscriptionInfo((prev) => (prev ? { ...prev, token_quota: tokenQuotaData } : prev));
       }
@@ -354,9 +373,11 @@ const AppContent: React.FC = () => {
         'upload',
         'forum',
         'qgroup',
-        'study_groups',
         'admin_portal',
       ];
+      if (saved === 'study_groups') {
+        return 'qgroup';
+      }
       if (saved && validScreens.includes(saved as ScreenId)) {
         return saved as ScreenId;
       }
@@ -409,6 +430,10 @@ const AppContent: React.FC = () => {
   }, [isAuthenticated, currentUser]);
 
   useEffect(() => {
+    if (currentScreen === 'study_groups') {
+      setCurrentScreen('qgroup');
+      return;
+    }
     try {
       sessionStorage.setItem('quizgen_active_screen', currentScreen);
       localStorage.setItem('quizgen_active_screen', currentScreen);
@@ -433,9 +458,69 @@ const AppContent: React.FC = () => {
       setIsProfileModalOpen(false);
       setInspectedProfileUser(null);
     };
+    const handleQuantaOpenProfile = () => {
+      setIsPricingModalOpen(false);
+      setIsProfileModalOpen(true);
+    };
+    const handleQuantaOpenPricing = () => {
+      setIsProfileModalOpen(false);
+      setIsPricingModalOpen(true);
+    };
+    const handleQuantaProfileSync = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (!detail?.updatedProfile || typeof detail.updatedProfile !== 'object') return;
+      const rawPatch =
+        detail.updatedProfile.user && typeof detail.updatedProfile.user === 'object'
+          ? { ...detail.updatedProfile, ...detail.updatedProfile.user }
+          : detail.updatedProfile;
+      setCurrentUser((prev) => {
+        if (!prev) return prev;
+        const merged: UserProfile = { ...prev, ...rawPatch };
+        if (merged.email && ('avatarUrl' in rawPatch)) {
+          const nextAv = String(rawPatch.avatarUrl || '').trim();
+          if (nextAv) saveUserAvatarSync(merged.email, nextAv);
+          else clearUserAvatarSync(merged.email);
+        }
+        try {
+          const serialized = serializeSafeStorageObject(
+            merged as unknown as Record<string, unknown>
+          );
+          sessionStorage.setItem('quizgen_user', serialized);
+          if (localStorage.getItem('quizgen_user') || localStorage.getItem('quizgen_remember_me') === 'true') {
+            localStorage.setItem('quizgen_user', serialized);
+          }
+        } catch {}
+        return merged;
+      });
+    };
+    const handleQuantaOpenPaymentQr = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (detail?.order) {
+        setIsPricingModalOpen(false);
+        setActivePaymentOrder(detail.order);
+      }
+    };
+    const handleQuantaPaymentSync = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (detail?.refreshSubscription && currentUser?.id) {
+        void fetchSubscription(currentUser.id);
+      }
+    };
     window.addEventListener('quanta:close-global-modals', handleCloseGlobalModals);
-    return () => window.removeEventListener('quanta:close-global-modals', handleCloseGlobalModals);
-  }, []);
+    window.addEventListener('quanta:open-profile', handleQuantaOpenProfile);
+    window.addEventListener('quanta:open-pricing', handleQuantaOpenPricing);
+    window.addEventListener('quanta:profile-sync', handleQuantaProfileSync);
+    window.addEventListener('quanta:open-payment-qr', handleQuantaOpenPaymentQr);
+    window.addEventListener('quanta:payment-sync', handleQuantaPaymentSync);
+    return () => {
+      window.removeEventListener('quanta:close-global-modals', handleCloseGlobalModals);
+      window.removeEventListener('quanta:open-profile', handleQuantaOpenProfile);
+      window.removeEventListener('quanta:open-pricing', handleQuantaOpenPricing);
+      window.removeEventListener('quanta:profile-sync', handleQuantaProfileSync);
+      window.removeEventListener('quanta:open-payment-qr', handleQuantaOpenPaymentQr);
+      window.removeEventListener('quanta:payment-sync', handleQuantaPaymentSync);
+    };
+  }, [currentUser?.id, fetchSubscription]);
 
   // ─── Global Public User Profile Modal (Xem trang cá nhân ở bất kỳ đâu) ─────
   const [inspectedProfileUser, setInspectedProfileUser] = useState<{
@@ -444,6 +529,8 @@ const AppContent: React.FC = () => {
   } | null>(null);
   const [inspectedIsFriend, setInspectedIsFriend] = useState(false);
   const [inspectedHasSentRequest, setInspectedHasSentRequest] = useState(false);
+  const [pendingUnfriendTarget, setPendingUnfriendTarget] = useState<{ email: string; name: string } | null>(null);
+  const [isConfirmingUnfriend, setIsConfirmingUnfriend] = useState(false);
 
   useEffect(() => {
     const handleOpenProfileEvent = (e: CustomEvent<any>) => {
@@ -1327,17 +1414,6 @@ const AppContent: React.FC = () => {
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 5500);
-
-    if (
-      type === 'error' ||
-      (type === 'warning' && /(?:lỗi|thất bại|hạn mức|bảo trì|không thể|chưa đủ|từ chối|hết lượt)/i.test(`${title} ${message}`))
-    ) {
-      quantaRecoveryBus.notifyProactiveNudge({
-        source: 'ui_toast',
-        title,
-        detail: message,
-      });
-    }
   }, []);
 
   // Real-time SEB violation alerts for Lecturers owning active assignments
@@ -1440,7 +1516,7 @@ const AppContent: React.FC = () => {
           return false;
         }
         const members = (r.members || []).map((m: string) => String(m).toLowerCase());
-        return members.length > 0 ? members.includes(myEmail) : true;
+        return members.length > 0 && members.includes(myEmail);
       });
 
       if (incoming) {
@@ -1616,6 +1692,11 @@ const AppContent: React.FC = () => {
         if (evt.payload?.rooms) {
           evaluateHuddleRooms(evt.payload.rooms);
         }
+        return;
+      }
+      if (evt.type === 'huddle.callMissed') {
+        const missedRoomId = String(evt.payload?.roomId || '');
+        setIncomingHuddleCall((prev) => (prev && prev.roomId === missedRoomId ? null : prev));
         return;
       }
       if (evt.type === 'huddle.updated') {
@@ -1899,15 +1980,31 @@ const AppContent: React.FC = () => {
       return next;
     });
     try {
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (currentUser?.id) headers['X-User-Id'] = currentUser.id;
-      await apiClient.fetch(`${API_BASE}/questions/${updated.id}`, {
-        method: 'PUT',
-        headers,
-        body: JSON.stringify({
-          questionText: updated.question,
+      const cmdRes = await runCommand('exam.review', {
+        action: 'patch_question',
+        questionId: updated.id,
+        userId: currentUser?.id,
+        patch: {
+          question: updated.question,
+          questionType: updated.questionType,
+          answerMode: updated.answerMode,
+          points: updated.points,
+          sectionId: updated.sectionId,
+          sectionTitle: updated.sectionTitle,
+          sectionOrder: updated.sectionOrder,
+          examStandard: updated.examStandard,
+          passageData: updated.passageData,
           options: updated.options,
           correctAnswerId: updated.correctAnswerId,
+          correctAnswerIds: updated.correctAnswerIds,
+          shortAnswer: updated.shortAnswer,
+          sampleAnswer: updated.sampleAnswer,
+          essayRubric: updated.essayRubric,
+          statements: updated.statements,
+          matchingPairs: updated.matchingPairs,
+          answerLines: updated.answerLines,
+          answerLineSpacing: updated.answerLineSpacing,
+          answerLineWidthPct: updated.answerLineWidthPct,
           explanation: updated.explanation,
           bloomLevel: updated.bloomLevel,
           confidenceScore: updated.confidenceScore,
@@ -1917,11 +2014,30 @@ const AppContent: React.FC = () => {
           sourceChunkId: updated.sourceChunkId,
           imageUrl: updated.imageUrl,
           imageCaption: updated.imageCaption,
+          imageWidthPct: updated.imageWidthPct,
+          imagePositionPct: updated.imagePositionPct,
+          imageAlign: updated.imageAlign,
+          imageOffsetPct: updated.imageOffsetPct,
           hasFormula: updated.hasFormula,
-        }),
+        },
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
+        skipStorageSync: true,
       });
-    } catch (err) {
-      // Local state đã cập nhật
+      if (!cmdRes.ok) {
+        handleShowToast(
+          'warning',
+          'Chưa đồng bộ được lên máy chủ',
+          cmdRes.error || 'Thay đổi câu hỏi đã lưu cục bộ nhưng chưa đồng bộ lên cơ sở dữ liệu.',
+        );
+      }
+    } catch (err: any) {
+      handleShowToast(
+        'warning',
+        'Lỗi đồng bộ câu hỏi',
+        err?.message || 'Thay đổi đã lưu cục bộ nhưng chưa gửi được lên máy chủ.',
+      );
     }
   };
 
@@ -1940,25 +2056,46 @@ const AppContent: React.FC = () => {
       return next;
     });
     try {
-      await apiClient.fetch(`${API_BASE}/questions/batch-approve`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question_ids: pendingIds }),
+      await runCommand('exam.review', {
+        action: 'approve_all',
+        questionIds: pendingIds,
+        includeLecturerId: false,
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
+        skipStorageSync: true,
       });
     } catch (err) {
       // Local state đã cập nhật
     }
   };
 
-  const handleGenerateSuccess = (newQuestions?: Question[], targetScreen?: ScreenId) => {
+  const handleGenerateSuccess = (
+    newQuestions?: Question[],
+    targetScreen?: ScreenId,
+    opts?: { append?: boolean }
+  ) => {
     if (newQuestions && newQuestions.length > 0) {
-      setQuestions(newQuestions);
+      const mergedQuestions = opts?.append
+        ? (() => {
+            const existingIds = new Set(questions.map((q) => String(q.id || '')));
+            const stamp = Date.now().toString(36);
+            const appended = newQuestions.map((q, idx) => {
+              const rawId = String(q.id || `q-${stamp}-${idx}`);
+              const uniqueId = existingIds.has(rawId) ? `${rawId}-app-${stamp}-${idx}` : rawId;
+              existingIds.add(uniqueId);
+              return uniqueId === q.id ? q : { ...q, id: uniqueId };
+            });
+            return [...questions, ...appended];
+          })()
+        : newQuestions;
+      setQuestions(mergedQuestions);
       try {
         const uid = currentUser?.id;
         const userKey = getUserQuestionStorageKey(uid);
         const pendingKey = getUserPendingQuestionStorageKey(uid);
-        localStorage.setItem(userKey, JSON.stringify(newQuestions));
-        localStorage.setItem(pendingKey, JSON.stringify(newQuestions));
+        localStorage.setItem(userKey, JSON.stringify(mergedQuestions));
+        localStorage.setItem(pendingKey, JSON.stringify(mergedQuestions));
       } catch {}
     }
     const dest = targetScreen || 'review';
@@ -1984,14 +2121,15 @@ const AppContent: React.FC = () => {
       'upload',
       'forum',
       'qgroup',
-      'study_groups',
       'admin_portal',
     ];
+    const normalizedSavedScreen =
+      savedScreen === 'study_groups' ? 'qgroup' : savedScreen;
 
     if (user.role === 'admin') {
       setCurrentScreen(
-        savedScreen && validScreens.includes(savedScreen as ScreenId)
-          ? (savedScreen as ScreenId)
+        normalizedSavedScreen && validScreens.includes(normalizedSavedScreen as ScreenId)
+          ? (normalizedSavedScreen as ScreenId)
           : 'admin_portal'
       );
       handleShowToast(
@@ -2013,10 +2151,10 @@ const AppContent: React.FC = () => {
       );
     } else {
       setCurrentScreen(
-        savedScreen &&
-          validScreens.includes(savedScreen as ScreenId) &&
-          savedScreen !== 'admin_portal'
-          ? (savedScreen as ScreenId)
+        normalizedSavedScreen &&
+          validScreens.includes(normalizedSavedScreen as ScreenId) &&
+          normalizedSavedScreen !== 'admin_portal'
+          ? (normalizedSavedScreen as ScreenId)
           : 'dashboard'
       );
       const title = user.academicTitle ? `${user.academicTitle} ` : '';
@@ -2049,6 +2187,8 @@ const AppContent: React.FC = () => {
   };
 
   const handleLogout = async () => {
+    // 0. Báo offline lên Redis Presence ngay trước khi thu hồi token
+    await sendOfflinePresence();
     // 1. Thử gọi backend logout thu hồi token
     const token = apiClient.getAccessToken() || localStorage.getItem('quizgen_token') || localStorage.getItem('quizgen_auth_token');
     const refreshToken = apiClient.getRefreshToken();
@@ -2207,36 +2347,33 @@ const AppContent: React.FC = () => {
       } catch {}
 
       try {
-        const res = await apiClient.fetch(`${API_BASE}/auth/profile`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            email: updatedUser.email,
-            full_name: updatedUser.fullName,
-            academic_title: updatedUser.academicTitle || '',
-            staff_id: updatedUser.staffId || '',
-            academic_position: updatedUser.academicPosition || '',
-            university: nextUniv,
-            faculty: nextFaculty,
-            department: nextDept,
-            phone_number: updatedUser.phoneNumber || '',
-            office_room: updatedUser.officeRoom || '',
-            primary_subjects: updatedUser.primarySubjects || '',
-            research_interests: updatedUser.researchInterests || '',
-            bio: updatedUser.bio || '',
-            avatar_url: nextAvatar,
-          }),
+        const cmdRes = await runCommand('account.manage', {
+          action: 'update_profile',
+          email: updatedUser.email,
+          full_name: updatedUser.fullName,
+          academic_title: updatedUser.academicTitle || '',
+          staff_id: updatedUser.staffId || '',
+          academic_position: updatedUser.academicPosition || '',
+          university: nextUniv,
+          faculty: nextFaculty,
+          department: nextDept,
+          phone_number: updatedUser.phoneNumber || '',
+          office_room: updatedUser.officeRoom || '',
+          primary_subjects: updatedUser.primarySubjects || '',
+          research_interests: updatedUser.researchInterests || '',
+          bio: updatedUser.bio || '',
+          avatar_url: nextAvatar,
+          skipVisual: true,
+          skipNavigate: true,
+          silentSync: true,
         });
-        if (res && !res.ok) {
-          const errJson = await res.json().catch(() => ({}));
-          if (res.status === 403 || res.status === 401) {
-            handleShowToast(
-              'warning',
-              'Phiên tab khác tài khoản',
-              errJson?.detail || 'Trình duyệt vừa đăng nhập tài khoản khác ở tab khác. Hãy tải lại tab này để đồng bộ đúng phiên trước khi lưu hồ sơ.'
-            );
-            return;
-          }
+        if (!cmdRes.ok && (cmdRes.data?.httpStatus === 403 || cmdRes.data?.httpStatus === 401)) {
+          handleShowToast(
+            'warning',
+            'Phiên tab khác tài khoản',
+            cmdRes.error || 'Trình duyệt vừa đăng nhập tài khoản khác ở tab khác. Hãy tải lại tab này để đồng bộ đúng phiên trước khi lưu hồ sơ.'
+          );
+          return;
         }
       } catch {}
     }
@@ -2604,7 +2741,7 @@ const AppContent: React.FC = () => {
 
         {/* Screen Content Viewport */}
         <div className="flex-1 flex flex-col overflow-hidden relative">
-          <ErrorBoundary>
+          <ErrorBoundary key={`${currentScreen}-${studentTab}-${adminTab}`}>
             {currentUser?.role === 'student' ? (
               <StudentPortalScreen
                 currentUser={currentUser}
@@ -2678,14 +2815,6 @@ const AppContent: React.FC = () => {
               />
             )}
 
-            {currentScreen === 'study_groups' && currentUser && (
-              <LecturerStudyGroupsScreen
-                currentUser={currentUser}
-                questions={questions}
-                onShowToast={handleShowToast}
-              />
-            )}
-
             {currentScreen === 'qgroup' && (
               systemConfig.feature_flags.qgroup_enabled === false && currentUser?.role !== 'admin' ? (
                 <div className="flex-1 flex items-center justify-center p-6 sm:p-8 bg-[#f7f9fb]">
@@ -2724,6 +2853,7 @@ const AppContent: React.FC = () => {
                 onGenerateSuccess={handleGenerateSuccess}
                 onShowToast={handleShowToast}
                 currentUser={currentUser}
+                subscriptionInfo={subscriptionInfo}
               />
             )}
 
@@ -2801,6 +2931,7 @@ const AppContent: React.FC = () => {
         <PaymentQRModal
           order={activePaymentOrder}
           onClose={() => setActivePaymentOrder(null)}
+          onOrderUpdated={(nextOrder) => setActivePaymentOrder(nextOrder)}
           onSuccess={() => {
             if (currentUser?.id) {
               void fetchSubscription(currentUser.id);
@@ -2881,7 +3012,7 @@ const AppContent: React.FC = () => {
                 if (res.ok) {
                   if (data.status === 'accepted') setInspectedIsFriend(true);
                   else setInspectedHasSentRequest(true);
-                  window.dispatchEvent(new CustomEvent('quizgen:study-groups-refresh'));
+                  window.dispatchEvent(new CustomEvent('quanta:study-groups-sync', { detail: { action: 'add_friend' } }));
                   handleShowToast('success', 'Đã gửi lời mời kết bạn', `Đã gửi lời mời tới ${targetName || targetEmail}`);
                 } else {
                   handleShowToast('warning', 'Không gửi được lời mời', data?.detail || 'Vui lòng thử lại.');
@@ -2900,20 +3031,16 @@ const AppContent: React.FC = () => {
                 requestedAt: new Date().toISOString(),
                 status: 'pending',
               };
-              const res = await apiClient.fetch(`${API_BASE}/documents/friend-requests`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(newReq),
+              const cmdRes = await runCommand('qgroup.membership', {
+                action: 'add_friend',
+                targetEmail: email,
+                targetName,
+                skipVisual: true,
+                skipNavigate: true,
+                silentSync: true,
               });
-              const resJson = await res.json().catch(() => null);
-              if (resJson?.status === 'already_friend') {
-                setInspectedIsFriend(true);
-                setInspectedHasSentRequest(false);
-                handleShowToast(
-                  'info',
-                  'Đã là bạn bè',
-                  resJson.message || `Bạn và ${targetName || targetEmail} đã kết nối bạn bè trước đó.`
-                );
+              if (!cmdRes.ok) {
+                handleShowToast('error', 'Lỗi', cmdRes.error || 'Không thể gửi lời mời kết bạn lúc này.');
                 return;
               }
               const raw = localStorage.getItem('quizgen_friend_requests');
@@ -2926,64 +3053,49 @@ const AppContent: React.FC = () => {
               handleShowToast('error', 'Lỗi', 'Không thể gửi lời mời kết bạn lúc này.');
             }
           }}
-          onUnfriend={async (targetEmail, targetName) => {
+          onUnfriend={(targetEmail, targetName) => {
             const displayName = targetName || targetEmail;
-            if (!window.confirm(`Bạn có chắc chắn muốn hủy kết bạn với "${displayName}"?`)) {
-              return;
-            }
-            try {
-              const myEmail = (currentUser?.email || '').toLowerCase().trim();
-              const cleanTarget = targetEmail.trim().toLowerCase();
-              if (currentUser?.role === 'student') {
-                await apiClient.fetch(`${API_BASE}/student/social/friends/${encodeURIComponent(cleanTarget)}`, {
-                  method: 'DELETE',
-                });
-                setInspectedIsFriend(false);
-                window.dispatchEvent(new CustomEvent('quizgen:study-groups-refresh'));
-                handleShowToast('success', 'Đã hủy kết bạn', `Đã hủy kết nối với ${displayName}.`);
-                return;
-              }
-              await apiClient.fetch(`${API_BASE}/documents/friends/unfriend`, {
-                method: 'POST',
-                body: JSON.stringify({ myEmail, targetEmail: cleanTarget }),
-              });
-              const raw = localStorage.getItem(`quizgen_qgroups_${myEmail}`) || localStorage.getItem('quizgen_qgroups');
-              if (raw) {
-                const list = JSON.parse(raw);
-                const next = list.map((g: any) => {
-                  if (!g.isDirect && g.type !== 'direct') return g;
-                  const members = (g.members || []).map((m: any) => String(m).toLowerCase().trim());
-                  const owner = (g.ownerEmail || '').toLowerCase().trim();
-                  const partner = (g.directPartnerEmail || '').toLowerCase().trim();
-                  const isThisPair =
-                    (owner === cleanTarget || partner === cleanTarget || members.includes(cleanTarget)) &&
-                    (owner === myEmail || partner === myEmail || members.includes(myEmail));
-                  return isThisPair ? { ...g, isUnfriended: true } : g;
-                });
-                localStorage.setItem(`quizgen_qgroups_${myEmail}`, JSON.stringify(next));
-                localStorage.setItem('quizgen_qgroups', JSON.stringify(next));
-              }
-              setInspectedIsFriend(false);
-              handleShowToast('success', 'Đã hủy kết bạn', `Đã hủy kết nối đồng nghiệp với ${displayName}.`);
-            } catch {
-              handleShowToast('error', 'Lỗi', 'Không thể hủy kết bạn lúc này.');
-            }
+            setPendingUnfriendTarget({ email: targetEmail.trim().toLowerCase(), name: displayName });
           }}
           onCancelFriendRequest={async (targetEmail) => {
             try {
               const email = targetEmail.trim().toLowerCase();
               const myEmail = (currentUser?.email || '').toLowerCase().trim();
+              const idsToCancel = new Set<string>();
               const raw = localStorage.getItem('quizgen_friend_requests');
               if (raw) {
                 const list = JSON.parse(raw);
                 const toCancel = list.filter((r: any) => r.senderEmail?.toLowerCase() === myEmail && (r.targetEmail?.toLowerCase() === email || r.recipientEmail?.toLowerCase() === email));
                 for (const req of toCancel) {
-                  if (req.id) {
-                    void apiClient.fetch(`${API_BASE}/documents/friend-requests/${encodeURIComponent(req.id)}`, { method: 'DELETE' });
-                  }
+                  if (req.id) idsToCancel.add(String(req.id));
                 }
                 const filtered = list.filter((r: any) => !(r.senderEmail?.toLowerCase() === myEmail && (r.targetEmail?.toLowerCase() === email || r.recipientEmail?.toLowerCase() === email)));
                 localStorage.setItem('quizgen_friend_requests', JSON.stringify(filtered));
+              }
+              if (myEmail && currentUser?.role !== 'student') {
+                try {
+                  const res = await apiClient.fetch(`${API_BASE}/documents/friend-requests?email=${encodeURIComponent(myEmail)}&type=sent`);
+                  if (res.ok) {
+                    const serverReqs = await res.json();
+                    if (Array.isArray(serverReqs)) {
+                      for (const req of serverReqs) {
+                        const rTarget = String(req?.targetEmail || req?.recipientEmail || '').toLowerCase().trim();
+                        if (rTarget === email && req?.id) {
+                          idsToCancel.add(String(req.id));
+                        }
+                      }
+                    }
+                  }
+                } catch {}
+              }
+              for (const reqId of idsToCancel) {
+                await runCommand('qgroup.membership', {
+                  action: 'cancel_friend_request',
+                  requestId: reqId,
+                  skipVisual: true,
+                  skipNavigate: true,
+                  silentSync: true,
+                });
               }
               setInspectedHasSentRequest(false);
               handleShowToast('info', 'Đã thu hồi lời mời', `Đã hủy lời mời kết bạn tới ${targetEmail}`);
@@ -3020,8 +3132,99 @@ const AppContent: React.FC = () => {
         onShowToast={handleShowToast}
       />
 
+      {pendingUnfriendTarget && (
+        <div
+          data-testid="public-profile-unfriend-confirm-modal"
+          className="fixed inset-0 z-[265] flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4"
+        >
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-sm w-full p-5 space-y-4">
+            <h3 className="text-sm font-extrabold text-slate-900">Xác nhận hủy kết nối</h3>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Thầy/Cô có chắc chắn muốn hủy kết bạn với <strong>{pendingUnfriendTarget.name}</strong>?
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                data-testid="public-profile-unfriend-confirm-cancel-btn"
+                disabled={isConfirmingUnfriend}
+                onClick={() => setPendingUnfriendTarget(null)}
+                className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                Giữ kết nối
+              </button>
+              <button
+                type="button"
+                data-testid="public-profile-unfriend-confirm-ok-btn"
+                disabled={isConfirmingUnfriend}
+                onClick={async () => {
+                  const target = pendingUnfriendTarget;
+                  if (!target) return;
+                  setIsConfirmingUnfriend(true);
+                  try {
+                    const myEmail = (currentUser?.email || '').toLowerCase().trim();
+                    const cleanTarget = target.email.trim().toLowerCase();
+                    if (currentUser?.role === 'student') {
+                      const res = await apiClient.fetch(`${API_BASE}/student/social/friends/${encodeURIComponent(cleanTarget)}`, {
+                        method: 'DELETE',
+                      });
+                      if (!res.ok) {
+                        handleShowToast('error', 'Lỗi', 'Không thể hủy kết bạn lúc này.');
+                        return;
+                      }
+                      setInspectedIsFriend(false);
+                      setPendingUnfriendTarget(null);
+                      window.dispatchEvent(new CustomEvent('quanta:study-groups-sync', { detail: { action: 'unfriend' } }));
+                      handleShowToast('success', 'Đã hủy kết bạn', `Đã hủy kết nối với ${target.name}.`);
+                      return;
+                    }
+                    const cmdRes = await runCommand('qgroup.membership', {
+                      action: 'unfriend',
+                      targetEmail: cleanTarget,
+                      targetName: target.name,
+                      skipVisual: true,
+                      skipNavigate: true,
+                      silentSync: true,
+                    });
+                    if (!cmdRes.ok) {
+                      handleShowToast('error', 'Lỗi', cmdRes.error || 'Không thể hủy kết bạn lúc này.');
+                      return;
+                    }
+                    const raw = localStorage.getItem(`quizgen_qgroups_${myEmail}`) || localStorage.getItem('quizgen_qgroups');
+                    if (raw) {
+                      const list = JSON.parse(raw);
+                      const next = list.map((g: any) => {
+                        if (!g.isDirect && g.type !== 'direct') return g;
+                        const members = (g.members || []).map((m: any) => String(m).toLowerCase().trim());
+                        const owner = (g.ownerEmail || '').toLowerCase().trim();
+                        const partner = (g.directPartnerEmail || '').toLowerCase().trim();
+                        const isThisPair =
+                          (owner === cleanTarget || partner === cleanTarget || members.includes(cleanTarget)) &&
+                          (owner === myEmail || partner === myEmail || members.includes(myEmail));
+                        return isThisPair ? { ...g, isUnfriended: true } : g;
+                      });
+                      localStorage.setItem(`quizgen_qgroups_${myEmail}`, JSON.stringify(next));
+                      localStorage.setItem('quizgen_qgroups', JSON.stringify(next));
+                    }
+                    setInspectedIsFriend(false);
+                    setPendingUnfriendTarget(null);
+                    handleShowToast('success', 'Đã hủy kết bạn', `Đã hủy kết nối đồng nghiệp với ${target.name}.`);
+                  } catch {
+                    handleShowToast('error', 'Lỗi', 'Không thể hủy kết bạn lúc này.');
+                  } finally {
+                    setIsConfirmingUnfriend(false);
+                  }
+                }}
+                className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                {isConfirmingUnfriend ? 'Đang xử lý...' : 'Xác nhận hủy kết bạn'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Quanta Bàn tay ảo: UI Action Dispatcher Bridge */}
-      <ErrorBoundary>
+      <ErrorBoundary key={currentScreen}>
         <QuantaUIBridge
           currentScreen={currentScreen}
           setCurrentScreen={setCurrentScreen}

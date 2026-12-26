@@ -130,6 +130,80 @@
         "Lưu và trả về traceId + userFeedback qua /ai/chat/history, giữ hover-only mượt và nổi bật nút đã chọn",
         "Nâng chuẩn routing_miss theo chữ ký tham số argsSig và tự đồng bộ Sổ Tiến Hóa đa phiên bản"
       ]
+    },
+    {
+      "id": "rel-v3-2",
+      "version": "v3.2",
+      "title": "Đợt 1 Tái cấu trúc Quanta v3.2: 0% Regex Đoán Ý, ONNX Multi-Window & Gate Thật",
+      "summary": "Gỡ sạch regex đoán ý 'hỏi vs làm' ở cả Backend (PlanExecutor, Executors, Tools Catalog, Orchestrator) lẫn Frontend (useCopilotActions), bổ sung PAUSED_CONFIRM cho qgroup.sendMessage broadcast và support.prepareTicket(autoSubmit=True), nâng cấp ONNX Router đa cửa sổ cho văn bản > 420 ký tự, Closed-World UI xuyên màn hình lọc RBAC và nâng cấp Release Gate kèm 20 ca lỗi đóng băng thật.",
+      "commitRef": "quanta-v3-2-batch1",
+      "jiraRefs": [],
+      "gateStatus": "PASSED",
+      "createdAt": "2026-12-21T05:49:00Z",
+      "metrics": {
+        "toolCount": 17,
+        "frozenCasesCount": 20,
+        "frozenCasesPassed": 20,
+        "frontendTestsPassed": 93,
+        "uiMapElements": 2039,
+        "uiMapZones": 137
+      },
+      "fixedIssues": [
+        "Bổ sung PAUSED_CONFIRM bắt buộc (dangerLevel='danger') cho qgroup.sendMessage(scope=all*) và support.prepareTicket(autoSubmit=True), thay bool('false')->True bằng parse_bool_arg",
+        "Xóa bỏ toàn bộ regex đoán ý exploratory/broadcast/topic ở Backend & useCopilotActions.ts (mở khóa câu nhờ lịch sự chứa '?' / 'được không')",
+        "ONNX Router đa cửa sổ (>420 ký tự -> head/mid/tail <= 340 ký tự, batch + max-pooling sau head) & compact >1800 ký tự tránh cắt mất lệnh cuối đoạn",
+        "Closed-World UI xuyên màn hình qua Hybrid UI Search (0.50 hybrid / 0.40 offline) có lọc phạm vi admin/student và mở rộng top 1-3 zones",
+        "Nâng cấp quanta_release_gate.py chạy thêm tests/contracts, cấm 0/0 và fallback_all silent pass, đóng băng 20 ca kiểm định thực tế vào frozen_cases.json"
+      ]
+    },
+    {
+      "id": "rel-v3-3",
+      "version": "v3.3",
+      "title": "Đóng sổ 100% năng lực Giảng viên (Chặng 1–2): A1 Pipeline & 36 Contract Tests",
+      "summary": "Hoàn tất kiểm chứng qua pipeline thật của Quanta (PlanExecutor -> quantaCommandRegistry -> quantaTreeRunner) trên cả 4 cụm màn hình Giảng viên: qgroup, exam_4step, community, account_support_shared.",
+      "commitRef": "0b0cff3",
+      "jiraRefs": ["SCRUM-265"],
+      "gateStatus": "PASSED",
+      "createdAt": "2026-12-25T16:00:00Z",
+      "metrics": {
+        "uiMapZones": 135,
+        "uiMapElements": 2008,
+        "totalButtonsMapped": 1306,
+        "a1VerifiedElements": 1192,
+        "lecturerElementsTotal": 1192,
+        "approvedExceptions": 11,
+        "contractTestsPassed": 36
+      },
+      "fixedIssues": [
+        "Đóng sổ 4/4 cụm Giảng viên (qgroup, exam_4step, community, account_support_shared) với 1.192/1.192 phần tử A1 xác nhận qua pipeline thật",
+        "Phủ 135 zones, 2.008 phần tử (1.306/1.306 nút toàn app) và đạt 36/36 Contract tests FE↔BE (0 rò tên tool nội bộ)"
+      ]
+    },
+    {
+      "id": "rel-v3-4",
+      "version": "v3.4",
+      "title": "ONNX INT8 v3.4 + 4-Tier Escalation, Q-Group Privacy 3 trạng thái & Live Fixes Đợt 10–11",
+      "summary": "Huấn luyện lại ONNX Router v3.4 trên 10.008 mẫu sạch (0 rò rỉ), nâng cấp 4-Tier Escalation + nén schema 23 tools -35.89%, bổ sung Capability Recipe RAG, khóa riêng tư Q-Group 3 trạng thái, sửa timeout/idempotency PayOS và chống ảo giác 0-tool/giả badge xanh.",
+      "commitRef": "0b0cff3",
+      "jiraRefs": ["SCRUM-265", "SCRUM-266"],
+      "gateStatus": "PASSED_WITH_STALE",
+      "createdAt": "2026-12-26T02:00:00Z",
+      "metrics": {
+        "toolCount": 23,
+        "onnxTrainingRows": 10008,
+        "routerModeAccPct": 98.0,
+        "actionMisclassifiedPct": 0.0,
+        "postEscalationToolRecallPct": 98.78,
+        "avgRoutedToolCount": 7.69,
+        "toolSchemaReductionPct": 35.89,
+        "dotTestsPassed": 63
+      },
+      "fixedIssues": [
+        "Unseen Wild Eval (300 ca độc lập): mode_acc 98.00%, action_misclassified 0.00%, post-escalation tool_full_recall 98.78% (avg_tools = 7.69)",
+        "Nén 23 tool schemas giảm 35.89% ký tự (<= 35.000 chars) và bổ sung Capability Recipe RAG (header X-Internal-Gateway-Secret + use_embed=False mặc định)",
+        "Khóa riêng tư Q-Group 3 trạng thái (người lạ / formerFriends / bạn bè), bắt buộc đúng 100% email hoặc mã phòng trên Quanta, Backend API và Web UI",
+        "PayOS idempotency 5 phút + timeout 10s fallback VietQR, chặn ảo giác 0-tool & giả badge xanh trên câu trả lời (63/63 dot tests PASS)"
+      ]
     }
   ]
 }

@@ -506,7 +506,8 @@ def render_html_to_pdf_bytes_chromium(html_doc: str, timeout_sec: int = 45) -> O
     if not chrome_bin:
         return None
     with _CHROMIUM_RENDER_SEM:
-        with tempfile.TemporaryDirectory(prefix="qg_pdf_") as tmpdir:
+        tmpdir = tempfile.mkdtemp(prefix="qg_pdf_")
+        try:
             html_path = Path(tmpdir) / "exam.html"
             pdf_path = Path(tmpdir) / "exam.pdf"
             user_data_dir = Path(tmpdir) / "profile"
@@ -540,4 +541,6 @@ def render_html_to_pdf_bytes_chromium(html_doc: str, timeout_sec: int = 45) -> O
                         return out_bytes
             except Exception:
                 return None
+        finally:
+            shutil.rmtree(tmpdir, ignore_errors=True)
     return None

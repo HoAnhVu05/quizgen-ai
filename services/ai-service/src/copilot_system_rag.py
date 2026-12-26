@@ -39,6 +39,11 @@ _VIET_SYNONYM_GROUPS: Dict[str, List[str]] = {
     "xuat de": ["docx", "pdf", "omr", "bundle", "ngan hang de", "tron de"],
     "quen mat khau": ["otp", "smtp", "khoi phuc", "dang nhap"],
     "huddle": ["goi thoai", "phong thoai", "am thanh", "livekit", "webrtc"],
+    "fb": ["facebook", "fanpage", "trang facebook"],
+    "yt": ["youtube", "kenh youtube"],
+    "ytb": ["youtube", "kenh youtube"],
+    "tt": ["tiktok", "kenh tiktok"],
+    "trang ca nhan": ["ho so", "ho so ca nhan", "profile", "tai khoan"],
 }
 
 _SYSTEM_PREFETCH_RE = re.compile(
@@ -61,7 +66,8 @@ def expand_ui_search_tokens(query: str) -> List[str]:
     base = [t for t in re.sub(r"[^a-z0-9@._\-]+", " ", norm).split() if t]
     expanded = list(base)
     for k, syns in _VIET_SYNONYM_GROUPS.items():
-        if k in norm or any(t == k for t in base):
+        matched = (k in norm) if len(k) >= 4 else any(t == k for t in base)
+        if matched:
             for syn in syns:
                 expanded.extend(syn.split())
     seen = set()
@@ -321,12 +327,45 @@ def format_system_knowledge_prefetch(
     return "\n".join(lines)
 
 
+_PREFIX_TESTID_RE = re.compile(r'data-testid\^="([^"]+)"')
+
+
+def resolve_registered_ui_element(
+    clean_target: str,
+    elements: Dict[str, Any],
+) -> Tuple[Optional[str], Optional[Dict[str, Any]]]:
+    """Khớp ID chính xác trong `elements`, hoặc khớp ID động theo tiền tố `[data-testid^="..."]` dài nhất."""
+    if not clean_target or not elements:
+        return None, None
+    exact = elements.get(clean_target)
+    if isinstance(exact, dict):
+        return clean_target, exact
+    best_id: Optional[str] = None
+    best_def: Optional[Dict[str, Any]] = None
+    best_len = -1
+    for eid, edef in elements.items():
+        if not isinstance(edef, dict):
+            continue
+        sel = str(edef.get("selector") or "")
+        for px in _PREFIX_TESTID_RE.findall(sel):
+            if px and clean_target.startswith(px) and len(px) > best_len:
+                best_id = eid
+                best_def = edef
+                best_len = len(px)
+    return best_id, best_def
+
+
 def validate_low_level_ui_target(
     action_type: str,
     target_name: str,
     payload: Dict[str, Any],
     amap: Dict[str, Any],
     lookup_fn: Any,
+    *,
+    current_screen: str = "",
+    visible_test_ids: Optional[List[str]] = None,
+    open_modal_id: str = "",
+    explicit_target_screen: str = "",
 ) -> Optional[Dict[str, Any]]:
     """
     Tầng 4 Validator chặt cho các lệnh UI cấp thấp (`click`, `type`, `set_value`, `wait_for`):
@@ -387,8 +426,9 @@ def validate_low_level_ui_target(
             ),
         }
 
-    # Nếu `clean_target` không khớp trực tiếp ID nào trong `elements`
-    if clean_target not in elements:
+    # Khớp exact ID hoặc dynamic ID theo selector `[data-testid^="..."]` đã đăng ký
+    resolved_el_id, resolved_el_def = resolve_registered_ui_element(clean_target, elements)
+    if resolved_el_def is None:
         # Chấp nhận trường hợp đặc biệt cho selector cụ thể chứa dấu cách / thuộc tính DOM đã biết (không phải ID trần sai)
         if clean_target.startswith("[data-"):
             return None
@@ -405,14 +445,47 @@ def validate_low_level_ui_target(
             ),
         }
 
-    elem_def = elements.get(clean_target) or {}
+    elem_def = resolved_el_def or {}
+    elem_type = str(elem_def.get("type") or "").strip().lower()
+    if action_type == "type":
+        if elem_type in ("button", "menu_trigger", "modal_trigger", "link", "heading", "tab", "checkbox", "range"):
+            return {
+                "error": "INVALID_UI_ELEMENT_TYPE",
+                "targetName": clean_target,
+                "elementType": elem_type,
+                "hint": f"Phần tử '{clean_target}' có kiểu '{elem_type}', không phải ô nhập liệu để dùng actionType='type'.",
+            }
+        txt_val = payload.get("text")
+        mode_val = str(payload.get("mode") or "replace").strip().lower()
+        if (txt_val is None or str(txt_val).strip() == "") and mode_val != "clear":
+            return {
+                "error": "MISSING_INPUT_TEXT",
+                "targetName": clean_target,
+                "hint": "Thiếu nội dung `text` cần nhập vào ô giao diện.",
+            }
+    if action_type == "set_value" and elem_type in ("button", "menu_trigger", "modal_trigger", "link", "heading"):
+        return {
+            "error": "INVALID_UI_ELEMENT_TYPE",
+            "targetName": clean_target,
+            "elementType": elem_type,
+            "hint": f"Phần tử '{clean_target}' có kiểu '{elem_type}', không thể gán giá trị `set_value`.",
+        }
+
     elem_zone_id = str(elem_def.get("zone") or "")
     elem_zone_def = zones.get(elem_zone_id) or {}
+    vis_set_early = {str(x).strip() for x in (visible_test_ids or []) if str(x).strip()}
+    modal_low_early = (open_modal_id or "").strip().lower()
+    zone_sel_low_early = str(elem_zone_def.get("containerSelector") or "").strip().lower()
+    is_modal_currently_open = bool(
+        (modal_low_early and (modal_low_early == elem_zone_id.lower() or modal_low_early in zone_sel_low_early))
+        or (clean_target and clean_target in vis_set_early)
+    )
     if (
         action_type == "click"
         and elem_zone_id.endswith(".modal")
         and not elem_zone_def.get("openTriggerId")
         and not elem_zone_def.get("parentZone")
+        and not is_modal_currently_open
     ):
         return {
             "error": "MODAL_NOT_DIRECTLY_CLICKABLE",
@@ -423,5 +496,59 @@ def validate_low_level_ui_target(
                 "Hãy gọi `lookup_ui_addresses` để tìm nút mở hộp thoại cha hoặc điều hướng tới màn hình chứa chức năng đó trước."
             ),
         }
+
+    if action_type in ("click", "type", "set_value"):
+        cur_scr = (current_screen or "").strip().lower()
+        exp_scr = (explicit_target_screen or "").strip().lower()
+        el_screen = str(elem_zone_def.get("screen") or "").strip().lower()
+        is_global_or_nav = (
+            el_screen in ("", "*")
+            or elem_zone_id.startswith("app.")
+            or bool(elem_def.get("href"))
+            or (elem_type == "menu_trigger" and not elem_zone_def.get("parentZone"))
+        )
+
+        vis_set = {str(x).strip() for x in (visible_test_ids or []) if str(x).strip()}
+        if cur_scr and not is_global_or_nav and el_screen != cur_scr:
+            if (exp_scr and exp_scr != el_screen) or (vis_set and exp_scr != el_screen):
+                return {
+                    "error": "UI_ELEMENT_OFF_SCREEN",
+                    "targetName": clean_target,
+                    "currentScreen": cur_scr,
+                    "requiredScreen": el_screen,
+                    "hint": (
+                        f"Phần tử '{clean_target}' nằm ở màn hình '{el_screen}', không thuộc màn hình hiện tại '{cur_scr}'. "
+                        f"Hãy điều hướng sang '{el_screen}' bằng `ui.openView(actionType='navigate', targetScreen='{el_screen}')` trước hoặc báo rõ cho Thầy/Cô biết."
+                    ),
+                }
+
+        if vis_set and cur_scr and el_screen == cur_scr and not elem_zone_id.startswith("app."):
+            modal_low = (open_modal_id or "").strip().lower()
+            zone_sel_low = str(elem_zone_def.get("containerSelector") or "").strip().lower()
+            modal_open = bool(modal_low and (modal_low == elem_zone_id.lower() or modal_low in zone_sel_low))
+
+            chain_triggers: List[str] = []
+            cursor_z = elem_zone_id
+            seen_z: set[str] = set()
+            while cursor_z and cursor_z in zones and cursor_z not in seen_z:
+                seen_z.add(cursor_z)
+                z_meta = zones.get(cursor_z) or {}
+                trig = str(z_meta.get("openTriggerId") or "").strip()
+                if trig:
+                    chain_triggers.append(trig)
+                cursor_z = str(z_meta.get("parentZone") or "").strip()
+
+            if clean_target not in vis_set and not modal_open and not any(t in vis_set for t in chain_triggers):
+                return {
+                    "error": "UI_ELEMENT_NOT_VISIBLE",
+                    "targetName": clean_target,
+                    "zone": elem_zone_id,
+                    "currentScreen": cur_scr,
+                    "requiredScreen": el_screen,
+                    "hint": (
+                        f"Phần tử '{clean_target}' hiện chưa hiển thị hoặc vùng/hộp thoại chứa nó đang đóng trên màn hình '{cur_scr}'. "
+                        "Không thể bấm trực tiếp lúc này; hãy kiểm tra dữ liệu hiện có hoặc mở đúng thẻ/chế độ chỉnh sửa trước."
+                    ),
+                }
 
     return None

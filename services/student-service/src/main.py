@@ -19,6 +19,7 @@ def _ensure_attempt_columns():
         ("out_count", "INTEGER NOT NULL DEFAULT 0"),
         ("last_out_at", "TIMESTAMP NULL"),
         ("violation_logs_json", "TEXT NOT NULL DEFAULT '[]'"),
+        ("review_json", "TEXT NOT NULL DEFAULT '[]'"),
         ("updated_at", "TIMESTAMP NULL"),
     ]
     try:

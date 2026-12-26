@@ -318,14 +318,26 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
           {/* Compact Settlement Bank Strip */}
           <div className="px-4 py-2.5 bg-white border border-slate-200/80 rounded-2xl flex flex-wrap items-center justify-between gap-3 text-xs shadow-2xs">
             <div className="flex items-center gap-2.5 flex-wrap">
-              <span className="w-7 h-7 rounded-lg bg-blue-600 text-white font-black text-[11px] flex items-center justify-center shrink-0">
-                MB
+              <span className="w-7 h-7 rounded-lg bg-teal-600 text-white font-black text-[11px] flex items-center justify-center shrink-0">
+                {(paymentData?.settlement_bank?.bank_code || 'QR').slice(0, 2).toUpperCase()}
               </span>
-              <span className="font-bold text-slate-900">MB Bank</span>
-              <span className="text-slate-300">•</span>
-              <span className="font-mono font-bold text-slate-800">06020501360812</span>
-              <span className="text-slate-300">•</span>
-              <span className="font-semibold text-slate-700">HO ANH VU</span>
+              {paymentData?.settlement_bank?.account_number ? (
+                <>
+                  <span className="font-bold text-slate-900">{paymentData.settlement_bank.bank_name || 'Ngân hàng nhận'}</span>
+                  <span className="text-slate-300">•</span>
+                  <span className="font-mono font-bold text-slate-800">{paymentData.settlement_bank.account_number}</span>
+                  {paymentData.settlement_bank.account_name && (
+                    <>
+                      <span className="text-slate-300">•</span>
+                      <span className="font-semibold text-slate-700">{paymentData.settlement_bank.account_name}</span>
+                    </>
+                  )}
+                </>
+              ) : (
+                <span className="font-semibold text-slate-700">
+                  Cổng thanh toán PayOS VietQR (cấu hình qua biến môi trường hệ thống)
+                </span>
+              )}
             </div>
             <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />

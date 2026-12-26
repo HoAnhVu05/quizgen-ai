@@ -264,6 +264,7 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
   const statusBadges: Record<string, { label: string; bg: string; text: string; border: string }> = {
     OPEN: { label: 'Chờ xử lý', bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200' },
     IN_PROGRESS: { label: 'Đang giải quyết', bg: 'bg-sky-50', text: 'text-sky-700', border: 'border-sky-200' },
+    WAITING_USER: { label: 'Chờ người dùng', bg: 'bg-violet-50', text: 'text-violet-700', border: 'border-violet-200' },
     RESOLVED: { label: 'Đã giải quyết', bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200' },
     CLOSED: { label: 'Đã đóng', bg: 'bg-slate-100', text: 'text-slate-600', border: 'border-slate-200' },
   };
@@ -281,7 +282,7 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
     'Để hỗ trợ chính xác hơn, kính nhờ Thầy/Cô cung cấp thêm ảnh chụp màn hình F12 Console hoặc thông tin chi tiết.',
   ];
 
-  const statusCounts = { OPEN: 0, IN_PROGRESS: 0, RESOLVED: 0, CLOSED: 0 };
+  const statusCounts = { OPEN: 0, IN_PROGRESS: 0, WAITING_USER: 0, RESOLVED: 0, CLOSED: 0 };
   const categoryCounts: Record<string, number> = {};
   for (const t of adminSupportTickets) {
     const st = String(t.status || 'OPEN').toUpperCase();
@@ -291,7 +292,7 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
     const cat = t.category || 'Khác';
     categoryCounts[cat] = (categoryCounts[cat] || 0) + 1;
   }
-  const activeOpenCount = statusCounts.OPEN + statusCounts.IN_PROGRESS;
+  const activeOpenCount = statusCounts.OPEN + statusCounts.IN_PROGRESS + statusCounts.WAITING_USER;
   const hasMetrics = Boolean(adminSupportMetrics);
   const slaPct = hasMetrics
     ? Number(
@@ -324,6 +325,7 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
   const statusDots: Record<string, { label: string; dot: string; text: string }> = {
     OPEN: { label: 'Mới mở', dot: 'bg-rose-500', text: 'text-rose-600' },
     IN_PROGRESS: { label: 'Đang xử lý', dot: 'bg-amber-500', text: 'text-amber-700' },
+    WAITING_USER: { label: 'Chờ user', dot: 'bg-violet-500', text: 'text-violet-700' },
     RESOLVED: { label: 'Đã xong', dot: 'bg-emerald-500', text: 'text-emerald-700' },
     CLOSED: { label: 'Đã đóng', dot: 'bg-slate-400', text: 'text-slate-500' },
   };
@@ -390,6 +392,7 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
           data={[
             { label: 'Mới mở', value: statusCounts.OPEN, color: '#ef4444' },
             { label: 'Đang xử lý', value: statusCounts.IN_PROGRESS, color: '#f59e0b' },
+            { label: 'Chờ phản hồi', value: statusCounts.WAITING_USER, color: '#8b5cf6' },
             { label: 'Đã giải quyết', value: statusCounts.RESOLVED, color: '#10b981' },
             { label: 'Đã đóng', value: statusCounts.CLOSED, color: '#64748b' },
           ]}
@@ -452,6 +455,7 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
                 { id: 'all', label: 'Tất cả', count: adminSupportTickets.length },
                 { id: 'OPEN', label: 'Mở', count: statusCounts.OPEN },
                 { id: 'IN_PROGRESS', label: 'Xử lý', count: statusCounts.IN_PROGRESS },
+                { id: 'WAITING_USER', label: 'Chờ user', count: statusCounts.WAITING_USER },
                 { id: 'RESOLVED', label: 'Xong', count: statusCounts.RESOLVED },
                 { id: 'CLOSED', label: 'Đóng', count: statusCounts.CLOSED },
               ].map((pill) => {
@@ -460,7 +464,7 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
                   <button
                     key={pill.id}
                     type="button"
-                    data-testid={`admin-support-filter-${pill.id.toLowerCase()}-btn`}
+                    data-testid={`admin-support-filter-${pill.id.toLowerCase().replace(/_/g, '-')}-btn`}
                     onClick={() => setAdminSupportStatusFilter(pill.id)}
                     className={`flex-1 inline-flex items-center justify-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
                       active
@@ -596,6 +600,7 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
                   >
                     <option value="OPEN">Chờ xử lý</option>
                     <option value="IN_PROGRESS">Đang xử lý</option>
+                    <option value="WAITING_USER">Chờ người dùng</option>
                     <option value="RESOLVED">Đã giải quyết</option>
                     <option value="CLOSED">Đã đóng</option>
                   </select>
@@ -678,15 +683,24 @@ export const AdminSupportTab: React.FC<AdminSupportTabProps> = ({
                     <div className="pt-2.5 border-t border-slate-100 flex flex-wrap gap-2">
                       {adminSelectedTicket.attachments.map((att: any, idx: number) => {
                         const isImg = att.file_name?.match(/\.(png|jpg|jpeg|webp|gif)$/i) || att.file_url?.match(/\.(png|jpg|jpeg|webp|gif)$/i) || att.file_url?.startsWith('data:image');
+                        let attHref = att.file_url || '';
+                        try {
+                          const tok = sessionStorage.getItem('quizgen_token') || localStorage.getItem('quizgen_token') || '';
+                          if (tok && attHref && !attHref.startsWith('data:')) {
+                            const u = new URL(attHref, window.location.origin);
+                            if (!u.searchParams.has('token')) u.searchParams.set('token', tok);
+                            attHref = u.toString();
+                          }
+                        } catch {}
                         return (
                           <div
                             key={att.id || idx}
-                            onClick={() => isImg && setAdminLightboxImage(att.file_url)}
+                            onClick={() => isImg && setAdminLightboxImage(attHref)}
                             className="group relative w-24 h-16 rounded-lg overflow-hidden border border-slate-200 bg-slate-100 flex items-center justify-center cursor-pointer hover:border-[#008689] transition-all"
                           >
                             {isImg ? (
                               <img
-                                src={att.file_url}
+                                src={attHref}
                                 alt={att.file_name || 'Screenshot'}
                                 className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                               />

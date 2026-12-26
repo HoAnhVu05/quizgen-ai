@@ -267,4 +267,14 @@ class RedisCacheClient:
             logger.warning(f"[CACHE] Redis get_json error: {e}")
         return self._mem_get(key)
 
+    def delete(self, key: str) -> bool:
+        try:
+            if self.is_connected and self.client:
+                self.client.delete(key)
+        except Exception as e:
+            logger.warning(f"[CACHE] Redis delete error: {e}")
+        if key in self._memory_store:
+            del self._memory_store[key]
+        return True
+
 cache = RedisCacheClient()

@@ -6,15 +6,22 @@ import time
 import uuid
 import asyncio
 import random
+import secrets
 import sqlite3
 import json
 from datetime import datetime, timedelta, timezone
 from typing import Optional, List, Dict, Any
-from fastapi import FastAPI, HTTPException, Query, Request, status, BackgroundTasks
+from fastapi import FastAPI, HTTPException, Query, Request, status, BackgroundTasks, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from .email_sender import send_payment_success_email
+from .auth import require_actor, require_admin_actor, assert_owner_or_admin, _is_admin_actor
+
+
+def _utc_now_naive() -> datetime:
+    """Mốc thời gian UTC chuẩn hóa (naive) dùng thống nhất toàn payment-service."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 # Ensure UTF-8 output on Windows
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -411,10 +418,10 @@ BANK_ACCOUNT_NO = os.getenv("VIETQR_ACCOUNT_NO", "06020501360812")
 BANK_ACCOUNT_NAME = os.getenv("VIETQR_ACCOUNT_NAME", "HO ANH VU")
 SEPAY_API_TOKEN = os.getenv("SEPAY_API_TOKEN", "")
 
-# PayOS Open Banking Integration (Unlimited Free VietQR PRO)
-PAYOS_CLIENT_ID = os.getenv("PAYOS_CLIENT_ID", "eea608e2-aa77-4195-88f3-e500edc5dd4f")
-PAYOS_API_KEY = os.getenv("PAYOS_API_KEY", "c5d4ff6c-b0a6-498e-9b7a-47ae5628c1ff")
-PAYOS_CHECKSUM_KEY = os.getenv("PAYOS_CHECKSUM_KEY", "ded68d48280b1271d40839b32e35019c507023c22a67587b77d3d447802ff4f0")
+# PayOS Open Banking Integration (ONLY read from environment — never hardcode secrets)
+PAYOS_CLIENT_ID = os.getenv("PAYOS_CLIENT_ID", "").strip()
+PAYOS_API_KEY = os.getenv("PAYOS_API_KEY", "").strip()
+PAYOS_CHECKSUM_KEY = os.getenv("PAYOS_CHECKSUM_KEY", "").strip()
 
 payos_client = None
 if PAYOS_CLIENT_ID and PAYOS_API_KEY and PAYOS_CHECKSUM_KEY:
@@ -438,10 +445,14 @@ def health_check():
         "service": "payment-service",
         "port": 8007,
         "databaseConnected": True,
-        "timestamp": datetime.now().isoformat()
+        "timestamp": _utc_now_naive().isoformat()
     }
 
-@app.get("/plans")
+@app.get(
+    "/plans",
+    tags=["quanta_tool"],
+    description="Lấy danh sách các gói nâng cấp tài khoản và hạn mức tài nguyên đang mở bán.",
+)
 def get_plans(include_all: bool = False):
     """Lấy danh mục toàn bộ các gói cước đang mở bán (hoặc tất cả nếu include_all=True)."""
     conn = get_db_connection()
@@ -462,7 +473,7 @@ def get_plans(include_all: bool = False):
     return {"plans": plans}
 
 @app.post("/plans")
-def create_plan(payload: PlanCreateRequest):
+def create_plan(payload: PlanCreateRequest, _admin: Dict[str, str] = Depends(require_admin_actor)):
     """Tạo gói cước mới trong danh mục bảng giá (Dành cho Admin)."""
     clean_code = re.sub(r"[^A-Z0-9_]", "_", (payload.code or "").strip().upper()).strip("_")
     clean_name = (payload.name or "").strip()
@@ -526,7 +537,7 @@ def create_plan(payload: PlanCreateRequest):
     return {"status": "created", "message": f"Đã tạo gói cước {clean_name} ({clean_code}) thành công!", "plan": created}
 
 @app.delete("/plans/{plan_id}")
-def delete_plan(plan_id: str, force: bool = False):
+def delete_plan(plan_id: str, force: bool = False, _admin: Dict[str, str] = Depends(require_admin_actor)):
     """Xóa gói cước khỏi danh mục bảng giá (Dành cho Admin)."""
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -566,7 +577,7 @@ def delete_plan(plan_id: str, force: bool = False):
 
 @app.put("/plans/{plan_id}")
 @app.post("/plans/{plan_id}")
-def update_plan(plan_id: str, payload: PlanUpdateRequest):
+def update_plan(plan_id: str, payload: PlanUpdateRequest, _admin: Dict[str, str] = Depends(require_admin_actor)):
     """Cập nhật cấu hình hoặc đơn giá gói cước (Dành cho Admin)."""
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -660,13 +671,13 @@ def update_plan(plan_id: str, payload: PlanUpdateRequest):
     return {"message": "Cập nhật gói cước thành công", "plan": res}
 
 @app.get("/admin/overview")
-def get_payment_admin_overview():
+def get_payment_admin_overview(_admin: Dict[str, str] = Depends(require_admin_actor)):
     """Tổng quan doanh thu, thống kê đơn hàng và danh sách gói cước cho Admin Portal kèm tự động quét hết hạn."""
     conn = get_db_connection()
     cursor = conn.cursor()
     
-    # 0. Tự động cập nhật các đơn PENDING đã quá thời gian 15 phút sang EXPIRED
-    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    # 0. Tự động cập nhật các đơn PENDING đã quá thời gian 15 phút sang EXPIRED (UTC chuẩn)
+    now_str = _utc_now_naive().strftime("%Y-%m-%d %H:%M:%S")
     cursor.execute("""
         UPDATE orders 
         SET status = 'EXPIRED' 
@@ -736,7 +747,7 @@ def get_payment_admin_overview():
     }
 
 @app.post("/admin/orders/{order_id}/approve")
-def admin_approve_order(order_id: str):
+def admin_approve_order(order_id: str, _admin: Dict[str, str] = Depends(require_admin_actor)):
     """Admin duyệt đơn hàng thủ công và kích hoạt ngay lập tức."""
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -760,7 +771,7 @@ def admin_approve_order(order_id: str):
     }
 
 @app.post("/admin/orders/{order_id}/reject")
-def admin_reject_order(order_id: str, payload: Optional[RejectOrderRequest] = None):
+def admin_reject_order(order_id: str, payload: Optional[RejectOrderRequest] = None, _admin: Dict[str, str] = Depends(require_admin_actor)):
     """Admin từ chối duyệt hoặc hủy đơn hàng PENDING."""
     reason = (payload.reason if payload and payload.reason else "Admin từ chối / Hủy đơn hàng").strip()
     conn = get_db_connection()
@@ -833,9 +844,50 @@ def _count_actual_user_documents(candidate_uids: List[str]) -> Optional[int]:
         doc_conn.close()
 
 
-@app.get("/subscription/my")
-def get_my_subscription(user_id: str = Query(...), email: Optional[str] = Query(None)):
+_DEFAULT_PLAN_TOKEN_LIMITS: Dict[str, int] = {
+    "FREE": 200_000,
+    "PRO_MONTH": 2_000_000,
+    "PRO_YEAR": 3_000_000,
+    "ENTERPRISE": 15_000_000,
+}
+
+
+def _resolve_plan_token_limit(raw_limit: Any, plan_code: Optional[str]) -> int:
+    code_up = (plan_code or "FREE").strip().upper()
+    if code_up in ("PRO", "STANDARD"):
+        code_up = "PRO_MONTH"
+    if raw_limit is not None:
+        try:
+            val = int(raw_limit)
+            if val >= 0:
+                return val
+        except (TypeError, ValueError):
+            pass
+    return _DEFAULT_PLAN_TOKEN_LIMITS.get(code_up, 200_000)
+
+
+@app.get(
+    "/subscription/my",
+    tags=["quanta_tool"],
+    description="Kiểm tra gói cước hiện tại và hạn mức tài nguyên của giảng viên.",
+)
+def get_my_subscription(
+    user_id: str = Query(...),
+    email: Optional[str] = Query(None),
+    actor: Dict[str, str] = Depends(require_actor),
+):
     """Lấy thông tin gói cước và hạn mức tài nguyên của người dùng (hỗ trợ cả scoped_user_id __staff / __stu)."""
+    if isinstance(actor, dict) and not _is_admin_actor(actor):
+        # Cho phép nếu chính chủ hoặc tra cứu qua canonical IDs
+        act_uid = str(actor.get("user_id") or "").strip()
+        act_email = str(actor.get("email") or "").strip().lower()
+        req_email = (email or "").strip().lower()
+        if act_uid and user_id and act_uid.replace("__staff", "").replace("__stu", "") != user_id.replace("__staff", "").replace("__stu", ""):
+            if not (act_email and req_email and act_email == req_email):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Bạn không có quyền xem gói cước của tài khoản khác.",
+                )
     canonical_uid, candidate_uids, a_user = resolve_canonical_account_ids(
         user_id,
         email=email,
@@ -844,7 +896,7 @@ def get_my_subscription(user_id: str = Query(...), email: Optional[str] = Query(
     )
     lookup_uids = [u for u in candidate_uids if u] or [user_id]
     target_uid = canonical_uid or user_id
-    now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
+    now_naive = _utc_now_naive()
 
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -859,6 +911,7 @@ def get_my_subscription(user_id: str = Query(...), email: Optional[str] = Query(
                COALESCE(p.max_documents, 999999) AS max_documents,
                COALESCE(p.max_questions_month, 1000) AS max_questions_month,
                COALESCE(p.max_exams_month, 999999) AS max_exams_month,
+               p.token_limit AS token_limit,
                p.max_upload_mb AS max_upload_mb,
                p.upload_burst_2m AS upload_burst_2m,
                p.upload_hourly AS upload_hourly,
@@ -917,6 +970,7 @@ def get_my_subscription(user_id: str = Query(...), email: Optional[str] = Query(
                                COALESCE(p.max_documents, 999999) AS max_documents,
                                COALESCE(p.max_questions_month, 1000) AS max_questions_month,
                                COALESCE(p.max_exams_month, 999999) AS max_exams_month,
+                               p.token_limit AS token_limit,
                                p.max_upload_mb AS max_upload_mb,
                                p.upload_burst_2m AS upload_burst_2m,
                                p.upload_hourly AS upload_hourly,
@@ -952,12 +1006,14 @@ def get_my_subscription(user_id: str = Query(...), email: Optional[str] = Query(
     actual_docs_used = _count_actual_user_documents(lookup_uids)
     docs_used_val = actual_docs_used if actual_docs_used is not None else int(quota_row["documents_used"] or 0)
 
+    cursor.execute("SELECT * FROM plans WHERE code = 'FREE' LIMIT 1")
+    free_plan = cursor.fetchone()
+    fp_dict = dict(free_plan) if free_plan else {"code": "FREE", "price_vnd": 0}
+    free_token_limit = _resolve_plan_token_limit(fp_dict.get("token_limit"), "FREE")
+
     # Nếu chưa có gói mua nào, trả về gói FREE mặc định
     if not sub_row:
-        cursor.execute("SELECT * FROM plans WHERE code = 'FREE' LIMIT 1")
-        free_plan = cursor.fetchone()
         conn.close()
-        fp_dict = dict(free_plan) if free_plan else {"code": "FREE", "price_vnd": 0}
         _enrich_plan_upload_fields(fp_dict)
         return {
             "user_id": user_id,
@@ -968,6 +1024,9 @@ def get_my_subscription(user_id: str = Query(...), email: Optional[str] = Query(
             "is_free": True,
             "starts_at": None,
             "expires_at": None,
+            "token_limit": free_token_limit,
+            "effective_plan_code": "FREE",
+            "effective_token_limit": free_token_limit,
             "quotas": {
                 "max_documents": free_plan["max_documents"] if free_plan else 3,
                 "documents_used": docs_used_val,
@@ -975,6 +1034,7 @@ def get_my_subscription(user_id: str = Query(...), email: Optional[str] = Query(
                 "questions_used_month": quota_row["questions_used_month"],
                 "max_exams_month": free_plan["max_exams_month"] if free_plan else 2,
                 "exams_used_month": quota_row["exams_used_month"],
+                "token_limit": free_token_limit,
                 "max_upload_mb": fp_dict["max_upload_mb"],
                 "upload_burst_2m": fp_dict["upload_burst_2m"],
                 "upload_hourly": fp_dict["upload_hourly"],
@@ -984,6 +1044,13 @@ def get_my_subscription(user_id: str = Query(...), email: Optional[str] = Query(
         }
 
     sub_data = dict(sub_row)
+    # Nếu gói đã hết hạn, lấy cấu hình gói FREE để trả hạn mức thực tế chuẩn
+    free_plan_eff = None
+    if sub_data.get("expires_at"):
+        _exp_chk = _parse_dt_naive(sub_data["expires_at"])
+        if _exp_chk and now_naive > _exp_chk:
+            cursor.execute("SELECT * FROM plans WHERE code = 'FREE' LIMIT 1")
+            free_plan_eff = cursor.fetchone()
     conn.close()
 
     # Kiểm tra hết hạn nếu có expires_at
@@ -993,6 +1060,39 @@ def get_my_subscription(user_id: str = Query(...), email: Optional[str] = Query(
         if exp_time and now_naive > exp_time:
             is_expired = True
 
+    if is_expired:
+        fp_d = dict(free_plan_eff) if free_plan_eff else {"code": "FREE", "price_vnd": 0}
+        _enrich_plan_upload_fields(fp_d)
+        return {
+            "user_id": user_id,
+            "canonical_user_id": target_uid,
+            "subscription_id": sub_data["id"],
+            "plan_id": fp_d.get("id") or sub_data["plan_id"],
+            "plan_code": sub_data["plan_code"],
+            "plan_name": sub_data["plan_name"],
+            "status": "expired",
+            "is_free": True,
+            "starts_at": sub_data["starts_at"],
+            "expires_at": sub_data["expires_at"],
+            "token_limit": free_token_limit,
+            "effective_plan_code": "FREE",
+            "effective_token_limit": free_token_limit,
+            "quotas": {
+                "max_documents": int(fp_d.get("max_documents") if fp_d.get("max_documents") is not None else 5),
+                "documents_used": docs_used_val,
+                "max_questions_month": int(fp_d.get("max_questions_month") if fp_d.get("max_questions_month") is not None else 50),
+                "questions_used_month": quota_row["questions_used_month"],
+                "max_exams_month": int(fp_d.get("max_exams_month") if fp_d.get("max_exams_month") is not None else 2),
+                "exams_used_month": quota_row["exams_used_month"],
+                "token_limit": free_token_limit,
+                "max_upload_mb": fp_d["max_upload_mb"],
+                "upload_burst_2m": fp_d["upload_burst_2m"],
+                "upload_hourly": fp_d["upload_hourly"],
+                "allow_qti_export": bool(fp_d.get("allow_qti_export", False)),
+                "allow_full_bloom": bool(fp_d.get("allow_full_bloom", False)),
+            },
+        }
+
     def_mb, def_burst, def_hourly = _default_upload_limits_for_plan(
         str(sub_data.get("plan_code") or "FREE"),
         int(sub_data.get("plan_price_vnd") or 0),
@@ -1000,6 +1100,7 @@ def get_my_subscription(user_id: str = Query(...), email: Optional[str] = Query(
     eff_mb = max(1, min(100, int(sub_data["max_upload_mb"]))) if sub_data.get("max_upload_mb") else def_mb
     eff_burst = max(1, min(50, int(sub_data["upload_burst_2m"]))) if sub_data.get("upload_burst_2m") else def_burst
     eff_hourly = max(1, min(500, int(sub_data["upload_hourly"]))) if sub_data.get("upload_hourly") else def_hourly
+    plan_token_limit = _resolve_plan_token_limit(sub_data.get("token_limit"), sub_data.get("plan_code"))
 
     return {
         "user_id": user_id,
@@ -1012,6 +1113,9 @@ def get_my_subscription(user_id: str = Query(...), email: Optional[str] = Query(
         "is_free": sub_data["plan_code"] == "FREE",
         "starts_at": sub_data["starts_at"],
         "expires_at": sub_data["expires_at"],
+        "token_limit": plan_token_limit,
+        "effective_plan_code": "FREE" if is_expired else sub_data["plan_code"],
+        "effective_token_limit": free_token_limit if is_expired else plan_token_limit,
         "quotas": {
             "max_documents": sub_data["max_documents"],
             "documents_used": docs_used_val,
@@ -1019,6 +1123,7 @@ def get_my_subscription(user_id: str = Query(...), email: Optional[str] = Query(
             "questions_used_month": quota_row["questions_used_month"],
             "max_exams_month": sub_data["max_exams_month"],
             "exams_used_month": quota_row["exams_used_month"],
+            "token_limit": plan_token_limit,
             "max_upload_mb": eff_mb,
             "upload_burst_2m": eff_burst,
             "upload_hourly": eff_hourly,
@@ -1067,7 +1172,11 @@ def _validate_and_compute_voucher(conn, raw_code: str, base_amount: int) -> Dict
     }
 
 
-@app.post("/vouchers/validate")
+@app.post(
+    "/vouchers/validate",
+    tags=["quanta_tool"],
+    description="Kiểm tra tính hợp lệ của mã giảm giá và tính số tiền sau khi áp dụng.",
+)
 def validate_voucher_endpoint(payload: VoucherValidateRequest):
     """Kiểm tra mã giảm giá (voucher) do Admin phát hành và tính trước số tiền sau giảm."""
     conn = get_db_connection()
@@ -1085,9 +1194,15 @@ def validate_voucher_endpoint(payload: VoucherValidateRequest):
         conn.close()
 
 
-@app.post("/orders/create")
-def create_order(payload: OrderCreateRequest):
+@app.post(
+    "/orders/create",
+    tags=["quanta_tool"],
+    description="Khởi tạo đơn hàng nâng cấp gói cước và sinh mã thanh toán VietQR.",
+)
+def create_order(payload: OrderCreateRequest, actor: Dict[str, str] = Depends(require_actor)):
     """Khởi tạo đơn hàng nâng cấp (hỗ trợ mã giảm giá Admin) và sinh mã VietQR PRO qua PayOS."""
+    if isinstance(actor, dict):
+        assert_owner_or_admin(actor, owner_user_id=payload.user_id, owner_email=payload.user_email)
     conn = get_db_connection()
     cursor = conn.cursor()
 
@@ -1105,6 +1220,22 @@ def create_order(payload: OrderCreateRequest):
     if payload.voucher_code and payload.voucher_code.strip():
         try:
             v_info = _validate_and_compute_voucher(conn, payload.voucher_code, original_amount)
+            # Chặn cùng 1 người dùng dùng lặp lại cùng 1 mã giảm giá trên nhiều đơn COMPLETED
+            cursor.execute(
+                """
+                SELECT id FROM orders
+                WHERE status = 'COMPLETED'
+                  AND UPPER(COALESCE(voucher_code, '')) = UPPER(?)
+                  AND (user_id = ? OR LOWER(user_email) = LOWER(?))
+                LIMIT 1
+                """,
+                (str(v_info["code"]), payload.user_id, payload.user_email or ""),
+            )
+            if cursor.fetchone():
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"Bạn đã sử dụng mã giảm giá '{v_info['code']}' cho một đơn hàng trước đó rồi.",
+                )
         except Exception:
             conn.close()
             raise
@@ -1112,15 +1243,77 @@ def create_order(payload: OrderCreateRequest):
         applied_voucher = str(v_info["code"])
         discount_percent = int(v_info["discount_percent"])
 
+    now_utc = _utc_now_naive()
+    # Idempotency chống trùng đơn PENDING trong 5 phút gần nhất cùng gói/voucher/phương thức
+    if amount > 0:
+        five_min_ago = (now_utc - timedelta(minutes=5)).strftime("%Y-%m-%d %H:%M:%S")
+        now_utc_str = now_utc.strftime("%Y-%m-%d %H:%M:%S")
+        cursor.execute(
+            """
+            SELECT * FROM orders
+            WHERE user_id = ?
+              AND plan_id = ?
+              AND COALESCE(voucher_code, '') = ?
+              AND payment_method = ?
+              AND amount_vnd = ?
+              AND status = 'PENDING'
+              AND expires_at > ?
+              AND created_at >= ?
+            ORDER BY created_at DESC
+            LIMIT 1
+            """,
+            (
+                payload.user_id,
+                plan["id"],
+                applied_voucher or "",
+                payload.payment_method,
+                amount,
+                now_utc_str,
+                five_min_ago,
+            ),
+        )
+        existing_row = cursor.fetchone()
+        if existing_row:
+            ex_ord = dict(existing_row)
+            conn.close()
+            try:
+                exp_dt = datetime.strptime(str(ex_ord.get("expires_at") or "")[:19], "%Y-%m-%d %H:%M:%S")
+                rem_sec = max(30, int((exp_dt - now_utc).total_seconds()))
+            except Exception:
+                rem_sec = 900
+            return {
+                "order_id": ex_ord.get("id"),
+                "order_code": ex_ord.get("order_code"),
+                "plan_id": ex_ord.get("plan_id"),
+                "plan_name": ex_ord.get("plan_name"),
+                "plan_code": ex_ord.get("plan_code"),
+                "amount_vnd": int(ex_ord.get("amount_vnd") or amount),
+                "original_amount_vnd": int(ex_ord.get("original_amount_vnd") or original_amount),
+                "discount_percent": int(ex_ord.get("discount_percent") or discount_percent),
+                "voucher_code": ex_ord.get("voucher_code"),
+                "status": "PENDING",
+                "instant_activated": False,
+                "reused_existing": True,
+                "transfer_content": ex_ord.get("transfer_content"),
+                "bank_info": {
+                    "bank_name": ex_ord.get("bank_name") or BANK_NAME,
+                    "account_no": ex_ord.get("bank_account") or BANK_ACCOUNT_NO,
+                    "account_name": ex_ord.get("bank_account_name") or BANK_ACCOUNT_NAME,
+                },
+                "qr_url": ex_ord.get("qr_url") or "",
+                "countdown_seconds": rem_sec,
+                "expires_at": ex_ord.get("expires_at"),
+            }
+
     order_id = f"ord_{uuid.uuid4().hex[:12]}"
 
-    # Sinh mã đơn hàng số nguyên ngẫu nhiên cho PayOS (6 chữ số cuối timestamp + 2 số ngẫu nhiên)
-    unique_seed = int(time.time() * 10) % 900000000 + 100000000
+    # Sinh mã đơn hàng số nguyên an toàn chống trùng khi nhiều đơn tạo cùng thời điểm
+    unique_seed = secrets.randbelow(900_000_000) + 100_000_000
     payos_order_code = unique_seed
     order_code = f"QZ{str(unique_seed)[-6:]}"
     transfer_content = f"QUIZGEN {order_code}"
 
-    expires_at = (datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M:%S")
+    expires_at = (now_utc + timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M:%S")
 
     bank_name = BANK_NAME
     bank_account = BANK_ACCOUNT_NO
@@ -1128,6 +1321,27 @@ def create_order(payload: OrderCreateRequest):
 
     if amount <= 0:
         qr_url = ""
+        # Giữ chỗ voucher nguyên tử ngay khi đơn 0đ sắp kích hoạt tức thì
+        voucher_already_claimed = False
+        if applied_voucher:
+            cursor.execute(
+                """
+                UPDATE vouchers
+                SET used_count = COALESCE(used_count, 0) + 1
+                WHERE UPPER(code) = UPPER(?)
+                  AND is_active = TRUE
+                  AND (COALESCE(max_uses, 0) <= 0 OR COALESCE(used_count, 0) < max_uses)
+                """,
+                (applied_voucher,),
+            )
+            if (cursor.rowcount or 0) != 1:
+                conn.rollback()
+                conn.close()
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Mã giảm giá đã hết lượt sử dụng.",
+                )
+            voucher_already_claimed = True
         cursor.execute("""
         INSERT INTO orders (
             id, order_code, user_id, user_email, user_name, plan_id, plan_code, plan_name,
@@ -1144,7 +1358,11 @@ def create_order(payload: OrderCreateRequest):
         cursor.execute("SELECT * FROM orders WHERE id = ?", (order_id,))
         saved_order = dict(cursor.fetchone())
         conn.close()
-        _activate_subscription(saved_order, bank_ref=f"VOUCHER_{applied_voucher}_100PCT")
+        _activate_subscription(
+            saved_order,
+            bank_ref=f"VOUCHER_{applied_voucher}_100PCT",
+            voucher_claimed=voucher_already_claimed,
+        )
         return {
             "order_id": order_id,
             "order_code": order_code,
@@ -1170,9 +1388,10 @@ def create_order(payload: OrderCreateRequest):
 
     qr_url = f"https://img.vietqr.io/image/{BANK_ID}-{BANK_ACCOUNT_NO}-compact2.png?amount={amount}&addInfo=QUIZGEN%20{order_code}&accountName={BANK_ACCOUNT_NAME.replace(' ', '%20')}"
 
-    # Tích hợp PayOS VietQR PRO
+    # Tích hợp PayOS VietQR PRO (kèm timeout bảo vệ chống treo kết nối)
     if payos_client:
         try:
+            from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
             from payos.types import CreatePaymentLinkRequest
             payos_req = CreatePaymentLinkRequest(
                 order_code=payos_order_code,
@@ -1181,7 +1400,14 @@ def create_order(payload: OrderCreateRequest):
                 cancel_url=FRONTEND_URL,
                 return_url=FRONTEND_URL
             )
-            payos_res = payos_client.payment_requests.create(payos_req)
+            payos_timeout = float(os.getenv("PAYOS_TIMEOUT_SEC", "10.0") or 10.0)
+            with ThreadPoolExecutor(max_workers=1) as _pool:
+                fut = _pool.submit(payos_client.payment_requests.create, payos_req)
+                try:
+                    payos_res = fut.result(timeout=payos_timeout)
+                except FuturesTimeoutError:
+                    print(f"[PAYOS WARNING] Quá thời gian chờ PayOS ({payos_timeout}s) cho #{payos_order_code}. Chuyển sang VietQR chuẩn.")
+                    payos_res = None
             if payos_res:
                 bank_name = "MB Bank (Ngân hàng Quân Đội)"
                 bank_account = payos_res.account_number or BANK_ACCOUNT_NO
@@ -1278,8 +1504,12 @@ def check_auto_detect_bank_transfer(order: dict) -> bool:
             print(f"[AUTO-DETECT WARNING] Lỗi SePay API: {e}")
     return False
 
-@app.get("/orders/{order_id}/status")
-def get_order_status(order_id: str):
+@app.get(
+    "/orders/{order_id}/status",
+    tags=["quanta_tool"],
+    description="Kiểm tra trạng thái thanh toán của đơn hàng nâng cấp gói cước.",
+)
+def get_order_status(order_id: str, actor: Dict[str, str] = Depends(require_actor)):
     """Polling trạng thái đơn hàng (PENDING, COMPLETED, EXPIRED) kèm tự động nhận diện tiền về."""
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -1291,15 +1521,17 @@ def get_order_status(order_id: str):
         raise HTTPException(status_code=404, detail="Không tìm thấy đơn hàng.")
     
     o = dict(order)
+    assert_owner_or_admin(actor, owner_user_id=o.get("user_id"), owner_email=o.get("user_email"))
+    now_utc = _utc_now_naive()
     
     # Nếu đang PENDING, chạy tự động kiểm tra nhận diện tiền về
     if o["status"] == "PENDING":
         if check_auto_detect_bank_transfer(o):
             o["status"] = "COMPLETED"
-            o["paid_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            o["paid_at"] = now_utc.strftime("%Y-%m-%d %H:%M:%S")
         else:
             exp = _parse_dt_naive(o.get("expires_at"))
-            if exp and datetime.now() > exp:
+            if exp and now_utc > exp:
                 conn = get_db_connection()
                 conn.execute("UPDATE orders SET status = 'EXPIRED' WHERE id = ?", (o["id"],))
                 conn.commit()
@@ -1315,8 +1547,12 @@ def get_order_status(order_id: str):
         "paid_at": o["paid_at"]
     }
 
-@app.post("/orders/{order_id}/auto-detect")
-def trigger_auto_detect(order_id: str):
+@app.post(
+    "/orders/{order_id}/auto-detect",
+    tags=["quanta_tool"],
+    description="Kích hoạt quét đối soát biến động số dư ngân hàng cho đơn hàng nâng cấp gói cước.",
+)
+def trigger_auto_detect(order_id: str, actor: Dict[str, str] = Depends(require_actor)):
     """Kích hoạt quét đối soát tức thì từ app ngân hàng."""
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -1328,12 +1564,13 @@ def trigger_auto_detect(order_id: str):
         raise HTTPException(status_code=404, detail="Không tìm thấy đơn hàng.")
     
     o = dict(order)
+    assert_owner_or_admin(actor, owner_user_id=o.get("user_id"), owner_email=o.get("user_email"))
     if o["status"] == "COMPLETED":
         return {"status": "COMPLETED", "message": "Đơn hàng đã hoàn tất trước đó."}
         
     detected = check_auto_detect_bank_transfer(o)
     if detected:
-        return {"status": "COMPLETED", "message": "Đã phát hiện biến động số dư TPBank và kích hoạt gói thành công!"}
+        return {"status": "COMPLETED", "message": f"Đã phát hiện biến động số dư {BANK_NAME} và kích hoạt gói thành công!"}
     
     # Tuyệt đối không kích hoạt nếu tài khoản chưa nhận được tiền thật
     raise HTTPException(
@@ -1341,31 +1578,38 @@ def trigger_auto_detect(order_id: str):
         detail=f"Hệ thống chưa ghi nhận biến động số dư cho mã #{o['order_code']} ({o['amount_vnd']:,}đ). Vui lòng chuyển khoản đúng nội dung '{o['transfer_content']}' và đợi 10-30 giây để ngân hàng ghi nhận."
     )
 
-def _activate_subscription(order: dict, bank_ref: str = "QR_AUTO_PAY"):
-    """Hàm nội bộ kích hoạt gói cước và gửi email hóa đơn."""
+def _activate_subscription(order: dict, bank_ref: str = "QR_AUTO_PAY", voucher_claimed: bool = False):
+    """Hàm nội bộ kích hoạt gói cước idempotent (UTC chuẩn, cộng dồn ngày còn lại) và gửi email hóa đơn."""
     conn = get_db_connection()
     cursor = conn.cursor()
     
-    now_str = datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
+    now_utc = _utc_now_naive()
+    now_str = now_utc.strftime("%Y-%m-%d %H:%M:%S")
     cursor.execute("""
     UPDATE orders 
     SET status = 'COMPLETED', paid_at = ?, bank_reference = ?
     WHERE id = ? AND status != 'COMPLETED'
     """, (now_str, bank_ref, order["id"]))
     was_newly_completed = (cursor.rowcount or 0) > 0
+    if not was_newly_completed:
+        conn.commit()
+        conn.close()
+        return
+
     v_code = str(order.get("voucher_code") or "").strip().upper()
-    if was_newly_completed and v_code:
+    if v_code and not voucher_claimed:
         cursor.execute("""
         UPDATE vouchers
         SET used_count = COALESCE(used_count, 0) + 1
         WHERE UPPER(code) = ?
+          AND is_active = TRUE
+          AND (COALESCE(max_uses, 0) <= 0 OR COALESCE(used_count, 0) < max_uses)
         """, (v_code,))
     
-    # Lấy thông tin plan để tính ngày hết hạn
+    # Lấy thông tin plan để tính ngày hết hạn (UTC + cộng dồn nếu gói cũ còn hạn)
     cursor.execute("SELECT * FROM plans WHERE id = ?", (order["plan_id"],))
     plan = cursor.fetchone()
-    duration = plan["duration_days"] if plan else 30
-    expires_at = (datetime.now() + timedelta(days=duration)).strftime("%Y-%m-%d %H:%M:%S")
+    duration = int(plan["duration_days"]) if plan else 30
     
     canonical_order_uid, order_uids, _ = resolve_canonical_account_ids(
         order["user_id"],
@@ -1376,6 +1620,18 @@ def _activate_subscription(order: dict, bank_ref: str = "QR_AUTO_PAY"):
     target_order_uid = canonical_order_uid or order["user_id"]
     all_order_uids = [u for u in order_uids if u] or [target_order_uid]
     ph_uids = ",".join("?" for _ in all_order_uids)
+
+    cursor.execute(
+        f"SELECT expires_at FROM subscriptions WHERE user_id IN ({ph_uids}) AND status = 'active' AND UPPER(plan_code) != 'FREE'",
+        tuple(all_order_uids),
+    )
+    base_time = now_utc
+    for exp_row in cursor.fetchall():
+        exp_val = _parse_dt_naive(exp_row[0] if isinstance(exp_row, (tuple, list)) else exp_row["expires_at"])
+        if exp_val and exp_val > base_time:
+            base_time = exp_val
+    new_expires_dt = base_time + timedelta(days=duration)
+    expires_at = new_expires_dt.strftime("%Y-%m-%d %H:%M:%S")
 
     # Vô hiệu hóa gói cũ trên toàn bộ ID liên kết nếu có
     cursor.execute(
@@ -1397,7 +1653,7 @@ def _activate_subscription(order: dict, bank_ref: str = "QR_AUTO_PAY"):
     ON CONFLICT(user_id) DO UPDATE SET 
         plan_code = excluded.plan_code,
         updated_at = CURRENT_TIMESTAMP
-    """, (target_order_uid, order["plan_code"], (datetime.now() + timedelta(days=30)).strftime("%Y-%m-%d")))
+    """, (target_order_uid, order["plan_code"], (now_utc + timedelta(days=30)).strftime("%Y-%m-%d")))
 
     conn.commit()
     conn.close()
@@ -1434,13 +1690,13 @@ def _activate_subscription(order: dict, bank_ref: str = "QR_AUTO_PAY"):
         order_code=order["order_code"],
         plan_name=order["plan_name"],
         amount_vnd=order["amount_vnd"],
-        expires_at_str=datetime.now().strftime("%d/%m/%Y") + " đến " + (datetime.now() + timedelta(days=duration)).strftime("%d/%m/%Y"),
+        expires_at_str=now_utc.strftime("%d/%m/%Y") + " đến " + new_expires_dt.strftime("%d/%m/%Y"),
         payment_method="VietQR (Chuyển khoản 24/7)"
     )
     print(f"[PAYMENT-SERVICE] Kích hoạt thành công đơn hàng #{order['order_code']} cho {order['user_email']}.")
 
 @app.post("/orders/{order_id}/confirm")
-def confirm_order(order_id: str, background_tasks: BackgroundTasks):
+def confirm_order(order_id: str, background_tasks: BackgroundTasks, actor: Dict[str, str] = Depends(require_actor)):
     """Xác nhận đơn hàng thanh toán thành công (phục vụ đối soát hoặc nút xác nhận kiểm thử)."""
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -1452,6 +1708,7 @@ def confirm_order(order_id: str, background_tasks: BackgroundTasks):
         raise HTTPException(status_code=404, detail="Không tìm thấy đơn hàng.")
     
     o = dict(order)
+    assert_owner_or_admin(actor, owner_user_id=o.get("user_id"), owner_email=o.get("user_email"))
     if o["status"] == "COMPLETED":
         return {"message": "Đơn hàng đã được kích hoạt trước đó.", "status": "COMPLETED"}
         
@@ -1493,15 +1750,35 @@ def _process_payment_webhook_sync(data: Dict[str, Any], headers_lower: Dict[str,
                     "message": "Giao dịch webhook đã được xử lý an toàn trước đó (Idempotency Protected)."
                 }
 
-        # A. Xử lý webhook PayOS
+        # A. Xử lý webhook PayOS (SDK v2 `webhooks.verify` kèm fallback v1 `verifyPaymentWebhookData`)
         if payos_client and "data" in data and isinstance(data["data"], dict) and "orderCode" in data["data"]:
             try:
-                verified_data = payos_client.verifyPaymentWebhookData(data)
-                order_code_num = verified_data.orderCode
+                if hasattr(payos_client, "webhooks") and hasattr(payos_client.webhooks, "verify"):
+                    verified_data = payos_client.webhooks.verify(data)
+                else:
+                    verified_data = payos_client.verifyPaymentWebhookData(data)
+                order_code_num = getattr(verified_data, "order_code", None)
+                if order_code_num is None:
+                    order_code_num = getattr(verified_data, "orderCode", None)
+                if order_code_num is None and isinstance(verified_data, dict):
+                    order_code_num = verified_data.get("order_code") or verified_data.get("orderCode")
+                wh_amount = getattr(verified_data, "amount", None)
+                if wh_amount is None and isinstance(verified_data, dict):
+                    wh_amount = verified_data.get("amount")
+                wh_code = str(
+                    getattr(verified_data, "code", None)
+                    or (verified_data.get("code") if isinstance(verified_data, dict) else "00")
+                    or "00"
+                )
+                if wh_code != "00":
+                    return {"status": "ignored", "message": f"Webhook PayOS mã {wh_code} không phải giao dịch thành công."}
                 cursor.execute("SELECT * FROM orders WHERE payos_order_code = ?", (order_code_num,))
                 order = cursor.fetchone()
                 if order:
                     o = dict(order)
+                    expected_amount = int(o.get("amount_vnd") or 0)
+                    if wh_amount is not None and int(wh_amount) < expected_amount:
+                        raise HTTPException(status_code=400, detail="Số tiền PayOS webhook không khớp đơn hàng.")
                     if o["status"] != "COMPLETED":
                         _activate_subscription(o, bank_ref=f"PAYOS_WEBHOOK_{order_code_num}")
                         print(f"[PAYOS WEBHOOK] Kích hoạt thành công đơn hàng #{o['order_code']}!")
@@ -1509,11 +1786,14 @@ def _process_payment_webhook_sync(data: Dict[str, Any], headers_lower: Dict[str,
                     resp = {"status": "success", "message": f"Duyệt thành công PayOS đơn #{order_code_num}"}
                     if idem_key:
                         cursor.execute("""
-                            INSERT OR REPLACE INTO webhook_idempotency_logs (idempotency_key, order_code, source, status, response_payload)
+                            INSERT INTO webhook_idempotency_logs (idempotency_key, order_code, source, status, response_payload)
                             VALUES (?, ?, ?, ?, ?)
+                            ON CONFLICT(idempotency_key) DO NOTHING
                         """, (idem_key, o["order_code"], "payos", "COMPLETED", json.dumps(resp)))
                         conn.commit()
                     return resp
+            except HTTPException:
+                raise
             except Exception as err:
                 print(f"[PAYOS WEBHOOK WARNING] Xác thực webhook PayOS lỗi: {err}")
                 raise HTTPException(status_code=401, detail="Chữ ký PayOS Webhook không hợp lệ.")
@@ -1566,12 +1846,13 @@ def _process_payment_webhook_sync(data: Dict[str, Any], headers_lower: Dict[str,
         if idem_key:
             try:
                 cursor.execute("""
-                    INSERT OR REPLACE INTO webhook_idempotency_logs (idempotency_key, order_code, source, status, response_payload)
+                    INSERT INTO webhook_idempotency_logs (idempotency_key, order_code, source, status, response_payload)
                     VALUES (?, ?, ?, ?, ?)
+                    ON CONFLICT(idempotency_key) DO NOTHING
                 """, (idem_key, order_code, "sepay_casso", "COMPLETED", json.dumps(resp)))
                 conn.commit()
-            except Exception:
-                pass
+            except Exception as idem_err:
+                print(f"[PAYMENT-WEBHOOK WARNING] Không thể ghi idempotency log: {idem_err}")
         return resp
     finally:
         conn.close()
@@ -1597,11 +1878,11 @@ async def payment_webhook(request: Request):
     return await asyncio.to_thread(_process_payment_webhook_sync, data, headers_lower)
 
 @app.get("/admin/revenue-breakdown")
-def get_revenue_breakdown():
+def get_revenue_breakdown(_admin: Dict[str, str] = Depends(require_admin_actor)):
     """[SCRUM-99] Báo cáo chi tiết cơ cấu doanh thu theo gói cước, chỉ số AOV và xu hướng giao dịch."""
     conn = get_db_connection()
     cursor = conn.cursor()
-    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    now_str = _utc_now_naive().strftime("%Y-%m-%d %H:%M:%S")
     cursor.execute("""
         UPDATE orders 
         SET status = 'EXPIRED' 
@@ -1669,14 +1950,33 @@ def get_revenue_breakdown():
         "dailyTrends": daily_trends
     }
 
-@app.get("/orders/history")
-def get_order_history(user_id: Optional[str] = None, email: Optional[str] = None, status: Optional[str] = None):
+@app.get(
+    "/orders/history",
+    tags=["quanta_tool"],
+    description="Lấy lịch sử đơn hàng và giao dịch thanh toán của người dùng.",
+)
+def get_order_history(
+    user_id: Optional[str] = None,
+    email: Optional[str] = None,
+    status: Optional[str] = None,
+    actor: Dict[str, str] = Depends(require_actor),
+):
     """Lịch sử giao dịch thanh toán kèm tự động quét hết hạn (EXPIRED) và lọc trạng thái."""
+    is_admin = _is_admin_actor(actor)
+    if not is_admin:
+        if user_id or email:
+            assert_owner_or_admin(actor, owner_user_id=user_id, owner_email=email)
+        else:
+            user_id = actor.get("user_id") or None
+            email = actor.get("email") or None
+            if not user_id and not email:
+                raise HTTPException(status_code=403, detail="Không xác định được tài khoản xem lịch sử đơn hàng.")
+
     conn = get_db_connection()
     cursor = conn.cursor()
     
-    # Tự động cập nhật các đơn PENDING đã quá 15 phút sang EXPIRED
-    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    # Tự động cập nhật các đơn PENDING đã quá 15 phút sang EXPIRED (UTC chuẩn)
+    now_str = _utc_now_naive().strftime("%Y-%m-%d %H:%M:%S")
     cursor.execute("""
         UPDATE orders 
         SET status = 'EXPIRED' 

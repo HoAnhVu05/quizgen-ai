@@ -258,7 +258,8 @@ def get_student_social_overview(
         partner_title = (row.target_title if is_req else row.requester_title) or "Sinh viên"
         partner_avatar = (row.target_avatar_url if is_req else row.requester_avatar_url) or ""
 
-        if row.status == "accepted":
+        if row.status in ("accepted", "unfriended"):
+            is_unfriended = row.status == "unfriended"
             last_msg = db.execute(
                 select(StudentDirectMessageDB)
                 .filter_by(pair_key=row.pair_key)
@@ -278,6 +279,7 @@ def get_student_social_overview(
                 "partnerName": partner_name,
                 "partnerTitle": partner_title,
                 "partnerAvatarUrl": partner_avatar,
+                "isUnfriended": is_unfriended,
                 "lastMessage": (last_msg.text if last_msg and last_msg.text else (f"📎 {((_safe_json(last_msg.attachment_json, {}) or {}).get('name') or 'Tệp đính kèm')}" if last_msg and last_msg.attachment_json else "Bắt đầu cuộc trò chuyện")),
                 "lastTimestamp": _to_vn_hhmm(last_msg.created_at) if last_msg else _to_vn_hhmm(row.updated_at),
                 "lastCreatedAt": _to_vn_iso(last_msg.created_at) if last_msg else _to_vn_iso(row.updated_at),
@@ -333,6 +335,20 @@ def send_student_friend_request(
     if existing:
         if existing.status == "accepted":
             return {"status": "already_friends", "contactId": existing.id, "pairKey": pair_key}
+        if existing.status == "unfriended":
+            existing.requester_email = my_email
+            existing.requester_name = (req.sender_name or actor.get("name") or my_email.split("@")[0]).strip()
+            existing.requester_title = (req.sender_title or ("Giảng viên" if (actor.get("role") or "").lower() in ("lecturer", "hod") else "Sinh viên")).strip()
+            existing.requester_avatar_url = (req.sender_avatar_url or "").strip()
+            existing.target_email = target_email
+            existing.target_name = (req.target_name or target_email.split("@")[0]).strip()
+            existing.target_title = (req.target_title or "Sinh viên").strip()
+            existing.target_avatar_url = (req.target_avatar_url or "").strip()
+            existing.status = "pending"
+            existing.updated_at = _utc_now()
+            db.commit()
+            _emit_dm_realtime([my_email, target_email], actor_email=my_email)
+            return {"status": "success", "contactId": existing.id, "pairKey": pair_key}
         if existing.requester_email.lower() == target_email:
             # Người kia đã gửi lời mời trước -> tự động chấp nhận luôn
             existing.status = "accepted"
@@ -418,10 +434,12 @@ def remove_student_friend(
     pair_key = _make_pair_key(my_email, clean_partner)
     row = db.execute(select(StudentContactDB).filter_by(pair_key=pair_key)).scalar_one_or_none()
     if row:
-        db.delete(row)
+        # Soft-unfriend: giữ lại lịch sử tin nhắn DM và gắn cờ unfriended
+        row.status = "unfriended"
+        row.updated_at = _utc_now()
         db.commit()
         _emit_dm_realtime([my_email, clean_partner], actor_email=my_email)
-    return {"status": "removed"}
+    return {"status": "removed", "isUnfriended": True}
 
 
 @router.get("/dm/{partner_email}/messages")
@@ -439,7 +457,7 @@ def list_student_dm_messages(
     pair_key = _make_pair_key(my_email, clean_partner)
     contact = db.execute(select(StudentContactDB).filter_by(pair_key=pair_key)).scalar_one_or_none()
     shared_group = _share_approved_study_group(my_email, clean_partner, db)
-    if (not contact or contact.status != "accepted") and not shared_group:
+    if (not contact or contact.status not in ("accepted", "unfriended")) and not shared_group:
         raise HTTPException(status_code=403, detail="Hai bạn chưa kết nối hoặc không cùng lớp học tập.")
 
     rows = db.execute(
@@ -498,7 +516,7 @@ def send_student_dm_message(
             status="accepted",
         )
         db.add(contact)
-    elif contact.status != "accepted":
+    elif contact.status not in ("accepted", "unfriended"):
         if shared_group:
             contact.status = "accepted"
         else:

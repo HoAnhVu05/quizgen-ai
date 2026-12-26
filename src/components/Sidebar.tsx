@@ -216,8 +216,26 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   useEffect(() => {
     const handleCloseModals = () => setShowProfileModal(false);
+    const handleOpenBilling = (e: Event) => {
+      const detail = (e as CustomEvent<{ tab?: string; orderFilterTab?: string; subscription?: any; orders?: any[] }>)?.detail;
+      const rawFilter = String(detail?.orderFilterTab || detail?.tab || '').trim().toLowerCase();
+      if (rawFilter === 'completed' || rawFilter === 'expired' || rawFilter === 'all') {
+        setOrderFilterTab(rawFilter);
+      }
+      if (detail?.subscription) {
+        setUserSub(detail.subscription);
+      }
+      if (Array.isArray(detail?.orders)) {
+        setUserOrders(detail.orders);
+      }
+      setShowProfileModal(true);
+    };
     window.addEventListener('quanta:close-global-modals', handleCloseModals);
-    return () => window.removeEventListener('quanta:close-global-modals', handleCloseModals);
+    window.addEventListener('quanta:open-billing', handleOpenBilling);
+    return () => {
+      window.removeEventListener('quanta:close-global-modals', handleCloseModals);
+      window.removeEventListener('quanta:open-billing', handleOpenBilling);
+    };
   }, []);
 
   const isWorkflowActive = ['upload', 'generate', 'review', 'bank'].includes(currentScreen);

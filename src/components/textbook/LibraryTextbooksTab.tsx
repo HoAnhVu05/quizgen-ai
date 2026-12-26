@@ -198,10 +198,12 @@ export const LibraryTextbooksTab: React.FC<LibraryTextbooksTabProps> = ({
                     <BookOpen className="w-5 h-5" />
                   </div>
                   <div className="flex flex-wrap items-center justify-end gap-1">
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                      Sẵn sàng sinh đề
-                    </span>
+                    {book.status === 'ready' && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                        Sẵn sàng sinh đề
+                      </span>
+                    )}
                     <WorkerStatusBadge
                       workerStatus={book.workerStatus}
                       workerProgress={book.workerProgress}
@@ -226,7 +228,10 @@ export const LibraryTextbooksTab: React.FC<LibraryTextbooksTabProps> = ({
                         title="Xem các phiên bản Đời sách"
                       >
                         <GitBranch className="w-2.5 h-2.5" />
-                        <span>v{book.versionNumber || 1}</span>
+                        <span>
+                          v{book.versionNumber || 1}
+                          {(book.versionCount || 1) > 1 ? ` · ${book.versionCount} phiên bản` : ''}
+                        </span>
                       </button>
                     )}
                   </div>

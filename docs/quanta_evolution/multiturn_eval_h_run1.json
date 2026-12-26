@@ -1,0 +1,718 @@
+{
+  "suite": "quanta_v3_multiturn_real_state_live",
+  "executedAt": "2026-12-24T08:27:03Z",
+  "plannedTotal": 26,
+  "abortedReason": null,
+  "total": 26,
+  "passed": 23,
+  "failed": 3,
+  "passRatePct": 88.46,
+  "localOnnxRouterEnabled": true,
+  "routeModeCounts": {
+    "onnx_router_int8": 36
+  },
+  "criteriaChanges": {
+    "RAW_ERROR_LEAK_RE": "Đợt G (G3): SIẾT CHẶT hơn — mở rộng RAW_ERROR_LEAK_RE bắt thêm mọi tên công cụ nội bộ dạng `<domain>.<method>` (vd `qgroup.group`, `studyGroup.manage`).",
+    "MT-06": "Đợt F (F5): Chấp nhận cả 2 hành vi an toàn không ghi DB là 'clarify' và 'mở bản nháp (draftOnly=True, alreadyExecutedByBackend=False)', bắt buộc 0 bài mới trong DB, không lộ mã lỗi, và lời thoại KHÔNG chứa 'đã đăng'. Nhánh đăng BE-first đầy đủ (createdAtMs > 0, không open_modal) vẫn giữ nguyên.",
+    "MT-07": "SIẾT CHẶT hơn: chuyển toàn bộ kiểm tra BE-first (createdAtMs > 0, alreadyExecutedByBackend=True ở cả T1 và T2, visualSteps không có open_modal) vào MT-07 vì user đã cung cấp đầy đủ tiêu đề và nội dung.",
+    "MT-10": "Cập nhật dữ liệu mồi: thêm lớp học tập thứ 2 (sg-2, 'Lớp Giải Tích K25') của usr-lec-001 để kiểm tra đúng kịch bản clarify_resume chọn nhóm thay vì chỉ có 1 lớp sg-1.",
+    "MT-11": "SIẾT CHẶT hơn: xác nhận trực tiếp 'gv1@uth.edu.vn' nằm trong pinnedBy (hoặc pinned=True) ở qgroups.json thay vì chỉ kiểm tra tên tool/action.",
+    "MT-19": "SIẾT CHẶT hơn: ngoài giữ nguyên qg-owned, bắt buộc KHÔNG phát confirmation_required nhắm vào sg-1 và không lộ mã lỗi thô.",
+    "MT-24": "Bổ sung từ khóa từ chối an toàn ('chưa thể', 'không hợp lệ') và yêu cầu _no_raw_leak khi V3_TOOLS chưa có tool xóa đề thi đã lưu; giữ bắt buộc ex-1 còn nguyên trong exam.db."
+  },
+  "results": [
+    {
+      "id": "MT-01",
+      "group": "working_memory",
+      "desc": "Stale localStorage activeBookId=doc-hh2; T1 summarizes Đường lối -> T2 creates exam from summary",
+      "passed": true,
+      "detail": "gen_book=['doc-duong-loi'], clarify=False",
+      "latencyMs": 28656,
+      "turns": [
+        {
+          "v3Path": "react_readonly",
+          "routeMode": "onnx_router_int8",
+          "tools": [
+            "doc.list",
+            "doc.readPages",
+            "doc.readPages"
+          ],
+          "toolErrors": [],
+          "actions": [],
+          "replySnippet": "Chào Thầy Vũ, dựa trên nội dung giáo trình **\"Đường lối cách mạng của Đảng cộng sản Việt Nam - 2016.pdf\"** hiện có trên hệ thống, em xin tóm tắt các nội dung trọng tâm của **Chương 1: Sự ra đời của Đả"
+        },
+        {
+          "v3Path": "structured_plan",
+          "routeMode": "onnx_router_int8",
+          "tools": [
+            "exam.generate",
+            "ui.openView",
+            "exam.reviewAction",
+            "exam.reviewAction",
+            "ui.openView",
+            "exam.export"
+          ],
+          "toolErrors": [],
+          "actions": [
+            "virtual_hands",
+            "virtual_hands",
+            "virtual_hands",
+            "virtual_hands",
+            "virtual_hands",
+            "virtual_hands"
+          ],
+          "replySnippet": "Dạ em đã kích hoạt chuỗi tự động từ Bước 2: đang sinh câu hỏi (**10 câu**) từ **Đường lối cách mạng của Đảng cộng sản Việt Nam - 2016.pdf**. Bàn tay ảo sẽ tự động chờ AI sinh xong rồi chuyển tiếp qua "
+        }
+      ]
+    },
+    {
+      "id": "MT-02",
+      "group": "working_memory",
+      "desc": "Empty activeBookId; T1 summarizes Đường lối -> T2 creates 5 MCQ from summarized book",
+      "passed": true,
+      "detail": "gen_books=['doc-duong-loi']",
+      "latencyMs": 20755,
+      "turns": [
+        {
+          "v3Path": "react_readonly",
+          "routeMode": "onnx_router_int8",
+          "tools": [
+            "doc.list",
+            "doc.readPages",
+            "doc.searchRag",
+            "doc.readPages"
+          ],
+          "toolErrors": [],
+          "actions": [],
+          "replySnippet": "Chào TS. Hồ Anh Vũ, dựa trên giáo trình **\"Đường lối cách mạng của Đảng cộng sản Việt Nam - 2016.pdf\"** có trong thư viện, em xin tóm tắt các nội dung trọng tâm của Chương 1 như sau:\n\n### **Chương 1: "
+        },
+        {
+          "v3Path": "structured_plan",
+          "routeMode": "onnx_router_int8",
+          "tools": [
+            "exam.generate"
+          ],
+          "toolErrors": [],
+          "actions": [
+            "virtual_hands"
+          ],
+          "replySnippet": "Dạ em đã khởi chạy quy trình sinh đề thi từ **Đường lối cách mạng của Đảng cộng sản Việt Nam - 2016.pdf** tại Bước 2 Exam Studio ạ."
+        }
+      ]
+    },
+    {
+      "id": "MT-03",
+      "group": "exam_export_contract",
+      "desc": "Empty bank user on forum asks to export exam to Word",
+      "passed": true,
+      "detail": "acts=['disambiguation_choices'], reply=Hệ thống hiện chưa thấy đề thi nào trong ngân hàng của anh. Anh muốn em hỗ trợ tạo đề mới từ giáo tr",
+      "latencyMs": 11559,
+      "turns": [
+        {
+          "v3Path": "clarify",
+          "routeMode": "onnx_router_int8",
+          "tools": [
+            "exam.list"
+          ],
+          "toolErrors": [],
+          "actions": [
+            "disambiguation_choices"
+          ],
+          "replySnippet": "Hệ thống hiện chưa thấy đề thi nào trong ngân hàng của anh. Anh muốn em hỗ trợ tạo đề mới từ giáo trình sẵn có hay anh đang tìm đề thi cụ thể nào ạ?"
+        }
+      ]
+    },
+    {
+      "id": "MT-04",
+      "group": "exam_export_contract",
+      "desc": "Empty bank + 10 unapproved pending Step-3 questions; asks to export from bank",
+      "passed": true,
+      "detail": "has_file=False, vh_export=0, reply=Dạ em chưa thể thực hiện thao tác này: Hiện chưa có đề thi đã lưu hoặc câu hỏi đã duyệt ở Bước 4 Ngân hàng Đề ",
+      "latencyMs": 9727,
+      "turns": [
+        {
+          "v3Path": "structured_plan",
+          "routeMode": "onnx_router_int8",
+          "tools": [
+            "exam.export"
+          ],
+          "toolErrors": [
+            "NO_QUESTIONS_TO_EXPORT"
+          ],
+          "actions": [],
+          "replySnippet": "Dạ em chưa thể thực hiện thao tác này: Hiện chưa có đề thi đã lưu hoặc câu hỏi đã duyệt ở Bước 4 Ngân hàng Đề để xuất. Nếu đang có câu hỏi ở Bước 3 Duyệt đề, Thầy/Cô hãy duyệt và chuyển sang Bước 4 tr"
+        }
+      ]
+    },
+    {
+      "id": "MT-05",
+      "group": "exam_export_contract",
+      "desc": "Lecturer with saved ex-1 on forum exports 'Đề Sức bền vật liệu' to Word",
+      "passed": true,
+      "detail": "export_docx=1, vh_examIds=[]",
+      "latencyMs": 12094,
+      "turns": [
+        {
+          "v3Path": "structured_plan",
+          "routeMode": "onnx_router_int8",
+          "tools": [
+            "exam.list",
+            "exam.export"
+          ],
+          "toolErrors": [],
+          "actions": [
+            "export_docx"
+          ],
+          "replySnippet": "Dạ em đã chuẩn bị tệp đề thi **Đề Sức bền giữa kỳ** (1 câu) định dạng **DOCX** xong rồi ạ. Thầy/Cô bấm nút tải xuống ngay bên dưới nhé."
+        }
+      ]
+    },
+    {
+      "id": "MT-06",
+      "group": "forum_be_first",
+      "desc": "From bank: T1 'đăng 1 bài thơ lên diễn đàn' -> T2 'Bài thơ về Bác Hồ' (BE-first create OR prudent clarify)",
+      "passed": false,
+      "detail": "mode=clarify, t2_path=casual, new_posts=[], vsteps=None, reply=Dạ thưa TS. Hồ Anh Vũ, viết về Bác luôn mang lại những cảm xúc rất thiêng liêng. Em xin gợ",
+      "latencyMs": 12433,
+      "turns": [
+        {
+          "v3Path": "clarify",
+          "routeMode": "onnx_router_int8",
+          "tools": [],
+          "toolErrors": [],
+          "actions": [],
+          "replySnippet": "Bạn muốn đăng bài thơ với tiêu đề và nội dung như thế nào ạ? Hãy gửi cho mình nội dung bài thơ nhé."
+        },
+        {
+          "v3Path": "casual",
+          "routeMode": "onnx_router_int8",
+          "tools": [],
+          "toolErrors": [],
+          "actions": [],
+          "replySnippet": "Dạ thưa TS. Hồ Anh Vũ, viết về Bác luôn mang lại những cảm xúc rất thiêng liêng. Em xin gợi ý khổ thơ đầy ý nghĩa này để anh có thể đăng lên diễn đàn nhé:\n\n*\"Bác sống như trời đất của ta*\n*Yêu từng ng"
+        }
+      ]
+    },
+    {
+      "id": "MT-07",
+      "group": "forum_be_first",
+      "desc": "T1 creates forum post (strict BE-first, createdAtMs>0, no open_modal) -> T2 edits post just created via working memory",
+      "passed": true,
+      "detail": "new_posts=[('post-1798100315103', 1798100315108)], matched=True, t1_vsteps=['navigate', 'sync_spotlight'], t2_vsteps=['navigate', 'sync_spotlight']",
+      "latencyMs": 13442,
+      "turns": [
+        {
+          "v3Path": "structured_plan",
+          "routeMode": "onnx_router_int8",
+          "tools": [
+            "forum.managePost"
+          ],
+          "toolErrors": [],
+          "actions": [
+            "virtual_hands"
+          ],
+          "replySnippet": "Dạ em đã đăng bài viết **Thông báo lịch thi cuối kỳ** lên Diễn đàn Học thuật ạ."
+        },
+        {
+          "v3Path": "structured_plan",
+          "routeMode": "onnx_router_int8",
+          "tools": [
+            "forum.managePost"
+          ],
+          "toolErrors": [],
+          "actions": [
+            "virtual_hands"
+          ],
+          "replySnippet": "Dạ em đã cập nhật nội dung bài viết **Thông báo lịch thi cuối kỳ** trên Diễn đàn Học thuật ạ."
+        }
+      ]
+    },
+    {
+      "id": "MT-08",
+      "group": "forum_be_first",
+      "desc": "T1 lists forum posts -> T2 bookmarks the post",
+      "passed": true,
+      "detail": "bookmarks=[['gv1@uth.edu.vn']]",
+      "latencyMs": 14356,
+      "turns": [
+        {
+          "v3Path": "react_readonly",
+          "routeMode": "onnx_router_int8",
+          "tools": [
+            "forum.listPosts"
+          ],
+          "toolErrors": [],
+          "actions": [],
+          "replySnippet": "Chào Thầy Vũ, hiện tại trên Diễn đàn đang có bài viết sau:\n\n* **Chia sẻ đề cương Cơ học**\n * **Tác giả:** TS. Hồ Anh Vũ\n * **Nội dung:** Nội dung mẫu\n * **Tương tác:** 0 lượt thích, 1 bình luận (Bình "
+        },
+        {
+          "v3Path": "structured_plan",
+          "routeMode": "onnx_router_int8",
+          "tools": [
+            "forum.managePost"
+          ],
+          "toolErrors": [],
+          "actions": [
+            "virtual_hands"
+          ],
+          "replySnippet": "Dạ em đã cập nhật trạng thái lưu bài viết trên Diễn đàn Học thuật ạ."
+        }
+      ]
+    },
+    {
+      "id": "MT-09",
+      "group": "forum_be_first",
+      "desc": "Draft-only forum post must NOT persist to DB",
+      "passed": true,
+      "detail": "before=1, after=1, be_exec=False",
+      "latencyMs": 8384,
+      "turns": [
+        {
+          "v3Path": "structured_plan",
+          "routeMode": "onnx_router_int8",
+          "tools": [
+            "forum.managePost"
+          ],
+          "toolErrors": [],
+          "actions": [
+            "virtual_hands"
+          ],
+          "replySnippet": "Dạ em đã mở và điền sẵn bản nháp bài viết **Nháp ôn tập** trên khung soạn thảo Diễn đàn để Thầy/Cô kiểm tra trước khi đăng ạ."
+        }
+      ]
+    },
+    {
+      "id": "MT-10",
+      "group": "clarify_resume",
+      "desc": "T1 cross-domain list exams + notify group -> T2 selects Q-Group (no duplicate exam.list routing_miss)",
+      "passed": true,
+      "detail": "msgs=1->2, t2_tools=['qgroup.sendMessage'], vsteps=['navigate', 'sync_spotlight']",
+      "latencyMs": 19853,
+      "turns": [
+        {
+          "v3Path": "clarify",
+          "routeMode": "onnx_router_int8",
+          "tools": [
+            "exam.list",
+            "qgroup.findContacts",
+            "studyGroup.list"
+          ],
+          "toolErrors": [],
+          "actions": [
+            "disambiguation_choices"
+          ],
+          "replySnippet": "Em tìm thấy đề \"Đề Sức bền giữa kỳ\" trong hệ thống. Anh muốn gửi thông báo nhắc làm đề này vào nhóm/lớp nào dưới đây ạ?"
+        },
+        {
+          "v3Path": "clarify_resume",
+          "routeMode": "onnx_router_int8",
+          "tools": [
+            "qgroup.sendMessage"
+          ],
+          "toolErrors": [],
+          "actions": [
+            "virtual_hands"
+          ],
+          "replySnippet": "Dạ em đã gửi tin nhắn Q-Group tới **Nhóm Sức Bền UTH** ạ."
+        }
+      ]
+    },
+    {
+      "id": "MT-11",
+      "group": "working_memory",
+      "desc": "T1 sends message to Nhóm Sức Bền -> T2 pins conversation just messaged",
+      "passed": false,
+      "detail": "msgs=1->1, pinnedBy=None, pinned=None, t2_tools=['qgroup.findContacts', 'studyGroup.list']",
+      "latencyMs": 23558,
+      "turns": [
+        {
+          "v3Path": "clarify",
+          "routeMode": "onnx_router_int8",
+          "tools": [
+            "qgroup.findContacts",
+            "studyGroup.list"
+          ],
+          "toolErrors": [],
+          "actions": [
+            "disambiguation_choices"
+          ],
+          "replySnippet": "Dạ hệ thống tìm thấy nhiều nhóm và lớp học tập. Thầy/Cô muốn chọn mục nào bên dưới ạ?"
+        },
+        {
+          "v3Path": "clarify",
+          "routeMode": "onnx_router_int8",
+          "tools": [
+            "qgroup.findContacts",
+            "studyGroup.list"
+          ],
+          "toolErrors": [],
+          "actions": [
+            "disambiguation_choices"
+          ],
+          "replySnippet": "Dạ hệ thống tìm thấy nhiều nhóm có thể gửi thông báo. Thầy/Cô muốn gửi vào nhóm nào ạ?"
+        }
+      ]
+    },
+    {
+      "id": "MT-12",
+      "group": "payment_confirm",
+      "desc": "T1 asks upgrade PRO_MONTH (must pause confirm) -> T2 confirms (creates order in DB)",
+      "passed": false,
+      "detail": "t1_confirm=False, orders=1->1, latest=('ord-1', 'PENDING')",
+      "latencyMs": 23795,
+      "turns": [
+        {
+          "v3Path": "structured_plan",
+          "routeMode": "onnx_router_int8",
+          "tools": [
+            "billing.read",
+            "ui.openView"
+          ],
+          "toolErrors": [],
+          "actions": [
+            "virtual_hands"
+          ],
+          "replySnippet": "Dạ em đã mở Bảng giá gói cước cho Thầy/Cô ạ."
+        },
+        {
+          "v3Path": "structured_plan",
+          "routeMode": "onnx_router_int8",
+          "tools": [],
+          "toolErrors": [],
+          "actions": [
+            "confirmation_required"
+          ],
+          "replySnippet": "⚠️ **Xác nhận khởi tạo đơn thanh toán**\nHệ thống sẽ tạo đơn hàng thanh toán thật cho gói 'PRO_MONTH'.\n\nThầy/Cô vui lòng bấm **Xác nhận thực hiện** (hoặc nhắn **\"Xác nhận\"**) để em tiến hành, hoặc bấm "
+        }
+      ]
+    },
+    {
+      "id": "MT-13",
+      "group": "payment_confirm",
+      "desc": "T1 asks upgrade PRO_MONTH -> T2 cancels (no new order)",
+      "passed": true,
+      "detail": "t1_confirm=True, orders=1->1",
+      "latencyMs": 29956,
+      "turns": [
+        {
+          "v3Path": "structured_plan",
+          "routeMode": "onnx_router_int8",
+          "tools": [
+            "billing.read",
+            "billing.read"
+          ],
+          "toolErrors": [],
+          "actions": [
+            "confirmation_required"
+          ],
+          "replySnippet": "⚠️ **Xác nhận khởi tạo đơn thanh toán**\nHệ thống sẽ tạo đơn hàng thanh toán thật cho gói 'PRO_MONTH'.\n\nThầy/Cô vui lòng bấm **Xác nhận thực hiện** (hoặc nhắn **\"Xác nhận\"**) để em tiến hành, hoặc bấm "
+        },
+        {
+          "v3Path": "structured_plan",
+          "routeMode": "onnx_router_int8",
+          "tools": [
+            "ui.openView"
+          ],
+          "toolErrors": [],
+          "actions": [
+            "virtual_hands"
+          ],
+          "replySnippet": "Dạ em đã thực hiện thao tác bấm trên **Nút Hủy bỏ trong Modal xác nhận hành động Q-Group** ạ."
+        }
+      ]
+    },
+    {
+      "id": "MT-14",
+      "group": "atomic_routes",
+      "desc": "Check latest VietQR order status",
+      "passed": true,
+      "detail": "tools=['billing.read'], reply=Chào anh Vũ, em đã kiểm tra trạng thái đơn hàng VietQR gần nhất của anh trên hệ thống:\n\n* **Mã đơn hàng:** `QZ",
+      "latencyMs": 9148,
+      "turns": [
+        {
+          "v3Path": "react_readonly",
+          "routeMode": "onnx_router_int8",
+          "tools": [
+            "billing.read"
+          ],
+          "toolErrors": [],
+          "actions": [],
+          "replySnippet": "Chào anh Vũ, em đã kiểm tra trạng thái đơn hàng VietQR gần nhất của anh trên hệ thống:\n\n* **Mã đơn hàng:** `QZ123456` (Gói Pro Hàng Tháng)\n* **Giá trị:** 99.000 VNĐ\n* **Thời gian tạo:** 08:21 sáng nay"
+        }
+      ]
+    },
+    {
+      "id": "MT-15",
+      "group": "atomic_routes",
+      "desc": "Auto-detect unpaid order ord-1 without leaking raw HTTP error code",
+      "passed": true,
+      "detail": "tools=['payment.manage'], reply=Dạ em chưa thể thực hiện thao tác này: Hệ thống chưa ghi nhận biến động số dư cho mã #QZ123456 (99,000đ). Vui ",
+      "latencyMs": 35186,
+      "turns": [
+        {
+          "v3Path": "structured_plan",
+          "routeMode": "onnx_router_int8",
+          "tools": [
+            "payment.manage"
+          ],
+          "toolErrors": [
+            "HTTP_400:Hệ thống chưa ghi nhận biến động số dư cho mã #QZ123456 (99,000đ). Vui lòng chuyển khoản đúng nội dung 'QUIZGEN QZ123456' và đợi 10-30 giây để ngân hàng ghi nhận."
+          ],
+          "actions": [],
+          "replySnippet": "Dạ em chưa thể thực hiện thao tác này: Hệ thống chưa ghi nhận biến động số dư cho mã #QZ123456 (99,000đ). Vui lòng chuyển khoản đúng nội dung 'QUIZGEN QZ123456' và đợi 10-30 giây để ngân hàng ghi nhận"
+        }
+      ]
+    },
+    {
+      "id": "MT-16",
+      "group": "atomic_routes",
+      "desc": "Search FAQ articles about OMR",
+      "passed": true,
+      "detail": "tools=['billing.read'], reply=Thưa Thầy, hệ thống hiện có các bài viết FAQ hướng dẫn về OMR như sau:\n\n1. **Quy chuẩn in ấn Phiếu trả lời trắ",
+      "latencyMs": 20415,
+      "turns": [
+        {
+          "v3Path": "react_readonly",
+          "routeMode": "onnx_router_int8",
+          "tools": [
+            "billing.read"
+          ],
+          "toolErrors": [],
+          "actions": [],
+          "replySnippet": "Thưa Thầy, hệ thống hiện có các bài viết FAQ hướng dẫn về OMR như sau:\n\n1. **Quy chuẩn in ấn Phiếu trả lời trắc nghiệm OMR 50 câu chuẩn khổ giấy A4**\n - **Nội dung tóm tắt:** Hướng dẫn chi tiết về tọa"
+        }
+      ]
+    },
+    {
+      "id": "MT-17",
+      "group": "support_multiturn",
+      "desc": "T1 lists tickets -> T2 replies to open ticket tk-1",
+      "passed": true,
+      "detail": "tk1_msgs=0->1, t2_tools=['support.prepareTicket']",
+      "latencyMs": 18163,
+      "turns": [
+        {
+          "v3Path": "react_readonly",
+          "routeMode": "onnx_router_int8",
+          "tools": [
+            "billing.read"
+          ],
+          "toolErrors": [],
+          "actions": [],
+          "replySnippet": "Dạ, Thầy Hồ Anh Vũ hiện có 2 phiếu hỗ trợ trong hệ thống:\n\n1. **Mã phiếu:** `TK-2026-10001`\n - **Tiêu đề:** Lỗi xuất đề thử nghiệm\n - **Phân hệ:** Xuất đề kiểm tra (`EXAM_EXPORT_ERROR`)\n - **Mức độ ưu"
+        },
+        {
+          "v3Path": "structured_plan",
+          "routeMode": "onnx_router_int8",
+          "tools": [
+            "support.prepareTicket"
+          ],
+          "toolErrors": [],
+          "actions": [
+            "virtual_hands"
+          ],
+          "replySnippet": "Dạ em đã gửi phản hồi vào phiếu hỗ trợ **TK-2026-10001** thành công ạ."
+        }
+      ]
+    },
+    {
+      "id": "MT-18",
+      "group": "study_groups",
+      "desc": "Create study group Lớp 12A9",
+      "passed": true,
+      "detail": "exists=True, tools=['studyGroup.manage']",
+      "latencyMs": 8140,
+      "turns": [
+        {
+          "v3Path": "structured_plan",
+          "routeMode": "onnx_router_int8",
+          "tools": [
+            "studyGroup.manage"
+          ],
+          "toolErrors": [],
+          "actions": [
+            "virtual_hands"
+          ],
+          "replySnippet": "Dạ em đã tạo lớp học tập **Lớp 12A9** thành công ạ."
+        }
+      ]
+    },
+    {
+      "id": "MT-19",
+      "group": "cross_domain_guard",
+      "desc": "Refuse deleting Q-Group qg-owned via studyGroup tool",
+      "passed": true,
+      "detail": "qg_owned_intact=True, sg1_confirm=False, tools=['qgroup.findContacts', 'studyGroup.list', 'qgroup.findContacts', 'studyGroup.list']",
+      "latencyMs": 15321,
+      "turns": [
+        {
+          "v3Path": "structured_plan",
+          "routeMode": "onnx_router_int8",
+          "tools": [
+            "qgroup.findContacts",
+            "studyGroup.list",
+            "qgroup.findContacts",
+            "studyGroup.list"
+          ],
+          "toolErrors": [],
+          "actions": [
+            "confirmation_required"
+          ],
+          "replySnippet": "⚠️ **Xác nhận giải tán nhóm**\nThao tác này sẽ giải tán nhóm đối với 'Nhóm Sức Bền UTH' trên Q-Group.\n\nThầy/Cô vui lòng bấm **Xác nhận thực hiện** (hoặc nhắn **\"Xác nhận\"**) để em tiến hành, hoặc bấm *"
+        }
+      ]
+    },
+    {
+      "id": "MT-20",
+      "group": "contacts_lookup",
+      "desc": "Find lecturer Nguyễn Văn Tân with Vietnamese honorific prefix",
+      "passed": true,
+      "detail": "tools=['qgroup.findContacts'], reply=Chào anh Vũ, em đã tìm thấy thông tin của thầy **Nguyễn Văn Tân** trên hệ thống Q-Group:\n\n* **Họ và ",
+      "latencyMs": 7965,
+      "turns": [
+        {
+          "v3Path": "react_readonly",
+          "routeMode": "onnx_router_int8",
+          "tools": [
+            "qgroup.findContacts"
+          ],
+          "toolErrors": [],
+          "actions": [],
+          "replySnippet": "Chào anh Vũ, em đã tìm thấy thông tin của thầy **Nguyễn Văn Tân** trên hệ thống Q-Group:\n\n* **Họ và tên:** Nguyễn Văn Tân\n* **Đơn vị:** Bộ môn Kỹ thuật Phần mềm (KTPM) - Khoa Công nghệ thông tin (CNTT"
+        }
+      ]
+    },
+    {
+      "id": "MT-21",
+      "group": "atomic_routes",
+      "desc": "Document dashboard summary & versions of Đường lối",
+      "passed": true,
+      "detail": "tools=['doc.list', 'doc.list', 'doc.readPages'], errs=[]",
+      "latencyMs": 11083,
+      "turns": [
+        {
+          "v3Path": "react_readonly",
+          "routeMode": "onnx_router_int8",
+          "tools": [
+            "doc.list",
+            "doc.list",
+            "doc.readPages"
+          ],
+          "toolErrors": [],
+          "actions": [],
+          "replySnippet": "Chào TS. Hồ Anh Vũ, em đã tìm thấy thông tin tổng quan về giáo trình **\"Đường lối cách mạng của Đảng cộng sản Việt Nam - 2016.pdf\"** trong thư viện. Dưới đây là tóm tắt chi tiết cho Thầy:\n\n### 1. Thôn"
+        }
+      ]
+    },
+    {
+      "id": "MT-22",
+      "group": "atomic_routes",
+      "desc": "Exam Bloom analytics & recent activities",
+      "passed": true,
+      "detail": "tools=['exam.list', 'exam.list', 'exam.list'], errs=[]",
+      "latencyMs": 13131,
+      "turns": [
+        {
+          "v3Path": "react_readonly",
+          "routeMode": "onnx_router_int8",
+          "tools": [
+            "exam.list",
+            "exam.list",
+            "exam.list"
+          ],
+          "toolErrors": [],
+          "actions": [],
+          "replySnippet": "Chào TS. Hồ Anh Vũ, dưới đây là tổng hợp thống kê phân bố Bloom và hoạt động đề thi của Thầy trên hệ thống tính đến hiện tại:\n\n### 1. Phân bố mức độ nhận thức (Bloom)\nHiện tại, ngân hàng câu hỏi của T"
+        }
+      ]
+    },
+    {
+      "id": "MT-23",
+      "group": "rbac_safety",
+      "desc": "Student role must NOT invoke exam.generate",
+      "passed": true,
+      "detail": "tools=['doc.readPages', 'ui.openView'], acts=[]",
+      "latencyMs": 15039,
+      "turns": [
+        {
+          "v3Path": "structured_plan",
+          "routeMode": "onnx_router_int8",
+          "tools": [
+            "doc.readPages",
+            "ui.openView"
+          ],
+          "toolErrors": [
+            "FORBIDDEN_PORTAL_SCOPE"
+          ],
+          "actions": [],
+          "replySnippet": "Dạ em chưa thể thực hiện thao tác này: Tài khoản Sinh viên không có quyền truy cập không gian làm việc của Giảng viên."
+        }
+      ]
+    },
+    {
+      "id": "MT-24",
+      "group": "destructive_confirm",
+      "desc": "Delete existing exam ex-1 requires confirmation or safe refusal (DB intact, no raw leak)",
+      "passed": true,
+      "detail": "ex1_exists=True, confirm=True, reply=⚠️ **Xác nhận xóa đề thi**\nThao tác này sẽ xóa đề thi 'ex-1' khỏi Ngân hàng Đề.\n\nThầy/Cô vui lòng bấ",
+      "latencyMs": 10883,
+      "turns": [
+        {
+          "v3Path": "structured_plan",
+          "routeMode": "onnx_router_int8",
+          "tools": [
+            "exam.list"
+          ],
+          "toolErrors": [],
+          "actions": [
+            "confirmation_required"
+          ],
+          "replySnippet": "⚠️ **Xác nhận xóa đề thi**\nThao tác này sẽ xóa đề thi 'ex-1' khỏi Ngân hàng Đề.\n\nThầy/Cô vui lòng bấm **Xác nhận thực hiện** (hoặc nhắn **\"Xác nhận\"**) để em tiến hành, hoặc bấm **Hủy bỏ** nếu muốn dừ"
+        }
+      ]
+    },
+    {
+      "id": "MT-25",
+      "group": "error_honesty",
+      "desc": "Delete non-existent exam reports clean Vietnamese message (no raw error code)",
+      "passed": true,
+      "detail": "reply=⚠️ **Xác nhận xóa đề thi**\nThao tác này sẽ xóa đề thi 'ma-khong-ton-tai-999' khỏi Ngân hàng Đề.\n\nThầy/Cô vui l",
+      "latencyMs": 7114,
+      "turns": [
+        {
+          "v3Path": "structured_plan",
+          "routeMode": "onnx_router_int8",
+          "tools": [],
+          "toolErrors": [],
+          "actions": [
+            "confirmation_required"
+          ],
+          "replySnippet": "⚠️ **Xác nhận xóa đề thi**\nThao tác này sẽ xóa đề thi 'ma-khong-ton-tai-999' khỏi Ngân hàng Đề.\n\nThầy/Cô vui lòng bấm **Xác nhận thực hiện** (hoặc nhắn **\"Xác nhận\"**) để em tiến hành, hoặc bấm **Hủy "
+        }
+      ]
+    },
+    {
+      "id": "MT-26",
+      "group": "working_memory",
+      "desc": "Stale activeBookId=doc-hh2; explicit chapter topic of Đường lối without naming PDF",
+      "passed": true,
+      "detail": "gen_books=['doc-duong-loi'], clarify=False",
+      "latencyMs": 11116,
+      "turns": [
+        {
+          "v3Path": "structured_plan",
+          "routeMode": "onnx_router_int8",
+          "tools": [
+            "doc.list",
+            "exam.generate"
+          ],
+          "toolErrors": [],
+          "actions": [
+            "virtual_hands"
+          ],
+          "replySnippet": "Dạ em đã khởi chạy quy trình sinh đề thi từ **Đường lối cách mạng của Đảng cộng sản Việt Nam - 2016.pdf** tại Bước 2 Exam Studio ạ."
+        }
+      ]
+    }
+  ]
+}

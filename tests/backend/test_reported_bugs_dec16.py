@@ -128,10 +128,14 @@ class TestReportedBugsDec16(unittest.TestCase):
                 exam_standard="UNIVERSITY_ABCD",
             )
             with zipfile.ZipFile(io.BytesIO(docx_bytes)) as zf:
+                names = zf.namelist()
                 doc_xml = zf.read("word/document.xml").decode("utf-8")
             self.assertIn('w:leader="dot"', doc_xml)
             self.assertIn('w:leader="underscore"', doc_xml)
-            self.assertIn("PHIẾU TRẢ LỜI TRẮC NGHIỆM", doc_xml)
+            # Unified OMR (Đợt C3): Word embeds ReportLab-rendered OMR image instead of raw text table
+            self.assertIn("<w:drawing>", doc_xml)
+            self.assertTrue(any(n.startswith("word/media/") and n.endswith(".png") for n in names))
+            self.assertNotIn("[Đ] [S]", doc_xml)
         finally:
             if exam_src_dir in sys.path:
                 sys.path.remove(exam_src_dir)

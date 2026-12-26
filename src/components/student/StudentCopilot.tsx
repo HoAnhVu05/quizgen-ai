@@ -18,7 +18,10 @@ interface StudentAiMsg {
   timestamp?: string;
 }
 
-export const StudentCopilot: React.FC<{ currentUser: UserProfile }> = ({ currentUser }) => {
+export const StudentCopilot: React.FC<{ currentUser: UserProfile; currentScreen?: string }> = ({
+  currentUser,
+  currentScreen,
+}) => {
   const { quantaLogoUrl, quantaLogoSize, currentTheme } = useTheme();
   const [isOpen, setIsOpen] = useState(false);
   const [sebExamActive, setSebExamActive] = useState(
@@ -32,6 +35,7 @@ export const StudentCopilot: React.FC<{ currentUser: UserProfile }> = ({ current
 
   const { fabElementRef, snapSide, isCurrentlyDragging, fabStyle, handlePointerDown } = useDraggableFab({
     onOpenChat: () => setIsOpen(true),
+    currentScreen,
   });
 
   useEffect(() => {
@@ -117,6 +121,11 @@ export const StudentCopilot: React.FC<{ currentUser: UserProfile }> = ({ current
     }
   };
 
+  const sendingRef = useRef(sending);
+  sendingRef.current = sending;
+  const sendQuestionRef = useRef(sendQuestion);
+  sendQuestionRef.current = sendQuestion;
+
   useEffect(() => {
     const onAskAi = (e: Event) => {
       const detail = (e as CustomEvent)?.detail;
@@ -126,13 +135,13 @@ export const StudentCopilot: React.FC<{ currentUser: UserProfile }> = ({ current
         questionId: detail.questionId,
         questionContext: detail.questionContext,
       });
-      if (detail.prompt) {
-        void sendQuestion(String(detail.prompt), detail.questionId, detail.questionContext);
+      if (detail.prompt && !sendingRef.current) {
+        void sendQuestionRef.current(String(detail.prompt), detail.questionId, detail.questionContext);
       }
     };
     window.addEventListener('quizgen:student-ask-ai', onAskAi);
     return () => window.removeEventListener('quizgen:student-ask-ai', onAskAi);
-  });
+  }, []);
 
   const handleClear = async () => {
     await apiClient

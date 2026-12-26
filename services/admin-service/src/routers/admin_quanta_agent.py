@@ -694,12 +694,15 @@ async def _execute_support_ticket_server_side(
         return "Thiếu nội dung replyMessage để gửi cho giảng viên.", enriched
 
     support_url = os.getenv("SUPPORT_SERVICE_URL", "http://127.0.0.1:8008").rstrip("/")
+    gw_secret = os.getenv("INTERNAL_GATEWAY_SECRET", "").strip()
     headers = {
         "Content-Type": "application/json",
         "x-user-role": "ADMIN",
         "x-user-email": (admin_email or "quizgen.ai.team@gmail.com").strip().lower(),
         "x-user-id": "usr-adm-quizgen",
     }
+    if gw_secret:
+        headers["X-Internal-Gateway-Secret"] = gw_secret
 
     try:
         async with httpx.AsyncClient(timeout=8.0) as client:

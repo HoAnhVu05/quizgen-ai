@@ -13,16 +13,19 @@ for p in (str(REPO_ROOT), str(AI_SERVICE_ROOT)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from src.copilot_context_broker import (  # noqa: E402
-    lookup_ui_addresses,
-    validate_virtual_hands_call,
-)
+from src import copilot_system_rag as sys_rag  # noqa: E402
 from src.copilot_system_rag import (  # noqa: E402
     expand_ui_search_tokens,
     format_current_user_identity_line,
     format_system_knowledge_prefetch,
     query_system_knowledge_sync,
     should_prefetch_system_knowledge,
+    validate_low_level_ui_target,
+)
+from src.quanta_v3 import ui_whitelist  # noqa: E402
+from src.quanta_v3.ui_whitelist import (  # noqa: E402
+    lookup_ui_addresses,
+    validate_virtual_hands_call,
 )
 
 
@@ -47,8 +50,8 @@ class TestQuantaSystemRagAndClosedWorld(unittest.TestCase):
         self.assertIn("profile-avatar-upload-btn", combined_text)
         self.assertIn("profile-tab-security-btn", combined_text)
         self.assertIn("profile-revoke-sessions-btn", combined_text)
-        # Closed-World: modal hồ sơ không có nút đổi mật khẩu
-        self.assertNotIn("change-password", combined_text.lower())
+        # Đợt C1: modal hồ sơ đã có mục Đổi mật khẩu (aiCallable=false để người dùng tự nhập an toàn)
+        self.assertIn("profile-security-change-password-btn", combined_text.lower())
 
     def test_build_docs_chunks_reads_docs_and_skips_raw_qa_csv(self):
         rag_sys = _load_rag_system_knowledge()
@@ -123,6 +126,81 @@ class TestQuantaSystemRagAndClosedWorld(unittest.TestCase):
         self.assertIn("avanimechannel@gmail.com", line)
         self.assertIn("ThS. Anh Vũ", line)
         self.assertNotIn("mr.av1222805@gmail.com", line)
+
+    def test_build_element_chunks_and_fingerprint_include_model(self):
+        rag_sys = _load_rag_system_knowledge()
+        ui_map = REPO_ROOT / "src" / "config" / "quantaUIAddressMap.json"
+        chunks = rag_sys.build_element_chunks(ui_map)
+        self.assertGreater(len(chunks), 1200)
+        sample = next((c for c in chunks if c["id"] == "elem::qgroup-composer-record-btn"), None)
+        self.assertIsNotNone(sample)
+        assert sample is not None
+        self.assertEqual(sample["metadata"]["doc_type"], "ui_element")
+        self.assertEqual(sample["metadata"]["screen"], "qgroup")
+        self.assertEqual(sample["metadata"]["element_id"], "qgroup-composer-record-btn")
+        self.assertFalse(any(c["metadata"]["zone"].startswith("copilot.") for c in chunks))
+
+        fp_a = rag_sys.compute_sources_fingerprint({"ui_map": ui_map}, embedding_model="all-MiniLM-L6-v2")
+        fp_b = rag_sys.compute_sources_fingerprint({"ui_map": ui_map}, embedding_model="intfloat/multilingual-e5-small-onnx-int8")
+        self.assertNotEqual(fp_a, fp_b)
+
+    def test_hybrid_lookup_ui_addresses_lifts_paraphrase_hits(self):
+        fake_rag_hit = {
+            "source": "rag_service",
+            "contexts": [
+                {
+                    "chunkId": "elem::profile-avatar-upload-btn",
+                    "docType": "ui_element",
+                    "elementId": "profile-avatar-upload-btn",
+                    "relevanceScore": 92.5,
+                }
+            ],
+        }
+        with mock.patch("src.quanta_v3.ui_whitelist.query_system_knowledge_sync", return_value=fake_rag_hit):
+            res = lookup_ui_addresses("đổi hình chân dung cá nhân của tôi", limit=5)
+        self.assertEqual(res["searchMode"], "hybrid_e5_keyword")
+        self.assertEqual(res["elements"][0]["id"], "profile-avatar-upload-btn")
+
+    def test_qti_maintenance_and_ui_target_guards(self):
+        with mock.patch.object(
+            ui_whitelist,
+            "_get_system_feature_flags",
+            return_value={"qti_export_enabled": False, "qgroup_enabled": True, "payments_enabled": True},
+        ):
+            qti_err = validate_virtual_hands_call(
+                action_type="export_qti_2_1",
+                target_name="",
+                payload={},
+                user_message="xuất gói QTI 2.1",
+                ctx={},
+            )
+        self.assertIsNotNone(qti_err)
+        self.assertEqual(qti_err["error"], "MODULE_IN_MAINTENANCE")
+        self.assertEqual(qti_err["module"], "qti_export")
+
+        amap = {
+            "zones": {"dummy.modal": {"screen": "bank"}},
+            "elements": {"dummy-modal-btn": {"zone": "dummy.modal", "label": "Nút trong modal"}},
+        }
+        sel_err = validate_low_level_ui_target(
+            action_type="select_item",
+            target_name="Bước 4: Đóng gói & Xuất Đề thi",
+            payload={},
+            amap=amap,
+            lookup_fn=lambda **k: {"elements": []},
+        )
+        self.assertIsNotNone(sel_err)
+        self.assertEqual(sel_err["error"], "INVALID_SELECT_ITEM_TARGET")
+
+        modal_err = validate_low_level_ui_target(
+            action_type="click",
+            target_name="dummy-modal-btn",
+            payload={},
+            amap=amap,
+            lookup_fn=lambda **k: {"elements": []},
+        )
+        self.assertIsNotNone(modal_err)
+        self.assertEqual(modal_err["error"], "MODAL_NOT_DIRECTLY_CLICKABLE")
 
 
 if __name__ == "__main__":

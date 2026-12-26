@@ -710,11 +710,13 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
                         min={1}
                         max={60}
                         value={sec.totalQuestions}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          const rawVal = Number(e.target.value);
+                          const safeVal = Number.isFinite(rawVal) ? Math.max(1, Math.min(60, Math.round(rawVal))) : 1;
                           handleUpdateSection(sec.id, {
-                            totalQuestions: Math.max(1, Number(e.target.value)),
-                          })
-                        }
+                            totalQuestions: safeVal,
+                          });
+                        }}
                         className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold focus:outline-none focus:border-[#008689]"
                       />
                     </div>
@@ -746,7 +748,8 @@ export const ExamBlueprintModal: React.FC<ExamBlueprintModalProps> = ({
                         max={10}
                         value={sec.scorePerQuestion}
                         onChange={(e) => {
-                          const nextVal = Math.max(0.01, Number(e.target.value));
+                          const rawVal = Number(e.target.value);
+                          const nextVal = Number.isFinite(rawVal) ? Math.max(0.01, Math.min(10, rawVal)) : 0.25;
                           handleUpdateSection(sec.id, {
                             scorePerQuestion: nextVal,
                           });

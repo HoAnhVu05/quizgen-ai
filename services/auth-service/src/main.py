@@ -8,6 +8,7 @@ import asyncio
 import random
 import secrets
 import hashlib
+import hmac
 import importlib.util
 import sqlite3
 import smtplib
@@ -42,6 +43,7 @@ from .models import (
     UserDB,
     UserRoleProfileDB,
     UserTokenDB,
+    UserPreferencesDB,
     PasswordResetTokenDB,
     UniversityDB,
     FacultyDB,
@@ -52,6 +54,8 @@ from .models import (
     UniversityResponse,
     FacultyResponse,
     UpdateProfileRequest,
+    UserPreferencesResponse,
+    UserPreferencesUpdateRequest,
     get_portal_scope_for_role,
 )
 from .cache import cache
@@ -941,30 +945,79 @@ def register(user_in: LecturerCreate, db: Session = Depends(get_db)):
     }
 
 
+class ChangePasswordRequest(BaseModel):
+    current_password: str = ""
+    new_password: str
+    confirm_password: str
+
+
 @app.post("/login", response_model=TokenResponse)
 def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
     """
     Xác thực đăng nhập người dùng thực tế:
+    - Khóa tạm 60 giây trên Redis/server sau 5 lần đăng nhập sai liên tiếp (chống F5 bypass)
     - Kiểm tra email và mật khẩu qua bcrypt native
-    - Cấp phát đồng thời Access Token (30 phút) và Refresh Token (7 ngày)
-    - Trả về cờ `profile_completed` để frontend quyết định chuyển đến trang điền thông tin hay vào dashboard
+    - Cấp phát đồng thời Access Token và Refresh Token
     """
     normalized_email = form_data.username.strip().lower()
+    active_lock_ttl = cache.get_login_lock_ttl(normalized_email)
+    if active_lock_ttl > 0:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail={
+                "code": "LOGIN_TEMP_LOCKED",
+                "message": f"Tài khoản tạm thời bị khóa do đăng nhập sai quá 5 lần liên tiếp. Vui lòng thử lại sau {active_lock_ttl} giây.",
+                "retry_after_seconds": active_lock_ttl,
+                "failed_attempts": 5,
+                "max_attempts": 5,
+            },
+            headers={"Retry-After": str(active_lock_ttl)},
+        )
+
     user = db.execute(select(UserDB).filter_by(email=normalized_email)).scalar_one_or_none()
     if not user:
+        attempts, lock_sec = cache.record_login_failure(normalized_email)
+        if lock_sec > 0:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail={
+                    "code": "LOGIN_TEMP_LOCKED",
+                    "message": f"Tài khoản tạm thời bị khóa {lock_sec} giây do đăng nhập sai 5 lần liên tiếp.",
+                    "retry_after_seconds": lock_sec,
+                    "failed_attempts": attempts,
+                    "max_attempts": 5,
+                },
+                headers={"Retry-After": str(lock_sec)},
+            )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Email hoặc mật khẩu không chính xác."
+            detail="Email hoặc mật khẩu không chính xác.",
+            headers={"X-Login-Remaining-Attempts": str(max(0, 5 - attempts))},
         )
 
     check_user_lock_or_raise(user, db)
 
     if not verify_password(form_data.password, user.password_hash):
+        attempts, lock_sec = cache.record_login_failure(normalized_email)
+        if lock_sec > 0:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail={
+                    "code": "LOGIN_TEMP_LOCKED",
+                    "message": f"Tài khoản tạm thời bị khóa {lock_sec} giây do đăng nhập sai 5 lần liên tiếp.",
+                    "retry_after_seconds": lock_sec,
+                    "failed_attempts": attempts,
+                    "max_attempts": 5,
+                },
+                headers={"Retry-After": str(lock_sec)},
+            )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Email hoặc mật khẩu không chính xác."
+            detail="Email hoặc mật khẩu không chính xác.",
+            headers={"X-Login-Remaining-Attempts": str(max(0, 5 - attempts))},
         )
 
+    cache.clear_login_failures(normalized_email)
     active_prof = _ensure_role_profile(db, user, get_portal_scope_for_role(user.role), commit=True)
     sid = uuid.uuid4().hex[:16]
     access_token = create_access_token(user, session_id=sid, db=db, profile=active_prof)
@@ -994,12 +1047,128 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
     }
 
 
-@app.put("/profile", response_model=LecturerResponse)
+@app.post("/change-password")
+@app.post("/auth/change-password")
+def change_password(
+    req: ChangePasswordRequest,
+    token: Optional[str] = Depends(oauth2_scheme),
+    authorization: Optional[str] = Header(None),
+    db: Session = Depends(get_db),
+):
+    """Đổi mật khẩu cho người dùng đã đăng nhập (JWT chặt) và thu hồi toàn bộ phiên cũ khác."""
+    raw_token = token
+    if not raw_token and authorization:
+        auth_str = authorization.strip()
+        raw_token = auth_str[7:].strip() if auth_str.lower().startswith("bearer ") else auth_str
+    if not raw_token or raw_token.startswith("mock-jwt-"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Vui lòng đăng nhập hợp lệ để đổi mật khẩu.",
+        )
+
+    token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
+    if cache.is_token_revoked(token_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Phiên đăng nhập đã bị thu hồi. Vui lòng đăng nhập lại.",
+        )
+
+    try:
+        payload = jwt.decode(raw_token, SECRET_KEY, algorithms=[ALGORITHM])
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Phiên đăng nhập không hợp lệ hoặc đã hết hạn.",
+        )
+
+    user = _resolve_user_from_token_payload(db, payload)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Không tìm thấy tài khoản tương ứng với phiên hiện tại.",
+        )
+    if _is_token_blocked_by_barrier(user, payload):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Phiên đăng nhập này đã bị thu hồi từ thiết bị khác. Vui lòng đăng nhập lại.",
+        )
+    check_user_lock_or_raise(user, db)
+
+    if not verify_password(req.current_password or "", user.password_hash):
+        if (getattr(user, "auth_provider", "local") or "local").lower() == "google":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Tài khoản đăng nhập bằng Google chưa có mật khẩu cục bộ hoặc mật khẩu hiện tại không chính xác. Vui lòng dùng tính năng Quên mật khẩu (OTP email) để thiết lập mật khẩu.",
+            )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Mật khẩu hiện tại không chính xác.",
+        )
+
+    if req.new_password != req.confirm_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Mật khẩu mới và xác nhận mật khẩu không khớp.",
+        )
+    if not _is_strong_password(req.new_password):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Mật khẩu mới phải có tối thiểu 8 ký tự, bao gồm chữ hoa, chữ số và ký tự đặc biệt.",
+        )
+    if req.new_password == req.current_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Mật khẩu mới không được trùng với mật khẩu hiện tại.",
+        )
+
+    user.password_hash = hash_password(req.new_password)
+    current_sid = str(payload.get("sid") or "")
+    all_tokens = db.execute(select(UserTokenDB).filter_by(user_id=user.id, revoked=False)).scalars().all()
+    revoked_count = 0
+    for tok in all_tokens:
+        if current_sid and getattr(tok, "session_id", None) == current_sid:
+            continue
+        tok.revoked = True
+        cache.revoke_token(tok.token_hash, ttl=REFRESH_TOKEN_EXPIRE_DAYS * 86400)
+        revoked_count += 1
+
+    now_ts = int(time.time())
+    user.session_revoked_before = now_ts
+    user.active_keep_sid = current_sid
+    cache.set_user_session_barrier(
+        user.id,
+        revoked_before=now_ts,
+        keep_sid=current_sid,
+        ttl=max(ACCESS_TOKEN_EXPIRE_MINUTES * 60 + 3600, 86400),
+    )
+    db.commit()
+    _emit_session_revoked_realtime(
+        user,
+        keep_sid=current_sid,
+        revoked_before=now_ts,
+        reason="Mật khẩu đã được thay đổi. Vui lòng đăng nhập lại bằng mật khẩu mới.",
+    )
+    return {
+        "status": "success",
+        "message": "Đổi mật khẩu thành công. Các phiên đăng nhập cũ trên thiết bị khác đã được thu hồi.",
+        "revoked_sessions": revoked_count,
+    }
+
+
+@app.put(
+    "/profile",
+    response_model=LecturerResponse,
+    tags=["quanta_tool"],
+    description="Cập nhật hồ sơ giảng viên (họ tên, học hàm/học vị, khoa, trường, ảnh đại diện).",
+)
 @app.put("/auth/profile", response_model=LecturerResponse)
 def update_profile(
     profile_in: UpdateProfileRequest,
     token: Optional[str] = Depends(oauth2_scheme),
     authorization: Optional[str] = Header(None),
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
     db: Session = Depends(get_db)
 ):
     """
@@ -1035,6 +1204,31 @@ def update_profile(
         except Exception:
             pass
 
+    if not user and _is_trusted_gateway_secret(x_internal_gateway_secret):
+        req_email = (profile_in.email or "").strip().lower()
+        if x_user_email and x_user_email.strip():
+            hdr_email = x_user_email.strip().lower()
+            if req_email and req_email != hdr_email:
+                raise HTTPException(
+                    status_code=403,
+                    detail="EMAIL_TOKEN_MISMATCH: Email cập nhật không khớp với tài khoản đang đăng nhập.",
+                )
+            user = db.execute(select(UserDB).filter(func.lower(UserDB.email) == hdr_email)).scalar_one_or_none()
+        if not user and x_user_id and x_user_id.strip():
+            uid = x_user_id.strip()
+            user = db.execute(select(UserDB).filter_by(id=uid)).scalar_one_or_none()
+            if not user:
+                prof = db.execute(select(UserRoleProfileDB).filter_by(scoped_user_id=uid)).scalar_one_or_none()
+                if prof:
+                    user = db.execute(select(UserDB).filter_by(id=prof.user_id)).scalar_one_or_none()
+            if user and req_email and (user.email or "").strip().lower() != req_email:
+                raise HTTPException(
+                    status_code=403,
+                    detail="EMAIL_TOKEN_MISMATCH: Email cập nhật không khớp với tài khoản đang đăng nhập.",
+                )
+        if user:
+            check_user_lock_or_raise(user, db)
+
     if not user:
         raise HTTPException(status_code=401, detail="Yêu cầu tiêu đề Authorization (Bearer JWT) hợp lệ để cập nhật hồ sơ.")
 
@@ -1060,13 +1254,32 @@ def update_profile(
         if profile_in.office_room is not None:
             active_prof.office_room = profile_in.office_room.strip()
         if profile_in.primary_subjects is not None:
-            active_prof.primary_subjects = profile_in.primary_subjects.strip()
+            ps_val = profile_in.primary_subjects
+            if isinstance(ps_val, list):
+                active_prof.primary_subjects = ", ".join(str(x).strip() for x in ps_val if str(x).strip())
+            else:
+                active_prof.primary_subjects = str(ps_val).strip()
         if profile_in.research_interests is not None:
-            active_prof.research_interests = profile_in.research_interests.strip()
+            ri_val = profile_in.research_interests
+            if isinstance(ri_val, list):
+                active_prof.research_interests = ", ".join(str(x).strip() for x in ri_val if str(x).strip())
+            else:
+                active_prof.research_interests = str(ri_val).strip()
         if profile_in.bio is not None:
             active_prof.bio = profile_in.bio.strip()
         if profile_in.avatar_url is not None:
-            active_prof.avatar_url = profile_in.avatar_url.strip()
+            clean_avt = profile_in.avatar_url.strip()
+            if clean_avt:
+                if "$IMAGE_" in clean_avt.upper() or not re.match(
+                    r"^(?:https?://|/|data:image/[a-z0-9.+-]+;base64,)",
+                    clean_avt,
+                    re.IGNORECASE,
+                ):
+                    raise HTTPException(
+                        status_code=400,
+                        detail="INVALID_AVATAR_URL: URL ảnh đại diện không hợp lệ (không chấp nhận placeholder hoặc định dạng ngoài ảnh/URL).",
+                    )
+            active_prof.avatar_url = clean_avt
         now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
         active_prof.updated_at = now_utc
 
@@ -1231,7 +1444,11 @@ def logout(
     return {"status": "success", "message": "Đăng xuất thành công, toàn bộ token đã bị thu hồi."}
 
 
-@app.post("/revoke-other-sessions")
+@app.post(
+    "/revoke-other-sessions",
+    tags=["quanta_tool"],
+    description="Thu hồi phiên đăng nhập trên tất cả thiết bị khác và giữ lại phiên hiện tại.",
+)
 def revoke_other_sessions(
     req: Optional[RefreshTokenRequest] = None,
     token: Optional[str] = Depends(oauth2_scheme),
@@ -1326,13 +1543,19 @@ def revoke_other_sessions(
     }
 
 
-@app.get("/me", response_model=LecturerResponse)
+@app.get(
+    "/me",
+    response_model=LecturerResponse,
+    tags=["quanta_tool"],
+    description="Lấy thông tin hồ sơ tài khoản giảng viên đang đăng nhập hiện tại.",
+)
 def get_me(
     token: Optional[str] = Depends(oauth2_scheme),
     authorization: Optional[str] = Header(None),
     x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
     x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
     x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
     db: Session = Depends(get_db)
 ):
     """Lấy thông tin người dùng hiện tại dựa trên JWT Token hoặc headers Gateway từ auth.db thật"""
@@ -1367,12 +1590,18 @@ def get_me(
             detail="SESSION_REVOKED: Phiên đăng nhập đã bị đăng xuất từ thiết bị khác."
         )
 
-    # 2. Hỗ trợ tra cứu qua Gateway Header / Email nếu được chỉ định rõ
-    if not user and x_user_email and x_user_email.strip():
+    # 2. Hỗ trợ tra cứu qua Gateway Header / Email khi có INTERNAL_GATEWAY_SECRET hợp lệ
+    trusted_gw = _is_trusted_gateway_secret(x_internal_gateway_secret)
+    if not user and trusted_gw and x_user_email and x_user_email.strip():
         user = db.execute(select(UserDB).filter(func.lower(UserDB.email) == x_user_email.strip().lower())).scalar_one_or_none()
 
-    if not user and x_user_id and x_user_id.strip():
-        user = db.execute(select(UserDB).filter_by(id=x_user_id.strip())).scalar_one_or_none()
+    if not user and trusted_gw and x_user_id and x_user_id.strip():
+        uid = x_user_id.strip()
+        user = db.execute(select(UserDB).filter_by(id=uid)).scalar_one_or_none()
+        if not user:
+            prof = db.execute(select(UserRoleProfileDB).filter_by(scoped_user_id=uid)).scalar_one_or_none()
+            if prof:
+                user = db.execute(select(UserDB).filter_by(id=prof.user_id)).scalar_one_or_none()
 
     # 3. Hỗ trợ mock token có chứa ID hoặc email của người dùng thật
     if not user and raw_token and raw_token.startswith("mock-jwt-"):
@@ -1390,8 +1619,7 @@ def get_me(
 
     # 4. Nếu không tìm thấy người dùng trong CSDL:
     if not user:
-        # Nếu có email gửi lên nhưng không tìm thấy user: kiểm tra xem có phải email avanimechannel@gmail.com không
-        if x_user_email and "avanime" in x_user_email.lower():
+        if trusted_gw and x_user_email and "avanime" in x_user_email.lower():
             user = db.execute(select(UserDB).filter_by(email="avanimechannel@gmail.com")).scalar_one_or_none()
         
     if not user:
@@ -2161,18 +2389,30 @@ def admin_reset_user_password(user_id: str, req_data: AdminDirectResetPasswordRe
         "revokedSessionsCount": revoked_count
     }
 
-@app.get("/users/lookup")
+@app.get(
+    "/users/lookup",
+    tags=["quanta_tool"],
+    description="Tra cứu thông tin đồng nghiệp hoặc người dùng theo địa chỉ email.",
+)
 @app.get("/auth/users/lookup")
 def lookup_user_by_email(
     email: str = Query(...),
     role: Optional[str] = Query(None),
     for_profile: bool = Query(False),
+    token: Optional[str] = Depends(oauth2_scheme),
+    authorization: Optional[str] = Header(None, alias="Authorization"),
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
     x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
     db: Session = Depends(get_db),
 ):
-    """Tra cứu người dùng theo email, tách bạch danh bạ Giảng viên vs Học sinh/Sinh viên."""
+    """Tra cứu người dùng theo email (bắt buộc xác thực JWT/Gateway tin cậy; cấm tin ?role= từ client)."""
+    _actor_key, actor_role = _resolve_authenticated_actor(
+        db, token, authorization, x_user_id, x_user_email, x_user_role, x_internal_gateway_secret
+    )
     clean_email = email.strip().lower()
-    caller_role = (role or x_user_role or "").strip().lower()
+    caller_role = actor_role
     user = db.execute(select(UserDB).filter(func.lower(UserDB.email) == clean_email)).scalar_one_or_none()
     if user:
         if getattr(user, "status", None) == "deleted":
@@ -2244,26 +2484,45 @@ def lookup_user_by_email(
     }
 
 
-@app.get("/users/search")
+@app.get(
+    "/users/search",
+    tags=["quanta_tool"],
+    description="Tìm kiếm danh bạ giảng viên/người dùng theo tên, email hoặc khoa.",
+)
 @app.get("/auth/users/search")
 def search_users(
     q: str = Query("", min_length=0),
     role: Optional[str] = Query(None, description="Lọc vai trò: staff (lecturer/hod), student, hoặc all"),
+    token: Optional[str] = Depends(oauth2_scheme),
+    authorization: Optional[str] = Header(None, alias="Authorization"),
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
     x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
     db: Session = Depends(get_db),
 ):
-    """Tìm kiếm nhanh người dùng theo từ khóa và tách biệt danh bạ Giảng viên vs Học sinh/Sinh viên"""
+    """Tìm kiếm nhanh người dùng theo vai trò đã xác thực; người dùng thường BẮT BUỘC nhập chính xác email đầy đủ."""
+    _actor_key, caller_role_raw = _resolve_authenticated_actor(
+        db, token, authorization, x_user_id, x_user_email, x_user_role, x_internal_gateway_secret
+    )
     clean_q = q.strip().lower()
-    stmt = select(UserDB)
-    if clean_q:
-        stmt = stmt.where(
-            or_(
-                func.lower(UserDB.email).like(f"%{clean_q}%"),
-                func.lower(UserDB.full_name).like(f"%{clean_q}%"),
-                func.lower(UserDB.department).like(f"%{clean_q}%"),
+    is_admin_caller = caller_role_raw in ("admin", "super_admin")
+    if not is_admin_caller:
+        if not re.match(r"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$", clean_q):
+            return []
+        stmt = select(UserDB).where(func.lower(UserDB.email) == clean_q).limit(1)
+    else:
+        stmt = select(UserDB)
+        if clean_q:
+            stmt = stmt.where(
+                or_(
+                    func.lower(UserDB.email).like(f"%{clean_q}%"),
+                    func.lower(UserDB.full_name).like(f"%{clean_q}%"),
+                    func.lower(UserDB.department).like(f"%{clean_q}%"),
+                )
             )
-        )
-    users = db.execute(stmt.limit(80)).scalars().all()
+        stmt = stmt.limit(80)
+    users = db.execute(stmt).scalars().all()
 
     role_filter = (role or "").strip().lower()
     if not role_filter and x_user_role:
@@ -2293,6 +2552,7 @@ def search_users(
             "email": u.email,
             "fullName": u.full_name or u.email.split("@")[0],
             "academicTitle": u.academic_title or "ThS.",
+            "faculty": getattr(u, "faculty", None) or "",
             "department": u.department or "Khoa Công nghệ Thông tin",
             "university": u.university or "Trường Đại học Giao thông Vận tải TP.HCM (UTH)",
             "role": u.role,
@@ -2304,21 +2564,492 @@ def search_users(
     ]
 
 
+def _require_internal_auth_caller(
+    x_internal_gateway_secret: Optional[str],
+    x_forwarded_host: Optional[str],
+    x_user_role: Optional[str],
+    authorization: Optional[str] = None,
+) -> None:
+    expected = os.getenv("INTERNAL_GATEWAY_SECRET", "").strip()
+    if expected:
+        if not _is_trusted_gateway_secret(x_internal_gateway_secret):
+            raise HTTPException(status_code=403, detail="Forbidden: Invalid internal gateway secret.")
+    else:
+        if x_forwarded_host and (x_user_role or "").strip().lower() not in ("admin", "super_admin"):
+            raise HTTPException(status_code=403, detail="Forbidden: Internal auth endpoint.")
+        raw_auth = (authorization or "").strip()
+        raw_tok = raw_auth[7:].strip() if raw_auth.lower().startswith("bearer ") else raw_auth
+        if not raw_tok:
+            raise HTTPException(status_code=403, detail="Forbidden: Missing internal gateway secret or valid bearer token.")
+        try:
+            jwt.decode(raw_tok, SECRET_KEY, algorithms=[ALGORITHM])
+        except Exception:
+            raise HTTPException(status_code=403, detail="Forbidden: Invalid internal bearer token.")
+    if x_forwarded_host and (x_user_role or "").strip().lower() not in ("admin", "super_admin"):
+        raise HTTPException(status_code=403, detail="Forbidden: Internal auth endpoint.")
+
+
+def _find_real_user_by_cand(db: Session, cand: str) -> Optional[UserDB]:
+    clean = (cand or "").strip()
+    if not clean:
+        return None
+    if "@" in clean:
+        u = db.execute(select(UserDB).filter(func.lower(UserDB.email) == clean.lower())).scalar_one_or_none()
+        if u:
+            return u
+    u = db.execute(select(UserDB).filter_by(id=clean)).scalar_one_or_none()
+    if u:
+        return u
+    prof = db.execute(select(UserRoleProfileDB).filter_by(scoped_user_id=clean)).scalar_one_or_none()
+    if prof:
+        return db.execute(select(UserDB).filter_by(id=prof.user_id)).scalar_one_or_none()
+    return None
+
+
+@app.get("/internal/users/resolve")
+@app.get("/auth/internal/users/resolve")
+def internal_resolve_user(
+    user_id: Optional[str] = Query(None),
+    email: Optional[str] = Query(None),
+    identifier: Optional[str] = Query(None),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
+    x_forwarded_host: Optional[str] = Header(None, alias="X-Forwarded-Host"),
+    x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+    authorization: Optional[str] = Header(None, alias="Authorization"),
+    db: Session = Depends(get_db),
+):
+    """Tra cứu user thật trong auth.db theo user_id/email/scoped_user_id (KHÔNG tạo user ma is_invited)."""
+    _require_internal_auth_caller(x_internal_gateway_secret, x_forwarded_host, x_user_role, authorization)
+
+    user: Optional[UserDB] = None
+    for cand in (user_id, email, identifier):
+        if cand and cand.strip():
+            user = _find_real_user_by_cand(db, cand)
+            if user:
+                break
+
+    if not user or getattr(user, "status", "active") == "deleted":
+        return {"exists": False, "user": None}
+
+    active_scope = get_portal_scope_for_role(getattr(user, "role", "lecturer"))
+    prof = _get_role_profile(db, user, active_scope)
+    src = prof if prof is not None else user
+    effective_id = prof.scoped_user_id if prof is not None else user.id
+    owner_ids: List[str] = []
+    for cand_oid in (
+        effective_id,
+        user.id,
+        (user.email or "").strip().lower(),
+        "lec-001" if user.id == "usr-lec-001" else "",
+    ):
+        if cand_oid and cand_oid not in owner_ids:
+            owner_ids.append(cand_oid)
+
+    exp_val = getattr(user, "plan_expires_at", None)
+    exp_iso = exp_val.isoformat() if isinstance(exp_val, datetime) else (str(exp_val) if exp_val else None)
+    plan_tier = getattr(user, "plan_tier", "free") or "free"
+    full_name = getattr(src, "full_name", None) or ""
+    acad_title = getattr(src, "academic_title", None) or ""
+
+    return {
+        "exists": True,
+        "user": {
+            "id": effective_id,
+            "account_id": user.id,
+            "owner_ids": owner_ids,
+            "email": user.email,
+            "fullName": full_name,
+            "full_name": full_name,
+            "academicTitle": acad_title,
+            "academic_title": acad_title,
+            "role": user.role or "lecturer",
+            "planTier": plan_tier,
+            "plan_tier": plan_tier,
+            "planExpiresAt": exp_iso,
+            "plan_expires_at": exp_iso,
+            "university": getattr(src, "university", None) or "",
+            "faculty": getattr(src, "faculty", None) or "",
+            "department": getattr(src, "department", None) or "",
+            "isActive": bool(user.is_active if user.is_active is not None else True),
+            "status": getattr(user, "status", None) or "active",
+        },
+    }
+
+
+@app.get("/internal/users/directory")
+@app.get("/auth/internal/users/directory")
+def internal_users_directory(
+    q: str = Query(""),
+    role: Optional[str] = Query(None),
+    limit: int = Query(200, ge=1, le=500),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
+    x_forwarded_host: Optional[str] = Header(None, alias="X-Forwarded-Host"),
+    x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+    authorization: Optional[str] = Header(None, alias="Authorization"),
+    db: Session = Depends(get_db),
+):
+    """Danh bạ giảng viên nội bộ đầy đủ trường faculty/department/university cho Q-Group & ai-service."""
+    _require_internal_auth_caller(x_internal_gateway_secret, x_forwarded_host, x_user_role, authorization)
+    clean_q = (q or "").strip().lower()
+    role_filter = (role or "").strip().lower()
+
+    stmt = select(UserDB)
+    if clean_q:
+        stmt = stmt.where(
+            or_(
+                func.lower(UserDB.email).like(f"%{clean_q}%"),
+                func.lower(UserDB.full_name).like(f"%{clean_q}%"),
+                func.lower(UserDB.department).like(f"%{clean_q}%"),
+                func.lower(UserDB.faculty).like(f"%{clean_q}%"),
+                func.lower(UserDB.university).like(f"%{clean_q}%"),
+            )
+        )
+    users = db.execute(stmt.limit(limit * 2)).scalars().all()
+    items = []
+    for u in users:
+        if getattr(u, "status", "active") == "deleted":
+            continue
+        u_role = (u.role or "lecturer").strip().lower()
+        if role_filter == "staff" and u_role not in ("lecturer", "head_of_department"):
+            continue
+        if role_filter == "student" and u_role != "student":
+            continue
+        items.append(
+            {
+                "id": u.id,
+                "account_id": u.id,
+                "email": u.email,
+                "fullName": u.full_name or "",
+                "full_name": u.full_name or "",
+                "academicTitle": getattr(u, "academic_title", None) or "",
+                "academic_title": getattr(u, "academic_title", None) or "",
+                "faculty": getattr(u, "faculty", None) or "",
+                "department": getattr(u, "department", None) or "",
+                "university": getattr(u, "university", None) or "",
+                "role": u.role or "lecturer",
+                "is_active": bool(u.is_active if u.is_active is not None else True),
+            }
+        )
+        if len(items) >= limit:
+            break
+    return {"users": items}
+
+
 @app.get("/users/avatars")
 @app.get("/auth/users/avatars")
-def get_all_users_avatars(db: Session = Depends(get_db)):
-    """Trả về từ điển ánh xạ avatar { email: avatar_url } của toàn bộ người dùng để mọi client đồng bộ tức thì 100%."""
-    users = db.execute(
-        select(UserDB.email, UserDB.avatar_url).filter(
-            UserDB.avatar_url.isnot(None),
-            UserDB.avatar_url != ""
-        )
-    ).all()
+def get_all_users_avatars(
+    emails: Optional[str] = Query(None, description="Danh sách email cách nhau bằng dấu phẩy (tối đa 200)"),
+    token: Optional[str] = Depends(oauth2_scheme),
+    authorization: Optional[str] = Header(None, alias="Authorization"),
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
+    db: Session = Depends(get_db),
+):
+    """Trả về ánh xạ avatar theo danh sách email được phép (bắt buộc xác thực JWT/Gateway tin cậy, chống đổ danh bạ)."""
+    actor_key, actor_role = _resolve_authenticated_actor(
+        db, token, authorization, x_user_id, x_user_email, x_user_role, x_internal_gateway_secret
+    )
+    is_admin = actor_role in ("admin", "super_admin")
+    requested_emails: List[str] = []
+    if emails and emails.strip():
+        seen = set()
+        for raw in emails.split(","):
+            em = raw.strip().lower()
+            if em and "@" in em and em not in seen:
+                seen.add(em)
+                requested_emails.append(em)
+            if len(requested_emails) >= 200:
+                break
+
+    if is_admin and not requested_emails:
+        users = db.execute(
+            select(UserDB.email, UserDB.avatar_url).filter(
+                UserDB.avatar_url.isnot(None),
+                UserDB.avatar_url != "",
+            ).limit(500)
+        ).all()
+    else:
+        target_set = set(requested_emails)
+        if "@" in actor_key:
+            target_set.add(actor_key)
+        if not target_set:
+            return {"avatars": {}}
+        users = db.execute(
+            select(UserDB.email, UserDB.avatar_url).filter(
+                func.lower(UserDB.email).in_(list(target_set)),
+                UserDB.avatar_url.isnot(None),
+                UserDB.avatar_url != "",
+            )
+        ).all()
+
     avatar_map = {}
-    for email, avt in users:
-        if email and avt:
-            avatar_map[email.strip().lower()] = avt.strip()
+    for email_val, avt in users:
+        if email_val and avt:
+            avatar_map[email_val.strip().lower()] = avt.strip()
     return {"avatars": avatar_map}
+
+
+_PREFERENCES_TABLE_READY = False
+
+
+def _ensure_user_preferences_table() -> None:
+    """Đảm bảo bảng user_preferences (và các bảng auth nền) tồn tại ngay cả khi bỏ qua lifespan startup."""
+    global _PREFERENCES_TABLE_READY
+    if _PREFERENCES_TABLE_READY:
+        return
+    try:
+        Base.metadata.create_all(bind=engine)
+        _PREFERENCES_TABLE_READY = True
+    except Exception as exc:
+        logger.warning(f"[PREFERENCES] Không thể tự tạo bảng user_preferences: {exc}")
+
+
+def _is_trusted_gateway_secret(secret_header: Optional[str]) -> bool:
+    expected = os.getenv("INTERNAL_GATEWAY_SECRET", "").strip()
+    if not expected:
+        return False
+    if not isinstance(secret_header, str) or not secret_header.strip():
+        return False
+    return hmac.compare_digest(secret_header.strip(), expected)
+
+
+def _resolve_authenticated_actor(
+    db: Session,
+    token: Optional[str],
+    authorization: Optional[str],
+    x_user_id: Optional[str],
+    x_user_email: Optional[str],
+    x_user_role: Optional[str],
+    x_internal_gateway_secret: Optional[str],
+) -> Tuple[str, str]:
+    """Xác thực JWT hoặc header Gateway tin cậy; trả (email_hoặc_id_lower, role_lower), ném 401 nếu chưa xác thực."""
+    raw_token = token
+    if not raw_token and authorization:
+        auth_str = authorization.strip()
+        raw_token = auth_str[7:].strip() if auth_str.lower().startswith("bearer ") else auth_str
+
+    user = None
+    decoded_payload = None
+    if raw_token and not raw_token.startswith("mock-jwt-"):
+        token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
+        if cache.is_token_revoked(token_hash):
+            raise HTTPException(status_code=401, detail="Phiên làm việc đã kết thúc (Token đã bị thu hồi).")
+        try:
+            payload = jwt.decode(raw_token, SECRET_KEY, algorithms=[ALGORITHM])
+            decoded_payload = payload
+            user = _resolve_user_from_token_payload(db, payload)
+        except jwt.ExpiredSignatureError:
+            raise HTTPException(status_code=401, detail="Token đã hết hạn. Vui lòng đăng nhập lại.")
+        except Exception:
+            user = None
+
+    if user and decoded_payload and _is_token_blocked_by_barrier(user, decoded_payload):
+        raise HTTPException(
+            status_code=401,
+            detail="SESSION_REVOKED: Phiên đăng nhập đã bị đăng xuất từ thiết bị khác.",
+        )
+
+    if not user and _is_trusted_gateway_secret(x_internal_gateway_secret):
+        if x_user_email and x_user_email.strip():
+            user = db.execute(
+                select(UserDB).filter(func.lower(UserDB.email) == x_user_email.strip().lower())
+            ).scalar_one_or_none()
+        if not user and x_user_id and x_user_id.strip():
+            uid = x_user_id.strip()
+            user = db.execute(select(UserDB).filter_by(id=uid)).scalar_one_or_none()
+            if not user:
+                prof = db.execute(select(UserRoleProfileDB).filter_by(scoped_user_id=uid)).scalar_one_or_none()
+                if prof:
+                    user = db.execute(select(UserDB).filter_by(id=prof.user_id)).scalar_one_or_none()
+        if not user:
+            gw_key = (x_user_email or x_user_id or "").strip().lower()
+            gw_role = (x_user_role or "lecturer").strip().lower()
+            if gw_key:
+                return gw_key, gw_role
+
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Yêu cầu đăng nhập để thực hiện thao tác này.",
+        )
+
+    actor_role = (getattr(user, "role", None) or "lecturer").strip().lower()
+    if decoded_payload and decoded_payload.get("role"):
+        actor_role = str(decoded_payload.get("role")).strip().lower()
+    actor_key = (getattr(user, "email", None) or getattr(user, "id", None) or "").strip().lower()
+    return actor_key, actor_role
+
+
+def _resolve_preferences_user_key(
+    db: Session,
+    token: Optional[str],
+    authorization: Optional[str],
+    x_user_id: Optional[str],
+    x_user_email: Optional[str],
+    x_internal_gateway_secret: Optional[str],
+) -> str:
+    raw_token = token
+    if not raw_token and authorization:
+        auth_str = authorization.strip()
+        raw_token = auth_str[7:].strip() if auth_str.lower().startswith("bearer ") else auth_str
+
+    user = None
+    decoded_payload = None
+    if raw_token and not raw_token.startswith("mock-jwt-"):
+        token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
+        if cache.is_token_revoked(token_hash):
+            raise HTTPException(status_code=401, detail="Phiên làm việc đã kết thúc (Token đã bị thu hồi).")
+        try:
+            payload = jwt.decode(raw_token, SECRET_KEY, algorithms=[ALGORITHM])
+            decoded_payload = payload
+            user = _resolve_user_from_token_payload(db, payload)
+        except jwt.ExpiredSignatureError:
+            raise HTTPException(status_code=401, detail="Token đã hết hạn. Vui lòng đăng nhập lại.")
+        except Exception:
+            pass
+
+    if user and decoded_payload and _is_token_blocked_by_barrier(user, decoded_payload):
+        raise HTTPException(
+            status_code=401,
+            detail="SESSION_REVOKED: Phiên đăng nhập đã bị đăng xuất từ thiết bị khác.",
+        )
+
+    if not user and _is_trusted_gateway_secret(x_internal_gateway_secret):
+        if x_user_email and x_user_email.strip():
+            user = db.execute(
+                select(UserDB).filter(func.lower(UserDB.email) == x_user_email.strip().lower())
+            ).scalar_one_or_none()
+        if not user and x_user_id and x_user_id.strip():
+            uid = x_user_id.strip()
+            user = db.execute(select(UserDB).filter_by(id=uid)).scalar_one_or_none()
+            if not user:
+                prof = db.execute(select(UserRoleProfileDB).filter_by(scoped_user_id=uid)).scalar_one_or_none()
+                if prof:
+                    user = db.execute(select(UserDB).filter_by(id=prof.user_id)).scalar_one_or_none()
+
+        if not user:
+            fallback_key = (x_user_email or x_user_id or "").strip().lower()
+            if fallback_key:
+                return fallback_key
+
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
+        )
+
+    check_user_lock_or_raise(user, db)
+    return (user.email or user.id).strip().lower()
+
+
+def _parse_json_str_list(raw_json: Optional[str]) -> List[str]:
+    if not raw_json:
+        return []
+    try:
+        data = json.loads(raw_json)
+        if isinstance(data, list):
+            return [str(x).strip() for x in data if str(x).strip()]
+    except Exception:
+        pass
+    return []
+
+
+def _serialize_preferences(user_key: str, row: Optional[UserPreferencesDB]) -> UserPreferencesResponse:
+    if row is None:
+        return UserPreferencesResponse(
+            userKey=user_key,
+            mutedGroups=[],
+            pinnedGroups=[],
+            showParticles=True,
+            visualMode=True,
+            updatedAt=None,
+        )
+    return UserPreferencesResponse(
+        userKey=row.user_key,
+        mutedGroups=_parse_json_str_list(row.muted_groups_json),
+        pinnedGroups=_parse_json_str_list(row.pinned_groups_json),
+        showParticles=bool(row.show_particles),
+        visualMode=bool(row.visual_mode),
+        updatedAt=row.updated_at,
+    )
+
+
+@app.get(
+    "/preferences",
+    response_model=UserPreferencesResponse,
+    tags=["quanta_tool"],
+    description="Lấy cấu hình tùy chọn cá nhân của giảng viên (nhóm ghim, tắt thông báo, hiệu ứng giao diện).",
+)
+@app.get("/auth/preferences", response_model=UserPreferencesResponse)
+def get_user_preferences(
+    token: Optional[str] = Depends(oauth2_scheme),
+    authorization: Optional[str] = Header(None),
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
+    db: Session = Depends(get_db),
+):
+    """Đọc tùy chọn cá nhân (mutedGroups, pinnedGroups, showParticles, visualMode) của tài khoản hiện tại."""
+    _ensure_user_preferences_table()
+    user_key = _resolve_preferences_user_key(
+        db, token, authorization, x_user_id, x_user_email, x_internal_gateway_secret
+    )
+    row = db.execute(select(UserPreferencesDB).filter_by(user_key=user_key)).scalar_one_or_none()
+    return _serialize_preferences(user_key, row)
+
+
+@app.put(
+    "/preferences",
+    response_model=UserPreferencesResponse,
+    tags=["quanta_tool"],
+    description="Cập nhật cấu hình tùy chọn cá nhân của giảng viên (nhóm ghim, tắt thông báo, hiệu ứng giao diện).",
+)
+@app.put("/auth/preferences", response_model=UserPreferencesResponse)
+def update_user_preferences(
+    payload: UserPreferencesUpdateRequest,
+    token: Optional[str] = Depends(oauth2_scheme),
+    authorization: Optional[str] = Header(None),
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
+    db: Session = Depends(get_db),
+):
+    """Cập nhật tùy chọn cá nhân của tài khoản hiện tại và lưu bền vững vào CSDL."""
+    _ensure_user_preferences_table()
+    user_key = _resolve_preferences_user_key(
+        db, token, authorization, x_user_id, x_user_email, x_internal_gateway_secret
+    )
+    row = db.execute(select(UserPreferencesDB).filter_by(user_key=user_key)).scalar_one_or_none()
+    now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+    if row is None:
+        row = UserPreferencesDB(
+            user_key=user_key,
+            muted_groups_json="[]",
+            pinned_groups_json="[]",
+            show_particles=True,
+            visual_mode=True,
+            updated_at=now_utc,
+        )
+        db.add(row)
+
+    if payload.mutedGroups is not None:
+        cleaned_muted = [str(x).strip() for x in payload.mutedGroups if str(x).strip()]
+        row.muted_groups_json = json.dumps(cleaned_muted, ensure_ascii=False)
+    if payload.pinnedGroups is not None:
+        cleaned_pinned = [str(x).strip() for x in payload.pinnedGroups if str(x).strip()]
+        row.pinned_groups_json = json.dumps(cleaned_pinned, ensure_ascii=False)
+    if payload.showParticles is not None:
+        row.show_particles = bool(payload.showParticles)
+    if payload.visualMode is not None:
+        row.visual_mode = bool(payload.visualMode)
+    row.updated_at = now_utc
+
+    db.commit()
+    db.refresh(row)
+    return _serialize_preferences(user_key, row)
+
 
 
 

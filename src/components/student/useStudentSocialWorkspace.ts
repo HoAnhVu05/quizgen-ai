@@ -273,12 +273,12 @@ export function useStudentSocialWorkspace(
     const unsubRt = realtimeClient.subscribe((ev) => {
       if (ev?.type === 'qgroup.updated' || ev?.type === 'study.assignment.created') onStudyRefresh();
     });
-    window.addEventListener('quizgen:study-groups-refresh', onStudyRefresh);
+    window.addEventListener('quanta:study-groups-sync', onStudyRefresh);
     window.addEventListener('quizgen:student-open-dm', onOpenDm);
     window.addEventListener('quizgen:student-open-study-group', onOpenStudyGroup);
     return () => {
       unsubRt();
-      window.removeEventListener('quizgen:study-groups-refresh', onStudyRefresh);
+      window.removeEventListener('quanta:study-groups-sync', onStudyRefresh);
       window.removeEventListener('quizgen:student-open-dm', onOpenDm);
       window.removeEventListener('quizgen:student-open-study-group', onOpenStudyGroup);
     };

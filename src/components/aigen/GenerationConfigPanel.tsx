@@ -6,10 +6,9 @@ import {
   Check,
   Search,
   Sparkles,
-  Eye,
   Layers,
-  X,
 } from 'lucide-react';
+import { MultiDocFocusShowcase } from './MultiDocFocusShowcase';
 import { BloomDistribution, DocumentItem } from './aigenTypes';
 import { PromptGuidanceSection, PreflightStats } from './PromptGuidanceSection';
 import { normalizeVietnameseLegacyFont } from '../../utils/vietnameseFontUtils';
@@ -25,6 +24,10 @@ import { getAnswerModeMeta, resolveSectionAnswerMode } from '../../utils/examPar
 interface GenerationConfigPanelProps {
   selectedBook: string;
   selectedBooks?: string[];
+  focusedBookId?: string;
+  onFocusBook?: (bookId: string) => void;
+  onSwitchBookVersion?: (oldBookId: string, nextDoc: DocumentItem) => void;
+  resolvedDocsById?: Record<string, DocumentItem>;
   selectedDocument: DocumentItem | null;
   isLoadingDocuments?: boolean;
   sharedDocuments: DocumentItem[];
@@ -45,7 +48,7 @@ interface GenerationConfigPanelProps {
   onSelectAllChapters: (selectAll: boolean) => void;
   onOpenLibraryModal: (tab: 'my' | 'shared') => void;
   onNavigateUpload: () => void;
-  onViewOriginalDocument?: () => void;
+  onViewOriginalDocument?: (bookId?: string) => void;
   bloomDistribution: BloomDistribution;
   onBloomDistributionChange: (dist: BloomDistribution) => void;
   totalQuestions: number;
@@ -63,11 +66,21 @@ interface GenerationConfigPanelProps {
   onSelectBlueprintMode?: (useBlueprint: boolean) => void;
   onResetBlueprint?: () => void;
   onOpenBlueprintModal?: () => void;
+  subscriptionInfo?: {
+    plan_name?: string;
+    plan_code?: string;
+    tokens_remaining?: number;
+    monthly_token_limit?: number;
+  } | null;
 }
 
 export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
   selectedBook,
   selectedBooks = [],
+  focusedBookId,
+  onFocusBook,
+  onSwitchBookVersion,
+  resolvedDocsById = {},
   selectedDocument,
   isLoadingDocuments = false,
   sharedDocuments,
@@ -127,8 +140,16 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
   );
   const activeBarCounts = isCustomBlueprint ? aggregateBlueprintBloom.counts : bloomDistribution;
 
+  const skipNextSliderSyncRef = React.useRef(false);
+  const prevBlueprintTotalRef = React.useRef(blueprintTotal);
   // Đồng bộ giá trị ban đầu của thanh kéo số câu theo tổng hợp Blueprint hiện tại
   React.useEffect(() => {
+    const totalChanged = prevBlueprintTotalRef.current !== blueprintTotal;
+    prevBlueprintTotalRef.current = blueprintTotal;
+    if (skipNextSliderSyncRef.current && !totalChanged) {
+      skipNextSliderSyncRef.current = false;
+      return;
+    }
     setSliderCounts({
       nhanBiet: aggregateBlueprintBloom.counts.nhanBiet,
       thongHieu: aggregateBlueprintBloom.counts.thongHieu,
@@ -143,39 +164,47 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
     defaultBloomRatio.phanTich,
   ]);
 
+  const skipNextBloomPctSyncRef = React.useRef(false);
+
   const applySinglePercentToCounts = (targetTotal: number, pcts: BloomRatioPct) => {
-    const safeTotal = Math.max(1, Math.min(80, targetTotal || 20));
+    const safeTotal = Math.max(1, Math.min(80, Number.isFinite(targetTotal) ? Math.round(targetTotal) : 20));
     setSingleTotalTarget(safeTotal);
     setSinglePercentRatio(pcts);
-    const sumPct = pcts.nhanBiet + pcts.thongHieu + pcts.vanDung + pcts.phanTich || 100;
     const keys: (keyof BloomRatioPct)[] = ['nhanBiet', 'thongHieu', 'vanDung', 'phanTich'];
+    const nonZeroKeys = keys.filter((k) => Math.max(0, Number(pcts[k] || 0)) > 0);
+    const sumPct = nonZeroKeys.reduce((acc, k) => acc + Math.max(0, Number(pcts[k] || 0)), 0) || 100;
     const raw: Record<keyof BloomRatioPct, number> = {
-      nhanBiet: (pcts.nhanBiet / sumPct) * safeTotal,
-      thongHieu: (pcts.thongHieu / sumPct) * safeTotal,
-      vanDung: (pcts.vanDung / sumPct) * safeTotal,
-      phanTich: (pcts.phanTich / sumPct) * safeTotal,
+      nhanBiet: (Math.max(0, Number(pcts.nhanBiet || 0)) / sumPct) * safeTotal,
+      thongHieu: (Math.max(0, Number(pcts.thongHieu || 0)) / sumPct) * safeTotal,
+      vanDung: (Math.max(0, Number(pcts.vanDung || 0)) / sumPct) * safeTotal,
+      phanTich: (Math.max(0, Number(pcts.phanTich || 0)) / sumPct) * safeTotal,
     };
     const floored: Record<keyof BloomRatioPct, number> = {
-      nhanBiet: Math.min(20, Math.floor(raw.nhanBiet)),
-      thongHieu: Math.min(20, Math.floor(raw.thongHieu)),
-      vanDung: Math.min(20, Math.floor(raw.vanDung)),
-      phanTich: Math.min(20, Math.floor(raw.phanTich)),
+      nhanBiet: pcts.nhanBiet > 0 ? Math.floor(raw.nhanBiet) : 0,
+      thongHieu: pcts.thongHieu > 0 ? Math.floor(raw.thongHieu) : 0,
+      vanDung: pcts.vanDung > 0 ? Math.floor(raw.vanDung) : 0,
+      phanTich: pcts.phanTich > 0 ? Math.floor(raw.phanTich) : 0,
     };
     let rem = safeTotal - (floored.nhanBiet + floored.thongHieu + floored.vanDung + floored.phanTich);
-    const sorted = [...keys].sort((a, b) => (raw[b] - floored[b]) - (raw[a] - floored[a]));
-    for (let pass = 0; pass < 4 && rem > 0; pass++) {
+    // Chỉ phân bổ phần dư vào các mức có tỷ lệ > 0% (không đẩy vào mức 0%)
+    const poolKeys = nonZeroKeys.length > 0 ? nonZeroKeys : keys;
+    const sorted = [...poolKeys].sort((a, b) => (raw[b] - floored[b]) - (raw[a] - floored[a]));
+    for (let pass = 0; pass < safeTotal && rem > 0; pass++) {
       for (const k of sorted) {
         if (rem <= 0) break;
-        if (floored[k] < 20) {
-          floored[k] += 1;
-          rem -= 1;
-        }
+        floored[k] += 1;
+        rem -= 1;
       }
     }
+    skipNextBloomPctSyncRef.current = true;
     onBloomDistributionChange(floored);
   };
 
   React.useEffect(() => {
+    if (skipNextBloomPctSyncRef.current) {
+      skipNextBloomPctSyncRef.current = false;
+      return;
+    }
     if (totalQuestions > 0) {
       setSingleTotalTarget(totalQuestions);
       const nb = Math.round((bloomDistribution.nhanBiet / totalQuestions) * 100);
@@ -198,6 +227,7 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
     vanDung: number;
     phanTich: number;
   }) => {
+    skipNextSliderSyncRef.current = true;
     setSliderCounts(nextCounts);
     if (!onDefaultBloomRatioChange) return;
     const sum = nextCounts.nhanBiet + nextCounts.thongHieu + nextCounts.vanDung + nextCounts.phanTich;
@@ -258,131 +288,38 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
             </div>
           ) : (
             <div className="space-y-4">
-              {/* Selected Textbook Showcase Banner */}
-              <div className="p-4 rounded-2xl bg-gradient-to-r from-teal-50/80 via-white to-cyan-50/30 border border-teal-200 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
-                <div className="flex items-start gap-3 min-w-0 flex-1">
-                  <div className="w-11 h-11 rounded-2xl bg-[#008689] text-white flex items-center justify-center shrink-0 shadow-xs">
-                    <BookOpen className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="text-sm font-extrabold text-slate-900 truncate">
-                        {selectedDocument?.name || (isLoadingDocuments ? 'Đang đồng bộ giáo trình...' : 'Đang nạp thông tin giáo trình...')}
-                      </h3>
-                      {(() => {
-                        const isSharedDoc = Boolean(
-                          (selectedDocument as any)?.isShared ||
-                            (selectedDocument as any)?.is_shared === 1 ||
-                            sharedDocuments.some((d) => d.id === selectedBook)
-                        );
-                        return (
-                          <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                              isSharedDoc
-                                ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                                : 'bg-amber-100 text-amber-800 border border-amber-200'
-                            }`}
-                          >
-                            {isSharedDoc ? 'Dùng chung' : 'Cá nhân'}
-                          </span>
-                        );
-                      })()}
-                    </div>
-                    <p className="text-xs text-slate-500 mt-1 flex items-center gap-2 flex-wrap">
-                      <span>{chaptersList.length} chương mục</span>
-                      <span>•</span>
-                      <span>{selectedDocument?.totalPages || '?'} trang</span>
-                      <span>•</span>
-                      <span className="font-bold text-[#008689]">
-                        Đã chọn {selectedChapters.length}/{chaptersList.length} chương
-                      </span>
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0 self-end sm:self-center flex-wrap">
-                  {selectedBooks.length <= 1 && (
-                    <button
-                      data-testid="aigen-config-add-book-banner-btn"
-                      type="button"
-                      onClick={() =>
-                        onOpenLibraryModal(
-                          myDocuments.some((d) => d.id === selectedBook) ? 'my' : 'shared'
-                        )
-                      }
-                      className="px-3 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white font-bold text-xs flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
-                      title="Chọn thêm giáo trình khác để kết hợp sinh đề"
-                    >
-                      <Library className="w-3.5 h-3.5" />
-                      + Thêm giáo trình
-                    </button>
-                  )}
-                  <button
-                    data-testid="aigen-config-view-original-btn"
-                    type="button"
-                    onClick={() => {
-                      if (onViewOriginalDocument) {
-                        onViewOriginalDocument();
-                      } else {
-                        onOpenLibraryModal(
-                          myDocuments.some((d) => d.id === selectedBook) ? 'my' : 'shared'
-                        );
-                      }
-                    }}
-                    className="px-3 py-1.5 rounded-xl bg-white border border-teal-200 hover:bg-teal-50 text-[#008689] font-bold text-xs flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
-                    title="Xem trước tệp giáo trình học liệu gốc (PDF/Word)"
-                  >
-                    <Eye className="w-3.5 h-3.5 text-[#008689]" />
-                    Xem tập gốc
-                  </button>
-                </div>
-              </div>
-
-              {/* [SCRUM-145] Multi-Document Connected Strip */}
-              {selectedBooks && selectedBooks.length > 1 && (
-                <div className="flex flex-wrap items-center gap-2 p-2.5 rounded-2xl bg-teal-50/60 border border-teal-200">
-                  <span className="text-xs font-bold text-teal-900 flex items-center gap-1.5">
-                    <Library className="w-3.5 h-3.5 text-[#008689]" />
-                    Đã liên kết {selectedBooks.length} tài liệu giáo trình:
-                  </span>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {selectedBooks.map((bId) => {
-                      const doc = [...sharedDocuments, ...myDocuments].find((d) => d.id === bId);
-                      return (
-                        <span
-                          key={bId}
-                          data-doc-id={bId}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-semibold bg-white border border-teal-200 text-teal-800 shadow-2xs"
-                        >
-                          <span className="max-w-[180px] truncate">{doc?.name || (isLoadingDocuments ? 'Đang tải...' : 'Giáo trình đã chọn')}</span>
-                          {onRemoveBook && selectedBooks.length > 1 && (
-                            <button
-                              data-testid={`aigen-config-remove-book-${bId}-btn`}
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onRemoveBook(bId);
-                              }}
-                              className="text-slate-400 hover:text-rose-600 rounded cursor-pointer p-0.5"
-                              title="Gỡ tài liệu này"
-                            >
-                              <X className="w-3 h-3" />
-                            </button>
-                          )}
-                        </span>
-                      );
-                    })}
-                    <button
-                      data-testid="aigen-config-add-more-book-btn"
-                      type="button"
-                      onClick={() => onOpenLibraryModal('shared')}
-                      className="px-2 py-1 text-xs font-bold text-[#008689] hover:bg-teal-100 rounded-lg transition-colors cursor-pointer"
-                    >
-                      + Chọn thêm tài liệu
-                    </button>
-                  </div>
-                </div>
-              )}
+              {(() => {
+                const effFocusId = focusedBookId || selectedBook || selectedBooks[0] || '';
+                const allDocsList = [
+                  ...Object.values(resolvedDocsById),
+                  ...myDocuments,
+                  ...sharedDocuments,
+                ];
+                const effFocusedDoc =
+                  allDocsList.find((d) => d.id === effFocusId) || selectedDocument;
+                const focusedGroup = chaptersGroupedByDocument?.find(
+                  (g) => g.documentId === effFocusId
+                );
+                return (
+                  <MultiDocFocusShowcase
+                    focusedBookId={effFocusId}
+                    focusedDocument={effFocusedDoc}
+                    selectedBooks={selectedBooks}
+                    allDocuments={allDocsList}
+                    myDocuments={myDocuments}
+                    sharedDocuments={sharedDocuments}
+                    isLoadingDocuments={isLoadingDocuments}
+                    focusedChaptersCount={focusedGroup?.chapters.length || chaptersList.length}
+                    totalChaptersCount={chaptersList.length}
+                    totalSelectedChaptersCount={selectedChapters.length}
+                    onFocusBook={(bId) => onFocusBook?.(bId)}
+                    onRemoveBook={onRemoveBook}
+                    onSwitchBookVersion={onSwitchBookVersion}
+                    onOpenLibraryModal={onOpenLibraryModal}
+                    onViewOriginalDocument={onViewOriginalDocument}
+                  />
+                );
+              })()}
 
               {/* Chapter Selection Controls */}
               <div className="space-y-2">

@@ -103,6 +103,9 @@ export const AdminModerationPanel: React.FC<AdminModerationPanelProps> = ({
                       <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold">Nội bộ</span>
                     )}
                     <p className="text-xs font-bold text-slate-900 truncate">{d.name}</p>
+                    <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold font-mono shrink-0">
+                      v{d.version_number || 1}{d.is_active_version ? ' · Mặc định' : ''}
+                    </span>
                   </div>
                   <p className="text-[11px] text-slate-500">
                     Người tải: {d.user_id} • {d.total_pages || 0} trang • Trạng thái: {d.status}

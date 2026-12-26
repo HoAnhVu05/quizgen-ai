@@ -20,6 +20,7 @@ interface TextbookLibraryModalProps {
   myDocuments: DocumentItem[];
   sharedDocuments: DocumentItem[];
   selectedBook: string;
+  selectedBooks?: string[];
   onSelectBook: (doc: DocumentItem) => void;
   onNavigateUpload: () => void;
 }
@@ -34,6 +35,7 @@ export const TextbookLibraryModal: React.FC<TextbookLibraryModalProps> = ({
   myDocuments,
   sharedDocuments,
   selectedBook,
+  selectedBooks,
   onSelectBook,
   onNavigateUpload,
 }) => {
@@ -161,7 +163,8 @@ export const TextbookLibraryModal: React.FC<TextbookLibraryModalProps> = ({
             </div>
           ) : (
             filteredDocs.map((doc) => {
-              const isCurrent = selectedBook === doc.id;
+              const activeIds = selectedBooks && selectedBooks.length > 0 ? selectedBooks : (selectedBook ? [selectedBook] : []);
+              const isCurrent = activeIds.includes(doc.id);
               return (
                 <div
                   key={doc.id}
@@ -177,7 +180,12 @@ export const TextbookLibraryModal: React.FC<TextbookLibraryModalProps> = ({
                       <BookOpen className="w-4 h-4" />
                     </div>
                     <div>
-                      <h4 className="text-xs font-bold text-slate-900 leading-snug">{doc.name}</h4>
+                      <h4 className="text-xs font-bold text-slate-900 leading-snug flex items-center gap-1.5 flex-wrap">
+                        <span>{doc.name}</span>
+                        <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-teal-50 text-[#008689] border border-teal-200 font-mono">
+                          v{doc.versionNumber || 1}
+                        </span>
+                      </h4>
                       <div className="flex items-center gap-2 text-[11px] text-slate-500 mt-1">
                         <span
                           className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold ${

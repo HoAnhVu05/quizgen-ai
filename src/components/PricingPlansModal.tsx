@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { SubscriptionPlan, UserSubscriptionInfo, OrderData, UserProfile } from '../types';
 import { apiClient, API_BASE } from '../services/apiClient';
+import { runCommand } from '../services/quantaCommandRegistry';
 import { normalizeAllowlistedAscii } from '../utils/safeStorageValue';
 import { ModuleMaintenanceNotice } from './common/ModuleMaintenanceNotice';
 
@@ -61,6 +62,32 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
       void loadPlans();
     }
   }, [isOpen]);
+
+  useEffect(() => {
+    const handleQuantaPricingEvent = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (!detail || typeof detail !== 'object') return;
+      if (typeof detail.planCode === 'string' && detail.planCode.trim()) {
+        setSelectedPlanCode(detail.planCode.trim().toUpperCase());
+      }
+      const vCode =
+        typeof detail.voucherCode === 'string' && detail.voucherCode.trim()
+          ? detail.voucherCode.trim()
+          : typeof detail.voucher?.code === 'string' && detail.voucher.code.trim()
+          ? detail.voucher.code.trim()
+          : '';
+      if (vCode) {
+        setVoucherInput(vCode.toUpperCase());
+        setVoucherError(null);
+      }
+    };
+    window.addEventListener('quanta:open-pricing', handleQuantaPricingEvent);
+    window.addEventListener('quanta:payment-sync', handleQuantaPricingEvent);
+    return () => {
+      window.removeEventListener('quanta:open-pricing', handleQuantaPricingEvent);
+      window.removeEventListener('quanta:payment-sync', handleQuantaPricingEvent);
+    };
+  }, []);
 
   const loadPlans = async () => {
     try {
@@ -111,9 +138,12 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
     return 1000;
   };
 
-  const currentPlanCode = String(subscriptionInfo?.plan_code || 'FREE').trim().toUpperCase();
+  const isSubExpired = String(subscriptionInfo?.status || '').trim().toLowerCase() === 'expired';
+  const currentPlanCode = isSubExpired
+    ? 'FREE'
+    : String(subscriptionInfo?.effective_plan_code || subscriptionInfo?.plan_code || 'FREE').trim().toUpperCase();
   const currentLevel = getPlanTierRank(currentPlanCode);
-  const isUserPro = Boolean(subscriptionInfo && !subscriptionInfo.is_free) || (currentPlanCode !== 'FREE' && currentPlanCode !== '');
+  const isUserPro = !isSubExpired && (Boolean(subscriptionInfo && !subscriptionInfo.is_free) || (currentPlanCode !== 'FREE' && currentPlanCode !== ''));
 
   const handleApplyVoucher = async () => {
     const cleanCode = voucherInput.trim().toUpperCase();
@@ -125,20 +155,21 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
     setIsValidatingVoucher(true);
     try {
       const targetPlan = plans.find((pl) => pl.code === selectedPlanCode) || plans.find((pl) => pl.price_vnd > 0);
-      const res = await apiClient.fetch(`${API_BASE}/payment/vouchers/validate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          code: cleanCode,
-          plan_id: targetPlan?.id,
-        }),
+      const cmdRes = await runCommand('payment.manage', {
+        action: 'validate_voucher',
+        voucherCode: cleanCode,
+        planId: targetPlan?.id,
+        planCode: targetPlan?.code,
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
+      if (!cmdRes.ok) {
         setAppliedVoucher(null);
-        setVoucherError(data.detail || 'Mã giảm giá không hợp lệ hoặc đã hết hạn.');
+        setVoucherError(cmdRes.data?.detail || cmdRes.error || 'Mã giảm giá không hợp lệ hoặc đã hết hạn.');
         return;
       }
+      const data = cmdRes.data?.voucher || {};
       setVoucherInput(data.code || cleanCode);
       setAppliedVoucher({
         code: data.code || cleanCode,
@@ -187,28 +218,30 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
     setVoucherError(null);
     try {
       const pendingVoucherCode = (appliedVoucher?.code || voucherInput.trim().toUpperCase()) || undefined;
-      const res = await apiClient.fetch(`${API_BASE}/payment/orders/create`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          plan_id: plan.id,
-          user_id: currentUser.id,
-          user_email: currentUser.email,
-          user_name: currentUser.fullName,
-          payment_method: 'VIETQR',
-          voucher_code: pendingVoucherCode,
-        })
+      const cmdRes = await runCommand('payment.manage', {
+        action: 'create_order',
+        confirmed: true,
+        planId: plan.id,
+        planCode: plan.code,
+        userId: currentUser.id,
+        userEmail: currentUser.email,
+        userName: currentUser.fullName,
+        paymentMethod: 'VIETQR',
+        voucherCode: pendingVoucherCode,
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
       });
 
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
+      if (!cmdRes.ok) {
+        const detailMsg = cmdRes.data?.detail || cmdRes.error || 'Không thể tạo đơn hàng thanh toán.';
         if (pendingVoucherCode) {
-          setVoucherError(err.detail || 'Mã giảm giá không hợp lệ.');
+          setVoucherError(cmdRes.data?.detail || 'Mã giảm giá không hợp lệ.');
         }
-        throw new Error(err.detail || 'Không thể tạo đơn hàng thanh toán.');
+        throw new Error(detailMsg);
       }
 
-      const orderData: OrderData = await res.json();
+      const orderData: OrderData = cmdRes.data?.order;
       if (orderData.status === 'COMPLETED' || orderData.instant_activated) {
         onShowToast(
           'success',

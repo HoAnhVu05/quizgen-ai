@@ -23,6 +23,13 @@ export interface SebAttemptPayload {
   title: string;
   mode: string;
   durationMinutes: number;
+  startedAt?: string;
+  serverNow?: string;
+  deadlineAt?: string | null;
+  remainingSeconds?: number;
+  outCount?: number;
+  flaggedIds?: string[];
+  currentQuestionIndex?: number;
   answers?: Record<string, string>;
   questions: SebQuestionItem[];
 }
@@ -40,11 +47,52 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
   onExited,
   onShowToast,
 }) => {
-  const [answersMap, setAnswersMap] = useState<Record<string, string>>(attempt.answers || {});
-  const [flaggedIds, setFlaggedIds] = useState<string[]>([]);
-  const [currentIdx, setCurrentIdx] = useState<number>(0);
-  const [secondsLeft, setSecondsLeft] = useState<number>(Math.max(60, (attempt.durationMinutes || 45) * 60));
-  const [outCount, setOutCount] = useState<number>(0);
+  const draftKey = `seb_draft_${attempt.id}`;
+  const initialDraft = useMemo(() => {
+    try {
+      const raw = localStorage.getItem(draftKey);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }, [draftKey]);
+
+  const computeInitialRemaining = () => {
+    if (typeof attempt.remainingSeconds === 'number' && Number.isFinite(attempt.remainingSeconds)) {
+      return Math.max(0, Math.floor(attempt.remainingSeconds));
+    }
+    if (attempt.deadlineAt && attempt.serverNow) {
+      const diff = Date.parse(attempt.deadlineAt) - Date.parse(attempt.serverNow);
+      if (Number.isFinite(diff)) return Math.max(0, Math.floor(diff / 1000));
+    }
+    if (attempt.deadlineAt) {
+      const diff = Date.parse(attempt.deadlineAt) - Date.now();
+      if (Number.isFinite(diff)) return Math.max(0, Math.floor(diff / 1000));
+    }
+    return Math.max(60, (attempt.durationMinutes || 45) * 60);
+  };
+
+  const [answersMap, setAnswersMap] = useState<Record<string, string>>(() => ({
+    ...(attempt.answers || {}),
+    ...(initialDraft?.answers && typeof initialDraft.answers === 'object' ? initialDraft.answers : {}),
+  }));
+  const [flaggedIds, setFlaggedIds] = useState<string[]>(() =>
+    Array.isArray(attempt.flaggedIds) && attempt.flaggedIds.length > 0
+      ? attempt.flaggedIds
+      : Array.isArray(initialDraft?.flaggedIds)
+      ? initialDraft.flaggedIds
+      : []
+  );
+  const [currentIdx, setCurrentIdx] = useState<number>(() => {
+    const serverIdx = typeof attempt.currentQuestionIndex === 'number' ? attempt.currentQuestionIndex - 1 : 0;
+    const rawIdx = serverIdx > 0 ? serverIdx : Number(initialDraft?.currentIdx || 0);
+    return Math.max(0, Math.min(Math.max(0, (attempt.questions?.length || 1) - 1), rawIdx));
+  });
+  const [secondsLeft, setSecondsLeft] = useState<number>(computeInitialRemaining);
+  const [outCount, setOutCount] = useState<number>(() => Math.max(0, Number(attempt.outCount || 0)));
+  const saveTimerRef = useRef<number | null>(null);
+  const deadlineMsRef = useRef<number>(Date.now() + computeInitialRemaining() * 1000);
+  const pendingOfflineSubmitRef = useRef<boolean>(false);
   const [violationLocked, setViolationLocked] = useState<boolean>(false);
   const [lastViolationReason, setLastViolationReason] = useState<string>('');
   const [navFilter, setNavFilter] = useState<'all' | 'unanswered' | 'flagged'>('all');
@@ -103,6 +151,13 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
           }),
         });
         const data = await res.json().catch(() => ({}));
+        if (typeof data?.outCount === 'number' && data.outCount > outCountRef.current) {
+          setOutCount(data.outCount);
+          outCountRef.current = data.outCount;
+        }
+        if (typeof data?.remainingSeconds === 'number' && Number.isFinite(data.remainingSeconds)) {
+          deadlineMsRef.current = Date.now() + Math.max(0, data.remainingSeconds) * 1000;
+        }
         if (data?.locked || data?.status === 'locked_by_admin') {
           isFinishedRef.current = true;
           try {
@@ -167,6 +222,13 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       if (isPracticeMode) return;
       const key = e.key.toLowerCase();
+      const target = e.target as HTMLElement | null;
+      const isEditable = Boolean(
+        target && (target.tagName === 'TEXTAREA' || target.tagName === 'INPUT' || target.isContentEditable)
+      );
+      if (isEditable && (e.ctrlKey || e.metaKey) && ['a', 'c', 'v', 'x'].includes(key)) {
+        return;
+      }
       if (
         e.key === 'F12' ||
         ((e.ctrlKey || e.metaKey) && ['c', 'v', 'x', 'u', 's', 'p', 'a'].includes(key)) ||
@@ -241,9 +303,14 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
   const handleSubmit = useCallback(
     async (autoSubmitted = false) => {
       if (submitting || isFinishedRef.current) return;
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
       setSubmitting(true);
       isFinishedRef.current = true;
       try {
+        await syncProgressToServer();
         const res = await apiClient.fetch(`${API_BASE}/student/attempts/${encodeURIComponent(attempt.id)}/submit`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -254,6 +321,8 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok) {
+          pendingOfflineSubmitRef.current = false;
+          try { localStorage.removeItem(draftKey); } catch {}
           try {
             if (document.fullscreenElement && document.exitFullscreen) {
               await document.exitFullscreen().catch(() => {});
@@ -273,53 +342,100 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
         }
       } catch {
         isFinishedRef.current = false;
-        onShowToast?.('error', 'Lỗi kết nối', 'Không thể gửi bài lên máy chủ.');
+        pendingOfflineSubmitRef.current = true;
+        onShowToast?.('error', 'Lỗi kết nối', 'Mất mạng khi gửi bài. Hệ thống sẽ tự động nộp lại ngay khi có mạng.');
       } finally {
         setSubmitting(false);
         setShowConfirmSubmit(false);
       }
     },
-    [attempt.id, onShowToast, onSubmitted, submitting]
+    [attempt.id, draftKey, onShowToast, onSubmitted, submitting, syncProgressToServer]
   );
 
-  // Countdown timer
+  // Tự động thử nộp lại khi kết nối mạng phục hồi
+  const handleSubmitRef = useRef(handleSubmit);
+  handleSubmitRef.current = handleSubmit;
   useEffect(() => {
-    if (secondsLeft <= 0) return;
+    const onOnline = () => {
+      if (pendingOfflineSubmitRef.current && !isFinishedRef.current) {
+        void handleSubmitRef.current(true);
+      }
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, []);
+
+  // Single stable countdown interval synced against server deadline (anti-F5 & no dependency thrashing)
+  useEffect(() => {
+    let autoSubmittedFired = false;
     const t = window.setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          void handleSubmit(true);
-          return 0;
-        }
-        return prev - 1;
-      });
+      if (isFinishedRef.current) return;
+      const rem = Math.max(0, Math.ceil((deadlineMsRef.current - Date.now()) / 1000));
+      setSecondsLeft(rem);
+      if (rem <= 0 && !autoSubmittedFired) {
+        autoSubmittedFired = true;
+        void handleSubmitRef.current(true);
+      }
     }, 1000);
-    return () => window.clearInterval(t);
-  }, [secondsLeft, handleSubmit]);
+    return () => {
+      window.clearInterval(t);
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const persistLocalDraft = useCallback(
+    (nextAnswers: Record<string, string>, nextFlags: string[], nextIdx: number) => {
+      try {
+        localStorage.setItem(
+          draftKey,
+          JSON.stringify({ answers: nextAnswers, flaggedIds: nextFlags, currentIdx: nextIdx, savedAt: Date.now() })
+        );
+      } catch {
+        // Ignore storage quota error
+      }
+    },
+    [draftKey]
+  );
+
+  const scheduleDebouncedSave = useCallback(() => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+    }
+    saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = null;
+      void syncProgressToServer();
+    }, 800);
+  }, [syncProgressToServer]);
 
   const handleSelectAnswer = (qId: string, opt: string) => {
     setAnswersMap((prev) => {
       const next = { ...prev, [qId]: opt };
       answersRef.current = next;
+      persistLocalDraft(next, flaggedRef.current, currentIdxRef.current);
       return next;
     });
-    void syncProgressToServer();
+    scheduleDebouncedSave();
   };
 
   const handleToggleFlag = (qId: string) => {
     setFlaggedIds((prev) => {
       const next = prev.includes(qId) ? prev.filter((id) => id !== qId) : [...prev, qId];
       flaggedRef.current = next;
+      persistLocalDraft(answersRef.current, next, currentIdxRef.current);
       return next;
     });
-    void syncProgressToServer();
+    scheduleDebouncedSave();
   };
 
   const handleJumpQuestion = (idx: number) => {
     if (idx < 0 || idx >= questions.length) return;
     setCurrentIdx(idx);
     currentIdxRef.current = idx;
-    void syncProgressToServer();
+    persistLocalDraft(answersRef.current, flaggedRef.current, idx);
+    scheduleDebouncedSave();
   };
 
   const unansweredCount = useMemo(
@@ -690,9 +806,10 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
                   setViolationLocked(false);
                 }}
                 title="Quay lại toàn màn hình để tiếp tục làm bài"
-                className="w-12 h-12 rounded-2xl bg-[#008689] hover:bg-[#007375] text-white inline-flex items-center justify-center shadow-md cursor-pointer"
+                className="px-4 py-2.5 rounded-xl bg-[#008689] hover:bg-[#007375] text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-md cursor-pointer"
               >
-                <Maximize2 className="w-5 h-5" />
+                <Maximize2 className="w-4 h-4 shrink-0" />
+                <span>Quay lại làm bài</span>
               </button>
             </div>
           </div>
@@ -727,9 +844,10 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
                 data-testid="seb-confirm-cancel-btn"
                 onClick={() => setShowConfirmSubmit(false)}
                 title="Quay lại làm tiếp"
-                className="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 inline-flex items-center justify-center cursor-pointer"
+                className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <X className="w-4 h-4" />
+                <X className="w-3.5 h-3.5 shrink-0" />
+                <span>Quay lại làm tiếp</span>
               </button>
               <button
                 type="button"
@@ -737,9 +855,10 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
                 disabled={submitting}
                 onClick={() => void handleSubmit(false)}
                 title="Xác nhận nộp bài"
-                className="w-9 h-9 rounded-xl bg-[#008689] hover:bg-[#007375] text-white inline-flex items-center justify-center cursor-pointer disabled:opacity-50"
+                className="px-3.5 py-2 rounded-xl bg-[#008689] hover:bg-[#007375] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
-                <CheckCircle2 className="w-4 h-4" />
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span>Xác nhận nộp bài</span>
               </button>
             </div>
           </div>
