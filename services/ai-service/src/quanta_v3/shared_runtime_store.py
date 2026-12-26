@@ -394,11 +394,33 @@ def load_quanta_models_config(force: bool = False) -> Dict[str, Any]:
     return merged
 
 
+def resolve_configured_primary_model() -> str:
+    """Giải quyết primary model từ `system_master_config.default_ai_model` -> `AI_MODEL` -> `quanta_models.json.default_model`."""
+    try:
+        from .executors.common import fetch_system_master_config_sync
+        scfg = fetch_system_master_config_sync({})
+        if isinstance(scfg, dict):
+            dm = str(scfg.get("default_ai_model") or "").strip()
+            if dm:
+                return dm
+    except Exception:
+        pass
+    env_m = os.getenv("AI_MODEL", "").strip()
+    if env_m:
+        return env_m
+    cfg = load_quanta_models_config()
+    return str(cfg.get("default_model") or "gemini-3-flash-preview").strip()
+
+
 def get_quanta_model_ladder(primary_model: Optional[str] = None, role: Optional[str] = None) -> List[str]:
     cfg = load_quanta_models_config()
-    default_m = str(cfg.get("default_model") or "gemini-3-flash-preview").strip()
     role_norm = (role or "").strip().lower()
     explicit_keys = set(cfg.get("_explicit_keys") or [])
+    default_m = (
+        str(cfg.get("default_model") or "").strip()
+        if "default_model" in explicit_keys
+        else resolve_configured_primary_model()
+    ) or "gemini-3-flash-preview"
     if role_norm in ("planner", "narrator"):
         role_key = f"quanta_{role_norm}_candidates"
         if "quanta_candidates" in explicit_keys and role_key not in explicit_keys:

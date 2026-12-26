@@ -415,11 +415,9 @@ async def resolve_control_mode_turn(
         rags = list(eff_read_res.ragSources) if eff_read_res else rags
     try:
         from .group_and_workflow_guard import is_repeated_clarify_turn
-        from .turn_truth_guard import sanitize_call_clarify_question
     except ImportError:
         from src.quanta_v3.group_and_workflow_guard import is_repeated_clarify_turn
-        from src.quanta_v3.turn_truth_guard import sanitize_call_clarify_question
-    eff_q_raw = sanitize_call_clarify_question(str(eff_plan.get("question") or "").strip(), message)
+    eff_q_raw = str(eff_plan.get("question") or "").strip()
     if eff_q_raw:
         eff_plan = {**eff_plan, "question": eff_q_raw}
     ctx_hist = (ctx or {}).get("_safeHistory") if isinstance(ctx, dict) else None
@@ -480,10 +478,10 @@ async def execute_plan_with_bounded_recovery(
 ) -> AsyncGenerator[Dict[str, Any], None]:
     """Thực thi plan kèm tối đa 1 vòng tự sửa lỗi tiền ghi (chỉ chạy khi chưa có bước Write nào thành công)."""
     try:
-        from .input_and_entity_guard import guard_complaint_blocks_write_replay, guard_low_signal_or_unmatched_clarify_write, guard_reopen_intent_blocks_exam_generate
+        from .input_and_entity_guard import guard_low_signal_or_unmatched_clarify_write
     except ImportError:
-        from src.quanta_v3.input_and_entity_guard import guard_complaint_blocks_write_replay, guard_low_signal_or_unmatched_clarify_write, guard_reopen_intent_blocks_exam_generate  # type: ignore
-    blocked_clarify = guard_low_signal_or_unmatched_clarify_write(raw_steps, message, ctx) or guard_reopen_intent_blocks_exam_generate(raw_steps, message) or guard_complaint_blocks_write_replay(raw_steps, message, snapshot, ctx)
+        from src.quanta_v3.input_and_entity_guard import guard_low_signal_or_unmatched_clarify_write  # type: ignore
+    blocked_clarify = guard_low_signal_or_unmatched_clarify_write(raw_steps, message, ctx)
     if blocked_clarify is not None:
         yield {"type": "_exec_recovery_done", "execRes": read_res, "mode": "clarify", "plan": blocked_clarify, "readRes": read_res}
         return
@@ -740,24 +738,17 @@ async def complete_group_clarify_options(
 
     q_txt = str(plan_obj.get("question") or "").strip()
     try:
-        from .turn_truth_guard import sanitize_call_clarify_question
-        from .group_and_workflow_guard import is_broadcast_all_groups_intent, is_clarify_question_compatible_with_groups
+        from .group_and_workflow_guard import is_clarify_question_compatible_with_groups
     except ImportError:
-        from src.quanta_v3.turn_truth_guard import sanitize_call_clarify_question
-        from src.quanta_v3.group_and_workflow_guard import is_broadcast_all_groups_intent, is_clarify_question_compatible_with_groups
+        from src.quanta_v3.group_and_workflow_guard import is_clarify_question_compatible_with_groups
 
     if q_txt:
-        q_txt = sanitize_call_clarify_question(q_txt, message)
         base_plan["question"] = q_txt
 
-    # B1: User nói rõ "tất cả các nhóm / mọi nhóm" -> không cưỡng bức hỏi chọn 1 nhóm
-    if is_broadcast_all_groups_intent(message):
-        base_plan["_groupClarifyCompleted"] = True
-        return {"planObj": base_plan, "readRes": read_res, "candidates": [], "singleCandidate": None, "broadcastIntent": True}
-
-    # B2: Nếu LLM đang hỏi về sách/giáo trình/đề thi mà KHÔNG hỏi nhóm -> tuyệt đối không đè nút chọn nhóm
+    # B2: Chỉ bỏ qua hoàn thiện nhóm khi không có read_tools nhóm và pendingTool không phải nhóm, hoặc missingSlots rõ ràng khác nhóm
     eff_slots = base_plan.get("missingSlots") if isinstance(base_plan.get("missingSlots"), list) else None
-    if not is_clarify_question_compatible_with_groups(q_txt, pending_tool=eff_pending, missing_slots=eff_slots):
+    has_group_reads = bool(read_tools & {"studyGroup.list", "qgroup.findContacts"})
+    if not is_clarify_question_compatible_with_groups(q_txt, pending_tool=eff_pending, missing_slots=eff_slots) and (not has_group_reads or eff_slots):
         base_plan["_groupClarifyCompleted"] = True
         return {"planObj": base_plan, "readRes": read_res, "candidates": [], "singleCandidate": None}
 
@@ -843,10 +834,7 @@ async def complete_group_clarify_options(
             or (len(cand_kinds) == 2 and ("lớp học tập" in q_low) != ("q-group" in q_low))
         )
         if misleading_q:
-            base_plan["question"] = sanitize_call_clarify_question(
-                "Dạ hệ thống tìm thấy nhiều nhóm và lớp học tập. Thầy/Cô muốn chọn mục nào bên dưới ạ?",
-                message,
-            )
+            base_plan["question"] = "Dạ hệ thống tìm thấy nhiều nhóm và lớp học tập. Thầy/Cô muốn chọn mục nào bên dưới ạ?"
 
     return {"planObj": base_plan, "readRes": updated_read_res, "candidates": cands, "singleCandidate": None}
 
@@ -939,12 +927,6 @@ def guard_ambiguous_round2_write(
 ) -> Optional[Dict[str, Any]]:
     """Chặn Planner vòng 2 tự bốc cứng ID đầu tiên (vd `sg-1`) khi kết quả đọc có >= 2 nhóm ứng viên chưa được user chỉ rõ."""
     if not batch_steps or not isinstance(accum_outputs, dict) or not accum_outputs:
-        return None
-    try:
-        from .group_and_workflow_guard import is_broadcast_all_groups_intent
-    except ImportError:
-        from src.quanta_v3.group_and_workflow_guard import is_broadcast_all_groups_intent
-    if is_broadcast_all_groups_intent(user_message):
         return None
     target_write = None
     for st in batch_steps:
@@ -1087,24 +1069,41 @@ def _canonical_call_sig(tool_name: str, args: Dict[str, Any]) -> Tuple[str, str]
     return (str(tool_name or "").strip(), arg_str)
 
 
+canonical_call_sig = _canonical_call_sig
+
+
+_PER_TOOL_CAP_EXEMPT = frozenset({"doc.readPages"})
+
+
 def split_duplicate_read_calls(
     batch_steps: Sequence[Dict[str, Any]],
     raw_fc_names: Sequence[str],
     seen_calls: set[Tuple[str, str]],
+    max_per_tool: int = 2,
 ) -> Tuple[List[Dict[str, Any]], List[str], List[Dict[str, Any]], List[str]]:
-    """Tách các lệnh đọc mới (`fresh`) và lệnh đọc trùng (`dup`) để không đánh DB lặp lại."""
+    """Tách các lệnh đọc mới (`fresh`) và lệnh đọc trùng/vượt trần theo tool (`dup`) để không đánh DB lặp lại."""
     fresh_steps: List[Dict[str, Any]] = []
     fresh_raws: List[str] = []
     dup_steps: List[Dict[str, Any]] = []
     dup_raws: List[str] = []
     local_seen: set[Tuple[str, str]] = set()
+    tool_counts: Dict[str, int] = {}
+    for prev_tool, _ in seen_calls:
+        tool_counts[prev_tool] = tool_counts.get(prev_tool, 0) + 1
     for st, rn in zip(batch_steps, raw_fc_names):
-        sig = _canonical_call_sig(str(st.get("tool") or ""), st.get("args") or {})
-        if sig in seen_calls or sig in local_seen:
+        t_name = str(st.get("tool") or "").strip()
+        sig = _canonical_call_sig(t_name, st.get("args") or {})
+        over_cap = (
+            max_per_tool > 0
+            and t_name not in _PER_TOOL_CAP_EXEMPT
+            and tool_counts.get(t_name, 0) >= max_per_tool
+        )
+        if sig in seen_calls or sig in local_seen or over_cap:
             dup_steps.append(st)
             dup_raws.append(rn)
         else:
             local_seen.add(sig)
+            tool_counts[t_name] = tool_counts.get(t_name, 0) + 1
             fresh_steps.append(st)
             fresh_raws.append(rn)
     return fresh_steps, fresh_raws, dup_steps, dup_raws

@@ -11,6 +11,10 @@ from __future__ import annotations
 import re
 from typing import Dict, Tuple
 
+SUPPORTED_EXAM_EXPORT_FORMATS: Tuple[str, ...] = (
+    "docx", "pdf", "qti", "zip", "bundle", "print", "save", "omr",
+)
+
 INTERNAL_ERR_CODE_VI_MAP: Dict[str, str] = {
     # Ambiguity & entity lookup
     "AMBIGUOUS_COMMENT": "Tìm thấy nhiều bình luận khớp yêu cầu. Thầy/Cô vui lòng nêu rõ bình luận cần thao tác ạ.",
@@ -223,6 +227,7 @@ INTERNAL_ERR_CODE_VI_MAP: Dict[str, str] = {
     "TICKET_STATUS_UPDATE_FAILED": "Chưa thể cập nhật trạng thái phiếu hỗ trợ lúc này.",
     "TOGGLE_ASSIGNMENT_FAILED": "Chưa thể đóng hoặc mở lại bài giao lúc này.",
     "UPDATE_STUDY_GROUP_FAILED": "Chưa thể cập nhật thông tin lớp học tập lúc này.",
+    "UPLOAD_FROM_CHAT_FAILED": "Chưa thể tải tệp từ hội thoại lên kho giáo trình lúc này. Thầy/Cô vui lòng thử lại sau ít giây ạ.",
     "UPLOAD_GUARD_STATUS_FAILED": "Chưa thể kiểm tra trạng thái giới hạn tải lên lúc này.",
     "USE_HUDDLE_UI_NOT_MESSAGE": "Thầy/Cô đang yêu cầu gọi điện hoặc Huddle chứ không phải gửi tin nhắn. Em không gửi tin nhắn thay thế; hãy mở phòng trò chuyện rồi bấm nút bắt đầu đàm thoại Huddle trên giao diện ạ.",
     "STUDY_GROUP_BROADCAST_EMPTY": "Thầy/Cô hiện chưa có lớp học tập nào để gửi thông báo hàng loạt ạ.",
@@ -235,7 +240,7 @@ INTERNAL_ERR_CODE_VI_MAP: Dict[str, str] = {
     "UNSUPPORTED_DOC_ACTION": "Thao tác trên giáo trình này hiện chưa được hỗ trợ.",
     "UNSUPPORTED_DOC_LIST_SCOPE": "Phạm vi tra cứu giáo trình này hiện chưa được hỗ trợ.",
     "UNSUPPORTED_EXAM_LIST_SCOPE": "Phạm vi tra cứu đề thi này hiện chưa được hỗ trợ.",
-    "UNSUPPORTED_EXPORT_FORMAT": "Định dạng xuất đề thi này chưa được hỗ trợ (chỉ hỗ trợ Word, PDF, QTI, gói bundle).",
+    "UNSUPPORTED_EXPORT_FORMAT": "Định dạng xuất đề thi này chưa được hỗ trợ (chỉ hỗ trợ Word, PDF, OMR, QTI, gói bundle, in ấn, lưu đề).",
     "UNSUPPORTED_FORUM_OPERATION": "Thao tác trên Diễn đàn Học thuật này hiện chưa được hỗ trợ.",
     "UNSUPPORTED_MEMBERSHIP_OPERATION": "Thao tác thành viên nhóm Q-Group này hiện chưa được hỗ trợ.",
     "UNSUPPORTED_PAYMENT_ACTION": "Thao tác thanh toán này hiện chưa được hỗ trợ.",

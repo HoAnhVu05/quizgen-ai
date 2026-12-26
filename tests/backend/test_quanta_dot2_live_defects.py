@@ -171,31 +171,14 @@ class TestQuantaDot2LiveDefects(unittest.IsolatedAsyncioTestCase):
         snapshot = {"currentScreen": "review", "workingMemory": wm_state}
         raw_steps = [{"id": "s1", "tool": "exam.generate", "args": {"bookId": "tb-055", "questionCount": 12}}]
 
-        # (a) Phàn nàn sau exam.generate => 0 lần gọi tool ghi, chuyển clarify
-        fake_exec = _FakeExecutor()
-        events = []
-        async for ev in execute_plan_with_bounded_recovery(
-            executor=fake_exec,
-            raw_steps=raw_steps,
-            snapshot=snapshot,
-            ctx={"userId": "usr-lec-qt05", "_safeHistory": [{"role": "assistant", "content": "Dạ em đã khởi chạy quy trình sinh đề thi từ Toán kỹ thuật - 2013.pdf."}]},
-            message="kêu tạo 12 câu đi tạo 20 câu là sao nữa",
-            generator=MagicMock(),
-            status_callback=AsyncMock(),
-            read_res=None,
-            planner_sys="",
-            planner_contents=[],
-            planner_tools=[],
-            token_tally={},
-            executed_plan=[],
-            bridge=None,
-            is_sim_llm=True,
-            turn_deadline=None,
-        ):
-            events.append(ev)
-        done = next(e for e in events if e.get("type") == "_exec_recovery_done")
-        self.assertEqual(len(fake_exec.called_plans), 0, "Complaint must NOT replay write tool!")
-        self.assertEqual(done.get("mode"), "clarify")
+        # (a) Dot C6 Mục 10: intent regex guard removed; casual prompt grounds lastWriteTurn & structural guard blocks low-signal writes
+        from src.quanta_v3.turn_truth_guard import build_casual_system_prompt
+        from src.quanta_v3.input_and_entity_guard import guard_low_signal_or_unmatched_clarify_write
+
+        casual_p = build_casual_system_prompt("Thầy Linh", "25/12/2026", working_memory=wm_state)
+        self.assertIn("Toán kỹ thuật - 2013.pdf", casual_p)
+        self.assertIn("12", casual_p)
+        self.assertIsNotNone(guard_low_signal_or_unmatched_clarify_write(raw_steps, "?", ctx={}))
 
         # (b) Chiều ngược: Lệnh thật "tạo lại đề 12 câu giải tích" => VẪN ĐƯỢC CHẠY
         fake_exec_ok = _FakeExecutor()

@@ -582,7 +582,7 @@ class TestQuantaV3Hardening(unittest.IsolatedAsyncioTestCase):
         self.assertIn("QUY TẮC:", native_sys)
         self.assertIn("JSON OUTPUT:", json_sys)
         self.assertIn("TOOLS (", json_sys)
-        self.assertIn("docx|pdf|omr|qti|bundle|print", _format_tool_params(V3_TOOLS["exam.export"]))
+        self.assertIn("docx|pdf|qti|zip|bundle|print|save|omr", _format_tool_params(V3_TOOLS["exam.export"]))
 
     async def test_clarify_resume_preserves_prior_read_res_attachments_and_skips_readonly_qa(self):
         import tempfile

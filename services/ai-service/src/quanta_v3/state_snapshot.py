@@ -24,6 +24,11 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 
+try:
+    from .error_catalog import SUPPORTED_EXAM_EXPORT_FORMATS
+except (ImportError, ValueError):
+    from src.quanta_v3.error_catalog import SUPPORTED_EXAM_EXPORT_FORMATS
+
 _THIS_FILE = Path(__file__).resolve()
 logger = logging.getLogger(__name__)
 
@@ -815,11 +820,11 @@ def check_plan_preconditions(
 
         elif tname == "exam.export":
             fmt_raw = str(p.get("format") or "docx").strip().lower()
-            if fmt_raw not in ("docx", "pdf", "qti", "zip", "bundle"):
+            if fmt_raw not in SUPPORTED_EXAM_EXPORT_FORMATS:
                 return {
                     "ok": False,
                     "errorCode": "UNSUPPORTED_EXPORT_FORMAT",
-                    "message": f"Định dạng xuất đề '{fmt_raw}' không được hỗ trợ (chỉ hỗ trợ docx, pdf, qti, bundle).",
+                    "message": f"Định dạng xuất đề '{fmt_raw}' không được hỗ trợ (chỉ hỗ trợ {', '.join(SUPPORTED_EXAM_EXPORT_FORMATS)}).",
                     "missing": ["format"],
                 }
             has_exam_ref = bool(str(p.get("examId") or p.get("exam_id") or p.get("examTitle") or "").strip())

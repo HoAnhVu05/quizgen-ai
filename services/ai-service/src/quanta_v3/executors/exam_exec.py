@@ -43,6 +43,11 @@ except (ImportError, ValueError):
         is_cross_db_fallback_allowed,
     )
 
+try:
+    from ..error_catalog import SUPPORTED_EXAM_EXPORT_FORMATS
+except (ImportError, ValueError):
+    from src.quanta_v3.error_catalog import SUPPORTED_EXAM_EXPORT_FORMATS
+
 from .common import (
     AI_DB,
     DOCS_DB,
@@ -349,11 +354,14 @@ def _reconcile_book_with_rows(
         if sc >= 0.55:
             scored.append((-sc, i, r))
         elif q_toks:
-            hay_toks = set(_clean_alpha_tokens(hay))
-            hits = sum(1 for t in q_toks if t in hay_toks)
-            has_strong_tok = any(len(t) >= 3 and t in hay_toks for t in q_toks)
-            if hits >= 2 or (has_strong_tok and hits >= 1):
-                partial.append((-hits, i, r))
+            hay_toks_list = _clean_alpha_tokens(hay)
+            has_bigram_hit = False
+            if len(q_toks) >= 2 and len(hay_toks_list) >= 2:
+                hay_bigrams = {(hay_toks_list[j], hay_toks_list[j + 1]) for j in range(len(hay_toks_list) - 1)}
+                has_bigram_hit = any((q_toks[j], q_toks[j + 1]) in hay_bigrams for j in range(len(q_toks) - 1))
+            has_head_hit = bool(q_toks and hay_toks_list and len(q_toks[0]) >= 3 and q_toks[0] == hay_toks_list[0])
+            if sc >= 0.35 or has_bigram_hit or has_head_hit:
+                partial.append((-sc, i, r))
     if not scored:
         if len(q_toks) >= 2:
             partial.sort(key=lambda x: (x[0], x[1]))
@@ -771,8 +779,11 @@ async def exec_exam_generate(args: Dict[str, Any], ctx: Dict[str, Any], _user_me
 
     # Guard chống dính cứng activeBookId khác môn (dựa trên topicQuery sạch từ schema + xác thực nội dung từ doc.list/doc.searchRag)
     used_active_book = bool(active_book_id and book_id == active_book_id and (not explicit_book_name or explicit_book_name == active_book_name))
+    cur_scr = str(ctx.get("currentScreen") or "").strip().lower()
     raw_chapter_in = str(args.get("chapterTitle") or args.get("chapter_title") or "").strip()
-    raw_topic_in = str(args.get("topicQuery") or args.get("topic_query") or "").strip() or raw_chapter_in
+    raw_topic_in = str(args.get("topicQuery") or args.get("topic_query") or "").strip()
+    if not raw_topic_in and raw_chapter_in and not active_book_id and cur_scr not in ("review", "bank"):
+        raw_topic_in = raw_chapter_in
     topic_q = _normalize_exam_topic_query(raw_topic_in)
     clean_bname = re.sub(r"\.(?:pdf|docx?|pptx?|txt)\b", "", book_name or "", flags=re.IGNORECASE).strip()
     user_selected_id = str(ctx.get("_userSelectedBookId") or "").strip()
@@ -880,6 +891,7 @@ async def exec_exam_generate(args: Dict[str, Any], ctx: Dict[str, Any], _user_me
     if resolved_mcq is None and resolved_qcount is not None and sections_sum == 0 and typed_sum_chk == 0:
         resolved_mcq = int(resolved_qcount)
 
+    append_mode_arg = parse_bool_arg(args.get("appendMode") if "appendMode" in args else args.get("append_mode"), default=None)
     payload = {
         k: v
         for k, v in {
@@ -897,6 +909,7 @@ async def exec_exam_generate(args: Dict[str, Any], ctx: Dict[str, Any], _user_me
             "sections": norm_sections,
             "examStandard": args.get("examStandard") or args.get("exam_standard"),
             "domain": args.get("domain"),
+            "appendMode": True if append_mode_arg is True else None,
         }.items()
         if v is not None and v != ""
     }
@@ -1176,11 +1189,11 @@ async def exec_exam_export(args: Dict[str, Any], ctx: Dict[str, Any], _user_mess
         fmt = "qti"
     if bank_action == "save":
         fmt = "save"
-    if fmt not in ("docx", "pdf", "qti", "bundle", "print", "save", "omr"):
+    if fmt not in SUPPORTED_EXAM_EXPORT_FORMATS:
         return norm_result(
             False,
             error=f"UNSUPPORTED_EXPORT_FORMAT:{fmt}",
-            extra={"hint": f"Định dạng '{fmt}' không hợp lệ. Chỉ hỗ trợ: docx, pdf, omr, qti, bundle, print, save."},
+            extra={"hint": f"Định dạng '{fmt}' không hợp lệ. Chỉ hỗ trợ: {', '.join(SUPPORTED_EXAM_EXPORT_FORMATS)}."},
         )
     if fmt == "save":
         uid_sv = str(ctx.get("userId") or ctx.get("userEmail") or "").strip()

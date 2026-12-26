@@ -84,25 +84,9 @@ _UI_TESTID_SHAPE_RE = re.compile(
 
 # Nhận diện chuỗi gõ bừa không phải tiếng Việt/tiếng Anh có nghĩa (không có nguyên âm).
 _VI_VOWEL_RE = re.compile(r"[aeiouyàáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹ]", re.IGNORECASE)
-_EXPLICIT_SHORT_OK_RE = re.compile(
-    r"^\s*(?:\d{1,2}[.)]?|ok+|ờ|ừ|có|đúng|yes|không|ko|k|hủy|cancel|đồng\s*ý|xác\s*nhận|no)\s*[.!?]*\s*$",
-    re.IGNORECASE,
-)
-
-# Phân loại ý định tổng quát: câu hỏi nguyên nhân / báo sai lệch về lượt thực thi vừa rồi.
-_COMPLAINT_DISCREPANCY_RE = re.compile(
-    r"(?:\b(?:là\s+sao(?:\s+nữa|\s+vậy|\s+thế)?|sao\s+(?:lại|vậy|thế|không\s+được|k\s+dc|chưa\s+đúng)|"
-    r"tại\s+sao|vì\s+sao|kêu\s+[^.?!]{2,40}\s+(?:mà|đi|lại)|bảo\s+[^.?!]{2,40}\s+(?:mà|lại)|"
-    r"sai\s+rồi|nhầm\s+rồi|không\s+đúng\s+yêu\s+cầu|bị\s+sai|chưa\s+đúng|mới\s+sửa\s+chỗ\s+nào)\b)",
-    re.IGNORECASE,
-)
-# Cho qua nếu người dùng phát lệnh thực thi lại rõ ràng (động từ mệnh lệnh đầu câu hoặc "lại" rõ ý).
-_EXPLICIT_RETRY_CMD_RE = re.compile(
-    r"^\s*(?:hãy\s+|vui\s+lòng\s+|làm\s+ơn\s+)?"
-    r"(?:tạo\s+lại|soạn\s+lại|sinh\s+lại|gửi\s+lại|đăng\s+lại|xuất\s+lại|xóa\s+lại|sửa\s+lại|cập\s+nhật\s+lại|"
-    r"tạo\s+đề|soạn\s+bộ\s+đề|sinh\s+đề|xuất\s+file|gửi\s+tin\s+nhắn|đăng\s+bài)\b",
-    re.IGNORECASE,
-)
+_EXPLICIT_SHORT_OK_TOKENS = frozenset({
+    "ok", "oke", "yes", "no", "co", "có", "dung", "đúng", "khong", "không", "ko", "k", "huy", "hủy", "cancel",
+})
 
 
 def is_ui_testid_value(raw_val: Any) -> bool:
@@ -223,10 +207,12 @@ def is_low_signal_input(message: str) -> bool:
     msg = (message or "").strip()
     if not msg:
         return True
-    if _EXPLICIT_SHORT_OK_RE.match(msg):
-        return False
     compact = re.sub(r"[\s.!?,;:]+", "", msg)
-    if len(compact) <= 2 and not compact.isdigit():
+    if not compact:
+        return True
+    if compact.isdigit() or compact.lower() in _EXPLICIT_SHORT_OK_TOKENS:
+        return False
+    if len(compact) <= 2:
         return True
     if " " not in msg and len(compact) >= 6 and compact.isalpha() and not _VI_VOWEL_RE.search(compact):
         return True
@@ -274,70 +260,6 @@ def guard_low_signal_or_unmatched_clarify_write(
     return None
 
 
-def is_post_action_complaint_or_discrepancy(
-    message: str,
-    last_write_turn: Optional[Dict[str, Any]],
-    history: Optional[List[Dict[str, Any]]] = None,
-) -> bool:
-    """Lỗi 3: Nhận diện phản hồi phàn nàn / hỏi nguyên nhân về kết quả tool ghi vừa chạy."""
-    msg = (message or "").strip()
-    if not msg:
-        return False
-    if _EXPLICIT_RETRY_CMD_RE.match(msg):
-        return False
-    has_recent_write = isinstance(last_write_turn, dict) and bool(last_write_turn.get("tool"))
-    if not has_recent_write:
-        prev_ast = ""
-        for h in reversed(history or []):
-            if isinstance(h, dict) and str(h.get("role") or "").lower() in ("assistant", "model"):
-                prev_ast = str(h.get("content") or h.get("text") or "")
-                break
-        has_recent_write = bool(re.search(r"đã\s+(?:khởi\s+chạy|tạo|sinh|gửi|đăng|sửa|xóa|xuất|cập\s+nhật)", prev_ast, re.IGNORECASE))
-    if not has_recent_write:
-        return False
-    return bool(_COMPLAINT_DISCREPANCY_RE.search(msg))
-
-
-def guard_complaint_blocks_write_replay(
-    raw_steps: List[Dict[str, Any]],
-    message: str,
-    snapshot: Optional[Dict[str, Any]] = None,
-    ctx: Optional[Dict[str, Any]] = None,
-) -> Optional[Dict[str, Any]]:
-    """
-    Lỗi 3: Khi user phàn nàn / hỏi nguyên nhân về thao tác ghi vừa rồi, KHÔNG tự chạy lại tool ghi.
-    Trả về plan `clarify` giải thích lượt trước + mời xác nhận sửa/chạy lại, hoặc `None` nếu cho qua.
-    """
-    if not _extract_write_tools(raw_steps):
-        return None
-    wm = (snapshot or {}).get("workingMemory") if isinstance(snapshot, dict) else None
-    last_write = (wm or {}).get("lastWriteTurn") if isinstance(wm, dict) else None
-    hist = (ctx or {}).get("_safeHistory") if isinstance(ctx, dict) else None
-    if not is_post_action_complaint_or_discrepancy(message, last_write, hist):
-        return None
-
-    desc = ""
-    if isinstance(last_write, dict):
-        parts: List[str] = []
-        if last_write.get("bookName"):
-            parts.append(f"giáo trình **{last_write['bookName']}**")
-        elif last_write.get("targetName"):
-            parts.append(f"**{last_write['targetName']}**")
-        if last_write.get("questionCount"):
-            parts.append(f"số lượng yêu cầu **{last_write['questionCount']} câu**")
-        if parts:
-            desc = " (" + ", ".join(parts) + ")"
-    return {
-        "mode": "clarify",
-        "question": (
-            f"Em xin lỗi Thầy/Cô vì kết quả lượt trước chưa đúng như kỳ vọng{desc}. "
-            "Em chưa tự chạy lại thao tác để tránh tạo trùng hoặc sai lệch thêm. "
-            "Thầy/Cô xác nhận lại thông số chính xác muốn thực hiện lại giúp em ạ?"
-        ),
-        "options": [],
-    }
-
-
 _ORPHAN_CANCEL_PREFIX_RE = re.compile(r"^\s*hủy\s+thao\s+tác\s*:", re.IGNORECASE)
 
 
@@ -348,44 +270,3 @@ def is_orphan_cancel_turn(message: str, ctx: Optional[Dict[str, Any]] = None) ->
     if choice_id in ("__cancel__", "cancel"):
         return True
     return bool(_ORPHAN_CANCEL_PREFIX_RE.match(message or ""))
-
-
-_REOPEN_HISTORY_RE = re.compile(
-    r"\b(?:mở\s+lại|xem\s+lại|lấy\s+lại|tìm\s+lại|hiển\s+thị\s+lại)\s+"
-    r"(?:bài|đề(?:\s*thi)?|bộ\s*câu\s*hỏi|bản)(?:\s+\w+){0,4}\s*"
-    r"(?:vừa\s*(?:tạo|sinh)|gần\s*(?:đây|nhất)|trước\s*đó|đã\s*(?:tạo|sinh)|cũ)\b",
-    re.IGNORECASE,
-)
-_EXPLICIT_NEW_GEN_RE = re.compile(
-    r"\b(?:tạo\s+mới|tạo\s+lại|sinh\s+mới|sinh\s+lại|soạn\s+mới|soạn\s+bộ\s+đề\s+mới|tạo\s+đề\s+mới)\b",
-    re.IGNORECASE,
-)
-
-
-def guard_reopen_intent_blocks_exam_generate(
-    raw_steps: List[Dict[str, Any]],
-    message: str,
-) -> Optional[Dict[str, Any]]:
-    """
-    3B.6: Chặn việc mượn `exam.generate` (sinh đề mới) khi người dùng chỉ yêu cầu mở lại/xem lại bài đã tạo.
-    """
-    msg = (message or "").strip()
-    if not msg or _EXPLICIT_NEW_GEN_RE.search(msg):
-        return None
-    if not _REOPEN_HISTORY_RE.search(msg):
-        return None
-    has_gen = any(isinstance(s, dict) and str(s.get("tool") or "").strip() == "exam.generate" for s in (raw_steps or []))
-    if not has_gen:
-        return None
-    return {
-        "mode": "clarify",
-        "question": (
-            "Thầy/Cô đang muốn **mở lại bài/đề đã tạo gần đây** chứ không phải sinh đề mới đúng không ạ? "
-            "Em chưa tự chạy sinh đề mới để tránh tạo trùng. Thầy/Cô có thể mở mục **Lịch sử sinh đề** (Bước 2) "
-            "hoặc **Ngân hàng Đề** (Bước 4), hoặc chọn xác nhận bên dưới ạ."
-        ),
-        "options": [
-            {"label": "Mở Ngân hàng Đề (Bước 4)", "replyText": "Mở màn hình Ngân hàng Đề"},
-            {"label": "Mở Bước 2 (Lịch sử sinh đề)", "replyText": "Mở màn hình Sinh đề Bước 2"},
-        ],
-    }

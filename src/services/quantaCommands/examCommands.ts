@@ -428,6 +428,8 @@ export function registerExamCommands(register: RegisterFn): void {
                 chapterTitle,
                 questionCount: questionCount ?? normCounts.questionCount,
                 bloomDistribution: resolvedBloom,
+                ...(parsedRatio ? { bloomRatio: parsedRatio } : {}),
+                ...(params?.appendMode !== undefined ? { appendMode: Boolean(params.appendMode) } : {}),
                 pedagogicalPrompt: params?.pedagogicalPrompt,
                 ...(effectiveMcq !== undefined ? { mcqCount: Number(effectiveMcq) } : {}),
                 ...(rawEssay !== undefined ? { essayCount: Number(rawEssay) } : {}),

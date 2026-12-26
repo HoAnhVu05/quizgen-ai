@@ -25,6 +25,7 @@ try:
     from .planner_recovery import (
         build_read_error_retry_content,
         build_read_round_response_parts,
+        canonical_call_sig,
         guard_ambiguous_round2_write,
         partition_planner_fn_calls,
         seed_seen_calls_from_prior, should_retry_read_error, split_duplicate_read_calls,
@@ -40,6 +41,7 @@ except ImportError:
     from src.quanta_v3.planner_recovery import (
         build_read_error_retry_content,
         build_read_round_response_parts,
+        canonical_call_sig,
         guard_ambiguous_round2_write,
         partition_planner_fn_calls,
         seed_seen_calls_from_prior, should_retry_read_error, split_duplicate_read_calls,
@@ -323,7 +325,6 @@ async def run_planner_phase1_loop(
             return
         for ds in dup_steps:
             accum_outputs[ds["id"]] = {"ok": True, "error": "DUPLICATE_READ_CALL_SKIPPED"}
-        seen_calls.update((st["tool"], json.dumps({k: v for k, v in (st["args"] or {}).items() if v is not None and v != ""}, sort_keys=True, ensure_ascii=False)[:400]) for st in fresh_steps)
         read_round += 1
         executed_plan.extend(fresh_steps)
         latest_exec_res = await executor.execute_plan(steps=fresh_steps, snapshot=snapshot, context=ctx, user_message=message, generator=generator, initial_step_outputs=accum_outputs, initial_actions=accum_actions, initial_commands=accum_cmds, initial_executed=accum_executed, initial_rag_sources=accum_rag, status_callback=status_callback, allow_disambiguation=False)
@@ -340,6 +341,7 @@ async def run_planner_phase1_loop(
                 continue
             yield {"type": "_phase1_done", "mode": "read_error", "plan": {"mode": "read_error"}, "readRes": latest_exec_res}
             return
+        seen_calls.update(canonical_call_sig(st["tool"], st.get("args") or {}) for st in fresh_steps)
 
         round_ev: Set[str] = set()
         for st in batch_steps:

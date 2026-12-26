@@ -717,6 +717,30 @@ def resolve_verified_user_profile(
                     profile["university"] = str(r["university"]).strip()
                 if (r.get("faculty") or r.get("department")) and not profile["faculty"]:
                     profile["faculty"] = str(r.get("faculty") or r.get("department")).strip()
+    if not profile["role"]:
+        auth_hdr = str(context.get("authorization") or context.get("_authHeader") or "").strip()
+        if auth_hdr:
+            raw_tok = auth_hdr[7:].strip() if auth_hdr.lower().startswith("bearer ") else auth_hdr
+            try:
+                from ...auth import decode_jwt_token
+                tok_payload = decode_jwt_token(raw_tok)
+                tok_role = str(tok_payload.get("role") or "").strip().lower()
+                if tok_role:
+                    profile["role"] = tok_role
+                if not profile["user_id"]:
+                    tok_uid = str(tok_payload.get("id") or tok_payload.get("user_id") or tok_payload.get("sub") or "").strip()
+                    if tok_uid:
+                        profile["user_id"] = tok_uid
+                        if tok_uid not in seen_ids:
+                            seen_ids.insert(0, tok_uid)
+                if not profile["email"]:
+                    tok_em = str(tok_payload.get("email") or "").strip().lower()
+                    if tok_em and "@" in tok_em:
+                        profile["email"] = tok_em
+                        if tok_em not in seen_ids:
+                            seen_ids.append(tok_em)
+            except Exception as exc:
+                logger.debug(f"[QUANTA] JWT fallback decode skipped: {exc}")
     profile["owner_ids"] = seen_ids
     return profile
 

@@ -660,12 +660,7 @@ async def _check_qgroup_ui_privacy_guard(
             },
         )
 
-    try:
-        from ..turn_truth_guard import is_call_or_huddle_intent
-    except ImportError:
-        from src.quanta_v3.turn_truth_guard import is_call_or_huddle_intent  # type: ignore
-
-    wants_huddle = is_huddle_click or bool(ctx.get("_plannedHuddleFollowup")) or is_call_or_huddle_intent(user_message)
+    wants_huddle = is_huddle_click or bool(ctx.get("_plannedHuddleFollowup"))
     if not wants_huddle:
         return None
 

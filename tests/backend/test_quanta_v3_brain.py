@@ -1739,18 +1739,18 @@ class TestQuantaV31Upgrades(unittest.IsolatedAsyncioTestCase):
         keep_msg = "Dạ em đã soạn sẵn Thẻ Phiếu Hỗ Trợ ở bên dưới. Thầy/Cô bấm Gửi Ticket nhé."
         self.assertEqual(verify_and_sanitize_reply(keep_msg, v3_ticket_action, "viết support"), keep_msg)
 
-        # Verifier blocks false "opened link" claims when actions is empty
-        bogus_link_msg = "Dạ, em đã mở đường link TikTok của trang web theo yêu cầu của Thầy/Cô rồi ạ."
+        # Verifier strips forged UI confirm badges & internal error leaks cleanly (no intent regex rewrites after C6 Mục 10)
+        bogus_link_msg = "Dạ em xong.\n> **✓ Đã xác nhận hoàn tất trên giao diện thực tế** (1/1 bước)."
         cleaned = verify_and_sanitize_reply(bogus_link_msg, [], "vào tiktok")
-        self.assertNotIn("đã mở đường link", cleaned.lower())
+        self.assertNotIn("Đã xác nhận hoàn tất", cleaned)
 
         # Planner prompt exposes ui.openView allowed actionType enums, omits toggle_particles from ui.openView, and binds export flows to exam.full_4_steps
         self.assertTrue("actionType(" in prompt or "actionType*(" in prompt)
         self.assertIn("open_billing", prompt)
-        self.assertIn("doc.manage", prompt)
+        self.assertIn("exam.export", prompt)
         self.assertNotIn("toggle_particles", prompt.split("- `ui.openView`")[1].split("\n")[0])
         self.assertNotIn('ui.openView` (`actionType:"toggle_particles"', prompt)
-        self.assertIn("xuất/tải/lưu file", prompt)
+        self.assertIn("xuất/lưu file", prompt)
 
     async def test_shared_library_doc_list_acronym_match_and_react_dedup(self):
         from src.quanta_v3.executors.common import match_text_score

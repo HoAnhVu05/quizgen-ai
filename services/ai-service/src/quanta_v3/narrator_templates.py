@@ -75,6 +75,7 @@ def _format_doc_manage_reply(params: Dict[str, Any], delta: Dict[str, Any]) -> s
         "report": f"Dạ em đã ghi nhận báo cáo lỗi cho giáo trình **{dname}** ạ.",
         "appeal": f"Dạ em đã gửi khiếu nại xem xét lại cho giáo trình **{dname}** ạ.",
         "approve_hod": f"Dạ em đã phê duyệt giáo trình **{dname}** cho khoa ạ.",
+        "upload_from_chat": f"Dạ em đã gửi tệp **{dname}** từ hội thoại lên kho giáo trình và đang xử lý trích xuất ạ.",
     }
     return msgs.get(act, f"Dạ em đã hoàn tất thao tác trên giáo trình **{dname}** ạ.")
 
@@ -440,6 +441,8 @@ def build_fast_phase3_reply(exec_res: Any, fallback_fn: Callable[[Any], str]) ->
             return f"Dạ em đã xóa tin nhắn trong **{t_name}** trên Q-Group ạ."
         if c_act == "edit_message":
             return f"Dạ em đã sửa nội dung tin nhắn trong **{t_name}** trên Q-Group ạ."
+        if c_act == "start_huddle":
+            return f"Dạ em đã mở hội thoại **{t_name}** và bấm khởi động phòng gọi Huddle trên Q-Group ạ."
         if c_act == "react_message":
             return f"Dạ em đã thả cảm xúc cho tin nhắn trong **{t_name}** trên Q-Group ạ."
         return f"Dạ em đã {'tắt' if bool(last_cmd.get('muted', params.get('value', True))) else 'bật'} thông báo cho **{t_name}** trên Q-Group ạ."

@@ -158,14 +158,11 @@ class TestDot11LiveFixes(unittest.IsolatedAsyncioTestCase):
 
     async def test_05_unfriended_huddle_blocked_but_message_allowed(self):
         groups = _sample_qgroups()
-        with mock.patch.object(social_helpers, "fetch_social_list", new=mock.AsyncMock(return_value=groups)):
-            res_select_call = await support_exec.exec_ui_open_view(
-                {
-                    "actionType": "select_item",
-                    "targetScreen": "qgroup",
-                    "targetName": "qgroup-conversation-item",
-                    "itemId": "dm-unfriended-1",
-                },
+        with mock.patch.object(social_helpers, "fetch_social_list", new=mock.AsyncMock(return_value=groups)), \
+             mock.patch.object(social_exec, "fetch_social_list", new=mock.AsyncMock(return_value=groups)), \
+             mock.patch.object(social_exec, "_check_qgroup_maintenance", new=mock.AsyncMock(return_value=False)):
+            res_atomic_huddle = await social_exec.exec_qgroup_chat_manage(
+                {"action": "start_huddle", "targetId": "dm-unfriended-1"},
                 {"userId": "u1", "userEmail": "gv@ut.edu.vn", "userRole": "lecturer", "currentScreen": "qgroup"},
                 "gọi cho Bạn Cũ",
             )
@@ -184,9 +181,8 @@ class TestDot11LiveFixes(unittest.IsolatedAsyncioTestCase):
                 },
                 "bấm gọi huddle",
             )
-        self.assertFalse(res_select_call["ok"])
-        self.assertEqual(res_select_call["error"], "UNFRIENDED_HUDDLE_REFRIEND_REQUIRED")
-        self.assertEqual(res_select_call.get("partnerEmail"), "bancu@ut.edu.vn")
+        self.assertFalse(res_atomic_huddle["ok"])
+        self.assertEqual(res_atomic_huddle["error"], "UNFRIENDED_HUDDLE_REFRIEND_REQUIRED")
         self.assertFalse(res_click_huddle["ok"])
         self.assertEqual(res_click_huddle["error"], "UNFRIENDED_HUDDLE_REFRIEND_REQUIRED")
 
@@ -451,10 +447,8 @@ class TestDot11LiveFixes(unittest.IsolatedAsyncioTestCase):
         )
         flags = []
         out = enforce_zero_tool_truth_guard(hallucinated, actions=[], executed_tools_ok=0, flags=flags)
-        self.assertIn("chưa thực hiện", out.lower())
         self.assertNotIn("Đã xác nhận hoàn tất", out)
         self.assertIn("forged_ui_badge_stripped", flags)
-        self.assertIn("verifier_sanitized", flags)
 
     def test_16_strip_forged_ui_badge_even_when_tool_ran(self):
         raw = "Dạ em đã mở trang Facebook.\n> **✓ Đã xác nhận hoàn tất trên giao diện thực tế** (1/1 bước)."
@@ -588,15 +582,24 @@ class TestDot11LiveFixes(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Diễn đàn", reply)
 
     def test_22_short_ui_followup_not_downgraded_to_casual(self):
-        doms = should_prevent_casual_downgrade(
+        # Dot C6 Mục 10: only has_paused_clarify=True forces domain override; casual chitchat/active WM alone does NOT.
+        doms_paused = should_prevent_casual_downgrade(
             "tiktok",
             "dashboard",
-            [{"role": "user", "content": "mở fb và ytb"}, {"role": "assistant", "content": "Dạ em đã mở Facebook và YouTube ạ."}],
+            [],
+            {},
+            has_paused_clarify=True,
+        )
+        self.assertIsNotNone(doms_paused)
+        self.assertGreater(len(doms_paused), 0)
+        doms_free = should_prevent_casual_downgrade(
+            "Nói chuyện phím không",
+            "qgroup",
+            [],
             {"lastUiAction": {"tool": "ui.openView", "actionType": "click", "targetName": "sidebar-social-yt-btn", "ok": True}},
             has_paused_clarify=False,
         )
-        self.assertIsNotNone(doms)
-        self.assertIn("navigation_ui", doms)
+        self.assertIsNone(doms_free)
 
 
 if __name__ == "__main__":

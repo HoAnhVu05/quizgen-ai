@@ -970,6 +970,50 @@ export function registerQGroupCommands(register: RegisterFn, run: RunFn): void {
 
   register('qgroup.chatManage', async (params: any = {}) => {
     const rawAct = String(params?.operation || params?.action || '').trim().toLowerCase();
+    if (rawAct === 'start_huddle') {
+      const targetGroupId = String(params?.targetId || params?.groupId || '').trim();
+      const targetName = String(params?.targetName || params?.groupName || targetGroupId || '').trim();
+      const targetEmail = String(params?.targetEmail || '').trim().toLowerCase();
+      if (!targetGroupId && !targetName && !targetEmail) {
+        return {
+          ok: false,
+          status: 'invalid_params',
+          error: 'MISSING_QGROUP_TARGET',
+        };
+      }
+      await run('ui.openView', { screen: 'qgroup' });
+      const selRes = await run('ui.interact', {
+        targetScreen: 'qgroup',
+        actionType: 'select_item',
+        elementId: 'qgroup-conversation-item',
+        selector: 'qgroup-conversation-item',
+        itemId: targetGroupId || targetEmail || targetName,
+        targetGroupId: targetGroupId || undefined,
+        targetPartnerEmail: targetEmail || undefined,
+        targetGroupName: targetName || undefined,
+        targetName: targetName || undefined,
+      });
+      if (!selRes.ok) return selRes;
+      const waitRes = await run('ui.interact', {
+        targetScreen: 'qgroup',
+        actionType: 'wait_for',
+        selector: '[data-testid="qgroup-header-huddle-btn"]',
+        timeoutMs: 3000,
+      });
+      if (!waitRes.ok) return waitRes;
+      const clickRes = await run('ui.interact', {
+        targetScreen: 'qgroup',
+        actionType: 'click',
+        elementId: 'qgroup-header-huddle-btn',
+        targetName: 'qgroup-header-huddle-btn',
+      });
+      if (!clickRes.ok) return clickRes;
+      return {
+        ok: true,
+        status: 'huddle_started',
+        data: { targetGroupId, targetName },
+      };
+    }
     if (rawAct === 'mute' || rawAct === 'unmute' || rawAct === 'set_mute') {
       return run('qgroup.setPreference', {
         ...params,
