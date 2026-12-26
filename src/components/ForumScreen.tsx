@@ -304,6 +304,8 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
   // Focus Deep-link & Lightbox State
   const [lightboxImage, setLightboxImage] = useState<{ url: string; title?: string } | null>(null);
   const [deleteConfirmPostId, setDeleteConfirmPostId] = useState<string | null>(null);
+  const [deleteConfirmComment, setDeleteConfirmComment] = useState<{ postId: string; commentId: string } | null>(null);
+  const handledFocusPostIdRef = React.useRef<string | null>(null);
 
   // Sao chép liên kết trực tiếp tới bài viết trên diễn đàn
   const handleCopyPostLink = (post: ForumPost) => {
@@ -332,12 +334,30 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
     const focusPostId = sessionStorage.getItem('quizgen_focus_post_id') || urlPostId || hashPostId;
 
     if (!focusPostId) return;
+    if (handledFocusPostIdRef.current === focusPostId) return;
+    handledFocusPostIdRef.current = focusPostId;
 
     setSelectedCategory('all');
     setSearchQuery('');
     setFilterWithFileOnly(false);
     setHighlightBadgeText('Đang xem bài viết được chia sẻ');
     setHighlightedPostId(focusPostId);
+
+    const clearDeepLinkParams = () => {
+      try {
+        sessionStorage.removeItem('quizgen_focus_post_id');
+        if (urlPostId || hashPostId) {
+          const cleanUrl = new URL(window.location.href);
+          cleanUrl.searchParams.delete('post');
+          cleanUrl.searchParams.delete('postId');
+          cleanUrl.searchParams.delete('focus_post');
+          cleanUrl.hash = '';
+          window.history.replaceState({}, '', cleanUrl.pathname + cleanUrl.search);
+        }
+      } catch {
+        // Ignore history API restrictions in embedded contexts
+      }
+    };
 
     const scrollToTarget = () => {
       const cleanId = focusPostId.replace(/^forum-post-/, '').replace(/^post-/, '');
@@ -350,7 +370,7 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
 
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        sessionStorage.removeItem('quizgen_focus_post_id');
+        clearDeepLinkParams();
         return true;
       }
       return false;
@@ -358,7 +378,10 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
 
     if (!scrollToTarget()) {
       const t1 = setTimeout(scrollToTarget, 300);
-      const t2 = setTimeout(scrollToTarget, 800);
+      const t2 = setTimeout(() => {
+        scrollToTarget();
+        clearDeepLinkParams();
+      }, 800);
       return () => {
         clearTimeout(t1);
         clearTimeout(t2);
@@ -653,50 +676,56 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
       onShowToast('success', 'Cập nhật thành công', 'Phản hồi đã được chỉnh sửa.');
     } catch (err) {
       console.warn('Lỗi cập nhật bình luận lên server:', err);
-      onShowToast('success', 'Cập nhật thành công', 'Phản hồi đã được chỉnh sửa.');
+      onShowToast('error', 'Cập nhật thất bại', 'Không thể kết nối máy chủ để lưu chỉnh sửa bình luận.');
     }
   };
 
-  // Delete Comment (đồng bộ lên Server qua forum.managePost)
-  const handleDeleteComment = async (postId: string, commentId: string) => {
-    if (window.confirm('Thầy/Cô có chắc chắn muốn xóa phản hồi này không?')) {
-      const previousPosts = posts;
-      const targetPost = previousPosts.find((p) => p.id === postId);
-      const updated = posts.map((p) => {
-        if (p.id === postId) {
-          return { ...p, comments: p.comments.filter((c) => c.id !== commentId) };
-        }
-        return p;
-      });
-      savePosts(updated);
+  // Delete Comment (mở React Confirm Modal đồng bộ, không dùng window.confirm)
+  const handleDeleteComment = (postId: string, commentId: string) => {
+    setDeleteConfirmComment({ postId, commentId });
+  };
 
-      try {
-        const res = await runCommand('forum.managePost', {
-          action: 'delete_comment',
-          postId,
-          commentId,
-          post: targetPost,
-          skipVisual: true,
-          skipNavigate: true,
-          fromUi: true,
-        });
-        if (!res.ok) {
-          savePosts(previousPosts);
-          onShowToast('error', 'Không có quyền xóa', res.error || 'Bạn chỉ có thể xóa phản hồi của chính mình.');
-          return;
-        }
-        notifyForumTabSync();
-        onShowToast('success', 'Đã xóa phản hồi', 'Phản hồi đã được gỡ bỏ.');
-      } catch (err) {
-        console.warn('Lỗi xóa bình luận trên server:', err);
-        onShowToast('success', 'Đã xóa phản hồi', 'Phản hồi đã được gỡ bỏ.');
+  const handleConfirmDeleteComment = async () => {
+    if (!deleteConfirmComment) return;
+    const { postId, commentId } = deleteConfirmComment;
+    setDeleteConfirmComment(null);
+    const previousPosts = posts;
+    const targetPost = previousPosts.find((p) => p.id === postId);
+    const updated = posts.map((p) => {
+      if (p.id === postId) {
+        return { ...p, comments: p.comments.filter((c) => c.id !== commentId) };
       }
+      return p;
+    });
+    savePosts(updated);
+
+    try {
+      const res = await runCommand('forum.managePost', {
+        action: 'delete_comment',
+        postId,
+        commentId,
+        post: targetPost,
+        skipVisual: true,
+        skipNavigate: true,
+        fromUi: true,
+      });
+      if (!res.ok) {
+        savePosts(previousPosts);
+        onShowToast('error', 'Không có quyền xóa', res.error || 'Bạn chỉ có thể xóa phản hồi của chính mình.');
+        return;
+      }
+      notifyForumTabSync();
+      onShowToast('success', 'Đã xóa phản hồi', 'Phản hồi đã được gỡ bỏ.');
+    } catch (err) {
+      savePosts(previousPosts);
+      console.warn('Lỗi xóa bình luận trên server:', err);
+      onShowToast('error', 'Xóa thất bại', 'Không thể kết nối máy chủ để xóa phản hồi.');
     }
   };
 
-  // Filter Logic
+  // Filter Logic (Danh mục + Từ khóa hoạt động đồng thời theo AND)
   const filteredPosts = posts.filter((p) => {
-    if (!searchQuery.trim() && selectedCategory !== 'all' && p.category !== selectedCategory) {
+    if (selectedCategory !== 'all' && p.category !== selectedCategory) {
       return false;
     }
 
@@ -996,23 +1025,30 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
         />
       )}
 
-      {/* ─── 5. MODAL XÁC NHẬN XÓA BÀI VIẾT ───────────────────────────────── */}
-      {deleteConfirmPostId && (
+      {/* ─── 5. MODAL XÁC NHẬN XÓA BÀI VIẾT / BÌNH LUẬN ──────────────────── */}
+      {(deleteConfirmPostId || deleteConfirmComment) && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-fade-in"
           role="dialog"
           aria-modal="true"
         >
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4">
-            <h3 className="text-base font-bold text-slate-800">Xác nhận xóa chủ đề</h3>
+            <h3 className="text-base font-bold text-slate-800">
+              {deleteConfirmComment ? 'Xác nhận xóa phản hồi' : 'Xác nhận xóa chủ đề'}
+            </h3>
             <p className="text-sm text-slate-600">
-              Thầy/Cô có chắc chắn muốn xóa chủ đề thảo luận này không? Hành động này không thể hoàn tác.
+              {deleteConfirmComment
+                ? 'Thầy/Cô có chắc chắn muốn xóa phản hồi này không? Hành động này không thể hoàn tác.'
+                : 'Thầy/Cô có chắc chắn muốn xóa chủ đề thảo luận này không? Hành động này không thể hoàn tác.'}
             </p>
             <div className="flex justify-end items-center gap-2 pt-2">
               <button
                 data-testid="forum-confirm-cancel-btn"
                 type="button"
-                onClick={() => setDeleteConfirmPostId(null)}
+                onClick={() => {
+                  setDeleteConfirmPostId(null);
+                  setDeleteConfirmComment(null);
+                }}
                 className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
               >
                 Hủy bỏ
@@ -1020,10 +1056,13 @@ export const ForumScreen: React.FC<ForumScreenProps> = ({
               <button
                 type="button"
                 data-testid="forum-confirm-delete-btn"
-                onClick={handleConfirmDeletePost}
+                onClick={() => {
+                  if (deleteConfirmComment) void handleConfirmDeleteComment();
+                  else void handleConfirmDeletePost();
+                }}
                 className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 transition-colors shadow-sm cursor-pointer"
               >
-                Xóa chủ đề
+                {deleteConfirmComment ? 'Xóa phản hồi' : 'Xóa chủ đề'}
               </button>
             </div>
           </div>

@@ -55,14 +55,20 @@ _MIME_TO_EXT = {
     "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
     "application/vnd.ms-powerpoint": "ppt",
     "text/plain": "txt",
+    "text/markdown": "md",
     "text/csv": "csv",
+    "application/json": "json",
+    "text/x-python": "py",
+    "application/javascript": "js",
+    "text/javascript": "js",
     "application/zip": "zip",
     "application/x-zip-compressed": "zip",
 }
 
 _SAFE_UPLOAD_EXTS = {
     "png", "jpg", "jpeg", "webp", "gif", "pdf",
-    "docx", "doc", "xlsx", "xls", "pptx", "ppt", "txt", "csv", "zip",
+    "docx", "doc", "xlsx", "xls", "pptx", "ppt",
+    "txt", "md", "csv", "json", "py", "ts", "tsx", "js", "zip",
 }
 
 
@@ -105,11 +111,15 @@ def persist_chat_attachments(
                     item["mimeType"] = mime
                 ext = _MIME_TO_EXT.get(mime)
                 if not ext and mime.startswith("image/"):
-                    ext = mime.split("/", 1)[1].split("+", 1)[0] or "png"
+                    cand_img = mime.split("/", 1)[1].split("+", 1)[0].lower().strip()
+                    if cand_img in _SAFE_UPLOAD_EXTS:
+                        ext = cand_img
                 if not ext and "." in str(item["name"]):
                     cand_ext = str(item["name"]).rsplit(".", 1)[-1].lower().strip()
                     if cand_ext in _SAFE_UPLOAD_EXTS:
                         ext = cand_ext
+                if ext == "svg" or ext not in _SAFE_UPLOAD_EXTS:
+                    ext = None
                 if ext:
                     decoded = base64.b64decode(b64_payload)
                     if len(decoded) <= 10 * 1024 * 1024:
@@ -121,6 +131,21 @@ def persist_chat_attachments(
                         item["size"] = len(decoded)
             except Exception as err:
                 print(f"[AI-MEDIA] Warning persisting attachment {item['name']}: {err}")
+        elif "url" not in item and isinstance(att.get("textContent"), str) and att.get("textContent"):
+            try:
+                raw_text = att["textContent"].encode("utf-8")
+                if len(raw_text) <= 8 * 1024 * 1024:
+                    cand_ext = str(item["name"]).rsplit(".", 1)[-1].lower().strip() if "." in str(item["name"]) else "txt"
+                    ext = cand_ext if cand_ext in {"txt", "md", "csv", "json", "py", "ts", "tsx", "js"} else "txt"
+                    filename = f"{uuid4().hex[:16]}.{ext}"
+                    file_path = os.path.join(uploads_dir, filename)
+                    with open(file_path, "wb") as f:
+                        f.write(raw_text)
+                    item["url"] = f"/api/v1/ai/chat/uploads/{filename}"
+                    item["size"] = len(raw_text)
+                    item["textContent"] = att["textContent"]
+            except Exception as err:
+                print(f"[AI-MEDIA] Warning persisting text attachment {item['name']}: {err}")
 
         # Fallback: giữ preview nhỏ nếu lưu file thất bại
         if "url" not in item and isinstance(raw_data, str) and raw_data.startswith("data:image/") and len(raw_data) < 150000:

@@ -156,6 +156,15 @@ def run_qgroup_peer_suite(executor: Any, page: Any, user_ctx: Dict[str, str], le
                 step(action_type="click", target_name="qgroup-confirm-cancel-btn", wait_ms=140)
         if is_visible_tid(page, "qgroup-details-close-btn"):
             step(action_type="click", target_name="qgroup-details-close-btn", wait_ms=140)
+        # Actually unfriend disposable DM so banner & qgroup-dm-refriend-btn are Playwright-verified
+        if step(action_type="click", target_name="qgroup-details-unfriend-btn", wait_ms=220):
+            if is_visible_tid(page, "confirm-modal-btn"):
+                step(action_type="click", target_name="confirm-modal-btn", wait_ms=500)
+                page.wait_for_timeout(400)
+                if is_visible_tid(page, "qgroup-dm-unfriended-banner"):
+                    step(action_type="wait_for", target_name="qgroup-dm-unfriended-banner", wait_ms=120)
+                if is_visible_tid(page, "qgroup-dm-refriend-btn"):
+                    step(action_type="click", target_name="qgroup-dm-refriend-btn", wait_ms=350)
 
     # 6. TransferOwnerModal on qg-cap-transfer (checkbox, disband->cancel, cancel, close, REAL submit!)
     transfer_ok = False

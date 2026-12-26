@@ -166,7 +166,7 @@ _EXEMPT_SPEC: Dict[str, Dict[str, Tuple[Tuple[str, str], ...]]] = {
             ("POST", "/{document_id}/increment-usage"), ("POST", "/worker/heartbeat"), ("POST", "/worker/claim"),
             ("GET", "/worker/jobs/{job_id}/bundle/download"), ("POST", "/worker/jobs/{job_id}/submit"), ("POST", "/worker/jobs/{job_id}/fail"),
         ),
-        "legacy_export_alias": (("POST", "/qgroups/invitations"),),
+        "legacy_export_alias": (("POST", "/qgroups/invitations"), ("DELETE", "/qgroups/invitations/{inv_id}")),
     },
     "exam": {
         "legacy_export_alias": (("POST", "/export/word"), ("POST", "/export/pdf"), ("POST", "/export/omr"), ("POST", "/export/bundle"), ("POST", "/export/qti")),

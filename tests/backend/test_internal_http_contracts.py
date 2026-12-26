@@ -203,12 +203,20 @@ class TestInternalHttpContracts(unittest.TestCase):
             self.assertFalse(r_ghost.json()["exists"])
             self.assertIsNone(r_ghost.json()["user"])
 
-            # /users/search enforces exact email privacy lock for non-admin callers
-            r_search_partial = client.get("/users/search", params={"q": "gv1"})
+            # /users/search requires authentication (Zero-Trust) and enforces exact email privacy lock for non-admin callers
+            r_search_unauth = client.get("/users/search", params={"q": "gv1"})
+            self.assertEqual(r_search_unauth.status_code, 401)
+
+            gw_auth = {
+                "X-Internal-Gateway-Secret": "sec-auth-123",
+                "X-User-Email": "viewer@uth.edu.vn",
+                "X-User-Role": "lecturer",
+            }
+            r_search_partial = client.get("/users/search", params={"q": "gv1"}, headers=gw_auth)
             self.assertEqual(r_search_partial.status_code, 200)
             self.assertEqual(r_search_partial.json(), [])
 
-            r_search = client.get("/users/search", params={"q": "gv1@uth.edu.vn"})
+            r_search = client.get("/users/search", params={"q": "gv1@uth.edu.vn"}, headers=gw_auth)
             self.assertEqual(r_search.status_code, 200)
             self.assertEqual(r_search.json()[0]["faculty"], "Khoa CNTT")
 

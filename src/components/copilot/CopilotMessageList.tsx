@@ -147,7 +147,43 @@ export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
               )}
             </div>
 
-            <div className={`max-w-[85%] space-y-1.5 ${isUser ? 'items-end' : 'items-start'}`}>
+            <div className={`max-w-[85%] flex flex-col space-y-1.5 ${isUser ? 'items-end' : 'items-start'}`}>
+              {isUser && m.attachments && m.attachments.length > 0 && (() => {
+                const imgAtts = m.attachments.filter((att) => att.mimeType?.startsWith('image/') && (att.url || att.data));
+                const docAtts = m.attachments.filter((att) => !(att.mimeType?.startsWith('image/') && (att.url || att.data)));
+                return (
+                  <>
+                    {imgAtts.length > 0 && (
+                      <div className="flex flex-wrap justify-end gap-1.5">
+                        {imgAtts.map((att, aIdx) => (
+                          <img
+                            key={att.id || aIdx}
+                            src={resolveAttachmentSrc(att.url, att.data)}
+                            alt={att.name}
+                            onLoad={onMediaLoad}
+                            className="max-h-48 min-h-[48px] rounded-xl border border-slate-200/80 object-cover shadow-2xs"
+                          />
+                        ))}
+                      </div>
+                    )}
+                    {docAtts.length > 0 && (
+                      <div className="flex flex-wrap justify-end gap-1.5">
+                        {docAtts.map((att, aIdx) => (
+                          <span
+                            key={att.id || aIdx}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 text-[11px] font-medium shadow-2xs"
+                          >
+                            <FileText className="w-3.5 h-3.5 text-[#008689] shrink-0" />
+                            <span className="truncate max-w-[180px]">{att.name}</span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
+
+              {(!isUser || Boolean((m.content || '').trim())) && (
               <div
                 className={`p-3 rounded-2xl leading-relaxed shadow-sm relative group ${
                   isUser
@@ -155,30 +191,6 @@ export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
                     : 'bg-white text-slate-800 border border-slate-200/80 rounded-tl-none'
                 }`}
               >
-                {isUser && m.attachments && m.attachments.length > 0 && (
-                  <div className="mb-2 flex flex-wrap gap-1.5">
-                    {m.attachments.map((att, aIdx) =>
-                      att.mimeType?.startsWith('image/') && (att.url || att.data) ? (
-                        <img
-                          key={att.id || aIdx}
-                          src={resolveAttachmentSrc(att.url, att.data)}
-                          alt={att.name}
-                          onLoad={onMediaLoad}
-                          className="max-h-40 min-h-[48px] rounded-lg border border-white/25 object-cover bg-white/10"
-                        />
-                      ) : (
-                        <span
-                          key={att.id || aIdx}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/15 text-[10px] font-medium"
-                        >
-                          <FileText className="w-3 h-3" />
-                          {att.name}
-                        </span>
-                      )
-                    )}
-                  </div>
-                )}
-
                 {isUser ? (
                   m.content
                 ) : (
@@ -198,9 +210,12 @@ export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
                   <button
                     type="button"
                     data-testid={`copilot-msg-copy-btn-${m.id}`}
-                    onClick={() => onCopy(m.id, m.content)}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      onCopy(m.id, m.content);
+                    }}
                     title={isUser ? 'Sao chép tin nhắn' : 'Sao chép câu trả lời'}
-                    className={`absolute top-2 right-2 opacity-0 group-hover:opacity-100 p-1 rounded transition-opacity cursor-pointer ${
+                    className={`absolute top-2 right-2 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-1 rounded transition-opacity cursor-pointer ${
                       isUser
                         ? 'bg-white/15 hover:bg-white/25 text-white'
                         : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
@@ -214,6 +229,7 @@ export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
                   </button>
                 )}
               </div>
+              )}
 
               {!isUser && m.ragSources && m.ragSources.length > 0 && (
                 <div className="flex flex-wrap gap-1 px-0.5">
@@ -258,33 +274,39 @@ export const CopilotMessageList: React.FC<CopilotMessageListProps> = ({
                   {Boolean(formatMessageTimestamp(m)) && <span>{formatMessageTimestamp(m)}</span>}
                   {!isUser && m.traceId && m.id !== streamingBotMsgId && (
                     <span
-                      className="inline-flex items-center gap-1 transition-opacity duration-150 opacity-0 pointer-events-none group-hover/msg:opacity-100 group-hover/msg:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto"
+                      className="inline-flex items-center gap-1 transition-opacity duration-150 opacity-0 pointer-events-none group-hover/msg:opacity-100 group-hover/msg:pointer-events-auto"
                     >
                       <button
                         type="button"
                         data-testid={`copilot-msg-thumbs-up-btn-${m.id}`}
-                        onClick={() => submitMessageFeedback(m, 'up')}
+                        onClick={(e) => {
+                          e.currentTarget.blur();
+                          submitMessageFeedback(m, 'up');
+                        }}
                         title="Câu trả lời chính xác, hữu ích"
-                        className={`p-1 rounded-md border transition-all cursor-pointer ${
+                        className={`bg-transparent border-0 p-1 rounded hover:bg-slate-100/70 transition-colors cursor-pointer focus-visible:opacity-100 focus-visible:pointer-events-auto ${
                           activeVote === 'up'
-                            ? 'bg-emerald-500 text-white border-emerald-600 shadow-[0_2px_8px_rgba(16,185,129,0.35)] scale-105'
-                            : 'bg-white/90 border-slate-200/80 text-slate-400 hover:text-emerald-600 hover:border-emerald-300 hover:bg-emerald-50'
+                            ? 'text-emerald-600'
+                            : 'text-slate-400 hover:text-slate-600'
                         }`}
                       >
-                        <ThumbsUp className={`w-3 h-3 ${activeVote === 'up' ? 'fill-current' : ''}`} />
+                        <ThumbsUp className={`w-3.5 h-3.5 ${activeVote === 'up' ? 'fill-current' : ''}`} />
                       </button>
                       <button
                         type="button"
                         data-testid={`copilot-msg-thumbs-down-btn-${m.id}`}
-                        onClick={() => submitMessageFeedback(m, 'down')}
+                        onClick={(e) => {
+                          e.currentTarget.blur();
+                          submitMessageFeedback(m, 'down');
+                        }}
                         title="Báo cáo câu trả lời chưa đạt để cải thiện Quanta"
-                        className={`p-1 rounded-md border transition-all cursor-pointer ${
+                        className={`bg-transparent border-0 p-1 rounded hover:bg-slate-100/70 transition-colors cursor-pointer focus-visible:opacity-100 focus-visible:pointer-events-auto ${
                           activeVote === 'down'
-                            ? 'bg-rose-500 text-white border-rose-600 shadow-[0_2px_8px_rgba(244,63,94,0.35)] scale-105'
-                            : 'bg-white/90 border-slate-200/80 text-slate-400 hover:text-rose-600 hover:border-rose-300 hover:bg-rose-50'
+                            ? 'text-rose-600'
+                            : 'text-slate-400 hover:text-slate-600'
                         }`}
                       >
-                        <ThumbsDown className={`w-3 h-3 ${activeVote === 'down' ? 'fill-current' : ''}`} />
+                        <ThumbsDown className={`w-3.5 h-3.5 ${activeVote === 'down' ? 'fill-current' : ''}`} />
                       </button>
                     </span>
                   )}

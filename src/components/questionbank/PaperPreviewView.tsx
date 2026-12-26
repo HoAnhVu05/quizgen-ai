@@ -46,6 +46,7 @@ import { InteractiveExamImage } from '../common/InteractiveExamImage';
 import { QuestionMediaEditor } from '../common/QuestionMediaEditor';
 import { EssayLinesControl } from '../common/EssayLinesControl';
 import { paginateExamQuestionsToA4Pages } from '../../utils/examPaginationUtils';
+import { EmptyApprovedBankState } from './EmptyApprovedBankState';
 
 const BLOOM_LEVEL_OPTIONS: BloomLevel[] = ['Nhận biết', 'Thông hiểu', 'Vận dụng', 'Phân tích'];
 
@@ -84,6 +85,8 @@ interface PaperPreviewViewProps {
   onQuickPaperConfigChange?: (patch: Partial<CustomExamPaperConfig>) => void;
   onOpenStructureModal?: (focusSectionKey?: string | null) => void;
   onAddQuestion?: () => void;
+  totalApprovedPoolCount?: number;
+  onBackToReview?: () => void;
 }
 
 export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
@@ -116,6 +119,8 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
   onQuickPaperConfigChange,
   onOpenStructureModal,
   onAddQuestion,
+  totalApprovedPoolCount,
+  onBackToReview,
 }) => {
   const [brokenImageIds, setBrokenImageIds] = useState<Record<string, boolean>>({});
   const [editingQId, setEditingQId] = useState<string | null>(null);
@@ -825,19 +830,23 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
 
           {/* Shuffled Questions List on A4 Paper or Empty State */}
           {scopedVariantQuestions.length === 0 ? (
-            <div className="py-12 px-4 text-center border border-dashed border-slate-200 rounded-xl bg-slate-50/50 space-y-3">
-              <div className="w-12 h-12 rounded-full bg-teal-50 text-[#008689] flex items-center justify-center mx-auto">
-                <FileQuestion className="w-6 h-6" />
+            totalApprovedPoolCount === 0 ? (
+              <EmptyApprovedBankState onBackToReview={onBackToReview} />
+            ) : (
+              <div className="py-12 px-4 text-center border border-dashed border-slate-200 rounded-xl bg-slate-50/50 space-y-3">
+                <div className="w-12 h-12 rounded-full bg-teal-50 text-[#008689] flex items-center justify-center mx-auto">
+                  <FileQuestion className="w-6 h-6" />
+                </div>
+                <div className="space-y-1 max-w-md mx-auto">
+                  <h4 className="text-sm font-bold text-slate-800">
+                    Chưa có câu hỏi nào trong phần xem này
+                  </h4>
+                  <p className="text-xs text-slate-500 leading-relaxed">
+                    Vui lòng chọn phạm vi phần thi khác hoặc tạo thêm câu hỏi tại <strong>Bước 2 & Bước 3</strong>.
+                  </p>
+                </div>
               </div>
-              <div className="space-y-1 max-w-md mx-auto">
-                <h4 className="text-sm font-bold text-slate-800">
-                  Chưa có câu hỏi nào trong phần xem này
-                </h4>
-                <p className="text-xs text-slate-500 leading-relaxed">
-                  Vui lòng chọn phạm vi phần thi khác hoặc tạo thêm câu hỏi tại <strong>Bước 2 & Bước 3</strong>.
-                </p>
-              </div>
-            </div>
+            )
           ) : (
             <>
               <div className="space-y-5 pt-2">

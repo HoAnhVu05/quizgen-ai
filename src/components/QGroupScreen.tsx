@@ -53,6 +53,7 @@ import { useQGroupActions } from './qgroup/useQGroupActions';
 import { useQGroupManagement } from './qgroup/useQGroupManagement';
 import { useQGroupAdminActions } from './qgroup/useQGroupAdminActions';
 import { useLecturerStudentSocial } from './qgroup/useLecturerStudentSocial';
+import { useFriendsPresence } from '../hooks/usePresenceHeartbeat';
 
 interface QGroupScreenProps {
   onNavigate: (screen: ScreenId) => void;
@@ -1245,7 +1246,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
   const connectedFriends = useMemo(() => {
     const map = new Map<string, { email: string; name: string; title?: string; dept?: string }>();
     qgroups.forEach((g) => {
-      if (!g.isDirect) return;
+      if (!g.isDirect || g.isUnfriended) return;
       const info = resolveChatDisplayInfo(g, myEmail);
       const partnerEmail = (info.partnerEmail || '').trim().toLowerCase();
       if (partnerEmail && partnerEmail !== myEmail.toLowerCase() && !isExcludedAdminAccount(partnerEmail, info.displayName)) {
@@ -1254,6 +1255,12 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
     });
     return Array.from(map.values());
   }, [qgroups, myEmail]);
+
+  const activeFriendEmails = useMemo(
+    () => connectedFriends.map((f) => f.email),
+    [connectedFriends]
+  );
+  const presenceMap = useFriendsPresence(Boolean(myEmail && !isQuantaReplayActive()), activeFriendEmails);
 
   const allColleagueDirectory = useMemo(() => {
     const map = new Map<string, { email: string; name: string; title?: string; dept?: string }>();
@@ -1789,6 +1796,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
           selectedGroupId={selectedGroupId}
           myEmail={myEmail}
           activeHuddleRoomIds={activeHuddleRoomIds}
+          presenceMap={presenceMap}
           menuGroupId={menuGroupId}
           filterTab={filterTab}
           setFilterTab={setFilterTab}
@@ -1926,6 +1934,11 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
               isStarred={isStarred}
               isHuddleActive={Boolean(activeHuddleForCurrentChat && activeHuddleForCurrentChat.count > 0)}
               activeHuddleCount={activeHuddleForCurrentChat ? activeHuddleForCurrentChat.count : 0}
+              presenceEntry={
+                activeGroup.isDirect && activeInfo.partnerEmail
+                  ? presenceMap[activeInfo.partnerEmail.trim().toLowerCase()] ?? null
+                  : null
+              }
               onToggleStarred={() => { setIsStarred(!isStarred); onShowToast('info', isStarred ? 'Bỏ đánh dấu sao' : 'Đã đánh dấu sao', activeGroup.name); }}
               onBackToMobileList={() => { setShowMobileChat(false); setSelectedGroupId(''); }}
               onOpenMobileMenu={onOpenMobileMenu}
@@ -2099,6 +2112,31 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
               onShowToast={onShowToast}
             />
             <div className="p-3 sm:px-4 sm:py-3 border-t border-slate-200 bg-white space-y-2" style={{ paddingBottom: viewportBottomOffset > 0 ? `${Math.max(12, viewportBottomOffset + 8)}px` : undefined }}>
+              {activeGroup.isDirect && Boolean((activeGroup as any)?.isUnfriended) && activeInfo.partnerEmail && (
+                <div
+                  data-testid="qgroup-dm-unfriended-banner"
+                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-amber-50/90 border border-amber-200/80 text-xs text-amber-900"
+                >
+                  <span className="leading-relaxed">
+                    Hai bạn hiện chưa kết bạn — vẫn có thể nhắn tin trong hội thoại này, cần kết bạn lại để gọi Huddle.
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="qgroup-dm-refriend-btn"
+                    onClick={() => {
+                      const target = activeInfo.partnerEmail!.trim().toLowerCase();
+                      if (activeGroup.id.startsWith('sdm::')) {
+                        void studentSocial.sendStudentFriendRequest(target, { fullName: activeInfo.displayName });
+                      } else {
+                        void actions.handleSendFriendRequest(target, { keepModalOpen: true });
+                      }
+                    }}
+                    className="px-3 py-1 rounded-lg bg-[#008689] hover:bg-[#006f72] text-white font-semibold transition-colors cursor-pointer shrink-0"
+                  >
+                    Kết bạn lại
+                  </button>
+                </div>
+              )}
               <ChatComposer
                 key={activeGroup.id}
                 isMemberOfChannel={Boolean(activeGroup.isDirect || isCurrentUserMember)}
@@ -2119,7 +2157,14 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
                 }}
                 isMentionOpen={isMentionOpen}
                 mentionCandidates={mentionCandidates}
-                onSelectMentionCandidate={(c) => { setChatInput((p) => `${p}@${c.tag} `); setIsMentionOpen(false); setMentionSearch(null); }}
+                onSelectMentionCandidate={(c) => {
+                  const cursorPos = textareaRef.current?.selectionStart ?? chatInput.length;
+                  const before = chatInput.slice(0, cursorPos).replace(/@([a-zA-Z0-9_.\u00C0-\u1EF9]*)$/, `@${c.tag} `);
+                  const after = chatInput.slice(cursorPos);
+                  setChatInput(`${before}${after}`);
+                  setIsMentionOpen(false);
+                  setMentionSearch(null);
+                }}
                 onCloseMention={() => { setIsMentionOpen(false); setMentionSearch(null); }}
                 onSend={handleSend}
                 onComposerPaste={attachments.handleComposerPaste}

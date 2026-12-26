@@ -41,6 +41,7 @@ import { ringtoneManager } from './utils/huddleRingtone';
 import { primeHuddleAudioOutput } from './components/qgroup/huddleAudioEngine';
 import { sanitizeHuddleId, getCanonicalHuddleRoomId, type TargetHuddleSession } from './utils/huddleRoomId';
 import { syncGlobalAvatarsFromBackend, saveUserAvatarSync, clearUserAvatarSync, getUserAvatarUrl } from './utils/avatarHelper';
+import { usePresenceHeartbeat, sendOfflinePresence } from './hooks/usePresenceHeartbeat';
 import {
   fetchPublicSystemConfig,
   getCachedSystemConfig,
@@ -136,6 +137,7 @@ const AppContent: React.FC = () => {
   // ─── Authentication State ────────────────────────────────────────────────
   const initialSession = useMemo(() => getInitialAuthSession(), []);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(initialSession.user);
+  usePresenceHeartbeat(Boolean(currentUser?.email));
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(initialSession.isAuth);
 
   const [authScreen, setAuthScreen] = useState<AuthScreenId>('login');
@@ -467,9 +469,18 @@ const AppContent: React.FC = () => {
     const handleQuantaProfileSync = (e: Event) => {
       const detail = (e as CustomEvent)?.detail;
       if (!detail?.updatedProfile || typeof detail.updatedProfile !== 'object') return;
+      const rawPatch =
+        detail.updatedProfile.user && typeof detail.updatedProfile.user === 'object'
+          ? { ...detail.updatedProfile, ...detail.updatedProfile.user }
+          : detail.updatedProfile;
       setCurrentUser((prev) => {
         if (!prev) return prev;
-        const merged: UserProfile = { ...prev, ...detail.updatedProfile };
+        const merged: UserProfile = { ...prev, ...rawPatch };
+        if (merged.email && ('avatarUrl' in rawPatch)) {
+          const nextAv = String(rawPatch.avatarUrl || '').trim();
+          if (nextAv) saveUserAvatarSync(merged.email, nextAv);
+          else clearUserAvatarSync(merged.email);
+        }
         try {
           const serialized = serializeSafeStorageObject(
             merged as unknown as Record<string, unknown>
@@ -1503,7 +1514,7 @@ const AppContent: React.FC = () => {
           return false;
         }
         const members = (r.members || []).map((m: string) => String(m).toLowerCase());
-        return members.length > 0 ? members.includes(myEmail) : true;
+        return members.length > 0 && members.includes(myEmail);
       });
 
       if (incoming) {
@@ -1679,6 +1690,11 @@ const AppContent: React.FC = () => {
         if (evt.payload?.rooms) {
           evaluateHuddleRooms(evt.payload.rooms);
         }
+        return;
+      }
+      if (evt.type === 'huddle.callMissed') {
+        const missedRoomId = String(evt.payload?.roomId || '');
+        setIncomingHuddleCall((prev) => (prev && prev.roomId === missedRoomId ? null : prev));
         return;
       }
       if (evt.type === 'huddle.updated') {
@@ -2152,6 +2168,8 @@ const AppContent: React.FC = () => {
   };
 
   const handleLogout = async () => {
+    // 0. Báo offline lên Redis Presence ngay trước khi thu hồi token
+    await sendOfflinePresence();
     // 1. Thử gọi backend logout thu hồi token
     const token = apiClient.getAccessToken() || localStorage.getItem('quizgen_token') || localStorage.getItem('quizgen_auth_token');
     const refreshToken = apiClient.getRefreshToken();

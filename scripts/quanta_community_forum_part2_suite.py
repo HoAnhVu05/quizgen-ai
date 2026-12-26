@@ -113,8 +113,9 @@ def run_community_forum_part2_suite(
                 _ui(executor, page, user_ctx, ledger, "click", cm_cn_tid, "forum_post_comments", record_id="forum-comment-edit-cancel-item-btn", wait_ms=150)
     cm_del_tid = first_visible_tid(page, '[data-testid^="forum-comment-delete-btn-"]')
     if cm_del_tid:
-        page.once("dialog", lambda d: d.dismiss())
         _ui(executor, page, user_ctx, ledger, "click", cm_del_tid, "forum_post_comments", record_id="forum-comment-delete-item-btn", wait_ms=200)
+        if is_visible_tid(page, "forum-confirm-cancel-btn"):
+            _ui(executor, page, user_ctx, ledger, "click", "forum-confirm-cancel-btn", "forum_post_comments", wait_ms=150)
     c1_ok = all([ok_card, ok_title, ok_author, ok_dl, ok_copy, ok_like, ok_cm_tog, ok_cm_in, ok_cm_sub, cm_db_ok])
     results.append(_mk_case(
         "forum_post_card_and_comments", c1_ok,

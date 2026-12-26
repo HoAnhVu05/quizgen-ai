@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db, SessionLocal
 from ..models import DocumentDB
+from ..auth import require_authenticated_user
 from ..storage_helpers import (
     QGROUP_LOCK,
     STORAGE_DIR,
@@ -65,19 +66,45 @@ class FriendRequestRespondRequest(BaseModel):
     userName: Optional[str] = None
 
 
+def _caller_ctx(user_info: Any) -> tuple[str, bool]:
+    if not isinstance(user_info, dict):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Yêu cầu xác thực JWT hợp lệ.",
+        )
+    email = str(user_info.get("email") or "").strip().lower()
+    is_admin = bool(user_info.get("is_admin")) or str(user_info.get("role") or "").strip().lower() in ("admin", "super_admin")
+    if not email and not is_admin:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Phiên đăng nhập thiếu thông tin email.",
+        )
+    return email, is_admin
+
+
 @router.post(
     "/friends/unfriend",
     tags=["quanta_tool"],
     description="Hủy kết bạn giữa hai giảng viên nhưng vẫn giữ lại lịch sử trò chuyện 1-1.",
 )
 @router.post("/documents/friends/unfriend")
-async def unfriend_endpoint(payload_in: UnfriendRequest):
+async def unfriend_endpoint(
+    payload_in: UnfriendRequest,
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
+):
     """Hủy kết bạn giữa 2 tài khoản, dọn dẹp lời mời và phòng trò chuyện 1-1"""
+    caller_email, is_admin = _caller_ctx(user_info)
     payload = await coerce_router_payload(payload_in)
-    my_email = str(payload.get("myEmail") or "").strip().lower()
+    req_my_email = str(payload.get("myEmail") or "").strip().lower()
+    if req_my_email and req_my_email != caller_email and not is_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Không thể hủy kết bạn thay cho tài khoản khác.",
+        )
+    my_email = req_my_email if (is_admin and req_my_email) else caller_email
     target_email = str(payload.get("targetEmail") or "").strip().lower()
     if not my_email or not target_email:
-        return {"status": "error", "message": "myEmail và targetEmail là bắt buộc"}
+        raise HTTPException(status_code=400, detail="myEmail và targetEmail là bắt buộc")
     
     # 1. Xóa trong friend_requests.json (xét cả senderEmail, targetEmail, recipientEmail)
     try:
@@ -133,6 +160,7 @@ async def unfriend_endpoint(payload_in: UnfriendRequest):
                         "senderEmail": "system",
                         "senderName": "Hệ Thống QuizGen AI",
                         "isSystem": True,
+                        "text": "Hai Thầy/Cô đã hủy kết nối bạn bè. Lịch sử trò chuyện cũ vẫn được lưu giữ.",
                         "content": "Hai Thầy/Cô đã hủy kết nối bạn bè. Lịch sử trò chuyện cũ vẫn được lưu giữ.",
                         "timestamp": time.strftime("%H:%M"),
                     })
@@ -159,15 +187,16 @@ def get_friend_requests(
     type: Optional[str] = Query(None, description="Phạm vi: received (mặc định - lời mời nhận được) | sent (đã gửi) | all"),
     status: Optional[str] = Query(None, description="Lọc trạng thái: pending (đang chờ nhận/chấp nhận) | accepted | declined"),
     request: Request = None,
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
 ):
     """Lấy danh sách lời mời kết bạn theo email người nhận hoặc người gửi"""
+    caller_email, is_admin = _caller_ctx(user_info)
     reqs = load_friend_requests()
     for r in reqs:
         if not r.get("status"):
             r["status"] = "pending"
-    eff_email = (email or "").strip().lower()
-    if not eff_email and request is not None:
-        eff_email = str(request.headers.get("X-User-Email") or "").strip().lower()
+    req_email = (email or "").strip().lower()
+    eff_email = req_email if (is_admin and req_email) else caller_email
     if eff_email:
         if type == "sent":
             reqs = [r for r in reqs if r.get("senderEmail", "").strip().lower() == eff_email]
@@ -177,14 +206,27 @@ def get_friend_requests(
             reqs = [r for r in reqs if (r.get("targetEmail") or r.get("recipientEmail") or "").strip().lower() == eff_email]
     if status and status.strip():
         clean_status = status.strip().lower()
-        reqs = [r for r in reqs if str(r.get("status") or "pending").strip().lower() == clean_status]
+        if clean_status in ("declined", "rejected"):
+            reqs = [r for r in reqs if str(r.get("status") or "pending").strip().lower() in ("declined", "rejected")]
+        else:
+            reqs = [r for r in reqs if str(r.get("status") or "pending").strip().lower() == clean_status]
     return reqs
 
 @router.delete("/friend-requests/{req_id}")
 @router.delete("/documents/friend-requests/{req_id}")
-def cancel_friend_request(req_id: str):
+def cancel_friend_request(
+    req_id: str,
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
+):
     """Hủy/thu hồi lời mời kết bạn"""
+    caller_email, is_admin = _caller_ctx(user_info)
     reqs = load_friend_requests()
+    target_req = next((r for r in reqs if str(r.get("id")) == str(req_id)), None)
+    if not target_req:
+        raise HTTPException(status_code=404, detail="Không tìm thấy lời mời kết bạn")
+    sender = str(target_req.get("senderEmail") or "").strip().lower()
+    if not is_admin and caller_email != sender:
+        raise HTTPException(status_code=403, detail="Chỉ người gửi lời mời mới có quyền thu hồi.")
     cleaned = [r for r in reqs if str(r.get("id")) != str(req_id)]
     save_friend_requests(cleaned)
     return {"status": "success", "message": f"Đã thu hồi lời mời kết bạn {req_id}"}
@@ -195,14 +237,21 @@ def cancel_friend_request(req_id: str):
     description="Gửi lời mời kết bạn tới đồng nghiệp theo email.",
 )
 @router.post("/documents/friend-requests")
-async def create_friend_request(payload_in: FriendRequestCreateRequest):
+async def create_friend_request(
+    payload_in: FriendRequestCreateRequest,
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
+):
     """Gửi lời mời kết bạn từ tài khoản A tới email B"""
+    caller_email, is_admin = _caller_ctx(user_info)
     payload = await coerce_router_payload(payload_in)
     reqs = load_friend_requests()
-    sender = (payload.get("senderEmail") or "").strip().lower()
-    target = (payload.get("targetEmail") or "").strip().lower()
+    req_sender = (payload.get("senderEmail") or "").strip().lower()
+    if req_sender and req_sender != caller_email and not is_admin:
+        raise HTTPException(status_code=403, detail="Không thể gửi lời mời kết bạn thay cho tài khoản khác.")
+    sender = req_sender if (is_admin and req_sender) else caller_email
+    target = (payload.get("targetEmail") or payload.get("recipientEmail") or "").strip().lower()
     if not sender or not target:
-        return {"status": "error", "message": "senderEmail và targetEmail là bắt buộc"}
+        raise HTTPException(status_code=400, detail="senderEmail và targetEmail là bắt buộc")
     if sender == target:
         return {"status": "error", "message": "Không thể kết bạn với chính mình"}
 
@@ -244,11 +293,18 @@ async def create_friend_request(payload_in: FriendRequestCreateRequest):
     description="Chấp nhận hoặc từ chối lời mời kết bạn.",
 )
 @router.post("/documents/friend-requests/{req_id}/respond")
-async def respond_friend_request(req_id: str, payload_in: FriendRequestRespondRequest):
+async def respond_friend_request(
+    req_id: str,
+    payload_in: FriendRequestRespondRequest,
+    user_info: Dict[str, Any] = Depends(require_authenticated_user),
+):
     """Chấp nhận hoặc từ chối lời mời kết bạn"""
+    caller_email, is_admin = _caller_ctx(user_info)
     payload = await coerce_router_payload(payload_in)
-    action = payload.get("action")  # "accept" | "reject"
-    user_email = (payload.get("userEmail") or "").strip().lower()
+    raw_action = str(payload.get("action") or "").strip().lower()
+    if raw_action not in ("accept", "reject", "decline"):
+        raise HTTPException(status_code=400, detail="Hành động không hợp lệ (accept | reject | decline).")
+    action = "accept" if raw_action == "accept" else "reject"
     user_name = payload.get("userName") or "Giảng viên"
 
     reqs = load_friend_requests()
@@ -256,19 +312,24 @@ async def respond_friend_request(req_id: str, payload_in: FriendRequestRespondRe
     if not target_req:
         raise HTTPException(status_code=404, detail="Lời mời kết bạn không tìm thấy")
 
+    sender_email = str(target_req.get("senderEmail") or "").strip().lower()
+    target_email = str(target_req.get("targetEmail") or target_req.get("recipientEmail") or "").strip().lower()
+    if not is_admin and caller_email != target_email:
+        raise HTTPException(status_code=403, detail="Chỉ người nhận lời mời mới có quyền phản hồi.")
+    user_email = target_email if is_admin else caller_email
+
     now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    target_req["status"] = "accepted" if action == "accept" else "rejected"
+    next_status = "accepted" if action == "accept" else "declined"
+    target_req["status"] = next_status
     target_req["respondedAt"] = now_iso
     if user_name:
         target_req["targetName"] = user_name
     # Đồng thời cập nhật mọi lời mời pending giữa cùng cặp người dùng này để xóa sạch trạng thái chờ
-    sender_email = target_req.get("senderEmail", "").strip().lower()
-    target_email = target_req.get("targetEmail", "").strip().lower()
     for r in reqs:
         s = r.get("senderEmail", "").strip().lower()
-        t = r.get("targetEmail", "").strip().lower()
+        t = (r.get("targetEmail") or r.get("recipientEmail") or "").strip().lower()
         if (s == sender_email and t == target_email) or (s == target_email and t == sender_email):
-            r["status"] = "accepted" if action == "accept" else "rejected"
+            r["status"] = next_status
             r["respondedAt"] = now_iso
             if s == sender_email and user_name:
                 r["targetName"] = user_name
@@ -309,6 +370,7 @@ async def respond_friend_request(req_id: str, payload_in: FriendRequestRespondRe
                         "senderEmail": "system",
                         "senderName": "Hệ Thống QuizGen AI",
                         "isSystem": True,
+                        "text": "Hai Thầy/Cô đã kết nối lại bạn bè.",
                         "content": "Hai Thầy/Cô đã kết nối lại bạn bè.",
                         "timestamp": time.strftime("%H:%M"),
                     })
@@ -344,7 +406,8 @@ async def respond_friend_request(req_id: str, payload_in: FriendRequestRespondRe
                         "senderName": "Hệ Thống QuizGen AI",
                         "isSystem": True,
                         "timestamp": time.strftime("%H:%M"),
-                        "text": f"🎉 {user_name} và {sender_name} đã trở thành bạn bè! Hãy gửi lời chào và bắt đầu chia sẻ học liệu cùng nhau."
+                        "text": f"🎉 {user_name} và {sender_name} đã trở thành bạn bè! Hãy gửi lời chào và bắt đầu chia sẻ học liệu cùng nhau.",
+                        "content": f"🎉 {user_name} và {sender_name} đã trở thành bạn bè! Hãy gửi lời chào và bắt đầu chia sẻ học liệu cùng nhau.",
                     }]
                 }
                 groups.insert(0, new_dm)

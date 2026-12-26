@@ -32,6 +32,7 @@ import {
 import { QGroup } from '../../types';
 import { isConversationPinned, isGroupMuted } from '../../utils/notificationPrefs';
 import { UserAvatar } from '../common/UserAvatar';
+import { formatLastActiveLabel, type FriendPresenceEntry } from '../../hooks/usePresenceHeartbeat';
 
 export interface ActiveChatInfo {
   displayName: string;
@@ -48,6 +49,7 @@ interface ChatHeaderProps {
   isStarred: boolean;
   isHuddleActive?: boolean;
   activeHuddleCount?: number;
+  presenceEntry?: FriendPresenceEntry | null;
   onToggleStarred: () => void;
   onBackToMobileList: () => void;
   onOpenMobileMenu?: () => void;
@@ -80,6 +82,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
   isStarred,
   isHuddleActive = false,
   activeHuddleCount = 0,
+  presenceEntry,
   onToggleStarred,
   onBackToMobileList,
   onOpenMobileMenu,
@@ -118,6 +121,10 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
   }, []);
 
   const isDirectChat = Boolean(activeGroup.isDirect || activeGroup.type === 'direct');
+  const isUnfriended = isDirectChat && Boolean((activeGroup as any)?.isUnfriended);
+  const showPresence = isDirectChat && !isUnfriended && Boolean(presenceEntry && !presenceEntry.hidden);
+  const isPartnerOnline = showPresence && Boolean(presenceEntry?.isOnline);
+  const presenceLabel = showPresence ? formatLastActiveLabel(presenceEntry) : '';
   const isGroupOwner = (activeGroup.ownerEmail || '').toLowerCase() === myEmail.toLowerCase();
   const isActivePinned = isConversationPinned(activeGroup.id, myEmail, activeGroup.pinnedBy) || Boolean(activeGroup.isPinned);
   const isActiveMuted = isGroupMuted(activeGroup.id, myEmail) || Boolean(activeGroup.muted);
@@ -159,8 +166,8 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
               size="md"
               rounded="rounded-lg"
               className="w-9 h-9"
-              showOnlineIndicator
-              isOnline
+              showOnlineIndicator={showPresence}
+              isOnline={isPartnerOnline}
               title={`Xem hồ sơ của ${activeInfo.displayName}`}
             />
           ) : (
@@ -221,11 +228,17 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
 
           <p className="text-[11px] text-slate-500 truncate flex items-center gap-1.5">
             {isDirectChat ? (
-              <span className="flex items-center gap-1 text-emerald-600 font-medium truncate">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block shrink-0" />
-                <span className="shrink-0">Đang hoạt động</span>
-                <span className="text-slate-400 ml-1 truncate">• {activeInfo.displayRoleOrMembers}</span>
-              </span>
+              isUnfriended ? (
+                <span className="text-slate-400 truncate">{activeInfo.displayRoleOrMembers}</span>
+              ) : showPresence ? (
+                <span className={`flex items-center gap-1 font-medium truncate ${isPartnerOnline ? 'text-emerald-600' : 'text-slate-500'}`}>
+                  <span className={`w-1.5 h-1.5 rounded-full inline-block shrink-0 ${isPartnerOnline ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                  <span className="shrink-0">{presenceLabel}</span>
+                  <span className="text-slate-400 ml-1 truncate">• {activeInfo.displayRoleOrMembers}</span>
+                </span>
+              ) : (
+                <span className="text-slate-500 truncate">{activeInfo.displayRoleOrMembers}</span>
+              )
             ) : (
               <>
                 <span
@@ -276,24 +289,28 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
         <button
           type="button"
           data-testid="qgroup-header-huddle-btn"
-          onClick={onOpenHuddle}
-          className={`relative w-8 h-8 flex items-center justify-center rounded-lg shrink-0 transition-all cursor-pointer shadow-xs ${
-            isDirectChat && (activeGroup as any)?.isUnfriended
-              ? 'bg-slate-200 hover:bg-slate-300 text-slate-500 border border-slate-300'
+          disabled={isUnfriended}
+          onClick={() => {
+            if (isUnfriended) return;
+            onOpenHuddle();
+          }}
+          className={`relative w-8 h-8 flex items-center justify-center rounded-lg shrink-0 transition-all shadow-xs ${
+            isUnfriended
+              ? 'bg-slate-200 text-slate-400 border border-slate-300 cursor-not-allowed opacity-70'
               : isHuddleActive
-                ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-md ring-2 ring-emerald-400 animate-pulse'
-                : 'bg-teal-600 hover:bg-teal-700 text-white border border-teal-500'
+                ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-md ring-2 ring-emerald-400 animate-pulse cursor-pointer'
+                : 'bg-teal-600 hover:bg-teal-700 text-white border border-teal-500 cursor-pointer'
           }`}
           title={
-            isDirectChat && (activeGroup as any)?.isUnfriended
-              ? 'Chỉ có thể gọi Huddle khi hai bên đang là bạn bè. Vui lòng gửi lời mời kết bạn lại và chờ đối phương đồng ý.'
+            isUnfriended
+              ? 'Hai bạn hiện chưa kết bạn — cần kết bạn lại để gọi Huddle.'
               : isHuddleActive
                 ? `Đang có ${activeHuddleCount} người đàm thoại. Bấm để tham gia ngay!`
                 : 'Bắt đầu thảo luận nhanh (Huddle)'
           }
           aria-label="Huddle"
         >
-          <Headphones className={`w-4 h-4 shrink-0 ${isDirectChat && (activeGroup as any)?.isUnfriended ? 'text-slate-500' : 'text-white'}`} />
+          <Headphones className={`w-4 h-4 shrink-0 ${isUnfriended ? 'text-slate-400' : 'text-white'}`} />
           {isHuddleActive && (
             <span className="absolute -top-1 -right-1 min-w-[14px] h-3.5 px-0.5 rounded-full bg-emerald-400 text-[9px] font-bold text-slate-950 flex items-center justify-center">
               {activeHuddleCount > 0 ? activeHuddleCount : ''}
@@ -340,14 +357,21 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
                 <button
                   data-testid="qgroup-menu-huddle-btn"
                   type="button"
+                  disabled={isUnfriended}
+                  title={isUnfriended ? 'Cần kết bạn lại để gọi Huddle.' : 'Tham gia đàm thoại Huddle'}
                   onClick={() => {
+                    if (isUnfriended) return;
                     setIsHeaderMenuOpen(false);
                     onOpenHuddle();
                   }}
-                  className="w-full px-3.5 py-2 text-left hover:bg-emerald-50/60 flex items-center gap-2.5 text-emerald-800 font-semibold cursor-pointer"
+                  className={`w-full px-3.5 py-2 text-left flex items-center gap-2.5 font-semibold ${
+                    isUnfriended
+                      ? 'text-slate-400 cursor-not-allowed opacity-70'
+                      : 'hover:bg-emerald-50/60 text-emerald-800 cursor-pointer'
+                  }`}
                 >
-                  <Headphones className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Tham gia đàm thoại Huddle</span>
+                  <Headphones className={`w-3.5 h-3.5 ${isUnfriended ? 'text-slate-400' : 'text-emerald-600'}`} />
+                  <span>{isUnfriended ? 'Gọi Huddle (cần kết bạn lại)' : 'Tham gia đàm thoại Huddle'}</span>
                 </button>
                 <button
                   data-testid="qgroup-menu-shared-media-btn"
@@ -520,7 +544,7 @@ export const ChatHeader: React.FC<ChatHeaderProps> = ({
                       <EyeOff className="w-3.5 h-3.5 text-slate-500" />
                       <span>Ẩn cuộc trò chuyện</span>
                     </button>
-                    {activeInfo.partnerEmail && (
+                    {activeInfo.partnerEmail && !isUnfriended && (
                       <button
                         type="button"
                         data-action="unfriend"

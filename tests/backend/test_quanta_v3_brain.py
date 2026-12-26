@@ -2367,7 +2367,12 @@ class TestQuantaV31Upgrades(unittest.IsolatedAsyncioTestCase):
                 {"id": "r2", "targetEmail": "a@vnu.edu.vn", "senderEmail": "c@vnu.edu.vn", "status": "pending"},
             ]
             with unittest.mock.patch("src.routers.friends.load_friend_requests", return_value=sample_reqs):
-                pending_only = get_friend_requests(email="a@vnu.edu.vn", type="received", status="pending")
+                pending_only = get_friend_requests(
+                    email="a@vnu.edu.vn",
+                    type="received",
+                    status="pending",
+                    user_info={"id": "u-a", "email": "a@vnu.edu.vn", "role": "lecturer", "is_admin": False},
+                )
             self.assertEqual([x["id"] for x in pending_only], ["r2"])
         finally:
             if doc_root in sys.path:

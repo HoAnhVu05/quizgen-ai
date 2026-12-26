@@ -9,6 +9,19 @@ from starlette.requests import ClientDisconnect
 from starlette.websockets import WebSocketState
 from fastapi.middleware.cors import CORSMiddleware
 from .config import settings
+from .presence_store import PresenceStore, extract_active_friend_emails
+from .huddle_manager import (
+    HUDDLE_RING_TTL_SECONDS as _HM_RING_TTL_SECONDS,
+    HUDDLE_PEER_STALE_SECONDS as _HM_PEER_STALE_SECONDS,
+    canonical_huddle_room_id as _canonical_huddle_room_id_hm,
+    delete_livekit_room_http,
+    fetch_user_qgroups,
+    find_busy_callees,
+    mint_leave_token,
+    sweep_expired_rings,
+    validate_huddle_access_from_groups,
+    verify_leave_token,
+)
 import hmac
 import hashlib
 import base64
@@ -449,22 +462,70 @@ async def _realtime_redis_subscriber() -> None:
                 pass
 
 
+_presence_store = PresenceStore(redis_getter=_get_gateway_redis)
+_HUDDLE_SWEEPER_TASK: Optional[asyncio.Task] = None
+
+
+def _require_gw_jwt_user(request: Request) -> dict:
+    auth_header = request.headers.get("authorization")
+    jwt_payload = _decode_jwt_payload(auth_header)
+    if not jwt_payload:
+        raise HTTPException(status_code=401, detail="Yêu cầu đăng nhập hợp lệ.")
+    if _is_session_revoked_sync(jwt_payload):
+        raise HTTPException(status_code=401, detail="Phiên đăng nhập đã hết hiệu lực.")
+    email = str(jwt_payload.get("email") or "").strip().lower()
+    if not email and jwt_payload.get("sub") and "@" in str(jwt_payload.get("sub")):
+        email = str(jwt_payload.get("sub")).strip().lower()
+    if not email:
+        raise HTTPException(status_code=401, detail="Phiên đăng nhập thiếu thông tin email.")
+    role = str(jwt_payload.get("role") or "lecturer").strip().lower()
+    return {"email": email, "role": role, "is_admin": role in ("admin", "super_admin"), "payload": jwt_payload}
+
+
+async def _huddle_ring_sweeper_loop() -> None:
+    while True:
+        try:
+            await asyncio.sleep(5.0)
+            await sweep_expired_rings(
+                huddle_rooms,
+                huddle_room_meta,
+                extract_targets=_extract_huddle_targets,
+                get_active_rooms=_build_active_huddle_rooms_map,
+                dispatch_event=_dispatch_realtime_event,
+                prune_stale=_prune_stale_huddle_state,
+                delete_livekit_room=lambda rid: delete_livekit_room_http(
+                    settings.LIVEKIT_URL or "",
+                    settings.LIVEKIT_API_KEY or "",
+                    settings.LIVEKIT_API_SECRET or "",
+                    rid,
+                ),
+                ring_ttl_seconds=HUDDLE_RING_TTL_SECONDS,
+            )
+        except asyncio.CancelledError:
+            break
+        except Exception as exc:
+            logger.debug("Huddle sweeper error: %s", exc)
+
+
 @app.on_event("startup")
 async def startup_realtime_hub():
-    global _REALTIME_SUBSCRIBER_TASK
+    global _REALTIME_SUBSCRIBER_TASK, _HUDDLE_SWEEPER_TASK
     if _REALTIME_SUBSCRIBER_TASK is None or _REALTIME_SUBSCRIBER_TASK.done():
         _REALTIME_SUBSCRIBER_TASK = asyncio.create_task(_realtime_redis_subscriber())
+    if _HUDDLE_SWEEPER_TASK is None or _HUDDLE_SWEEPER_TASK.done():
+        _HUDDLE_SWEEPER_TASK = asyncio.create_task(_huddle_ring_sweeper_loop())
 
 
 @app.on_event("shutdown")
 async def shutdown_shared_proxy_client():
-    global _shared_proxy_client, _REALTIME_SUBSCRIBER_TASK
-    if _REALTIME_SUBSCRIBER_TASK is not None and not _REALTIME_SUBSCRIBER_TASK.done():
-        _REALTIME_SUBSCRIBER_TASK.cancel()
-        try:
-            await _REALTIME_SUBSCRIBER_TASK
-        except BaseException:
-            pass
+    global _shared_proxy_client, _REALTIME_SUBSCRIBER_TASK, _HUDDLE_SWEEPER_TASK
+    for t in (_REALTIME_SUBSCRIBER_TASK, _HUDDLE_SWEEPER_TASK):
+        if t is not None and not t.done():
+            t.cancel()
+            try:
+                await t
+            except BaseException:
+                pass
     if _shared_proxy_client is not None and not _shared_proxy_client.is_closed:
         await _shared_proxy_client.aclose()
 
@@ -807,12 +868,59 @@ async def theme_proxy(request: Request, path: str = ""):
     target = f"/theme/{path}" if path else "/theme/current"
     return await proxy_request(settings.ADMIN_SERVICE_URL, target, request)
 
+# ── Redis Presence Endpoints (Friends-Only Privacy) ─────────────────────────────
+@app.post("/api/v1/presence/heartbeat")
+@app.post("/presence/heartbeat")
+async def presence_heartbeat(request: Request):
+    caller = _require_gw_jwt_user(request)
+    status_info = await _presence_store.set_online_async(caller["email"])
+    return {"status": "success", "email": caller["email"], **status_info}
+
+
+@app.delete("/api/v1/presence/heartbeat")
+@app.delete("/presence/heartbeat")
+@app.post("/api/v1/presence/offline")
+@app.post("/presence/offline")
+async def presence_offline(request: Request):
+    caller = _require_gw_jwt_user(request)
+    status_info = await _presence_store.set_offline_async(caller["email"])
+    return {"status": "success", "email": caller["email"], **status_info}
+
+
+@app.get("/api/v1/presence/friends")
+@app.get("/presence/friends")
+async def get_friends_presence(
+    request: Request,
+    emails: Optional[str] = Query(None, description="Comma-separated friend emails to query"),
+):
+    caller = _require_gw_jwt_user(request)
+    groups = await fetch_user_qgroups(
+        settings.DOCUMENT_SERVICE_URL,
+        caller_email=caller["email"],
+        auth_header=request.headers.get("authorization"),
+        internal_secret=settings.INTERNAL_GATEWAY_SECRET or "",
+        client=get_shared_proxy_client(),
+    )
+    active_friends = extract_active_friend_emails(groups, caller["email"])
+    requested = (
+        [e.strip().lower() for e in emails.split(",") if e.strip()]
+        if emails
+        else None
+    )
+    presence_map = await _presence_store.get_friends_presence_async(
+        caller["email"],
+        active_friends,
+        requested_emails=requested,
+    )
+    return {"status": "success", "presence": presence_map}
+
+
 # ── WebRTC Signaling & Active State Machine for Huddle Audio Call ────────────────
 # room_id -> { peer_id: { "ws": WebSocket, "name": str, "email": str, "joined_at": float, "last_seen": float } }
 huddle_rooms: dict = {}
 huddle_room_meta: dict = {}
-HUDDLE_RING_TTL_SECONDS = 45.0
-HUDDLE_PEER_STALE_SECONDS = 32.0
+HUDDLE_RING_TTL_SECONDS = _HM_RING_TTL_SECONDS
+HUDDLE_PEER_STALE_SECONDS = _HM_PEER_STALE_SECONDS
 
 
 def _sanitize_huddle_id(raw_id: str) -> str:
@@ -876,9 +984,7 @@ def _prune_stale_huddle_state(now: Optional[float] = None) -> None:
             huddle_room_meta.pop(room_id, None)
 
 
-@app.get("/api/v1/huddle/active")
-@app.get("/huddle/active")
-def get_active_huddle_rooms():
+def _build_active_huddle_rooms_map() -> dict:
     active = {}
     now = time.time()
     _prune_stale_huddle_state(now)
@@ -925,25 +1031,82 @@ def get_active_huddle_rooms():
     return {"status": "success", "rooms": active}
 
 
+@app.get("/api/v1/huddle/active")
+@app.get("/huddle/active")
+def get_active_huddle_rooms(request: Request = None):
+    if request is not None:
+        caller = _require_gw_jwt_user(request)
+        all_rooms = _build_active_huddle_rooms_map()["rooms"]
+        if caller["is_admin"]:
+            return {"status": "success", "rooms": all_rooms}
+        em = caller["email"]
+        filtered = {}
+        for rid, info in all_rooms.items():
+            members_lc = {str(m).strip().lower() for m in (info.get("members") or []) if m}
+            peer_ems = {str(p.get("email") or "").strip().lower() for p in (info.get("peers") or []) if p}
+            if (
+                em in members_lc
+                or em in peer_ems
+                or em == str(info.get("callerEmail") or "").strip().lower()
+                or em == str(info.get("directPartnerEmail") or "").strip().lower()
+            ):
+                filtered[rid] = info
+        return {"status": "success", "rooms": filtered}
+    return _build_active_huddle_rooms_map()
+
+
 @app.post("/api/v1/huddle/ring")
 @app.post("/huddle/ring")
 async def register_huddle_ring(request: Request):
+    caller = _require_gw_jwt_user(request)
     try:
         data = await request.json()
-        caller_email = str(data.get("callerEmail", "")).strip().lower()
-        partner_email = str(data.get("directPartnerEmail", "")).strip().lower()
-        members = [str(m).strip().lower() for m in data.get("members", []) if m]
-        is_direct = bool(data.get("isDirect", str(data.get("roomId", "")).startswith("dm_")))
-        room_id = _canonical_huddle_room_id(
-            data.get("roomId", ""),
-            is_direct=is_direct,
-            caller_email=caller_email,
-            partner_email=partner_email,
-            members=members,
-        )
-        if not room_id:
-            raise HTTPException(status_code=400, detail="Missing roomId")
+    except Exception:
+        raise HTTPException(status_code=400, detail="Payload JSON không hợp lệ.")
+    caller_email = caller["email"]
+    partner_email = str(data.get("directPartnerEmail", "")).strip().lower()
+    members = [str(m).strip().lower() for m in data.get("members", []) if m]
+    is_direct = bool(data.get("isDirect", str(data.get("roomId", "")).startswith("dm_")))
+    room_id = _canonical_huddle_room_id(
+        data.get("roomId", ""),
+        is_direct=is_direct,
+        caller_email=caller_email,
+        partner_email=partner_email,
+        members=members,
+    )
+    if not room_id:
+        raise HTTPException(status_code=400, detail="Missing roomId")
 
+    groups = await fetch_user_qgroups(
+        settings.DOCUMENT_SERVICE_URL,
+        caller_email=caller_email,
+        auth_header=request.headers.get("authorization"),
+        internal_secret=settings.INTERNAL_GATEWAY_SECRET or "",
+        client=get_shared_proxy_client(),
+    )
+    verified_members = validate_huddle_access_from_groups(
+        groups,
+        room_id=room_id,
+        caller_email=caller_email,
+        is_direct=is_direct,
+        partner_email=partner_email,
+        is_admin=caller["is_admin"],
+    )
+    if is_direct:
+        callees = [m for m in verified_members if m != caller_email]
+        busy = find_busy_callees(callees, room_id, huddle_rooms, huddle_room_meta)
+        if busy:
+            return Response(
+                content=json.dumps({
+                    "status": "busy",
+                    "busyEmails": busy,
+                    "message": "Người nhận hiện đang ở trong một cuộc gọi Huddle khác.",
+                }, ensure_ascii=False),
+                status_code=409,
+                media_type="application/json",
+            )
+
+    try:
         existing_peers = huddle_rooms.get(room_id, {})
         existing_meta = huddle_room_meta.get(room_id, {})
         now = time.time()
@@ -966,7 +1129,7 @@ async def register_huddle_ring(request: Request):
                                 "roomId": room_id,
                                 "callId": existing_meta.get("callId"),
                                 "action": "answered",
-                                "rooms": get_active_huddle_rooms()["rooms"],
+                                "rooms": _build_active_huddle_rooms_map()["rooms"],
                             },
                             "targets": _extract_huddle_targets(existing_meta, existing_peers),
                             "ts": int(now * 1000),
@@ -988,14 +1151,14 @@ async def register_huddle_ring(request: Request):
             "groupId": str(data.get("groupId", data.get("roomId", room_id))).strip(),
             "isDirect": is_direct,
             "directPartnerEmail": partner_email,
-            "members": list(dict.fromkeys([*members, *([caller_email] if caller_email else []), *([partner_email] if partner_email else [])])),
+            "members": list(dict.fromkeys([*verified_members, caller_email])),
             "startedAt": now,
             "hasBeenAnswered": len(existing_peers) >= 2,
             "declined": False,
             "declinedBy": [],
         }
         ring_targets = _extract_huddle_targets(huddle_room_meta[room_id], existing_peers)
-        rooms_snapshot = get_active_huddle_rooms()["rooms"]
+        rooms_snapshot = _build_active_huddle_rooms_map()["rooms"]
         # Ensure ring event always includes the initiating room even if WS connects a few ms later
         if room_id not in rooms_snapshot and caller_email:
             m = huddle_room_meta[room_id]
@@ -1031,6 +1194,8 @@ async def register_huddle_ring(request: Request):
             }
         )
         return {"status": "success", "roomId": room_id, "callId": call_id}
+    except HTTPException:
+        raise
     except Exception as e:
         return {"status": "error", "message": str(e)}
 
@@ -1154,20 +1319,79 @@ async def _handle_huddle_dismiss_payload(data: dict, fallback_room_id: str = "")
 @app.post("/api/v1/huddle/dismiss")
 @app.post("/huddle/dismiss")
 async def dismiss_huddle_ring(request: Request):
+    caller = _require_gw_jwt_user(request)
     try:
         data = await request.json()
-        return await _handle_huddle_dismiss_payload(data)
-    except Exception as e:
-        return {"status": "error", "message": str(e)}
+    except Exception:
+        data = {}
+    data["email"] = caller["email"]
+    return await _handle_huddle_dismiss_payload(data)
+
+
+@app.post("/api/v1/huddle/end")
+@app.post("/huddle/end")
+async def end_huddle_room(request: Request):
+    caller = _require_gw_jwt_user(request)
+    try:
+        data = await request.json()
+    except Exception:
+        data = {}
+    room_id = _canonical_huddle_room_id(
+        str(data.get("roomId") or ""),
+        is_direct=bool(data.get("isDirect", False)),
+        caller_email=caller["email"],
+        partner_email=str(data.get("directPartnerEmail") or ""),
+        members=data.get("members"),
+    )
+    meta = huddle_room_meta.get(room_id)
+    peers = huddle_rooms.get(room_id) or {}
+    targets = _extract_huddle_targets(meta, peers)
+    if meta or peers:
+        allowed = {str(t).strip().lower() for t in (targets or [])}
+        if not caller["is_admin"] and allowed and caller["email"] not in allowed:
+            raise HTTPException(status_code=403, detail="Bạn không có quyền kết thúc cuộc gọi này.")
+    for peer_info in list(peers.values()):
+        ws = (peer_info or {}).get("ws")
+        if ws is not None:
+            try:
+                await ws.send_json({"type": "call_ended", "roomId": room_id, "fromEmail": caller["email"]})
+                await ws.close()
+            except Exception as exc:
+                logger.debug("End huddle close ws skipped: %s", exc)
+    huddle_rooms.pop(room_id, None)
+    huddle_room_meta.pop(room_id, None)
+    await delete_livekit_room_http(
+        settings.LIVEKIT_URL or "",
+        settings.LIVEKIT_API_KEY or "",
+        settings.LIVEKIT_API_SECRET or "",
+        room_id,
+    )
+    if meta or peers:
+        await _dispatch_realtime_event(
+            {
+                "type": "huddle.updated",
+                "payload": {
+                    "roomId": room_id,
+                    "action": "ended",
+                    "rooms": _build_active_huddle_rooms_map()["rooms"],
+                },
+                "targets": targets,
+                "actor": caller["email"],
+                "ts": int(time.time() * 1000),
+            }
+        )
+    return {"status": "success", "ended": True, "roomId": room_id}
 
 
 @app.post("/api/v1/huddle/{room_id}/leave")
 @app.post("/huddle/{room_id}/leave")
 async def leave_or_decline_huddle_room(room_id: str, request: Request):
+    caller = _require_gw_jwt_user(request)
     try:
         data = await request.json()
     except Exception:
         data = {}
+    data["email"] = caller["email"]
     if "action" not in data:
         data["action"] = "decline"
     return await _handle_huddle_dismiss_payload(data, fallback_room_id=room_id)
@@ -1208,18 +1432,13 @@ def _mint_livekit_token(room_id: str, identity: str, name: str) -> str:
 @app.post("/api/v1/huddle/token")
 @app.post("/huddle/token")
 async def issue_huddle_sfu_token(request: Request):
-    """Cấp LiveKit SFU + TURN UDP token cho phiên gọi Huddle (hoặc fallback Mesh nếu chưa cấu hình LiveKit)."""
+    """Cấp LiveKit SFU + TURN UDP token cho phiên gọi Huddle (Zero-Trust JWT + membership/friend check)."""
+    caller = _require_gw_jwt_user(request)
+    caller_email = caller["email"]
     try:
         data = await request.json()
     except Exception:
         data = {}
-
-    jwt_payload = _decode_jwt_payload(request.headers.get("authorization"))
-    caller_email = (
-        str((jwt_payload or {}).get("email") or data.get("email") or "").strip().lower()
-    )
-    if not caller_email:
-        raise HTTPException(status_code=401, detail="Vui lòng đăng nhập để tham gia Huddle")
 
     is_direct = bool(data.get("isDirect", False))
     members = [str(m).strip().lower() for m in (data.get("members") or []) if m]
@@ -1231,8 +1450,26 @@ async def issue_huddle_sfu_token(request: Request):
         partner_email=partner_email,
         members=members,
     )
+    groups = await fetch_user_qgroups(
+        settings.DOCUMENT_SERVICE_URL,
+        caller_email=caller_email,
+        auth_header=request.headers.get("authorization"),
+        internal_secret=settings.INTERNAL_GATEWAY_SECRET or "",
+        client=get_shared_proxy_client(),
+    )
+    validate_huddle_access_from_groups(
+        groups,
+        room_id=room_id,
+        caller_email=caller_email,
+        is_direct=is_direct,
+        partner_email=partner_email,
+        is_admin=caller["is_admin"],
+    )
+
     identity = str(data.get("clientId") or caller_email).strip().lower()
     display_name = str(data.get("name") or caller_email.split("@")[0]).strip()
+    leave_secret = settings.SECRET_KEY or settings.INTERNAL_GATEWAY_SECRET or ""
+    leave_token = mint_leave_token(room_id, identity, caller_email, leave_secret) if leave_secret else ""
 
     lk_url = (settings.LIVEKIT_URL or "").strip()
     lk_key = (settings.LIVEKIT_API_KEY or "").strip()
@@ -1246,6 +1483,7 @@ async def issue_huddle_sfu_token(request: Request):
             "token": token,
             "roomId": room_id,
             "identity": identity,
+            "leaveToken": leave_token,
         }
 
     return {
@@ -1253,13 +1491,14 @@ async def issue_huddle_sfu_token(request: Request):
         "mode": "mesh",
         "roomId": room_id,
         "identity": identity,
+        "leaveToken": leave_token,
     }
 
 
 @app.post("/api/v1/huddle/beacon-leave")
 @app.post("/huddle/beacon-leave")
 async def beacon_leave_huddle_room(request: Request):
-    """Xử lý thoát phòng tức thời khi người dùng đóng tab / khóa màn hình (navigator.sendBeacon)."""
+    """Xử lý thoát phòng tức thời khi người dùng đóng tab / khóa màn hình (xác thực HMAC leaveToken)."""
     try:
         raw_body = await request.body()
         data = json.loads(raw_body.decode("utf-8")) if raw_body else {}
@@ -1269,8 +1508,12 @@ async def beacon_leave_huddle_room(request: Request):
     room_id = _canonical_huddle_room_id(str(data.get("roomId") or ""))
     client_id = str(data.get("clientId") or "").strip().lower()
     actor_email = str(data.get("email") or "").strip().lower()
+    leave_token = str(data.get("leaveToken") or "").strip()
+    leave_secret = settings.SECRET_KEY or settings.INTERNAL_GATEWAY_SECRET or ""
     if not room_id or not client_id:
         return {"status": "ignored"}
+    if not verify_leave_token(leave_token, room_id, client_id, actor_email, leave_secret):
+        raise HTTPException(status_code=401, detail="leaveToken không hợp lệ.")
 
     peers = huddle_rooms.get(room_id)
     meta = huddle_room_meta.get(room_id)
@@ -1349,13 +1592,14 @@ async def realtime_events_socket(
 
     await websocket.accept()
     _EVENT_CLIENTS.setdefault(resolved_email, set()).add(websocket)
+    await _presence_store.set_online_async(resolved_email)
     try:
         await websocket.send_text(
             json.dumps(
                 {
                     "type": "connected",
                     "email": resolved_email,
-                    "rooms": get_active_huddle_rooms()["rooms"],
+                    "rooms": _build_active_huddle_rooms_map()["rooms"],
                     "ts": int(time.time() * 1000),
                 },
                 ensure_ascii=False,
@@ -1368,6 +1612,7 @@ async def realtime_events_socket(
                     try:
                         parsed = json.loads(raw_in)
                         if isinstance(parsed, dict) and parsed.get("type") == "ping":
+                            await _presence_store.set_online_async(resolved_email)
                             await websocket.send_text(json.dumps({"type": "pong", "ts": int(time.time() * 1000)}))
                     except Exception:
                         pass
@@ -1383,18 +1628,50 @@ async def realtime_events_socket(
             bucket.discard(websocket)
             if not bucket:
                 _EVENT_CLIENTS.pop(resolved_email, None)
+                await _presence_store.set_offline_async(resolved_email)
 
 @app.websocket("/ws/huddle/{room_id}")
 async def huddle_signaling(
     websocket: WebSocket,
     room_id: str,
-    email: str = Query(...),
+    email: Optional[str] = Query(None),
     name: str = Query("Giảng viên"),
-    client_id: str = Query(None)
+    client_id: str = Query(None),
+    token: Optional[str] = Query(None),
 ):
-    await websocket.accept()
+    jwt_payload = _decode_jwt_payload(token)
+    if not jwt_payload or _is_session_revoked_sync(jwt_payload):
+        await websocket.close(code=4401)
+        return
+    clean_email = str(jwt_payload.get("email") or "").strip().lower()
+    if not clean_email and jwt_payload.get("sub") and "@" in str(jwt_payload.get("sub")):
+        clean_email = str(jwt_payload.get("sub")).strip().lower()
+    if not clean_email:
+        await websocket.close(code=4401)
+        return
+    role = str(jwt_payload.get("role") or "lecturer").strip().lower()
+    is_admin = role in ("admin", "super_admin")
     clean_room = _canonical_huddle_room_id(room_id)
-    clean_email = str(email).strip().lower()
+    try:
+        groups = await fetch_user_qgroups(
+            settings.DOCUMENT_SERVICE_URL,
+            caller_email=clean_email,
+            auth_header=token,
+            internal_secret=settings.INTERNAL_GATEWAY_SECRET or "",
+            client=get_shared_proxy_client(),
+        )
+        validate_huddle_access_from_groups(
+            groups,
+            room_id=clean_room,
+            caller_email=clean_email,
+            is_direct=clean_room.startswith("dm_"),
+            is_admin=is_admin,
+        )
+    except HTTPException:
+        await websocket.close(code=4403)
+        return
+
+    await websocket.accept()
     clean_name = str(name).strip()
     now = time.time()
     session_id = str(client_id).strip().lower() if client_id else f"{clean_email}_{int(now*1000)%1000000}"
@@ -1582,6 +1859,12 @@ async def huddle_signaling(
                 del huddle_rooms[clean_room]
                 huddle_room_meta.pop(clean_room, None)
                 room_ended = True
+                asyncio.create_task(delete_livekit_room_http(
+                    settings.LIVEKIT_URL or "",
+                    settings.LIVEKIT_API_KEY or "",
+                    settings.LIVEKIT_API_SECRET or "",
+                    clean_room,
+                ))
 
         if clean_room in huddle_rooms:
             for s_id, info in list(huddle_rooms[clean_room].items()):

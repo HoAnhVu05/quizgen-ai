@@ -27,6 +27,7 @@ export interface StudentSocialContactRaw {
   partnerName: string;
   partnerTitle?: string;
   partnerAvatarUrl?: string;
+  isUnfriended?: boolean;
   lastMessage?: string;
   lastTimestamp?: string;
   lastCreatedAt?: string;
@@ -99,6 +100,7 @@ export function mapDirectContactToQGroup(
     directPartnerEmail: cleanPartner,
     directPartnerName: c.partnerName || cleanPartner.split('@')[0],
     directPartnerAvatarUrl: c.partnerAvatarUrl || '',
+    isUnfriended: Boolean(c.isUnfriended),
     unreadCount: Number(c.unreadCount || 0),
     updatedAt: Number.isFinite(updatedMs) ? updatedMs : Date.now(),
   };

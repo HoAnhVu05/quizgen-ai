@@ -815,6 +815,8 @@
       "elementIds": [
         "chat-header-leave-btn",
         "chat-header-unfriend-btn",
+        "qgroup-dm-refriend-btn",
+        "qgroup-dm-unfriended-banner",
         "group-invite-cancel-btn",
         "group-invite-close-btn",
         "group-invite-join-btn",
@@ -2242,7 +2244,8 @@
         "qbank-header-assign-group-btn",
         "qbank-export-modal-omr-mode-shared-btn",
         "qbank-export-modal-omr-mode-per-variant-btn",
-        "qbank-empty-back-review-btn"
+        "qbank-empty-back-review-btn",
+        "qbank-empty-approved-state"
       ],
       "verifiedByRunner": true,
       "runnerCase": "exam_bank_suite",
@@ -2873,7 +2876,7 @@
         "copilot-header-close-btn",
         "copilot-header-dismiss-question-btn",
         "copilot-header-memory-btn",
-        "copilot-header-minimize-btn",
+        "copilot-header-options-btn",
         "copilot-header-visual-mode-btn",
         "copilot-header-wide-btn",
         "copilot-input-attach-btn",

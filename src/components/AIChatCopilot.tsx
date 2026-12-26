@@ -31,7 +31,6 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
   const [sebExamActive, setSebExamActive] = useState(
     () => typeof document !== 'undefined' && document.body.dataset.sebExamActive === 'true'
   );
-  const [isMinimized, setIsMinimized] = useState(false);
   const [isWide, setIsWide] = useState(false);
   const [dodgeSide, setDodgeSide] = useState<'left' | 'right' | null>(null);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
@@ -55,7 +54,6 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
       currentScreen,
       onOpenChat: () => {
         setIsOpen(true);
-        setIsMinimized(false);
       },
     });
 
@@ -114,7 +112,6 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
     handleClearHistory,
   } = useCopilotChat({
     isOpen,
-    isMinimized,
     currentScreen,
     screenLabel,
     currentUser,
@@ -178,7 +175,7 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
   }, [isOpen]);
 
   useEffect(() => {
-    if (isOpen && !isMinimized) {
+    if (isOpen) {
       isUserScrolledUpRef.current = false;
       const instantScroll = () => {
         if (chatContainerRef.current) {
@@ -200,7 +197,7 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
         clearTimeout(t3);
       };
     }
-  }, [isOpen, isMinimized]);
+  }, [isOpen]);
 
   useEffect(() => {
     const onRecoveryWake = (ev: Event) => {
@@ -209,7 +206,6 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
       const wakePrompt = buildRecoveryWakePrompt(detail.incident, detail.attempt || 1);
       if (detail.autoOpenCopilot) {
         setIsOpen(true);
-        setIsMinimized(false);
       }
       setPendingRecoveryPrompt(wakePrompt);
     };
@@ -225,7 +221,7 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
   }, [pendingRecoveryPrompt, isLoading, handleSendMessage, processStructuredOrFallbackActions]);
 
   useEffect(() => {
-    if (!isOpen || isMinimized) return;
+    if (!isOpen) return;
     const lastMsg = messages[messages.length - 1];
     if (lastMsg?.role === 'user') {
       isUserScrolledUpRef.current = false;
@@ -236,7 +232,7 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
       const timer = setTimeout(() => scrollToBottom('smooth'), 40);
       return () => clearTimeout(timer);
     }
-  }, [messages, isLoading, isOpen, isMinimized, scrollToBottom]);
+  }, [messages, isLoading, isOpen, scrollToBottom]);
 
   const handleCopy = (id: string, text: string) => {
     void navigator.clipboard?.writeText(text);
@@ -288,7 +284,7 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
         }}
         onTransitionEnd={(e) => {
           if (e.target !== e.currentTarget) return;
-          if (isOpen && !isMinimized) {
+          if (isOpen) {
             if (chatContainerRef.current) {
               chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
             }
@@ -301,15 +297,12 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
           effectiveSide === 'left'
             ? 'sm:left-6 sm:right-auto origin-bottom-left'
             : 'sm:right-6 sm:left-auto origin-bottom-right'
-        } ${
-          isMinimized ? 'h-14 sm:h-16' : 'h-[540px] max-h-[82vh] sm:max-h-[85vh]'
-        } ${
+        } h-[540px] max-h-[82vh] sm:max-h-[85vh] ${
           isOpen ? 'scale-100 opacity-100 pointer-events-auto translate-y-0' : 'scale-0 opacity-0 pointer-events-none translate-y-4'
         }`}
       >
         <CopilotHeader
           screenLabel={screenLabel}
-          isMinimized={isMinimized}
           isWide={isWide}
           showMemoryPanel={showMemoryPanel}
           academicMemory={academicMemory}
@@ -323,13 +316,11 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
           onResetMemory={() => void handleResetAcademicMemory()}
           onToggleWide={() => setIsWide((prev) => !prev)}
           onClearHistory={() => void handleClearHistory()}
-          onToggleMinimize={() => setIsMinimized((prev) => !prev)}
           onClose={() => setIsOpen(false)}
           onDismissQuestion={(id) => setDismissedQuestionId(id)}
         />
 
-        {!isMinimized && (
-          isMaintenanceMode ? (
+        {isMaintenanceMode ? (
             <div className="flex-1 flex items-center justify-center bg-slate-50/50 overflow-y-auto">
               <ModuleMaintenanceNotice
                 moduleName="Quanta AI Copilot"
@@ -421,8 +412,7 @@ export const AIChatCopilot: React.FC<AIChatCopilotProps> = ({
                 }}
               />
             </>
-          )
-        )}
+          )}
       </div>
     </>
   );

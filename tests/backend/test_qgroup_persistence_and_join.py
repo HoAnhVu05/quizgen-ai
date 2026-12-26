@@ -118,7 +118,8 @@ class TestQGroupPersistenceAndMembership(unittest.TestCase):
                             "messages": [],
                             "updatedAt": 2000,
                         }
-                    )
+                    ),
+                    user_info={"id": "u-sv2", "email": "sv2@uth.edu.vn", "role": "student", "is_admin": False},
                 )
             )
             self.assertEqual(len(store[0]["messages"]), 2)
@@ -132,6 +133,7 @@ class TestQGroupPersistenceAndMembership(unittest.TestCase):
                 qgroups_mod.join_qgroup_by_code(
                     "ABC123",
                     _FakeRequest({"userEmail": "sv4@uth.edu.vn", "userName": "Sinh viên 4"}),
+                    user_info={"id": "u-sv4", "email": "sv4@uth.edu.vn", "role": "student", "is_admin": False},
                 )
             )
             self.assertEqual(join_res["status"], "joined")
@@ -143,6 +145,7 @@ class TestQGroupPersistenceAndMembership(unittest.TestCase):
                 qgroups_mod.respond_qgroup_invitation(
                     "inv-1",
                     _FakeRequest({"action": "accept", "userEmail": "sv3@uth.edu.vn", "userName": "Sinh viên 3"}),
+                    user_info={"id": "u-sv3", "email": "sv3@uth.edu.vn", "role": "student", "is_admin": False},
                 )
             )
             self.assertEqual(inv_res["status"], "success")
@@ -155,12 +158,16 @@ class TestQGroupPersistenceAndMembership(unittest.TestCase):
                     qgroups_mod.add_qgroup_message(
                         "nonexistent-group-id",
                         _FakeRequest({"id": "msg-x", "senderEmail": "gv@uth.edu.vn", "text": "Hello"}),
+                        user_info={"id": "u-gv", "email": "gv@uth.edu.vn", "role": "lecturer", "is_admin": False},
                     )
                 )
             self.assertEqual(ctx404.exception.status_code, 404)
 
             # 5. Filtered GET returns full group & memberCount for joined user
-            fetched = qgroups_mod.get_qgroups(email="sv3@uth.edu.vn")
+            fetched = qgroups_mod.get_qgroups(
+                email="sv3@uth.edu.vn",
+                user_info={"id": "u-sv3", "email": "sv3@uth.edu.vn", "role": "student", "is_admin": False},
+            )
             self.assertEqual(len(fetched), 1)
             self.assertEqual(fetched[0]["memberCount"], len(store[0]["members"]))
             self.assertIn("sv4@uth.edu.vn", fetched[0]["members"])
@@ -223,11 +230,13 @@ class TestQGroupPersistenceAndMembership(unittest.TestCase):
             res_lec_outsider = qgroups_mod.get_qgroups(
                 email="avanimechannel@gmail.com",
                 request=_FakeRequest(headers={"x-user-role": "lecturer"}),
+                user_info={"id": "u-av", "email": "avanimechannel@gmail.com", "role": "lecturer", "is_admin": False},
             )
             self.assertEqual([g["id"] for g in res_lec_outsider], ["qg-1794974234661"])
             res_lec_member = qgroups_mod.get_qgroups(
                 email="lec2@ut.edu.vn",
                 request=_FakeRequest(headers={"x-user-role": "lecturer"}),
+                user_info={"id": "u-lec2", "email": "lec2@ut.edu.vn", "role": "lecturer", "is_admin": False},
             )
             self.assertEqual([g["id"] for g in res_lec_member], ["sgrp-a45efb7ba1"])
 
@@ -372,7 +381,8 @@ class TestQGroupPersistenceAndMembership(unittest.TestCase):
                                 }
                             ]
                         }
-                    )
+                    ),
+                    user_info={"id": "u-a", "email": "a@uth.edu.vn", "role": "lecturer", "is_admin": False},
                 )
             )
             self.assertEqual([m["id"] for m in store[0]["messages"]], ["srv-1"])
@@ -384,6 +394,7 @@ class TestQGroupPersistenceAndMembership(unittest.TestCase):
                     qgroups_mod.add_qgroup_message(
                         "CODE-SHARED",
                         _FakeRequest({"id": "m-code", "senderEmail": "a@uth.edu.vn", "text": "Gửi qua code"}),
+                        user_info={"id": "u-a", "email": "a@uth.edu.vn", "role": "lecturer", "is_admin": False},
                     )
                 )
             self.assertEqual(code_ctx.exception.status_code, 404)
@@ -394,6 +405,7 @@ class TestQGroupPersistenceAndMembership(unittest.TestCase):
                     qgroups_mod.add_qgroup_message(
                         "dm-a-b",
                         _FakeRequest({"id": "m-3rd", "senderEmail": "outsider@uth.edu.vn", "text": "Xen ngang 1-1"}),
+                        user_info={"id": "u-out", "email": "outsider@uth.edu.vn", "role": "lecturer", "is_admin": False},
                     )
                 )
             self.assertEqual(dm_ctx.exception.status_code, 403)
@@ -404,6 +416,7 @@ class TestQGroupPersistenceAndMembership(unittest.TestCase):
                     qgroups_mod.add_qgroup_message(
                         "qg-room-1",
                         _FakeRequest({"id": "m-out", "senderEmail": "outsider@uth.edu.vn", "text": "Xen ngang nhóm"}),
+                        user_info={"id": "u-out", "email": "outsider@uth.edu.vn", "role": "lecturer", "is_admin": False},
                     )
                 )
             self.assertEqual(grp_ctx.exception.status_code, 403)
@@ -414,6 +427,7 @@ class TestQGroupPersistenceAndMembership(unittest.TestCase):
                 qgroups_mod.add_qgroup_message(
                     "dm-a-b",
                     _FakeRequest({"id": "m-dm-ok", "senderEmail": "b@uth.edu.vn", "text": "Chào A"}),
+                    user_info={"id": "u-b", "email": "b@uth.edu.vn", "role": "lecturer", "is_admin": False},
                 )
             )
             self.assertEqual(ok_res["message"]["groupId"], "dm-a-b")

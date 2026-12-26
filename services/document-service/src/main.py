@@ -3557,12 +3557,21 @@ def get_extracted_image(file_name: str):
     # Nếu tìm thấy tệp ảnh vật lý, trả về tệp nguyên bản
     if target_path and target_path.exists() and target_path.is_file():
         import mimetypes
+        ext = target_path.suffix.lower()
+        safe_inline_exts = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
         content_type, _ = mimetypes.guess_type(target_path.name)
+        if ext not in safe_inline_exts:
+            disp_type = "attachment"
+        else:
+            disp_type = "inline"
         return FileResponse(
             path=str(target_path),
-            media_type=content_type or "image/png",
-            content_disposition_type="inline",
-            headers={"Access-Control-Allow-Origin": "*"}
+            media_type=content_type or "application/octet-stream",
+            content_disposition_type=disp_type,
+            headers={
+                "Access-Control-Allow-Origin": "*",
+                "X-Content-Type-Options": "nosniff",
+            },
         )
     
     # 2. Nếu tệp chưa trích xuất hoặc đang chờ biên tập, trả về SVG Placeholder học thuật chuyên nghiệp

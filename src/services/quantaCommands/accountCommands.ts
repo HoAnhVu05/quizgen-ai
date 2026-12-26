@@ -168,7 +168,11 @@ export function registerAccountCommands(register: RegisterFn): void {
 
     if (rawAction === 'update_profile') {
       const rawSource = params?.deltaPayload || params?.updatedProfile || params?.updates || params;
-      const normalizedProfile = normalizeProfileDelta(rawSource);
+      const unwrappedSource =
+        rawSource && typeof rawSource === 'object' && rawSource.user && typeof rawSource.user === 'object'
+          ? { ...rawSource, ...rawSource.user }
+          : rawSource;
+      const normalizedProfile = normalizeProfileDelta(unwrappedSource);
       if (!skipVisual && !skipNavigate && QuantaDOMOperator.isVisualMode() && !params?.visualSteps) {
         dispatchWindowEvent('quanta:open-profile', { tab: 'profile' });
       }
@@ -220,6 +224,11 @@ export function registerAccountCommands(register: RegisterFn): void {
           }
 
           persistLocalProfilePatch(finalProfile, email);
+          if (email && ('avatarUrl' in finalProfile)) {
+            const nextAv = String(finalProfile.avatarUrl || '').trim();
+            if (nextAv) saveUserAvatarSync(email, nextAv);
+            else clearUserAvatarSync(email);
+          }
           dispatchWindowEvent('quanta:profile-sync', { updatedProfile: finalProfile });
           return { ok: true, status: 'updated', data: { action: 'update_profile', updatedProfile: finalProfile } };
         },

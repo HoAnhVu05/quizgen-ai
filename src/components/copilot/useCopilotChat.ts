@@ -61,7 +61,6 @@ export function sanitizeStaleWorkflowMessages(msgs: ChatMessage[]): ChatMessage[
 
 interface UseCopilotChatParams {
   isOpen: boolean;
-  isMinimized: boolean;
   currentScreen: ScreenId;
   screenLabel: string;
   currentUser: UserProfile | null;
@@ -76,7 +75,6 @@ interface UseCopilotChatParams {
 
 export function useCopilotChat({
   isOpen,
-  isMinimized,
   currentScreen,
   screenLabel,
   currentUser,
