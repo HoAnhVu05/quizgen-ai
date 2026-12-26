@@ -28,11 +28,13 @@ try:
     from .llm_sim import simulate_phase3_reply
     from .narrator_templates import build_fast_phase3_reply as _build_fast_reply_impl
     from .openapi_bridge import get_openapi_bridge
+    from .piggyback_judge import build_prev_eval_prompt_suffix, extract_and_strip_prev_eval
     from .plan_executor import ExecutionResult
     from .ui_whitelist import sanitize_ui_leaks
 except ImportError:
     from src.quanta_v3.error_catalog import INTERNAL_ERR_CODE_VI_MAP, sanitize_user_facing_error as _sanitize_err_impl
     from src.quanta_v3.llm_runtime import _accepts_kwarg, _extract_text, _generate_step_with_fallback, verify_and_sanitize_reply
+    from src.quanta_v3.piggyback_judge import build_prev_eval_prompt_suffix, extract_and_strip_prev_eval
     from src.quanta_v3.llm_sim import simulate_phase3_reply
     from src.quanta_v3.narrator_templates import build_fast_phase3_reply as _build_fast_reply_impl
     from src.quanta_v3.openapi_bridge import get_openapi_bridge
@@ -56,9 +58,13 @@ def _orch_hook(attr: str, default: Any) -> Any:
 def _finalize_reply(
     raw_reply: str, actions: List[Dict[str, Any]], user_message: str, suggestions: List[str],
     executed_tools_ok: Optional[int] = None,
+    token_tally: Optional[Dict[str, Any]] = None,
 ) -> Tuple[str, List[str], List[str], List[str]]:
-    """Tách FOLLOWUPS, lọc rò rỉ UI map qua `sanitize_ui_leaks`, và kiểm duyệt trung thực."""
-    reply_out, out_suggestions, verifier_flags = (raw_reply or "").strip(), list(suggestions), []
+    """Tách FOLLOWUPS + PREV_EVAL ẩn, lọc rò rỉ UI map qua `sanitize_ui_leaks`, và kiểm duyệt trung thực."""
+    reply_out, prev_eval = extract_and_strip_prev_eval((raw_reply or "").strip())
+    if token_tally is not None and prev_eval is not None:
+        token_tally["prevEval"] = prev_eval
+    out_suggestions, verifier_flags = list(suggestions), []
     followup_match = re.search(r"\[\[\s*FOLLOWUPS\s*:\s*(.+?)\s*\]\]", reply_out, re.IGNORECASE | re.DOTALL)
     if followup_match:
         raw_items = followup_match.group(1).strip()
@@ -235,6 +241,7 @@ async def _render_phase3_reply(
         "- Nếu `autoSubmit=false` ở phiếu hỗ trợ, nhắc người dùng kiểm tra và bấm Gửi Ticket.\n"
         "- KHÔNG nhắc tên biến, tên tool, `data-testid`, mã zone hay mã bản ghi kỹ thuật thô (`tb-...`, `post-...`, `sgrp-...`, `qg-...`, `avatar_url`, `$IMAGE_0$`).\n"
         '- Cuối câu kèm: `[[FOLLOWUPS: "Gợi ý 1" | "Gợi ý 2"]]`.'
+        + build_prev_eval_prompt_suffix(token_tally.get("_safeHistory") if isinstance(token_tally, dict) else None)
     )
     payload_txt = json.dumps({
         "userMessage": user_message, "currentTimeVN": time_ctx, "ok": exec_res.ok, "status": exec_res.status,

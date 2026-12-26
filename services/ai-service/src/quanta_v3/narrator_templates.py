@@ -29,6 +29,7 @@ _ACCOUNT_STATIC_MSGS: Dict[str, str] = {
     "update_profile": "Dạ em đã cập nhật thông tin hồ sơ giảng viên của Thầy/Cô thành công ạ.",
     "set_prefs": "Dạ em đã lưu cấu hình tùy chọn cá nhân của Thầy/Cô lên hệ thống ạ.",
     "list_prefs": "Dạ em đã tải xong các tùy chọn cá nhân hiện tại của Thầy/Cô ạ.",
+    "open_change_password": "Dạ em đã mở mục Đổi mật khẩu trong Bảo mật tài khoản để Thầy/Cô tự nhập mật khẩu an toàn ạ.",
 }
 
 _UI_OPEN_MSGS: Dict[str, str] = {

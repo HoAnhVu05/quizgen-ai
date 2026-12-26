@@ -73,6 +73,8 @@ export interface SubscriptionPlan {
 export interface UserSubscriptionInfo {
   user_id: string;
   plan_code: string;
+  effective_plan_code?: string;
+  effective_token_limit?: number;
   plan_name: string;
   status: string;
   is_free: boolean;

@@ -12,11 +12,13 @@ interface AttemptReviewGradingPanelProps {
   onShowToast?: (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => void;
 }
 
-const isEssayItem = (it: any): boolean =>
-  String(it?.questionType || '').toUpperCase() === 'ESSAY' ||
-  Boolean(it?.manualPending) ||
-  !Array.isArray(it?.options) ||
-  it.options.length === 0;
+const isEssayItem = (it: any): boolean => {
+  const qt = String(it?.questionType || '').trim().toUpperCase();
+  if (qt) {
+    return qt === 'ESSAY' || Boolean(it?.manualPending);
+  }
+  return Boolean(it?.manualPending);
+};
 
 export const AttemptReviewGradingPanel: React.FC<AttemptReviewGradingPanelProps> = ({
   reviewData,

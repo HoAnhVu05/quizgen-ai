@@ -50,8 +50,8 @@ class TestQuantaSystemRagAndClosedWorld(unittest.TestCase):
         self.assertIn("profile-avatar-upload-btn", combined_text)
         self.assertIn("profile-tab-security-btn", combined_text)
         self.assertIn("profile-revoke-sessions-btn", combined_text)
-        # Closed-World: modal hồ sơ không có nút đổi mật khẩu
-        self.assertNotIn("change-password", combined_text.lower())
+        # Đợt C1: modal hồ sơ đã có mục Đổi mật khẩu (aiCallable=false để người dùng tự nhập an toàn)
+        self.assertIn("profile-security-change-password-btn", combined_text.lower())
 
     def test_build_docs_chunks_reads_docs_and_skips_raw_qa_csv(self):
         rag_sys = _load_rag_system_knowledge()

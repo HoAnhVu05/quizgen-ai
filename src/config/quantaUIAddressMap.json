@@ -5159,6 +5159,13 @@
       "selector": "[data-testid=\"admin-support-filter-closed-btn\"]",
       "file": "src/components/admin/AdminSupportTab.tsx"
     },
+    "admin-support-filter-waiting-user-btn": {
+      "zone": "admin.support",
+      "label": "Nút lọc danh sách phiếu hỗ trợ theo trạng thái Chờ người dùng phản hồi",
+      "type": "button",
+      "selector": "[data-testid=\"admin-support-filter-waiting-user-btn\"]",
+      "file": "src/components/admin/AdminSupportTab.tsx"
+    },
     "admin-support-filter-in_progress-btn": {
       "zone": "admin.support",
       "label": "Nút lọc danh sách phiếu hỗ trợ theo trạng thái Đang xử lý",
@@ -9138,6 +9145,13 @@
       "selector": "[data-testid=\"payment-check-status-btn\"]",
       "file": "src/components/PaymentQRModal.tsx"
     },
+    "payment-qr-recreate-btn": {
+      "zone": "payment_qr.modal",
+      "label": "Nút tạo lại mã thanh toán VietQR mới khi đơn hàng đã hết hạn",
+      "type": "button",
+      "selector": "[data-testid=\"payment-qr-recreate-btn\"]",
+      "file": "src/components/PaymentQRModal.tsx"
+    },
     "payment-copy-account-btn": {
       "zone": "payment_qr.modal",
       "label": "Nút sao chép số tài khoản ngân hàng thanh toán VietQR",
@@ -9424,6 +9438,62 @@
       "type": "button",
       "selector": "[data-testid=\"profile-revoke-sessions-btn\"]",
       "file": "src/components/UserProfileModal.tsx"
+    },
+    "profile-security-current-password-input": {
+      "zone": "profile.modal",
+      "label": "Ô nhập mật khẩu hiện tại trong mục Bảo mật tài khoản (chỉ người dùng tự nhập)",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"profile-security-current-password-input\"]",
+      "file": "src/components/profile/ChangePasswordSection.tsx",
+      "aiCallable": false
+    },
+    "profile-security-current-password-toggle-btn": {
+      "zone": "profile.modal",
+      "label": "Nút hiện hoặc ẩn mật khẩu hiện tại trong mục Đổi mật khẩu",
+      "type": "button",
+      "selector": "[data-testid=\"profile-security-current-password-toggle-btn\"]",
+      "file": "src/components/profile/ChangePasswordSection.tsx"
+    },
+    "profile-security-new-password-input": {
+      "zone": "profile.modal",
+      "label": "Ô nhập mật khẩu mới trong mục Bảo mật tài khoản (chỉ người dùng tự nhập)",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"profile-security-new-password-input\"]",
+      "file": "src/components/profile/ChangePasswordSection.tsx",
+      "aiCallable": false
+    },
+    "profile-security-new-password-toggle-btn": {
+      "zone": "profile.modal",
+      "label": "Nút hiện hoặc ẩn mật khẩu mới trong mục Đổi mật khẩu",
+      "type": "button",
+      "selector": "[data-testid=\"profile-security-new-password-toggle-btn\"]",
+      "file": "src/components/profile/ChangePasswordSection.tsx"
+    },
+    "profile-security-confirm-password-input": {
+      "zone": "profile.modal",
+      "label": "Ô nhập xác nhận mật khẩu mới trong mục Bảo mật tài khoản (chỉ người dùng tự nhập)",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"profile-security-confirm-password-input\"]",
+      "file": "src/components/profile/ChangePasswordSection.tsx",
+      "aiCallable": false
+    },
+    "profile-security-confirm-password-toggle-btn": {
+      "zone": "profile.modal",
+      "label": "Nút hiện hoặc ẩn ô xác nhận mật khẩu mới trong mục Đổi mật khẩu",
+      "type": "button",
+      "selector": "[data-testid=\"profile-security-confirm-password-toggle-btn\"]",
+      "file": "src/components/profile/ChangePasswordSection.tsx"
+    },
+    "profile-security-change-password-btn": {
+      "zone": "profile.modal",
+      "label": "Nút cập nhật đổi mật khẩu tài khoản trong mục Bảo mật (chỉ người dùng tự bấm)",
+      "type": "button",
+      "selector": "[data-testid=\"profile-security-change-password-btn\"]",
+      "file": "src/components/profile/ChangePasswordSection.tsx",
+      "aiCallable": false
     },
     "profile-save-btn": {
       "zone": "profile.modal",
@@ -14671,6 +14741,20 @@
       "file": "src/components/SupportCenterScreen.tsx",
       "aiCallable": false
     },
+    "support-ticket-close-btn": {
+      "zone": "support.my_tickets_tab",
+      "label": "Nút xác nhận đóng phiếu hỗ trợ hiện tại của người dùng",
+      "type": "button",
+      "selector": "[data-testid=\"support-ticket-close-btn\"]",
+      "file": "src/components/SupportCenterScreen.tsx"
+    },
+    "support-ticket-reopen-btn": {
+      "zone": "support.my_tickets_tab",
+      "label": "Nút mở lại phiếu hỗ trợ đã đóng hoặc đã giải quyết để trao đổi tiếp",
+      "type": "button",
+      "selector": "[data-testid=\"support-ticket-reopen-btn\"]",
+      "file": "src/components/SupportCenterScreen.tsx"
+    },
     "support-tab-create-ticket-btn": {
       "zone": "support.main",
       "label": "Tab Tạo phiếu hỗ trợ mới trong Trung tâm Hỗ trợ",
@@ -15836,6 +15920,34 @@
       "type": "button",
       "selector": "[data-testid=\"admin-obs-trace-export-btn\"]",
       "file": "src/components/admin/quanta/QuantaTraceList.tsx"
+    },
+    "admin-obs-trace-prev-btn": {
+      "zone": "admin.quanta_observatory",
+      "label": "Nút chuyển về trang trước danh sách lượt chat Traces trong Quanta Observatory",
+      "type": "button",
+      "selector": "[data-testid=\"admin-obs-trace-prev-btn\"]",
+      "file": "src/components/admin/quanta/QuantaTraceList.tsx"
+    },
+    "admin-obs-trace-next-btn": {
+      "zone": "admin.quanta_observatory",
+      "label": "Nút chuyển sang trang tiếp theo danh sách lượt chat Traces trong Quanta Observatory",
+      "type": "button",
+      "selector": "[data-testid=\"admin-obs-trace-next-btn\"]",
+      "file": "src/components/admin/quanta/QuantaTraceList.tsx"
+    },
+    "admin-obs-episodic-prev-btn": {
+      "zone": "admin.quanta_observatory",
+      "label": "Nút chuyển về trang trước danh sách ca học mẫu Episodic trong Quanta Observatory",
+      "type": "button",
+      "selector": "[data-testid=\"admin-obs-episodic-prev-btn\"]",
+      "file": "src/components/admin/quanta/QuantaEpisodicView.tsx"
+    },
+    "admin-obs-episodic-next-btn": {
+      "zone": "admin.quanta_observatory",
+      "label": "Nút chuyển sang trang tiếp theo danh sách ca học mẫu Episodic trong Quanta Observatory",
+      "type": "button",
+      "selector": "[data-testid=\"admin-obs-episodic-next-btn\"]",
+      "file": "src/components/admin/quanta/QuantaEpisodicView.tsx"
     },
     "admin-obs-episodic-search-input": {
       "zone": "admin.quanta_observatory",

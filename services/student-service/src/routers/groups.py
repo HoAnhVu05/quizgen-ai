@@ -466,12 +466,12 @@ def join_study_group_as_lecturer(
     actor: Dict[str, str] = Depends(require_staff_actor),
     db: Session = Depends(get_db),
 ):
-    """Giảng viên B tham gia nhóm học tập qua link mời / mã lớp của Giảng viên A với tư cách đồng giảng dạy (co_lecturer)."""
+    """Giảng viên B xin tham gia nhóm học tập qua mã lớp; nếu chưa được chủ lớp mời sẽ ở trạng thái pending chờ duyệt."""
     raw = (req.join_code or "").strip()
     code = _extract_join_code(raw)
+    if not code:
+        raise HTTPException(status_code=400, detail="Mã mời lớp học tập không hợp lệ.")
     g = db.execute(select(StudyGroupDB).filter_by(join_code=code)).scalar_one_or_none()
-    if not g and raw:
-        g = db.execute(select(StudyGroupDB).filter_by(id=raw)).scalar_one_or_none()
     if not g or g.is_archived:
         raise HTTPException(status_code=404, detail="Mã lớp không tồn tại hoặc nhóm đã đóng lưu trữ.")
 
@@ -483,6 +483,7 @@ def join_study_group_as_lecturer(
         return {
             "status": "success",
             "memberRole": "owner",
+            "memberStatus": "approved",
             "message": f"Bạn là Giảng viên phụ trách chính của nhóm {g.name}.",
             "group": _serialize_group(g, db, clean_email),
         }
@@ -490,9 +491,12 @@ def join_study_group_as_lecturer(
     existing = db.execute(
         select(StudyGroupMemberDB).filter_by(group_id=g.id, student_email=clean_email)
     ).scalar_one_or_none()
+    # Chỉ giữ quyền co_lecturer đã duyệt nếu đã được chủ lớp mời trước đó
+    already_approved_co = bool(existing and existing.member_role == "co_lecturer" and existing.status == "approved")
+    target_status = "approved" if already_approved_co else "pending"
     if existing:
         existing.member_role = "co_lecturer"
-        existing.status = "approved"
+        existing.status = target_status
         existing.student_id = (actor.get("user_id") or req.lecturer_id or existing.student_id or "").strip()
         existing.student_name = (req.lecturer_name or existing.student_name or clean_email.split("@")[0]).strip()
         db.commit()
@@ -506,16 +510,22 @@ def join_study_group_as_lecturer(
                 student_name=(req.lecturer_name or clean_email.split("@")[0]).strip(),
                 student_code="GV",
                 member_role="co_lecturer",
-                status="approved",
+                status=target_status,
             )
         )
         db.commit()
 
     _emit_study_group_realtime(db, g.id, g.lecturer_email, extra_emails=[clean_email], actor_email=clean_email)
+    msg = (
+        f"Đã tham gia nhóm {g.name} với vai trò Giảng viên đồng giảng dạy."
+        if target_status == "approved"
+        else f"Đã gửi yêu cầu đồng giảng dạy nhóm {g.name}. Vui lòng chờ Giảng viên phụ trách chính phê duyệt."
+    )
     return {
         "status": "success",
         "memberRole": "co_lecturer",
-        "message": f"Đã tham gia nhóm {g.name} với vai trò Giảng viên đồng giảng dạy.",
+        "memberStatus": target_status,
+        "message": msg,
         "group": _serialize_group(g, db, clean_email),
     }
 
@@ -721,9 +731,14 @@ def act_on_group_member(
 @router.get("/{group_id}/announcements")
 def list_group_announcements(
     group_id: str,
-    _actor: Dict[str, str] = Depends(require_actor),
+    actor: Dict[str, str] = Depends(require_actor),
     db: Session = Depends(get_db),
 ):
+    g = db.execute(select(StudyGroupDB).filter_by(id=group_id)).scalar_one_or_none()
+    if not g:
+        raise HTTPException(status_code=404, detail="Không tìm thấy lớp học tập.")
+    if not bool(getattr(g, "is_public", False)):
+        assert_group_member_or_staff(actor, g, db)
     rows = db.execute(
         select(StudyGroupAnnouncementDB)
         .filter_by(group_id=group_id)

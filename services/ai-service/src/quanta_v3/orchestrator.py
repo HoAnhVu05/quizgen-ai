@@ -105,7 +105,7 @@ def _build_done_event(
             "actionTypes": [str((a.get("data") or {}).get("actionType") or a.get("type") or "") for a in actions if isinstance(a, dict)],
             "verifierFlags": eff_flags, "leakedUiTokensSanitized": leaked_tokens, "v3Commands": v3_commands,
             "executedPlan": list(executed_plan or [])[:12], "incidentTriggered": "[QUANTA_INCIDENT_RECOVERY]" in (message or ""), "isQuota429": is_quota_429,
-            "fallbackModel": is_fb, "primaryModel": str(token_tally.get("primaryModel") or ""), "modelsUsed": list(token_tally.get("modelsUsed") or []),
+            "fallbackModel": is_fb, "primaryModel": str(token_tally.get("primaryModel") or ""), "modelsUsed": list(token_tally.get("modelsUsed") or []), "prevEval": token_tally.get("prevEval"),
         },
         "usage": {"promptTokens": p_tok, "completionTokens": c_tok, "totalTokens": p_tok + c_tok, "model": eff_model},
     }
@@ -128,7 +128,7 @@ async def _emit_finalized_turn(
     tool_trace_events: List[Dict[str, Any]], tool_errors: List[str], v3_commands: List[Dict[str, Any]],
     token_tally: Dict[str, int], generator: Any, message: str, executed_plan: Optional[List[Dict[str, Any]]] = None,
 ) -> AsyncGenerator[Dict[str, Any], None]:
-    reply_out, out_sugg, v_flags, leaked = _finalize_reply(raw_reply, actions, message, suggestions, executed_tools_ok=sum(1 for e in tool_trace_events if isinstance(e, dict) and e.get("ok")))
+    reply_out, out_sugg, v_flags, leaked = _finalize_reply(raw_reply, actions, message, suggestions, executed_tools_ok=sum(1 for e in tool_trace_events if isinstance(e, dict) and e.get("ok")), token_tally=token_tally)
     for i in range(0, len(reply_out), 120):
         yield {"type": "chunk", "text": reply_out[i : i + 120]}
     yield _build_done_event(
@@ -198,7 +198,7 @@ async def run_quanta_v3_stream(
     t_start, token_tally = time.perf_counter(), {"prompt": 0, "completion": 0}
     turn_deadline = time.monotonic() + float(get_model_timeouts().get("quanta_overall_deadline", 65.0))
     safe_history = _sanitize_agent_history(history)
-    ctx["_safeHistory"] = safe_history
+    ctx["_safeHistory"] = token_tally["_safeHistory"] = safe_history
     collected_actions, collected_rag_sources, tool_trace_events, tool_errors, v3_commands, executed_plan = [], [], [], [], [], []
     v3_path, tool_count = "structured_plan", len(V3_TOOLS)
     route_info: Dict[str, Any] = {"domains": list(DOMAINS), "route_mode": "fallback_all"}
@@ -268,7 +268,7 @@ async def run_quanta_v3_stream(
                 if ov_doms: mode_info["mode"], route_info["executionMode"], route_info["modeSource"], route_info["domains"] = "action_command", "action_command", "session_state_guard", list(dict.fromkeys(list(route_info.get("domains") or []) + ov_doms))
             if mode_info.get("mode") == "casual":
                 tool_count, route_info["route_mode"], route_info["escalationTier"], route_info["selectedToolCount"] = 0, (route_info.get("route_mode") or "casual_onnx"), "tier_0_casual", 0
-                sys_casual = build_casual_system_prompt(user_name, format_vietnam_time_context().get("promptLine", ""), working_memory=wm_casual)
+                sys_casual = build_casual_system_prompt(user_name, format_vietnam_time_context().get("promptLine", ""), working_memory=wm_casual, safe_history=safe_history)
                 resp, sim_casual = None, (lambda: simulate_casual_response(message)) if is_sim_llm else None
                 async for ev in _call_llm_streamed(generator, sys_casual, generator._build_gemini_contents(message, safe_history, attachments), token_tally=token_tally, sim_response_fn=sim_casual, turn_deadline=turn_deadline, model_role="narrator"):
                     if ev.get("type") == "ping":

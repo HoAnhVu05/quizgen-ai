@@ -276,9 +276,33 @@ async def exec_account_manage(args: Dict[str, Any], ctx: Dict[str, Any], user_me
     email = str(ctx.get("userEmail") or ctx.get("user_email") or "").strip().lower()
     role = str(ctx.get("userRole") or ctx.get("role") or "lecturer").strip().lower()
     action = str(args.get("action") or "get_profile").strip().lower()
-    valid_actions = ("get_profile", "update_profile", "list_prefs", "set_prefs", "toggle_particles", "revoke_sessions")
+    valid_actions = ("get_profile", "update_profile", "list_prefs", "set_prefs", "toggle_particles", "revoke_sessions", "open_change_password")
     if action not in valid_actions:
         return norm_result(False, error=f"UNSUPPORTED_ACCOUNT_ACTION:{action}")
+
+    if action == "open_change_password":
+        v3_cmd = {
+            "command": "ui.openView",
+            "actionType": "open_profile",
+            "tab": "security",
+            "alreadyExecutedByBackend": False,
+            "visualSteps": [
+                {"kind": "click", "testId": "sidebar-profile-btn"},
+                {"kind": "wait_for", "selector": '[data-testid="profile-modal"]'},
+                {"kind": "click", "testId": "profile-tab-security-btn"},
+            ],
+        }
+        return norm_result(
+            True,
+            item_id="profile-security-change-password-btn",
+            extra={
+                "action": "open_change_password",
+                "tab": "security",
+                "alreadyExecutedByBackend": False,
+                "v3_command": v3_cmd,
+                "deltaPayload": {"action": "open_change_password", "tab": "security"},
+            },
+        )
 
     if not email and uid in ("", "guest-copilot"):
         return norm_result(False, error="UNAUTHENTICATED")
@@ -560,6 +584,7 @@ async def exec_payment_manage(args: Dict[str, Any], ctx: Dict[str, Any], _user_m
     prof = await asyncio.to_thread(resolve_verified_user_profile, uid, email, ctx)
     eff_uid = str(prof.get("user_id") or uid or email).strip()
     eff_email = str(prof.get("email") or email).strip().lower()
+    headers = build_internal_headers(eff_uid, eff_email, role, ctx)
 
     if action == "my_subscription":
         sub_err = ""

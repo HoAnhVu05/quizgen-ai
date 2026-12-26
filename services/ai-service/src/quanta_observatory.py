@@ -392,6 +392,37 @@ def _apply_implicit_user_signal(db: Session, user_id: str, new_query: str) -> No
         prev.auto_score = min(100, max(int(prev.auto_score or 95), 98))
 
 
+def _apply_piggyback_prev_eval(db: Session, user_id: str, prev_eval: Optional[Dict[str, Any]]) -> bool:
+    """Piggyback AI Judge: chỉ hạ PASS -> SUSPECT khi LLM xác nhận lượt trước chưa làm hài lòng user (CẤM lật FAIL -> PASS)."""
+    if not isinstance(prev_eval, dict) or prev_eval.get("satisfied") is not False:
+        return False
+    prev = (
+        db.query(QuantaTurnTraceDB)
+        .filter(QuantaTurnTraceDB.user_id == user_id)
+        .order_by(desc(QuantaTurnTraceDB.created_at))
+        .first()
+    )
+    if not prev:
+        return False
+    now = _utc_now()
+    if (now - (prev.created_at or now)).total_seconds() > 900:
+        return False
+    if prev.verdict != "PASS" or prev.user_feedback == "up":
+        return False
+
+    reason = str(prev_eval.get("reason") or "Phản hồi lượt sau cho thấy chưa đạt kỳ vọng.").strip()[:140]
+    prev.auto_score = max(0, int(prev.auto_score or 100) - 25)
+    prev.verdict = "SUSPECT"
+    flags = list(prev.verifier_flags or [])
+    if "ai_prev_turn_unsatisfied" not in flags:
+        flags.append("ai_prev_turn_unsatisfied")
+    prev.verifier_flags = flags
+    prev.fail_category = prev.fail_category or "ai_prev_turn_unsatisfied"
+    prev.diagnosis_note = f"{prev.diagnosis_note or ''} | [Piggyback AI Judge] {reason}".strip(" |")
+    _revoke_episode_by_trace_id(str(prev.id))
+    return True
+
+
 def record_observatory_turn(
     db: Session,
     user_id: str,
@@ -405,6 +436,8 @@ def record_observatory_turn(
     tid = trace_id or f"tr-{uuid4().hex[:14]}"
     try:
         _apply_implicit_user_signal(db, user_id, message)
+        telemetry = final_event.get("telemetry") or {}
+        _apply_piggyback_prev_eval(db, user_id, telemetry.get("prevEval"))
         prev_row = (
             db.query(QuantaTurnTraceDB)
             .filter(QuantaTurnTraceDB.user_id == user_id)
@@ -415,7 +448,6 @@ def record_observatory_turn(
         if prev_row and (_utc_now() - (prev_row.created_at or _utc_now())).total_seconds() <= 180:
             prev_trace_ctx = {"actionTypes": list(prev_row.action_types or [])}
         routing = final_event.get("routing") or {}
-        telemetry = final_event.get("telemetry") or {}
         usage = final_event.get("usage") or {}
         reply_text = str(final_event.get("reply") or "").strip()
 
@@ -994,11 +1026,21 @@ def freeze_trace_to_gate(db: Session, trace_id: str) -> Dict[str, Any]:
             print(f"[OBSERVATORY] Could not write frozen_cases.json: {exc}")
 
     serialized = _serialize_trace(row)
-    _record_episode_from_trace(serialized, correction_note=str(row.diagnosis_note or ""))
+    # Chống tự đầu độc Episodic Memory: KHÔNG BAO GIỜ promote trace FAIL/SUSPECT thành ACTIVE episode khi chưa có expectedPlan chuẩn
+    if str(row.verdict or "").upper() == "PASS":
+        _record_episode_from_trace(serialized, correction_note=str(row.diagnosis_note or ""))
+    else:
+        _revoke_episode_by_trace_id(str(row.id))
     return {"trace": serialized, "frozenCase": case_entry}
 
 
-def resolve_trace(db: Session, trace_id: str, resolution_status: str = "FIXED", fixed_version: str = "") -> Dict[str, Any]:
+def resolve_trace(
+    db: Session,
+    trace_id: str,
+    resolution_status: str = "FIXED",
+    fixed_version: str = "",
+    expected_plan: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
     ensure_observatory_schema()
     row = db.query(QuantaTurnTraceDB).filter(QuantaTurnTraceDB.id == trace_id).first()
     if not row:
@@ -1012,8 +1054,14 @@ def resolve_trace(db: Session, trace_id: str, resolution_status: str = "FIXED", 
     db.commit()
     serialized = _serialize_trace(row)
     if clean_st == "FIXED":
-        note = f"Fixed in {row.fixed_version}: {row.diagnosis_note or ''}".strip(": ")
-        _record_episode_from_trace(serialized, correction_note=note)
+        has_verified_plan = isinstance(expected_plan, list) and len(expected_plan) > 0
+        if str(row.verdict or "").upper() == "PASS" or has_verified_plan:
+            if has_verified_plan:
+                serialized["executedPlan"] = expected_plan
+            note = f"Fixed in {row.fixed_version}: {row.diagnosis_note or ''}".strip(": ")
+            _record_episode_from_trace(serialized, correction_note=note)
+        else:
+            _revoke_episode_by_trace_id(str(row.id))
     return serialized
 
 

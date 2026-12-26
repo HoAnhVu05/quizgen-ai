@@ -771,15 +771,15 @@ V3_TOOLS: Dict[str, Dict[str, Any]] = {
         "readOnly": False,
         "domains": ["billing_support", "general"],
         "description": (
-            "Sửa hồ sơ, tùy chọn, hạt nền, hoặc `revoke_sessions` (CHỈ đăng xuất thiết bị khác). "
-            "Đăng xuất phiên HIỆN TẠI -> `ui.openView(actionType='click', targetName='sidebar-logout-btn')`. "
-            "Đọc -> `billing.read`; mở modal -> `ui.openView(actionType='open_profile')`."
+            "Sửa hồ sơ, tùy chọn, hạt nền, `open_change_password`, `revoke_sessions` (thiết bị khác). "
+            "Đăng xuất hiện tại -> `ui.openView(click, sidebar-logout-btn)`. "
+            "Đọc -> `billing.read`."
         ),
         "schema": _obj(
             {
                 "action": _s(
-                    "revoke_sessions chỉ thiết bị khác",
-                    enum=["update_profile", "set_prefs", "toggle_particles", "revoke_sessions"],
+                    "revoke_sessions: thiết bị khác; open_change_password: mở đổi MK",
+                    enum=["update_profile", "set_prefs", "toggle_particles", "revoke_sessions", "open_change_password"],
                 ),
                 "full_name": _s("Họ tên"),
                 "email": _s("Email"),

@@ -16,6 +16,7 @@ import json
 import time
 import hashlib
 import logging
+import threading
 from typing import Optional, Dict, Any, List, Tuple
 
 logger = logging.getLogger("quizgen.cache")
@@ -30,6 +31,7 @@ class RedisCacheClient:
         self.client = None
         self.is_connected = False
         self._memory_store: Dict[str, Tuple[Any, float]] = {}
+        self._mem_lock = threading.Lock()
 
         self._init_client()
 
@@ -278,8 +280,73 @@ class RedisCacheClient:
                 self.client.delete(key)
         except Exception as e:
             logger.warning(f"[CACHE] Redis reset error: {e}")
-        if key in self._memory_store:
-            del self._memory_store[key]
+        with self._mem_lock:
+            self._memory_store.pop(key, None)
         return True
+
+    # -------------------------------------------------------------
+    # 5. Server-side Login Lockout (5 fails -> 60s lock, anti-F5)
+    # -------------------------------------------------------------
+    def get_login_lock_ttl(self, normalized_email: str) -> int:
+        key = f"login_lock:{(normalized_email or '').strip().lower()}"
+        try:
+            if self.is_connected and self.client:
+                ttl = int(self.client.ttl(key))
+                return max(0, ttl)
+        except Exception as e:
+            logger.warning(f"[CACHE] Redis login_lock ttl error: {e}")
+        with self._mem_lock:
+            entry = self._memory_store.get(key)
+            if not entry:
+                return 0
+            _, exp = entry
+            if exp <= 0:
+                return 0
+            rem = int(round(exp - time.time()))
+            if rem <= 0:
+                self._memory_store.pop(key, None)
+                return 0
+            return rem
+
+    def record_login_failure(
+        self,
+        normalized_email: str,
+        max_attempts: int = 5,
+        fail_ttl: int = 600,
+        lock_ttl: int = 60,
+    ) -> Tuple[int, int]:
+        email = (normalized_email or "").strip().lower()
+        fail_key = f"login_fail:{email}"
+        lock_key = f"login_lock:{email}"
+        try:
+            if self.is_connected and self.client:
+                count = int(self.client.incr(fail_key))
+                if count == 1:
+                    self.client.expire(fail_key, fail_ttl)
+                if count >= max_attempts:
+                    self.client.set(lock_key, "1", ex=lock_ttl)
+                    return count, lock_ttl
+                return count, 0
+        except Exception as e:
+            logger.warning(f"[CACHE] Redis login failure record error: {e}")
+        with self._mem_lock:
+            count = self._mem_incr(fail_key, ttl=fail_ttl)
+            if count >= max_attempts:
+                self._mem_set(lock_key, "1", ttl=lock_ttl)
+                return count, lock_ttl
+            return count, 0
+
+    def clear_login_failures(self, normalized_email: str) -> None:
+        email = (normalized_email or "").strip().lower()
+        fail_key = f"login_fail:{email}"
+        lock_key = f"login_lock:{email}"
+        try:
+            if self.is_connected and self.client:
+                self.client.delete(fail_key, lock_key)
+        except Exception as e:
+            logger.warning(f"[CACHE] Redis login failure clear error: {e}")
+        with self._mem_lock:
+            self._memory_store.pop(fail_key, None)
+            self._memory_store.pop(lock_key, None)
 
 cache = RedisCacheClient()

@@ -142,20 +142,28 @@ export function registerAccountCommands(register: RegisterFn): void {
     const skipVisual = Boolean(params?.skipVisual);
     const skipNavigate = Boolean(params?.skipNavigate);
 
-    if (rawAction === 'get_profile' || rawAction === 'open_profile') {
-      const tab = params?.tab === 'security' || params?.tab === 'academic' ? params.tab : 'profile';
+    if (rawAction === 'get_profile' || rawAction === 'open_profile' || rawAction === 'open_change_password') {
+      const tab = rawAction === 'open_change_password'
+        ? 'security'
+        : params?.tab === 'security' || params?.tab === 'academic'
+        ? params.tab
+        : 'profile';
       if (!skipNavigate) {
         dispatchWindowEvent('quanta:open-profile', { tab });
       }
       if (!skipVisual && QuantaDOMOperator.isVisualMode()) {
         await spotlightIfVisible(
           tab === 'security' ? 'profile-tab-security-btn' : 'profile-avatar-upload-btn',
-          tab === 'security' ? 'Tab Bảo mật Hồ sơ' : 'Hồ sơ cá nhân',
+          rawAction === 'open_change_password'
+            ? 'Mục Đổi mật khẩu'
+            : tab === 'security'
+            ? 'Tab Bảo mật Hồ sơ'
+            : 'Hồ sơ cá nhân',
           800,
           { skipVisual }
         );
       }
-      return { ok: true, status: 'opened', data: { action: 'get_profile', tab, user } };
+      return { ok: true, status: 'opened', data: { action: rawAction, tab, user } };
     }
 
     if (rawAction === 'update_profile') {

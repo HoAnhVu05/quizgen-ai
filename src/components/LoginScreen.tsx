@@ -265,6 +265,35 @@ const appendSecurityAuditLog = (
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_DURATION_SECONDS = 60;
+const LOGIN_LOCKOUT_STORAGE_KEY = 'quizgen_login_lockout_v1';
+
+type StoredLockoutEntry = { lockoutUntilMs: number; failedAttempts: number };
+
+const readStoredLockoutMap = (): Record<string, StoredLockoutEntry> => {
+  try {
+    const raw = sessionStorage.getItem(LOGIN_LOCKOUT_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
+const writeStoredLockoutEntry = (normalizedEmail: string, entry: StoredLockoutEntry | null) => {
+  if (!normalizedEmail) return;
+  try {
+    const map = readStoredLockoutMap();
+    if (!entry || (entry.lockoutUntilMs <= Date.now() && entry.failedAttempts <= 0)) {
+      delete map[normalizedEmail];
+    } else {
+      map[normalizedEmail] = entry;
+    }
+    sessionStorage.setItem(LOGIN_LOCKOUT_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage error
+  }
+};
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateRegister }) => {
   const { currentTheme, activeThemeId, brandLogoUrl } = useTheme();
@@ -276,8 +305,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
   const [isLoading, setIsLoading] = useState(false);
   const [errors, setErrors] = useState<{ email?: string; password?: string; general?: string }>({});
 
-  // ─── Brute-Force Protection & Lockout States ──────────────────────────────
+  // ─── Brute-Force Protection & Lockout States (Synced with Server + sessionStorage) ──
   const [failedAttempts, setFailedAttempts] = useState<number>(0);
+  const [lockoutUntilMs, setLockoutUntilMs] = useState<number>(0);
   const [lockoutSeconds, setLockoutSeconds] = useState<number>(0);
 
   // ─── Admin 2FA Security Shield States (OTP qua Email cá nhân của Admin) ────
@@ -397,24 +427,45 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
   const currentRoleConfig = ROLES.find((r) => r.id === selectedRole) || ROLES[0];
   const isLocked = lockoutSeconds > 0;
 
-  // ─── Countdown Timer for Lockout ──────────────────────────────────────────
+  // ─── Restore & Sync Countdown Timer from sessionStorage / Backend ─────────
   useEffect(() => {
-    let timer: any = null;
-    if (lockoutSeconds > 0) {
-      timer = setInterval(() => {
-        setLockoutSeconds((prev) => {
-          if (prev <= 1) {
-            setFailedAttempts(0);
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
+    const norm = email.trim().toLowerCase();
+    const map = readStoredLockoutMap();
+    const entry = norm ? map[norm] : undefined;
+    if (entry && entry.lockoutUntilMs > Date.now()) {
+      setLockoutUntilMs(entry.lockoutUntilMs);
+      setLockoutSeconds(Math.max(1, Math.ceil((entry.lockoutUntilMs - Date.now()) / 1000)));
+      setFailedAttempts(Math.max(MAX_FAILED_ATTEMPTS, Number(entry.failedAttempts || MAX_FAILED_ATTEMPTS)));
+    } else if (entry) {
+      setLockoutUntilMs(0);
+      setLockoutSeconds(0);
+      setFailedAttempts(Number(entry.failedAttempts || 0));
+    } else if (!norm) {
+      const latest = Object.values(map).find((item) => item && item.lockoutUntilMs > Date.now());
+      if (latest) {
+        setLockoutUntilMs(latest.lockoutUntilMs);
+        setLockoutSeconds(Math.max(1, Math.ceil((latest.lockoutUntilMs - Date.now()) / 1000)));
+        setFailedAttempts(MAX_FAILED_ATTEMPTS);
+      }
     }
-    return () => {
-      if (timer) clearInterval(timer);
+  }, [email]);
+
+  useEffect(() => {
+    if (lockoutUntilMs <= Date.now()) return;
+    const tick = () => {
+      const rem = Math.max(0, Math.ceil((lockoutUntilMs - Date.now()) / 1000));
+      setLockoutSeconds(rem);
+      if (rem <= 0) {
+        setLockoutUntilMs(0);
+        setFailedAttempts(0);
+        const norm = email.trim().toLowerCase();
+        if (norm) writeStoredLockoutEntry(norm, null);
+      }
     };
-  }, [lockoutSeconds]);
+    tick();
+    const timer = setInterval(tick, 500);
+    return () => clearInterval(timer);
+  }, [lockoutUntilMs, email]);
 
   const handleSelectRole = (role: RoleConfig) => {
     setSelectedRole(role.id);
@@ -441,17 +492,25 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
     return Object.keys(newErrors).length === 0;
   };
 
-  const recordFailedAttempt = (customErrorMessage?: string) => {
-    const newCount = failedAttempts + 1;
+  const recordFailedAttempt = (customErrorMessage?: string, overrideRemaining?: number | null) => {
+    const norm = email.trim().toLowerCase();
+    const newCount =
+      typeof overrideRemaining === 'number' && Number.isFinite(overrideRemaining)
+        ? Math.max(0, MAX_FAILED_ATTEMPTS - overrideRemaining)
+        : failedAttempts + 1;
     setFailedAttempts(newCount);
 
     if (newCount >= MAX_FAILED_ATTEMPTS) {
+      const until = Date.now() + LOCKOUT_DURATION_SECONDS * 1000;
+      setLockoutUntilMs(until);
       setLockoutSeconds(LOCKOUT_DURATION_SECONDS);
+      writeStoredLockoutEntry(norm, { lockoutUntilMs: until, failedAttempts: newCount });
       setErrors({
         general: `Tài khoản tạm thời bị khóa trong ${LOCKOUT_DURATION_SECONDS} giây do nhập sai thông tin ${MAX_FAILED_ATTEMPTS} lần liên tiếp.`,
       });
     } else {
       const remaining = MAX_FAILED_ATTEMPTS - newCount;
+      writeStoredLockoutEntry(norm, { lockoutUntilMs: 0, failedAttempts: newCount });
       setErrors({
         general:
           customErrorMessage ||
@@ -560,7 +619,31 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
         } else {
           // Backend từ chối xác thực (4xx)
           const errData = await res.json().catch(() => ({}));
-          const errMsg = errData.detail || 'Email hoặc mật khẩu không chính xác.';
+          const detailObj = errData && typeof errData.detail === 'object' ? errData.detail : null;
+          const errMsg =
+            (detailObj && (detailObj.message || detailObj.detail)) ||
+            (typeof errData.detail === 'string' ? errData.detail : '') ||
+            'Email hoặc mật khẩu không chính xác.';
+
+          if (res.status === 429) {
+            const retrySec = Math.max(
+              1,
+              Number(detailObj?.retry_after_seconds) ||
+                Number(res.headers.get('Retry-After')) ||
+                LOCKOUT_DURATION_SECONDS
+            );
+            const until = Date.now() + retrySec * 1000;
+            setLockoutUntilMs(until);
+            setLockoutSeconds(retrySec);
+            setFailedAttempts(MAX_FAILED_ATTEMPTS);
+            writeStoredLockoutEntry(normalizedEmail, {
+              lockoutUntilMs: until,
+              failedAttempts: MAX_FAILED_ATTEMPTS,
+            });
+            setErrors({ general: errMsg });
+            setIsLoading(false);
+            return;
+          }
 
           if (res.status === 403) {
             // Tài khoản đã bị tạm khóa hoặc khóa vĩnh viễn bởi Quản trị viên
@@ -577,10 +660,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
             return;
           }
 
-          // Backend từ chối xác thực (sai mật khẩu hoặc không tồn tại) — Tuyệt đối không fallback sang mật khẩu cũ
+          // Backend từ chối xác thực (sai mật khẩu hoặc không tồn tại) — Đồng bộ số lần còn lại từ server
+          const remHeader = res.headers.get('X-Login-Remaining-Attempts');
+          const remVal = remHeader !== null && remHeader !== '' ? Number(remHeader) : null;
           setErrors({ general: errMsg });
           setIsLoading(false);
-          recordFailedAttempt(errMsg);
+          recordFailedAttempt(errMsg, remVal);
           return;
         }
       } catch (netErr) {
@@ -709,6 +794,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
 
       // ─── Bước 1 thành công -> Kiểm tra nếu là Tài khoản ADMIN thì bật KHIÊN BẢO MẬT 2FA CẤP 2 ─
       setFailedAttempts(0);
+      setLockoutUntilMs(0);
+      setLockoutSeconds(0);
+      writeStoredLockoutEntry(normalizedEmail, null);
       setIsLoading(false);
 
       if (authenticatedUser) {
@@ -946,7 +1034,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
       setPassword('');
       setErrors({});
       setFailedAttempts(0);
+      setLockoutUntilMs(0);
       setLockoutSeconds(0);
+      writeStoredLockoutEntry(targetEmail, null);
       setForgotStep(3);
     } catch (err: any) {
       setForgotError(err.message || 'Lỗi đặt lại mật khẩu.');

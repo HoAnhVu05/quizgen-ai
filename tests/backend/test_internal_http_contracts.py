@@ -471,11 +471,21 @@ class TestInternalHttpContracts(unittest.TestCase):
 
             # 1. payment-service /subscription/my returns token_limit
             os.environ["DATABASE_URL"] = f"sqlite:///{pay_db_path.as_posix()}"
+            os.environ["INTERNAL_GATEWAY_SECRET"] = "sec-pay-123"
+            os.environ["ENVIRONMENT"] = "production"
             pay_main = _load_service_module(pay_pkg, SERVICES_DIR / "payment-service", "main")
             with mock.patch.object(pay_main, "PAYMENT_DB_PATH", str(pay_db_path)):
                 pay_main.init_db()
                 pclient = TestClient(pay_main.app)
-                r_free = pclient.get("/subscription/my", params={"user_id": "usr-free-1"})
+                r_free = pclient.get(
+                    "/subscription/my",
+                    params={"user_id": "usr-free-1"},
+                    headers={
+                        "X-Internal-Gateway-Secret": "sec-pay-123",
+                        "X-User-Id": "usr-free-1",
+                        "X-Service-Caller": "ai-service",
+                    },
+                )
                 self.assertEqual(r_free.status_code, 200)
                 fb = r_free.json()
                 self.assertEqual(fb["token_limit"], 200000)

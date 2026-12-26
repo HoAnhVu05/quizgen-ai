@@ -1,11 +1,12 @@
 import json
+import logging
 import random
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
-from sqlalchemy import desc, select
+from sqlalchemy import desc, select, update
 from sqlalchemy.orm import Session
 
 from ..auth import assert_email_owner, assert_group_owner, require_actor, require_staff_actor
@@ -15,6 +16,38 @@ from ..models import StudentAttemptDB, StudyAssignmentDB, StudyGroupDB, StudyGro
 from .assignments import compute_assignment_window_status, _iso_z
 
 router = APIRouter(prefix="/student", tags=["StudentAttempts"])
+logger = logging.getLogger("student-service.attempts")
+
+
+def _utc_now_naive() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _compute_effective_deadline(
+    att: StudentAttemptDB,
+    a: StudyAssignmentDB,
+    grace_seconds: int = 30,
+) -> Optional[datetime]:
+    candidates: List[datetime] = []
+    if att.started_at and int(a.duration_minutes or 0) > 0:
+        st = att.started_at.replace(tzinfo=None) if getattr(att.started_at, "tzinfo", None) else att.started_at
+        candidates.append(st + timedelta(minutes=int(a.duration_minutes), seconds=grace_seconds))
+    close_at = getattr(a, "close_at", None)
+    if close_at:
+        cl = close_at.replace(tzinfo=None) if getattr(close_at, "tzinfo", None) else close_at
+        candidates.append(cl + timedelta(seconds=grace_seconds))
+    return min(candidates) if candidates else None
+
+
+def _compute_server_timing(att: StudentAttemptDB, a: StudyAssignmentDB) -> Dict[str, Any]:
+    now = _utc_now_naive()
+    raw_deadline = _compute_effective_deadline(att, a, grace_seconds=0)
+    rem_sec = max(0, int((raw_deadline - now).total_seconds())) if raw_deadline else max(60, int(a.duration_minutes or 45) * 60)
+    return {
+        "serverNow": _iso_z(now),
+        "deadlineAt": _iso_z(raw_deadline) if raw_deadline else None,
+        "remainingSeconds": rem_sec,
+    }
 
 
 def _assert_assignment_staff_access(actor: Dict[str, str], a: StudyAssignmentDB, db: Session) -> None:
@@ -468,12 +501,14 @@ def start_or_resume_attempt(
         try:
             order_ids = json.loads(in_prog.question_order_json or "[]")
             ans_map = json.loads(in_prog.answers_json or "{}")
-        except Exception:
-            order_ids, ans_map = [], {}
+            flagged_ids = json.loads(in_prog.flagged_json or "[]")
+        except (json.JSONDecodeError, TypeError):
+            order_ids, ans_map, flagged_ids = [], {}, []
         q_by_id = {str(q.get("id") or f"q-{i}"): _strip_answer_fields(q, i) for i, q in enumerate(questions)}
         ordered_qs = [q_by_id[qid] for qid in order_ids if qid in q_by_id] or [
             _strip_answer_fields(q, i) for i, q in enumerate(questions)
         ]
+        timing = _compute_server_timing(in_prog, a)
         return {
             "status": "success",
             "attempt": {
@@ -484,6 +519,10 @@ def start_or_resume_attempt(
                 "attemptNumber": in_prog.attempt_number,
                 "durationMinutes": a.duration_minutes,
                 "startedAt": _iso_z(in_prog.started_at),
+                **timing,
+                "outCount": int(in_prog.out_count or 0),
+                "flaggedIds": flagged_ids if isinstance(flagged_ids, list) else [],
+                "currentQuestionIndex": max(1, int(in_prog.current_question_index or 1)),
                 "answers": ans_map,
                 "questions": ordered_qs,
                 "allowAiHint": bool(a.allow_ai_hint),
@@ -521,6 +560,7 @@ def start_or_resume_attempt(
     db.add(att)
     db.commit()
     db.refresh(att)
+    timing = _compute_server_timing(att, a)
     return {
         "status": "success",
         "attempt": {
@@ -531,6 +571,10 @@ def start_or_resume_attempt(
             "attemptNumber": att.attempt_number,
             "durationMinutes": a.duration_minutes,
             "startedAt": _iso_z(att.started_at),
+            **timing,
+            "outCount": 0,
+            "flaggedIds": [],
+            "currentQuestionIndex": 1,
             "answers": {},
             "questions": q_items,
             "allowAiHint": bool(a.allow_ai_hint),
@@ -554,21 +598,28 @@ def save_attempt_progress(
     if att.status != "in_progress":
         return {"status": "already_submitted"}
 
-    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    a = db.execute(select(StudyAssignmentDB).filter_by(id=att.assignment_id)).scalar_one_or_none()
+    now = _utc_now_naive()
+    if a:
+        eff_deadline = _compute_effective_deadline(att, a, grace_seconds=30)
+        if eff_deadline and now > eff_deadline:
+            raise HTTPException(
+                status_code=409,
+                detail="Đã quá thời hạn làm bài trên máy chủ. Không thể cập nhật thêm đáp án.",
+            )
+
     if req.answers is not None:
         att.answers_json = json.dumps(req.answers, ensure_ascii=False)
     if req.current_question_index is not None and req.current_question_index >= 1:
         att.current_question_index = int(req.current_question_index)
     if req.flagged_ids is not None:
         att.flagged_json = json.dumps(req.flagged_ids, ensure_ascii=False)
-    if req.out_count is not None:
-        att.out_count = max(int(att.out_count or 0), int(req.out_count))
     if req.violation_event:
-        att.out_count = max(int(att.out_count or 0) + (0 if req.out_count is not None else 1), int(req.out_count or 0))
+        att.out_count = int(att.out_count or 0) + 1
         att.last_out_at = now
         try:
             logs = json.loads(att.violation_logs_json or "[]")
-        except Exception:
+        except (json.JSONDecodeError, TypeError):
             logs = []
         logs.append({
             "type": str(req.violation_event.get("type") or "tab_blur"),
@@ -577,10 +628,13 @@ def save_attempt_progress(
             "at": _iso_z(now),
         })
         att.violation_logs_json = json.dumps(logs[-50:], ensure_ascii=False)
+    elif req.out_count is not None:
+        att.out_count = max(int(att.out_count or 0), int(req.out_count))
 
     att.updated_at = now
     db.commit()
-    return {"status": "success", "outCount": int(att.out_count or 0)}
+    timing = _compute_server_timing(att, a) if a else {"serverNow": _iso_z(now), "deadlineAt": None, "remainingSeconds": None}
+    return {"status": "success", "outCount": int(att.out_count or 0), **timing}
 
 
 @router.get("/assignments/{assignment_id}/live-monitor")
@@ -751,46 +805,72 @@ def submit_attempt(
     if not a:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài giao.")
 
-    if req.answers is not None:
+    essay_mode = getattr(a, "essay_grading_mode", "ai") or "ai"
+
+    def _build_submit_response(row: StudentAttemptDB, items: List[Dict[str, Any]], duplicate: bool = False):
+        pending_manual = any(bool(it.get("manualPending")) for it in items)
+        can_score = False if pending_manual else _can_view_score(a)
+        can_view = _can_view_solutions(a)
+        return {
+            "status": "success",
+            "alreadySubmitted": duplicate,
+            "result": {
+                "attemptId": row.id,
+                "score": row.score if can_score else None,
+                "correctCount": row.correct_count if can_score else None,
+                "totalQuestions": row.total_questions,
+                "durationSeconds": row.duration_seconds,
+                "canViewScore": can_score,
+                "canViewSolutions": can_view,
+                "pendingManualGrading": pending_manual,
+                "essayGradingMode": essay_mode,
+                "resultPolicy": a.result_policy,
+                "reviewItems": items if can_view else [],
+            },
+        }
+
+    # Chống nộp đúp idempotent: đã nộp thì trả nguyên kết quả cũ (không ghi đè, không gọi lại Gemini)
+    if att.status in ("submitted", "auto_submitted"):
+        existing_items = _load_saved_review_items(att, a)
+        return _build_submit_response(att, existing_items, duplicate=True)
+
+    now = _utc_now_naive()
+    eff_deadline = _compute_effective_deadline(att, a, grace_seconds=30)
+    is_late = bool(eff_deadline and now > eff_deadline)
+
+    # Atomic claim chuyển trạng thái in_progress -> submitted/auto_submitted
+    target_status = "auto_submitted" if (req.auto_submitted or is_late) else "submitted"
+    claim_res = db.execute(
+        update(StudentAttemptDB)
+        .where(StudentAttemptDB.id == attempt_id, StudentAttemptDB.status == "in_progress")
+        .values(status=target_status, submitted_at=now, updated_at=now)
+    )
+    if (claim_res.rowcount or 0) == 0:
+        db.rollback()
+        refreshed = db.execute(select(StudentAttemptDB).filter_by(id=attempt_id)).scalar_one_or_none()
+        if refreshed and refreshed.status in ("submitted", "auto_submitted"):
+            return _build_submit_response(refreshed, _load_saved_review_items(refreshed, a), duplicate=True)
+        raise HTTPException(status_code=409, detail="Phiên làm bài đã được xử lý trước đó.")
+
+    db.refresh(att)
+    # Quá hạn thì KHÔNG ghi đè bằng đáp án gửi trễ, chấm bằng bản đã lưu cuối cùng hợp lệ
+    if req.answers is not None and not is_late:
         att.answers_json = json.dumps(req.answers, ensure_ascii=False)
     try:
         questions = json.loads(a.questions_snapshot_json or "[]")
         ans_map = json.loads(att.answers_json or "{}")
-    except Exception:
+    except (json.JSONDecodeError, TypeError):
         questions, ans_map = [], {}
 
-    essay_mode = getattr(a, "essay_grading_mode", "ai") or "ai"
     score, correct_count, review_items = _grade_attempt(questions, ans_map, essay_grading_mode=essay_mode)
-    now = datetime.now(timezone.utc).replace(tzinfo=None)
     att.score = score
     att.correct_count = correct_count
     att.total_questions = len(questions)
     att.review_json = json.dumps(review_items, ensure_ascii=False)
-    att.status = "auto_submitted" if req.auto_submitted else "submitted"
-    att.submitted_at = now
     if att.started_at:
         att.duration_seconds = max(0, int((now - att.started_at).total_seconds()))
     db.commit()
-
-    pending_manual = any(bool(it.get("manualPending")) for it in review_items)
-    can_score = False if pending_manual else _can_view_score(a)
-    can_view = _can_view_solutions(a)
-    return {
-        "status": "success",
-        "result": {
-            "attemptId": att.id,
-            "score": att.score if can_score else None,
-            "correctCount": att.correct_count if can_score else None,
-            "totalQuestions": att.total_questions,
-            "durationSeconds": att.duration_seconds,
-            "canViewScore": can_score,
-            "canViewSolutions": can_view,
-            "pendingManualGrading": pending_manual,
-            "essayGradingMode": essay_mode,
-            "resultPolicy": a.result_policy,
-            "reviewItems": review_items if can_view else [],
-        },
-    }
+    return _build_submit_response(att, review_items, duplicate=False)
 
 
 def _load_saved_review_items(att: StudentAttemptDB, a: StudyAssignmentDB) -> List[Dict[str, Any]]:
@@ -822,8 +902,8 @@ def _load_saved_review_items(att: StudentAttemptDB, a: StudyAssignmentDB) -> Lis
                     if not it.get("essayRubric") and isinstance(src_q.get("essayRubric"), list):
                         it["essayRubric"] = src_q["essayRubric"]
             return saved
-    except Exception:
-        pass
+    except (json.JSONDecodeError, TypeError) as err:
+        logger.warning("Failed to parse review_json for attempt %s: %s", att.id, err)
     try:
         ans_map = json.loads(att.answers_json or "{}")
     except Exception:
@@ -938,11 +1018,16 @@ def review_attempt(
         _assert_assignment_staff_access(actor, a, db)
     else:
         assert_email_owner(actor, att.student_email)
+        if att.status == "in_progress":
+            raise HTTPException(
+                status_code=403,
+                detail="Không thể xem đáp án khi bài thi đang diễn ra.",
+            )
 
     review_items = _load_saved_review_items(att, a)
     pending_manual = any(bool(it.get("manualPending")) for it in review_items)
     can_score = True if is_privileged else (False if pending_manual else _can_view_score(a))
-    can_view = True if is_privileged else _can_view_solutions(a)
+    can_view = True if is_privileged else (False if (pending_manual and not _can_view_score(a)) else _can_view_solutions(a))
     return {
         "status": "success",
         "review": {

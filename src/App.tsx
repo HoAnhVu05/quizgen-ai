@@ -250,6 +250,23 @@ const AppContent: React.FC = () => {
       }
       if (nextSub) {
         setSubscriptionInfo({ ...nextSub, token_quota: tokenQuotaData });
+        const effTier =
+          String(nextSub.status || '').toLowerCase() === 'expired'
+            ? 'FREE'
+            : String(nextSub.effective_plan_code || nextSub.plan_code || 'FREE').toUpperCase();
+        setCurrentUser((prev) => {
+          if (!prev) return prev;
+          if (String(prev.planTier || 'FREE').toUpperCase() === effTier) return prev;
+          const updated = { ...prev, planTier: effTier };
+          try {
+            const raw = JSON.stringify(updated);
+            if (sessionStorage.getItem('quizgen_user')) sessionStorage.setItem('quizgen_user', raw);
+            if (localStorage.getItem('quizgen_user')) localStorage.setItem('quizgen_user', raw);
+          } catch {
+            // Ignore storage quota error
+          }
+          return updated;
+        });
       } else if (tokenQuotaData) {
         setSubscriptionInfo((prev) => (prev ? { ...prev, token_quota: tokenQuotaData } : prev));
       }
@@ -2866,6 +2883,7 @@ const AppContent: React.FC = () => {
         <PaymentQRModal
           order={activePaymentOrder}
           onClose={() => setActivePaymentOrder(null)}
+          onOrderUpdated={(nextOrder) => setActivePaymentOrder(nextOrder)}
           onSuccess={() => {
             if (currentUser?.id) {
               void fetchSubscription(currentUser.id);
