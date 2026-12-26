@@ -1085,6 +1085,14 @@
       "containerSelector": "[data-testid=\"textbook-share-email-modal\"]",
       "openTriggerId": "textbook-my-share-email-item-btn",
       "openCheckSelector": "[data-testid=\"textbook-share-email-modal\"]"
+    },
+    "review.approve_all_modal": {
+      "screen": "review",
+      "parentZone": "review.main",
+      "label": "Hộp thoại xác nhận chốt toàn bộ câu hỏi còn cảnh báo",
+      "containerSelector": "[data-testid=\"review-approve-all-modal\"]",
+      "openTriggerId": "review-proceed-export-btn",
+      "openCheckSelector": "[data-testid=\"review-approve-all-modal\"]"
     }
   },
   "elements": {
@@ -16066,6 +16074,93 @@
       "type": "container",
       "selector": "[data-testid=\"admin-obs-episodic-panel\"]",
       "file": "src/components/admin/quanta/QuantaEpisodicView.tsx"
+    },
+    "aigen-progress-cancel-btn": {
+      "zone": "aigen.progress_modal",
+      "label": "Nút hủy tiến trình sinh câu hỏi AI đang chạy",
+      "type": "button",
+      "selector": "[data-testid=\"aigen-progress-cancel-btn\"]",
+      "file": "src/components/aigen/GenerationProgressModal.tsx",
+      "aiCallable": false
+    },
+    "aigen-job-resume-btn": {
+      "zone": "generate.main",
+      "label": "Nút tiếp tục theo dõi đợt sinh câu hỏi AI đang chạy nền",
+      "type": "button",
+      "selector": "[data-testid=\"aigen-job-resume-btn\"]",
+      "file": "src/components/AIGenerationScreen.tsx",
+      "aiCallable": false
+    },
+    "review-approve-all-modal": {
+      "zone": "review.approve_all_modal",
+      "label": "Khung hộp thoại xác nhận chốt tất cả câu hỏi có cảnh báo",
+      "type": "heading",
+      "selector": "[data-testid=\"review-approve-all-modal\"]",
+      "file": "src/components/ReviewWorkspaceScreen.tsx"
+    },
+    "review-approve-all-confirm-btn": {
+      "zone": "review.approve_all_modal",
+      "label": "Nút xác nhận vẫn chốt tất cả câu hỏi và sang Bước 4",
+      "type": "button",
+      "selector": "[data-testid=\"review-approve-all-confirm-btn\"]",
+      "file": "src/components/ReviewWorkspaceScreen.tsx",
+      "aiCallable": false
+    },
+    "review-approve-all-cancel-btn": {
+      "zone": "review.approve_all_modal",
+      "label": "Nút quay lại rà soát câu hỏi còn cảnh báo ở Bước 3",
+      "type": "button",
+      "selector": "[data-testid=\"review-approve-all-cancel-btn\"]",
+      "file": "src/components/ReviewWorkspaceScreen.tsx",
+      "aiCallable": false
+    },
+    "qbank-header-export-omr-btn": {
+      "zone": "qbank.main",
+      "label": "Nút tải riêng phiếu tô trắc nghiệm OMR chuẩn khổ A4 PDF",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-header-export-omr-btn\"]",
+      "file": "src/components/questionbank/ExamStudioHeader.tsx",
+      "aiCallable": false
+    },
+    "qbank-header-save-exam-btn": {
+      "zone": "qbank.main",
+      "label": "Nút lưu đề thi hiện tại vào Kho Đề trên máy chủ",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-header-save-exam-btn\"]",
+      "file": "src/components/questionbank/ExamStudioHeader.tsx",
+      "aiCallable": false
+    },
+    "qbank-header-assign-group-btn": {
+      "zone": "qbank.main",
+      "label": "Nút lưu đề và giao bài thi tới lớp học tập Q-Group",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-header-assign-group-btn\"]",
+      "file": "src/components/questionbank/ExamStudioHeader.tsx",
+      "aiCallable": false
+    },
+    "qbank-export-modal-omr-mode-shared-btn": {
+      "zone": "qbank.export_modal",
+      "label": "Nút chọn xuất 1 phiếu tô OMR dùng chung bỏ trống mã đề",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-export-modal-omr-mode-shared-btn\"]",
+      "file": "src/components/questionbank/ExportConfigModal.tsx",
+      "aiCallable": false
+    },
+    "qbank-export-modal-omr-mode-per-variant-btn": {
+      "zone": "qbank.export_modal",
+      "label": "Nút chọn xuất mỗi mã đề thi một phiếu tô OMR riêng biệt",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-export-modal-omr-mode-per-variant-btn\"]",
+      "file": "src/components/questionbank/ExportConfigModal.tsx",
+      "aiCallable": false
+    },
+    "qbank-empty-back-review-btn": {
+      "zone": "qbank.main",
+      "label": "Nút quay lại Bước 3 kiểm duyệt khi chưa có câu hỏi đã duyệt",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-empty-back-review-btn\"]",
+      "file": "src/components/QuestionBankScreen.tsx",
+      "aiCallable": false
     }
   }
 }

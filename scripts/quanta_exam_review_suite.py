@@ -284,11 +284,39 @@ def run_exam_review_suite(
         from quanta_exam_review_part2_suite import run_exam_review_part2_suite
         results.extend(run_exam_review_part2_suite(executor, page, user_ctx, ledger, sweeper))
 
-        # 5. Approve / Reject / Approve All / Proceed to Bank (guarded buttons)
+        # 5. Approve / Reject / Approve All / Flagged Confirm Modal / Proceed to Bank
         _step(executor, page, user_ctx, ledger, "click", "review-decision-reject-btn", wait_ms=150)
         _step(executor, page, user_ctx, ledger, "click", "review-decision-approve-btn", wait_ms=150)
-        _step(executor, page, user_ctx, ledger, "click", "review-batch-approve-btn", wait_ms=200)
-        _step(executor, page, user_ctx, ledger, "click", "review-proceed-export-btn", wait_ms=400)
+        # Ensure at least 1 question is flagged & pending so review-approve-all-modal and review-batch-approve-btn fire reliably
+        page.evaluate(
+            """({ qk, pk }) => {
+                for (const key of [qk, pk]) {
+                    try {
+                        const arr = JSON.parse(localStorage.getItem(key) || '[]');
+                        if (Array.isArray(arr) && arr.length > 0) {
+                            arr[0] = { ...arr[0], needsReview: true, criticStatus: 'warning', status: 'pending' };
+                            localStorage.setItem(key, JSON.stringify(arr));
+                        }
+                    } catch {}
+                }
+            }""",
+            {"qk": saved["qKey"], "pk": saved["pKey"]},
+        )
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_timeout(1200)
+        nav_screen_via_ui(page, "review")
+        page.wait_for_timeout(450)
+        if _step(executor, page, user_ctx, ledger, "click", "review-proceed-export-btn", wait_ms=350):
+            if page.locator('[data-testid="review-approve-all-modal"]').is_visible():
+                _step(executor, page, user_ctx, ledger, "wait_for", "review-approve-all-modal", selector='[data-testid="review-approve-all-modal"]')
+                _step(executor, page, user_ctx, ledger, "click", "review-approve-all-cancel-btn", wait_ms=250)
+                if page.locator('[data-testid="review-batch-approve-btn"]').is_visible():
+                    _step(executor, page, user_ctx, ledger, "click", "review-batch-approve-btn", wait_ms=250)
+                if _step(executor, page, user_ctx, ledger, "click", "review-proceed-export-btn", wait_ms=350):
+                    if page.locator('[data-testid="review-approve-all-modal"]').is_visible():
+                        _step(executor, page, user_ctx, ledger, "click", "review-approve-all-confirm-btn", wait_ms=450)
+            else:
+                _step(executor, page, user_ctx, ledger, "click", "review-batch-approve-btn", allow_fail_no_record=True, wait_ms=200)
     finally:
         _restore_storage(page, saved)
     return results

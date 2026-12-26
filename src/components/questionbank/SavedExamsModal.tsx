@@ -26,6 +26,7 @@ interface SavedExamsModalProps {
   onLoadExam: (exam: SavedExamItem) => void | Promise<void>;
   onDeleteExam: (id: string) => void;
   onQuickExportExam?: (exam: SavedExamItem, format: 'docx' | 'pdf') => void | Promise<void>;
+  onOpenAssignModal?: (target: { questions: Question[]; title: string }) => void;
   currentUser?: UserProfile | null;
   onShowToast?: (
     type: 'success' | 'info' | 'warning' | 'error',
@@ -41,6 +42,7 @@ export const SavedExamsModal: React.FC<SavedExamsModalProps> = ({
   onLoadExam,
   onDeleteExam,
   onQuickExportExam,
+  onOpenAssignModal,
   currentUser,
   onShowToast,
 }) => {
@@ -95,8 +97,12 @@ export const SavedExamsModal: React.FC<SavedExamsModalProps> = ({
   };
 
   const handleOpenAssignToGroup = async (exam: SavedExamItem) => {
+    const openTarget = (target: { questions: Question[]; title: string }) => {
+      if (onOpenAssignModal) onOpenAssignModal(target);
+      else setAssignTarget(target);
+    };
     if (exam.questions && exam.questions.length > 0) {
-      setAssignTarget({ questions: exam.questions, title: exam.title || 'Đề ôn tập / Thi thử' });
+      openTarget({ questions: exam.questions, title: exam.title || 'Đề ôn tập / Thi thử' });
       return;
     }
     setLoadingAssignId(exam.id);
@@ -105,7 +111,7 @@ export const SavedExamsModal: React.FC<SavedExamsModalProps> = ({
       if (res.ok) {
         const detail = await res.json();
         if (Array.isArray(detail?.questions) && detail.questions.length > 0) {
-          setAssignTarget({ questions: detail.questions, title: exam.title || 'Đề ôn tập / Thi thử' });
+          openTarget({ questions: detail.questions, title: exam.title || 'Đề ôn tập / Thi thử' });
           return;
         }
       }
@@ -404,14 +410,16 @@ export const SavedExamsModal: React.FC<SavedExamsModalProps> = ({
         </div>
       </div>
 
-      <AssignToStudyGroupModal
-        isOpen={!!assignTarget}
-        onClose={() => setAssignTarget(null)}
-        currentUser={currentUser || null}
-        questions={assignTarget?.questions || []}
-        defaultTitle={assignTarget?.title || 'Đề ôn tập / Thi thử'}
-        onShowToast={onShowToast}
-      />
+      {!onOpenAssignModal && (
+        <AssignToStudyGroupModal
+          isOpen={!!assignTarget}
+          onClose={() => setAssignTarget(null)}
+          currentUser={currentUser || null}
+          questions={assignTarget?.questions || []}
+          defaultTitle={assignTarget?.title || 'Đề ôn tập / Thi thử'}
+          onShowToast={onShowToast}
+        />
+      )}
     </div>
   );
 };

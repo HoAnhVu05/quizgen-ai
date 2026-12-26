@@ -170,6 +170,7 @@ export interface Question {
   imageUrl?: string;
   imageCaption?: string;
   imageWidthPct?: number;
+  imagePositionPct?: number;
   imageAlign?: 'left' | 'center' | 'right';
   imageOffsetPct?: number;
   answerLines?: number;

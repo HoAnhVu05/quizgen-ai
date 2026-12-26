@@ -111,12 +111,13 @@ def run_exam_generate_part2_suite(
                 page.wait_for_selector('[data-testid="aigen-blueprint-modal"]', state="hidden", timeout=4000)
             except Exception:
                 pass
-        if step("click", "aigen-config-blueprint-btn", allow_fail_no_record=True, wait_ms=350):
+        if step("click", "aigen-config-blueprint-btn", allow_fail_no_record=True, wait_ms=500):
             try:
-                page.wait_for_selector('[data-testid="aigen-blueprint-cancel-btn"]', state="visible", timeout=4000)
+                page.wait_for_selector('[data-testid="aigen-blueprint-cancel-btn"]', state="visible", timeout=5000)
             except Exception:
                 pass
-            step("click", "aigen-blueprint-cancel-btn", allow_fail_no_record=True, wait_ms=250)
+            if page.locator('[data-testid="aigen-blueprint-cancel-btn"]').is_visible():
+                step("click", "aigen-blueprint-cancel-btn", allow_fail_no_record=True, wait_ms=300)
             try:
                 page.wait_for_selector('[data-testid="aigen-blueprint-modal"]', state="hidden", timeout=4000)
             except Exception:
@@ -207,6 +208,47 @@ def run_exam_generate_part2_suite(
         rbtn = first_visible_tid(page, f'[data-testid="aigen-history-restore-{SAMPLE_JOB_ID}-btn"]')
         if rbtn:
             step("click", rbtn, record_id="aigen-history-restore-btn", allow_fail_no_record=True, wait_ms=250)
+
+    # Đợt C3: verify aigen-job-resume-btn & aigen-progress-cancel-btn (0 Gemini calls via route mock)
+    uid = user_ctx["userId"]
+    active_job_key = f"quizgen_aigen_active_job_{uid}"
+
+    def _mock_gen(route: Any) -> None:
+        url = route.request.url
+        if "/cancel" in url:
+            route.fulfill(status=200, content_type="application/json", body='{"status":"cancelled"}')
+        elif "/jobs/" in url:
+            route.fulfill(status=200, content_type="application/json", body='{"jobId":"job-cap-c3-cancel","status":"processing","progress":20}')
+        else:
+            route.fulfill(status=200, content_type="application/json", body='{"jobId":"job-cap-c3-cancel","status":"processing"}')
+
+    page.route("**/ai/generate*", _mock_gen)
+    page.route("**/ai/jobs/job-cap-c3-*", _mock_gen)
+    try:
+        page.evaluate(
+            """(k) => sessionStorage.setItem(k, JSON.stringify({jobId:'job-cap-c3-resume', bookName:'Sach C3.pdf', totalQuestions:5}))""",
+            active_job_key,
+        )
+        nav_screen_via_ui(page, "dashboard")
+        page.wait_for_timeout(150)
+        nav_screen_via_ui(page, "generate")
+        page.wait_for_timeout(350)
+        if page.locator('[data-testid="aigen-job-resume-btn"]').is_visible():
+            step("click", "aigen-job-resume-btn", allow_fail_no_record=True, wait_ms=400)
+            if page.locator('[data-testid="aigen-progress-cancel-btn"]').is_visible():
+                step("click", "aigen-progress-cancel-btn", allow_fail_no_record=True, wait_ms=300)
+        page.evaluate("(k) => sessionStorage.removeItem(k)", active_job_key)
+        # Fallback trigger via generate-exam-start-btn if cancel button wasn't hit via resume
+        if "aigen-progress-cancel-btn" not in ledger.elements:
+            step("click", "aigen-header-tab-generate-btn", allow_fail_no_record=True, wait_ms=300)
+            if page.locator('[data-testid="generate-exam-start-btn"]').is_visible():
+                step("click", "generate-exam-start-btn", allow_fail_no_record=True, wait_ms=450)
+                if page.locator('[data-testid="aigen-progress-cancel-btn"]').is_visible():
+                    step("click", "aigen-progress-cancel-btn", allow_fail_no_record=True, wait_ms=300)
+    finally:
+        page.unroute("**/ai/generate*", _mock_gen)
+        page.unroute("**/ai/jobs/job-cap-c3-*", _mock_gen)
+        page.evaluate("(k) => sessionStorage.removeItem(k)", active_job_key)
 
     results.append({
         "id": "exam_generate_part2_extended", "capabilityId": "cap_exam_generate", "category": "exam_4step_generate",

@@ -111,6 +111,8 @@ class RedisCacheClient:
     # -------------------------------------------------------------
     # 2. Upload Progress (task:upload:progress:{document_id}) - TTL 2h
     # -------------------------------------------------------------
+    _ACTIVE_PROGRESS_STATUSES = ("uploading", "screening", "extracting", "embedding")
+
     def set_upload_progress(
         self,
         document_id: str,
@@ -127,11 +129,20 @@ class RedisCacheClient:
             active_run = self.get_active_run_id(document_id)
             if active_run and active_run != run_id:
                 return False
+        eff_progress = int(progress)
+        eff_status = str(status or "extracting")
+        if eff_status.lower() in self._ACTIVE_PROGRESS_STATUSES:
+            existing = self.get_upload_progress(document_id)
+            if existing and str(existing.get("status") or "").lower() in self._ACTIVE_PROGRESS_STATUSES:
+                ex_run = str(existing.get("run_id") or "")
+                same_run = (not run_id and not ex_run) or (run_id and ex_run == str(run_id)) or (not ex_run)
+                if same_run:
+                    eff_progress = max(int(existing.get("progress") or 0), eff_progress)
         key = f"task:upload:progress:{document_id}"
         data = {
             "document_id": document_id,
-            "progress": str(progress),
-            "status": status,
+            "progress": str(eff_progress),
+            "status": eff_status,
             "stage": stage,
             "total_pages": str(total_pages),
             "chapters_count": str(chapters_count),
@@ -161,6 +172,8 @@ class RedisCacheClient:
                         "status": res.get("status", "unknown"),
                         "stage": res.get("stage", ""),
                         "total_pages": int(res.get("total_pages", 0)),
+                        "chapters_count": int(res.get("chapters_count", 0)),
+                        "run_id": res.get("run_id", ""),
                         "updated_at": float(res.get("updated_at", 0))
                     }
         except Exception as e:
@@ -174,6 +187,8 @@ class RedisCacheClient:
                 "status": mem_data.get("status", "unknown"),
                 "stage": mem_data.get("stage", ""),
                 "total_pages": int(mem_data.get("total_pages", 0)),
+                "chapters_count": int(mem_data.get("chapters_count", 0)),
+                "run_id": mem_data.get("run_id", ""),
                 "updated_at": float(mem_data.get("updated_at", 0))
             }
         return None

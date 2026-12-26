@@ -44,9 +44,12 @@ function sendSingleDirectUpload(params: ChunkedUploadParams): Promise<any> {
     const xhr = new XMLHttpRequest();
     onRegisterAbort(() => xhr.abort());
     const startTime = Date.now();
+    let maxPct = 0;
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable && event.total > 0) {
-        const pct = Math.min(100, Math.round((event.loaded / event.total) * 100));
+        const rawPct = Math.min(100, Math.round((event.loaded / event.total) * 100));
+        maxPct = Math.max(maxPct, rawPct);
+        const pct = maxPct;
         const elapsedSec = Math.max(0.1, (Date.now() - startTime) / 1000);
         const speedMBs = (event.loaded / (1024 * 1024) / elapsedSec).toFixed(1);
         onProgress({

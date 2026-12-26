@@ -6,7 +6,7 @@ def _utc_now():
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 from typing import List, Dict, Any, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Column, String, Integer, BigInteger, Text, DateTime, JSON, ForeignKey, Boolean
 from sqlalchemy.orm import relationship
 from .database import Base, DATABASE_URL
@@ -662,11 +662,37 @@ class UnifiedExportRequest(BaseModel):
         return self.includeExplanation if self.includeExplanation is not None else False
 
     def get_include_omr_sheet(self) -> bool:
+        cfg = self.config if isinstance(self.config, dict) else {}
         if self.include_omr_sheet is not None:
             return self.include_omr_sheet
         if self.includeOmrSheet is not None:
             return self.includeOmrSheet
+        if isinstance(cfg.get("includeOmrSheet"), bool):
+            return cfg["includeOmrSheet"]
+        if isinstance(cfg.get("include_omr_sheet"), bool):
+            return cfg["include_omr_sheet"]
         return True
+
+    def get_omr_mode(self) -> str:
+        cfg = self.config if isinstance(self.config, dict) else {}
+        raw = str(
+            getattr(self, "omr_mode", None)
+            or getattr(self, "omrMode", None)
+            or cfg.get("omrMode")
+            or cfg.get("omr_mode")
+            or "single_shared"
+        ).strip().lower()
+        return "per_variant" if raw == "per_variant" else "single_shared"
+
+    def get_exam_standard(self) -> Optional[str]:
+        cfg = self.config if isinstance(self.config, dict) else {}
+        val = (
+            getattr(self, "examStandard", None)
+            or getattr(self, "exam_standard", None)
+            or cfg.get("examStandard")
+            or cfg.get("exam_standard")
+        )
+        return str(val).strip() if val else None
 
     def get_selected_codes(self) -> Optional[List[str]]:
         cfg = self.config if isinstance(self.config, dict) else {}
@@ -682,6 +708,8 @@ class UnifiedExportRequest(BaseModel):
 
 
 class ExportOmrRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
     universityName: Optional[str] = None
     university: Optional[str] = None
     facultyName: Optional[str] = None
@@ -690,6 +718,20 @@ class ExportOmrRequest(BaseModel):
     subject: Optional[str] = None
     examCode: Optional[str] = None
     exam_code: Optional[str] = None
+    examId: Optional[str] = None
+    exam_id: Optional[str] = None
+    questions: Optional[List[Dict[str, Any]]] = None
+    selectedQuestionIds: Optional[List[str]] = None
+    selected_question_ids: Optional[List[str]] = None
+    examStandard: Optional[str] = None
+    exam_standard: Optional[str] = None
+    partNumberingMode: Optional[str] = None
+    part_numbering_mode: Optional[str] = None
+    examLanguage: Optional[str] = None
+    exam_language: Optional[str] = None
+    format: Optional[str] = "pdf"
+    sharedBlankCode: Optional[bool] = None
+    shared_blank_code: Optional[bool] = None
 
     def get_university(self) -> str:
         return self.universityName or self.university or "ĐẠI HỌC QUỐC GIA"
@@ -701,7 +743,30 @@ class ExportOmrRequest(BaseModel):
         return self.subjectName or self.subject or "Kinh tế vi mô"
 
     def get_code(self) -> str:
-        return str(self.examCode or self.exam_code or "101")
+        if self.examCode is not None:
+            return str(self.examCode).strip()
+        if self.exam_code is not None:
+            return str(self.exam_code).strip()
+        return "101"
+
+    def get_format(self) -> str:
+        return "docx" if str(self.format or "pdf").strip().lower() == "docx" else "pdf"
+
+    def get_exam_id(self) -> Optional[str]:
+        val = self.examId or self.exam_id
+        return str(val).strip() if val else None
+
+    def get_exam_standard(self) -> Optional[str]:
+        val = self.examStandard or self.exam_standard
+        return str(val).strip() if val else None
+
+    def get_part_numbering_mode(self) -> str:
+        return str(self.partNumberingMode or self.part_numbering_mode or "restart").strip()
+
+    def get_shared_blank_code(self) -> Optional[bool]:
+        if self.sharedBlankCode is not None:
+            return self.sharedBlankCode
+        return self.shared_blank_code
 
 
 class ExportBundleRequest(BaseModel):

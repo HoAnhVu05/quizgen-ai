@@ -1109,55 +1109,106 @@ class WordExamExporter:
                         r_item_title.bold = True
                         add_formatted_math_runs(p_item_exp, str(item["explanation"]), font_size_pt=10)
 
-        # Phiếu trả lời OMR (chỉ dành cho câu OMR; tách riêng phần Tự luận / Điền giấy)
+        # Phiếu trả lời OMR đồng bộ 100% với PDF vector (`omr_sheet_builder`, không gõ text thô `[Đ] [S]`)
         if include_omr_sheet and has_machine_scorable_omr(ordered_qs, exam_standard):
-            written_nums = [
-                section_nums[idx - 1] if part_numbering_mode != "continuous" else idx
-                for idx, q in enumerate(ordered_qs, 1)
-                if resolve_answer_mode(q, exam_standard) == "WRITTEN"
-            ]
-            if has_multipart_omr_types(ordered_qs, exam_standard):
-                doc.add_page_break()
-                p_omr_h = doc.add_paragraph()
-                p_omr_h.alignment = WD_ALIGN_PARAGRAPH.CENTER
-                r_omr_h = p_omr_h.add_run(f"PHIẾU TRẢ LỜI TRẮC NGHIỆM (CHUẨN BỘ GD&ĐT 2025) - MÃ ĐỀ {exam_code}")
-                r_omr_h.bold = True
-                r_omr_h.font.size = Pt(12)
+            cls._append_unified_omr_sheet(
+                doc=doc,
+                questions=ordered_qs,
+                university=university,
+                faculty=faculty,
+                subject=subject,
+                exam_code=exam_code,
+                exam_standard=exam_standard,
+                part_numbering_mode=part_numbering_mode,
+                shared_blank_code=False,
+                is_new_page=True,
+            )
 
-                p_meta = doc.add_paragraph()
-                p_meta.add_run(f"Đơn vị: {university} | Khoa: {faculty} | Môn: {subject}\nHọ tên thí sinh: .............................................  SBD: [ ][ ][ ][ ][ ][ ]")
-                if written_nums:
-                    p_note = doc.add_paragraph()
-                    r_note = p_note.add_run(f"Lưu ý đề thi kết hợp: Phần II Tự luận / Làm giấy ({', '.join([f'Câu {n}' for n in written_nums])}) làm trực tiếp trên giấy đề/giấy thi, không tô trên phiếu OMR này.")
-                    r_note.italic = True
+    @classmethod
+    def _append_unified_omr_sheet(
+        cls,
+        *,
+        doc: Document,
+        questions: List[Dict[str, Any]],
+        university: str,
+        faculty: str,
+        subject: str,
+        exam_code: str,
+        exam_standard: Optional[str] = None,
+        part_numbering_mode: str = "restart",
+        shared_blank_code: Optional[bool] = None,
+        is_new_page: bool = True,
+    ) -> None:
+        try:
+            from .omr_sheet_builder import append_omr_pages_to_docx, build_omr_pdf_bytes
+            from .pdf_exporter import ReportLabExamExporter
+        except ImportError:
+            from exporters.omr_sheet_builder import append_omr_pages_to_docx, build_omr_pdf_bytes
+            from exporters.pdf_exporter import ReportLabExamExporter
+        try:
+            font_name = ReportLabExamExporter.setup_fonts()
+            omr_pdf = build_omr_pdf_bytes(
+                font_name=font_name,
+                university=university,
+                faculty=faculty,
+                subject=subject,
+                exam_code=exam_code,
+                questions=questions,
+                exam_standard=exam_standard,
+                part_numbering_mode=part_numbering_mode,
+                shared_blank_code=shared_blank_code,
+            )
+            append_omr_pages_to_docx(doc, omr_pdf, is_new_page=is_new_page, dpi=250)
+        except Exception as err:
+            # Fallback bảng chuẩn A–D nếu môi trường thiếu bộ render PNG (không bao giờ gõ text `[Đ] [S]`)
+            import logging
+            logging.getLogger("quizgen.word_exporter").warning("[OMR] Falling back to table OMR in DOCX: %s", err)
+            cls.draw_omr_50_sheet(
+                doc=doc,
+                university=university,
+                faculty=faculty,
+                subject=subject,
+                exam_code=exam_code or "___",
+                is_new_page=is_new_page,
+            )
 
-                for idx, q in enumerate(ordered_qs, 1):
-                    q_type = get_question_type(q)
-                    q_mode = resolve_answer_mode(q, exam_standard)
-                    if q_mode == "WRITTEN":
-                        continue
-                    p_row = doc.add_paragraph()
-                    p_row.paragraph_format.space_before = Pt(2)
-                    p_row.paragraph_format.space_after = Pt(2)
-                    if q_mode == "OMR_2025" and (q_type == "TRUE_FALSE_GROUP" or q.get("statements")):
-                        p_row.add_run(f"Câu {idx:02d} (Đúng/Sai):   a) [Đ] [S]     b) [Đ] [S]     c) [Đ] [S]     d) [Đ] [S]")
-                    elif q_mode == "OMR_2025" and q_type == "SHORT_ANSWER":
-                        p_row.add_run(f"Câu {idx:02d} (Điền số 2025):   [  ] [  ] [  ] [  ]   (Chỉ tô số: -, ,, 0..9)")
-                    else:
-                        p_row.add_run(f"Câu {idx:02d}:   ( A )   ( B )   ( C )   ( D )")
-            else:
-                cls.draw_omr_50_sheet(
-                    doc=doc,
-                    university=university,
-                    faculty=faculty,
-                    subject=subject,
-                    exam_code=exam_code,
-                    is_new_page=True
-                )
-                if written_nums:
-                    p_note = doc.add_paragraph()
-                    r_note = p_note.add_run(f"Lưu ý đề thi kết hợp: Phần II Tự luận / Làm trên giấy ({', '.join([f'Câu {n}' for n in written_nums])}) thí sinh làm trực tiếp trên đề / giấy thi viết.")
-                    r_note.italic = True
+    @classmethod
+    def generate_omr_50_docx(
+        cls,
+        university: str = "ĐẠI HỌC QUỐC GIA",
+        faculty: str = "Khoa Công nghệ Thông tin",
+        subject: str = "Môn học",
+        exam_code: str = "101",
+        questions: Optional[List[Dict[str, Any]]] = None,
+        exam_standard: Optional[str] = None,
+        part_numbering_mode: str = "restart",
+        shared_blank_code: Optional[bool] = None,
+    ) -> bytes:
+        try:
+            from .omr_sheet_builder import build_omr_docx_bytes
+            from .pdf_exporter import ReportLabExamExporter
+            font_name = ReportLabExamExporter.setup_fonts()
+            return build_omr_docx_bytes(
+                font_name=font_name,
+                university=university,
+                faculty=faculty,
+                subject=subject,
+                exam_code=exam_code,
+                questions=questions,
+                exam_standard=exam_standard,
+                part_numbering_mode=part_numbering_mode,
+                shared_blank_code=shared_blank_code,
+                dpi=250,
+            )
+        except Exception as err:
+            import logging
+            logging.getLogger("quizgen.word_exporter").warning("[OMR] Standalone DOCX PNG fallback: %s", err)
+            doc = Document()
+            cls.draw_omr_50_sheet(doc=doc, university=university, faculty=faculty, subject=subject, exam_code=exam_code or "___", is_new_page=False)
+            out = io.BytesIO()
+            doc.save(out)
+            out.seek(0)
+            return out.getvalue()
 
     @classmethod
     def generate_docx(
@@ -1176,6 +1227,7 @@ class WordExamExporter:
         part_numbering_mode: str = "restart",
         exam_language: Optional[str] = None,
         paper_meta: Optional[Dict[str, Any]] = None,
+        omr_mode: str = "single_shared",
     ) -> bytes:
         return cls.generate_multi_docx(
             variants=[{"examCode": exam_code, "questions": questions}],
@@ -1191,6 +1243,7 @@ class WordExamExporter:
             part_numbering_mode=part_numbering_mode,
             exam_language=exam_language,
             paper_meta=paper_meta,
+            omr_mode=omr_mode,
         )
 
     @classmethod
@@ -1209,6 +1262,7 @@ class WordExamExporter:
         part_numbering_mode: str = "restart",
         exam_language: Optional[str] = None,
         paper_meta: Optional[Dict[str, Any]] = None,
+        omr_mode: str = "single_shared",
     ) -> bytes:
         doc = Document()
         for section in doc.sections:
@@ -1222,6 +1276,7 @@ class WordExamExporter:
         valid_variants = [v for v in (variants or []) if v.get("questions")]
         if not valid_variants:
             raise ValueError("Danh sách câu hỏi không được rỗng.")
+        eff_omr_mode = "per_variant" if str(omr_mode or "").strip().lower() == "per_variant" else "single_shared"
 
         for v_idx, variant in enumerate(valid_variants):
             if v_idx > 0:
@@ -1237,11 +1292,26 @@ class WordExamExporter:
                 duration_minutes=duration_minutes,
                 include_answer_key=include_answer_key,
                 include_explanation=include_explanation,
-                include_omr_sheet=include_omr_sheet,
+                include_omr_sheet=bool(include_omr_sheet and eff_omr_mode == "per_variant"),
                 exam_standard=exam_standard,
                 part_numbering_mode=part_numbering_mode,
                 exam_language=exam_language,
                 paper_meta=paper_meta,
+            )
+
+        if include_omr_sheet and eff_omr_mode == "single_shared" and has_machine_scorable_omr(valid_variants[0]["questions"], exam_standard):
+            shared_code = "" if len(valid_variants) > 1 else str(valid_variants[0].get("examCode") or valid_variants[0].get("exam_code") or "101")
+            cls._append_unified_omr_sheet(
+                doc=doc,
+                questions=valid_variants[0]["questions"],
+                university=university,
+                faculty=faculty,
+                subject=subject,
+                exam_code=shared_code,
+                exam_standard=exam_standard,
+                part_numbering_mode=part_numbering_mode,
+                shared_blank_code=len(valid_variants) > 1,
+                is_new_page=True,
             )
 
         buffer = io.BytesIO()

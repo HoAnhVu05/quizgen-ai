@@ -17,6 +17,64 @@ import {
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api/v1';
 
+const ACTIVE_DOC_STATUSES = new Set(['uploading', 'screening', 'extracting', 'embedding']);
+
+export function computeBatchUploadProgress(
+  fileIndex: number,
+  totalFiles: number,
+  filePercent: number,
+  prevMaxPercent: number
+): number {
+  const safeTotal = Math.max(1, totalFiles);
+  const clampedFile = Math.max(0, Math.min(100, filePercent));
+  const raw =
+    safeTotal > 1
+      ? Math.min(100, Math.round(((fileIndex + clampedFile / 100) / safeTotal) * 100))
+      : Math.round(clampedFile);
+  return Math.max(prevMaxPercent, raw);
+}
+
+export function mergeMonotonicDocList(prevList: TextbookFile[], nextList: TextbookFile[]): TextbookFile[] {
+  if (!prevList.length) return nextList;
+  const prevMap = new Map<string, TextbookFile>();
+  for (const item of prevList) prevMap.set(item.id, item);
+  return nextList.map((next) => {
+    const prev = prevMap.get(next.id);
+    if (!prev) return next;
+    let merged: TextbookFile = next;
+    if (ACTIVE_DOC_STATUSES.has(prev.status) && ACTIVE_DOC_STATUSES.has(next.status)) {
+      const nextProg = Math.max(Number(prev.progress || 0), Number(next.progress || 0));
+      if (nextProg !== next.progress) merged = { ...merged, progress: nextProg };
+    }
+    if (
+      prev.pendingVersion &&
+      next.pendingVersion &&
+      prev.pendingVersion.id === next.pendingVersion.id &&
+      ACTIVE_DOC_STATUSES.has(prev.pendingVersion.status) &&
+      ACTIVE_DOC_STATUSES.has(next.pendingVersion.status)
+    ) {
+      const nextPendProg = Math.max(
+        Number(prev.pendingVersion.progress || 0),
+        Number(next.pendingVersion.progress || 0)
+      );
+      if (nextPendProg !== next.pendingVersion.progress) {
+        merged = { ...merged, pendingVersion: { ...next.pendingVersion, progress: nextPendProg } };
+      }
+    }
+    return merged;
+  });
+}
+
+function clearAiGenDocsCache(userId?: string): void {
+  try {
+    const uid = userId || 'guest';
+    sessionStorage.removeItem(`quizgen_aigen_docs_cache_${uid}`);
+    sessionStorage.removeItem(`quizgen_aigen_chapters_cache_${uid}`);
+  } catch {
+    // ignore storage quota / privacy mode errors
+  }
+}
+
 const formatUploadedAt = (input?: string): string => {
   if (!input) return 'N/A';
   const date = new Date(input);
@@ -283,7 +341,7 @@ export function useTextbookDocuments({
         if (resMy.ok) {
           const payloadMy = await resMy.json();
           loadedMy = Array.isArray(payloadMy) ? payloadMy.map(normalizeTextbook) : [];
-          setTextbooks(loadedMy);
+          setTextbooks((prev) => mergeMonotonicDocList(prev, loadedMy));
           try { localStorage.setItem(userStorageKey, JSON.stringify(loadedMy.slice(0, 20))); } catch {}
         }
 
@@ -291,7 +349,7 @@ export function useTextbookDocuments({
         if (resShared.ok) {
           const payloadShared = await resShared.json();
           loadedShared = Array.isArray(payloadShared) ? payloadShared.map(normalizeTextbook) : [];
-          setLibraryTextbooks(loadedShared);
+          setLibraryTextbooks((prev) => mergeMonotonicDocList(prev, loadedShared));
         }
 
         // Xử lý deep-link ?openDoc=<id> từ Email chia sẻ giáo trình
@@ -453,10 +511,53 @@ export function useTextbookDocuments({
       let anyFinished = false;
       for (const book of activePending) {
         if (cancelled) return;
+        const pv = book.pendingVersion;
+        const isPollingPendingVersion = Boolean(
+          pv && pv.id && ACTIVE_DOC_STATUSES.has(pv.status)
+        );
+        const pollDocId = isPollingPendingVersion && pv ? pv.id : book.id;
         try {
-          const progRes = await apiClient.fetch(`${API_BASE}/documents/documents/${book.id}/progress`);
+          const progRes = await apiClient.fetch(`${API_BASE}/documents/documents/${pollDocId}/progress`);
           if (progRes.ok) {
             const progData = await progRes.json();
+            if (isPollingPendingVersion && pv) {
+              const nextPvStatus = (progData?.status || pv.status) as TextbookFile['status'];
+              const rawPvProg = typeof progData?.progress === 'number' ? progData.progress : pv.progress;
+              const nextPvProg =
+                ACTIVE_DOC_STATUSES.has(pv.status) && ACTIVE_DOC_STATUSES.has(nextPvStatus)
+                  ? Math.max(Number(pv.progress || 0), Number(rawPvProg || 0))
+                  : Number(rawPvProg || 0);
+              const pvFinished =
+                nextPvStatus === 'ready' ||
+                nextPvStatus === 'error' ||
+                nextPvStatus === 'cancelled' ||
+                nextPvStatus === 'awaiting_ocr_confirm' ||
+                nextPvStatus === 'awaiting_lineage_confirm' ||
+                nextPvStatus === 'quarantined' ||
+                nextPvStatus === 'rejected_final';
+              if (pvFinished) anyFinished = true;
+              if (nextPvProg !== pv.progress || nextPvStatus !== pv.status || Boolean(progData?.similarMeta) || Boolean(progData?.ocrMeta)) {
+                const patchedPv = {
+                  ...pv,
+                  status: nextPvStatus,
+                  progress: nextPvProg,
+                  errorMessage: progData?.errorMessage || progData?.error_message || pv.errorMessage,
+                  similarMeta: progData?.similarMeta || pv.similarMeta,
+                  ocrMeta: progData?.ocrMeta || progData?.ocr_meta || pv.ocrMeta,
+                };
+                const patchedParent: TextbookFile = { ...book, pendingVersion: patchedPv };
+                patchBookAcrossLists(book.id, patchedParent);
+                if (nextPvStatus === 'awaiting_lineage_confirm' && patchedPv.similarMeta && !seenSimilarConfirmIdsRef.current.has(pv.id)) {
+                  seenSimilarConfirmIdsRef.current.add(pv.id);
+                  openSimilarConfirmModal(pv.id, pv.name, patchedPv.similarMeta, patchedParent);
+                }
+                if (nextPvStatus === 'awaiting_ocr_confirm' && !seenOcrConfirmIdsRef.current.has(pv.id)) {
+                  seenOcrConfirmIdsRef.current.add(pv.id);
+                  setOcrConfirmBook({ ...patchedParent, id: pv.id, name: pv.name, status: 'awaiting_ocr_confirm', ocrMeta: patchedPv.ocrMeta });
+                }
+              }
+              continue;
+            }
             const nextStatus = (progData?.status || book.status) as TextbookFile['status'];
             const nextWorkerStatus = progData?.workerStatus || progData?.worker_status || book.workerStatus;
             const nextWorkerProgress =
@@ -475,6 +576,11 @@ export function useTextbookDocuments({
                 : book.moderationReason);
             const nextModCategory =
               progData?.moderationCategory || progData?.moderation_category || book.moderationCategory;
+            const rawNextProg = typeof progData?.progress === 'number' ? progData.progress : book.progress;
+            const nextProg =
+              ACTIVE_DOC_STATUSES.has(book.status) && ACTIVE_DOC_STATUSES.has(nextStatus)
+                ? Math.max(Number(book.progress || 0), Number(rawNextProg || 0))
+                : Number(rawNextProg ?? book.progress);
             const workerJustFinished =
               (book.workerStatus === 'queued' || book.workerStatus === 'processing') &&
               (nextWorkerStatus === 'completed' ||
@@ -487,6 +593,7 @@ export function useTextbookDocuments({
                 nextStatus === 'error' ||
                 nextStatus === 'cancelled' ||
                 nextStatus === 'awaiting_ocr_confirm' ||
+                nextStatus === 'awaiting_lineage_confirm' ||
                 nextStatus === 'quarantined' ||
                 nextStatus === 'rejected_final')
             ) {
@@ -494,7 +601,7 @@ export function useTextbookDocuments({
             }
             if (
               progData &&
-              (progData.progress !== book.progress ||
+              (nextProg !== book.progress ||
                 nextStatus !== book.status ||
                 nextWorkerStatus !== book.workerStatus ||
                 nextWorkerProgress !== book.workerProgress ||
@@ -505,7 +612,7 @@ export function useTextbookDocuments({
               const patchedBook: TextbookFile = {
                 ...book,
                 status: nextStatus,
-                progress: progData.progress ?? book.progress,
+                progress: nextProg,
                 errorMessage: progData.errorMessage || progData.error_message || book.errorMessage,
                 moderationReason: nextModReason,
                 moderationCategory: nextModCategory,
@@ -622,13 +729,16 @@ export function useTextbookDocuments({
     if (currentUser?.id) headers['X-User-Id'] = currentUser.id;
 
     try {
+      let batchMaxPct = 0;
       for (let idx = 0; idx < totalFiles; idx++) {
         const file = validFiles[idx];
         const totalMB = (file.size / (1024 * 1024)).toFixed(1);
+        const startPct = computeBatchUploadProgress(idx, totalFiles, 0, batchMaxPct);
+        batchMaxPct = startPct;
         setUploadProgressState({
           fileName: totalFiles > 1 ? `[${idx + 1}/${totalFiles}] ${file.name}` : file.name,
           fileSize: `${totalMB} MB`,
-          progress: totalFiles > 1 ? Math.round((idx / totalFiles) * 100) : 0,
+          progress: startPct,
           stage: totalFiles > 1 ? `Đang chuẩn bị tệp ${idx + 1}/${totalFiles}...` : `Chuẩn bị tải lên... 0/${totalMB} MB`,
         });
 
@@ -645,10 +755,8 @@ export function useTextbookDocuments({
           },
           onProgress: ({ loadedBytes, percent, speedMBs, phase, parallelStreams }) => {
             const loadedMB = (loadedBytes / (1024 * 1024)).toFixed(1);
-            const overallPercent =
-              totalFiles > 1
-                ? Math.min(100, Math.round(((idx + percent / 100) / totalFiles) * 100))
-                : percent;
+            const overallPercent = computeBatchUploadProgress(idx, totalFiles, percent, batchMaxPct);
+            batchMaxPct = overallPercent;
             const streamPrefix = parallelStreams > 1 ? `[Song song ${parallelStreams} luồng] ` : '';
             setUploadProgressState({
               fileName: totalFiles > 1 ? `[${idx + 1}/${totalFiles}] ${file.name}` : file.name,
@@ -688,7 +796,17 @@ export function useTextbookDocuments({
           }
         } catch {}
         if (!isDupUpload) {
-          setUploadProgressState({ fileName: file.name, fileSize: `${totalMB} MB`, progress: 100, stage: 'Máy chủ đã tiếp nhận xong (100%)!' });
+          clearAiGenDocsCache(currentUser?.id);
+          const donePct = computeBatchUploadProgress(idx, totalFiles, 100, batchMaxPct);
+          batchMaxPct = donePct;
+          setUploadProgressState({
+            fileName: totalFiles > 1 ? `[${idx + 1}/${totalFiles}] ${file.name}` : file.name,
+            fileSize: `${totalMB} MB`,
+            progress: donePct,
+            stage: idx === totalFiles - 1
+              ? 'Máy chủ đã tiếp nhận xong (100%)!'
+              : `Hoàn tất tệp ${idx + 1}/${totalFiles} (${donePct}%)!`,
+          });
           pendingPollCountRef.current = 0;
           successCount++;
         }
@@ -811,6 +929,7 @@ export function useTextbookDocuments({
       }
       setDeleteModalState(null);
       try {
+        clearAiGenDocsCache(currentUser?.id);
         const savedLocal: TextbookFile[] = JSON.parse(localStorage.getItem(userStorageKey) || '[]').filter((d: any) => d && d.id !== id);
         localStorage.setItem(userStorageKey, JSON.stringify(savedLocal));
         if (localStorage.getItem('quizgen_selected_book_id') === id) {
@@ -1011,6 +1130,7 @@ export function useTextbookDocuments({
       const detail = (e as CustomEvent)?.detail || {};
       if (detail.deletedDocId) {
         const deletedId = String(detail.deletedDocId);
+        clearAiGenDocsCache(currentUser?.id);
         setTextbooks((prev) => prev.filter((b) => b.id !== deletedId));
         setLibraryTextbooks((prev) => prev.filter((b) => b.id !== deletedId));
         return;

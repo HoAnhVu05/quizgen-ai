@@ -218,6 +218,12 @@ interface AIGenerationScreenProps {
   onGenerateSuccess: (newQuestions?: Question[]) => void;
   onShowToast: (type: 'success' | 'info' | 'warning' | 'error', title: string, message: string) => void;
   currentUser?: UserProfile | null;
+  subscriptionInfo?: {
+    plan_name?: string;
+    plan_code?: string;
+    tokens_remaining?: number;
+    monthly_token_limit?: number;
+  } | null;
 }
 
 const FALLBACK_DOCUMENTS: DocumentItem[] = [];
@@ -552,9 +558,41 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
   onGenerateSuccess,
   onShowToast,
   currentUser,
+  subscriptionInfo,
 }) => {
   const docsCacheKey = `quizgen_aigen_docs_cache_${currentUser?.id || 'guest'}`;
   const chaptersCacheKey = `quizgen_aigen_chapters_cache_${currentUser?.id || 'guest'}`;
+  const activeJobStorageKey = `quizgen_aigen_active_job_${currentUser?.id || 'guest'}`;
+
+  const activeAbortRef = useRef<AbortController | null>(null);
+  const activeJobIdRef = useRef<string | null>(null);
+  const activeTimersRef = useRef<{ timeoutId?: any; progressTimer?: any; stepTimer2?: any; stepTimer3?: any }>({});
+  const [resumableJob, setResumableJob] = useState<{ jobId: string; bookName: string; totalQuestions: number } | null>(() => {
+    try {
+      const raw = sessionStorage.getItem(`quizgen_aigen_active_job_${currentUser?.id || 'guest'}`);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed?.jobId ? parsed : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const clearActiveGenTimers = useCallback(() => {
+    const t = activeTimersRef.current;
+    if (t.timeoutId) clearTimeout(t.timeoutId);
+    if (t.progressTimer) clearInterval(t.progressTimer);
+    if (t.stepTimer2) clearTimeout(t.stepTimer2);
+    if (t.stepTimer3) clearTimeout(t.stepTimer3);
+    activeTimersRef.current = {};
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      activeAbortRef.current?.abort();
+      clearActiveGenTimers();
+    };
+  }, [clearActiveGenTimers]);
 
   const initialCachedDocs = useMemo(() => {
     try {
@@ -572,19 +610,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
   const [selectedBooks, setSelectedBooks] = useState<string[]>(() => {
     const saved = normalizeAllowlistedAscii(localStorage.getItem('quizgen_selected_book_id'), 128);
     if (!saved) return [];
-    const combinedCached = [...initialCachedDocs.my, ...initialCachedDocs.shared];
-    if (combinedCached.length > 0 && !combinedCached.some((d) => d.id === saved)) {
-      try {
-        localStorage.removeItem('quizgen_selected_book_id');
-        localStorage.removeItem('quizgen_selected_book_name');
-      } catch {}
-      return initialCachedDocs.my[0]?.id
-        ? [normalizeAllowlistedAscii(initialCachedDocs.my[0].id, 128)].filter(Boolean)
-        : [];
-    }
-    if (/^tb-\d+$/i.test(saved) && combinedCached.length === 0) {
-      return [];
-    }
+    // Đợt C3: KHÔNG xóa quizgen_selected_book_id dựa vào sessionStorage cache cũ — giữ nguyên cho đến khi API tươi tải xong
     return [saved];
   });
   const selectedBook = selectedBooks[0] || '';
@@ -678,8 +704,14 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
       } catch {}
       return next;
     });
+    const headers: Record<string, string> = {};
+    if (currentUser?.id) headers['X-User-Id'] = currentUser.id;
+    void apiClient.fetch(`${API_BASE}/ai/history/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers,
+    }).catch(() => {});
     onShowToast('info', 'Đã xóa bản ghi', 'Đã xóa bản ghi khỏi lịch sử sinh câu hỏi.');
-  }, [currentUser?.id, onShowToast]);
+  }, [API_BASE, currentUser?.id, onShowToast]);
 
   const loadHistoryFromApi = useCallback(async () => {
     const uid = currentUser?.id;
@@ -708,6 +740,10 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
                   documentName: j.documentName || `Tài liệu #${j.documentId}`,
                   chapters: j.chapters || [],
                   bloomDistribution: j.bloomMatrix || { nhanBiet: 0, thongHieu: 0, vanDung: 0, phanTich: 0 },
+                  pedagogicalPrompt: j.pedagogicalPrompt || '',
+                  domain: j.domain || 'auto',
+                  blueprint: j.blueprint || undefined,
+                  isCustomBlueprint: Boolean(j.blueprint?.isCustom),
                   totalQuestions: j.totalGenerated || j.totalRequested || 0,
                   questions: [],
                   createdAt: j.createdAt ? new Date(j.createdAt).toLocaleString('vi-VN') : 'Gần đây',
@@ -715,7 +751,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
                 });
               }
             });
-            return Array.from(map.values()).sort((a, b) => (b.id > a.id ? 1 : -1));
+            return Array.from(map.values()).sort((a, b) => String(b.id || '').localeCompare(String(a.id || '')));
           });
         }
       }
@@ -1523,6 +1559,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
     const defaultChapter = effChapters[0] || 'Chương tổng hợp';
 
     const controller = new AbortController();
+    activeAbortRef.current = controller;
     const timeoutId = setTimeout(() => {
       controller.abort();
     }, 300000);
@@ -1544,6 +1581,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
     const stepTimer3 = setTimeout(() => {
       setGenerationStep('Kiểm tra minh chứng trích dẫn và đối soát phương án trả lời...');
     }, 8000);
+    activeTimersRef.current = { timeoutId, progressTimer, stepTimer2, stepTimer3 };
 
     try {
       const effDomain = String(overrideObj?.domain || pendingCfg?.domain || selectedDomain || 'auto').trim();
@@ -1634,6 +1672,11 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
       let data = genCmdRes.data?.payload;
       if (data?.jobId && data?.status === 'processing' && !Array.isArray(data?.questions)) {
         const jobId = String(data.jobId);
+        activeJobIdRef.current = jobId;
+        try {
+          sessionStorage.setItem(activeJobStorageKey, JSON.stringify({ jobId, bookName, totalQuestions: effTotal }));
+        } catch {}
+        setResumableJob({ jobId, bookName, totalQuestions: effTotal });
         const pollStartedAt = Date.now();
         while (true) {
           if (controller.signal.aborted) {
@@ -1649,12 +1692,33 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
             signal: controller.signal,
           });
           if (!jobRes.ok) {
+            if (jobRes.status >= 400 && jobRes.status < 500) {
+              throw new Error(`Không thể theo dõi tiến trình sinh đề (HTTP ${jobRes.status}).`);
+            }
             continue;
           }
           const jobData = await jobRes.json();
-          if (jobData?.status === 'completed' && jobData?.result) {
-            data = jobData.result;
-            break;
+          if (jobData?.status === 'cancelled') {
+            throw new DOMException('Aborted', 'AbortError');
+          }
+          if (jobData?.status === 'completed') {
+            if (jobData?.result) {
+              data = jobData.result;
+              break;
+            }
+            const qRes = await apiClient.fetch(`${API_BASE}/ai/jobs/${encodeURIComponent(jobId)}/questions`, {
+              method: 'GET',
+              headers: { 'X-Quanta-Silent': '1' },
+              signal: controller.signal,
+            });
+            if (qRes.ok) {
+              const qJson = await qRes.json();
+              if (Array.isArray(qJson?.questions)) {
+                data = { success: true, jobId, questions: qJson.questions, totalGenerated: qJson.questions.length };
+                break;
+              }
+            }
+            throw new Error('Tác vụ sinh đề hoàn tất nhưng không tìm thấy dữ liệu câu hỏi.');
           }
           if (jobData?.status === 'failed') {
             const errMsg =
@@ -1666,10 +1730,11 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         }
       }
 
-      clearTimeout(timeoutId);
-      clearInterval(progressTimer);
-      clearTimeout(stepTimer2);
-      clearTimeout(stepTimer3);
+      clearActiveGenTimers();
+      activeJobIdRef.current = null;
+      activeAbortRef.current = null;
+      try { sessionStorage.removeItem(activeJobStorageKey); } catch {}
+      setResumableJob(null);
 
       setGenerationProgress(98);
       setGenerationStep('Hoàn tất! Đang chuyển dữ liệu câu hỏi sang Không gian Kiểm duyệt...');
@@ -1847,12 +1912,11 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         msg = err.message || 'Lỗi không xác định khi gọi AI Service.';
       }
 
+      clearActiveGenTimers();
+      activeAbortRef.current = null;
       setIsGenerating(false);
-      if (err?.isQuotaExceeded) {
-        setGenerationError(null);
-      } else {
-        setGenerationError(msg);
-      }
+      // Đợt C3: Luôn hiển thị lỗi 429 TOKEN_QUOTA_EXCEEDED trong modal để giảng viên biết rõ nguyên nhân
+      setGenerationError(msg);
       onShowToast(
         isNetworkErr ? 'warning' : 'error',
         isNetworkErr
@@ -1940,14 +2004,84 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
         generationError={generationError}
         generationStep={generationStep}
         generationProgress={generationProgress}
-        totalQuestions={totalQuestions}
+        totalQuestions={isCustomBlueprint ? blueprint.sections.reduce((acc, s) => acc + (s.totalQuestions || 0), 0) || totalQuestions : totalQuestions}
         onRetry={handleStartGenerate}
         onUseFallback={handleUseFallbackQuestions}
+        onCancel={() => {
+          const jid = activeJobIdRef.current || resumableJob?.jobId;
+          activeAbortRef.current?.abort();
+          clearActiveGenTimers();
+          activeJobIdRef.current = null;
+          setResumableJob(null);
+          try { sessionStorage.removeItem(activeJobStorageKey); } catch {}
+          if (jid) {
+            void apiClient.fetch(`${API_BASE}/ai/jobs/${encodeURIComponent(jid)}/cancel`, { method: 'POST' }).catch(() => {});
+          }
+          setIsGenerating(false);
+          setGenerationError(null);
+          onShowToast('info', 'Đã hủy sinh đề', 'Đã dừng theo dõi và gửi yêu cầu hủy tác vụ sinh câu hỏi.');
+        }}
         onClose={() => {
+          activeAbortRef.current?.abort();
+          clearActiveGenTimers();
           setIsGenerating(false);
           setGenerationError(null);
         }}
       />
+
+      {!isGenerating && resumableJob && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-2xl bg-teal-50 border border-teal-200 text-teal-900 text-xs">
+          <span>
+            Phát hiện tác vụ sinh đề đang xử lý dở cho <strong>{resumableJob.bookName}</strong> ({resumableJob.totalQuestions} câu).
+          </span>
+          <button
+            type="button"
+            data-testid="aigen-job-resume-btn"
+            onClick={async () => {
+              const jid = resumableJob.jobId;
+              setIsGenerating(true);
+              setGenerationError(null);
+              setGenerationStep('Đang khôi phục tiến trình sinh đề...');
+              setGenerationProgress(60);
+              try {
+                const res = await apiClient.fetch(`${API_BASE}/ai/jobs/${encodeURIComponent(jid)}`, { method: 'GET' });
+                if (!res.ok) throw new Error(`Không tìm thấy tiến trình (HTTP ${res.status}).`);
+                const jData = await res.json();
+                if (jData?.status === 'completed') {
+                  let qs = jData?.result?.questions || [];
+                  if (!Array.isArray(qs) || qs.length === 0) {
+                    const qRes = await apiClient.fetch(`${API_BASE}/ai/jobs/${encodeURIComponent(jid)}/questions`);
+                    if (qRes.ok) qs = (await qRes.json())?.questions || [];
+                  }
+                  if (Array.isArray(qs) && qs.length > 0) {
+                    try { sessionStorage.removeItem(activeJobStorageKey); } catch {}
+                    setResumableJob(null);
+                    setIsGenerating(false);
+                    onGenerateSuccess(qs);
+                    onNavigate('review');
+                    return;
+                  }
+                }
+                if (jData?.status === 'failed' || jData?.status === 'cancelled') {
+                  try { sessionStorage.removeItem(activeJobStorageKey); } catch {}
+                  setResumableJob(null);
+                  setIsGenerating(false);
+                  setGenerationError(jData?.errorMessage || 'Tác vụ đã kết thúc hoặc bị hủy.');
+                  return;
+                }
+                setGenerationStep('Tác vụ vẫn đang xử lý trên máy chủ — bấm lại sau ít giây...');
+                setIsGenerating(false);
+              } catch (e: any) {
+                setIsGenerating(false);
+                onShowToast('error', 'Không thể khôi phục tiến trình', e?.message || 'Vui lòng thử lại.');
+              }
+            }}
+            className="px-3 py-1.5 rounded-lg bg-[#008689] text-white font-bold hover:bg-[#006f72] transition-colors cursor-pointer"
+          >
+            Khôi phục tiến trình
+          </button>
+        </div>
+      )}
 
       {/* Header with Mode Tabs: Cấu hình mới & Lịch sử sinh câu hỏi */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 pb-3 sm:pb-4 border-b border-slate-200">
@@ -2038,6 +2172,8 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
             setSelectedBook(record.documentId);
             setSelectedChapters(record.chapters);
             setBloomDistribution(record.bloomDistribution);
+            setPedagogicalPrompt(record.pedagogicalPrompt || '');
+            setSelectedDomain(record.domain || 'auto');
             if (record.blueprint && record.isCustomBlueprint) {
               setBlueprint(record.blueprint);
               setIsCustomBlueprint(true);
@@ -2077,9 +2213,19 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
           onRemoveBook={(bId) => {
             setSelectedBooks((prev) => {
               const next = prev.filter((id) => id !== bId);
-              return next.length > 0 ? next : prev;
+              try {
+                if (next[0]) {
+                  localStorage.setItem('quizgen_selected_book_id', next[0]);
+                } else {
+                  localStorage.removeItem('quizgen_selected_book_id');
+                  localStorage.removeItem('quizgen_selected_book_name');
+                }
+              } catch {}
+              return next;
             });
+            setSelectedChapters((prev) => prev.filter((ch) => !ch.startsWith(`${bId}::`)));
           }}
+          subscriptionInfo={subscriptionInfo}
           selectedDocument={selectedDocument}
           isLoadingDocuments={isLoadingDocuments}
           sharedDocuments={sharedDocuments}

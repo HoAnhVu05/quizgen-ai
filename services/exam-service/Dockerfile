@@ -8,6 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     fonts-dejavu-core \
     fonts-liberation2 \
     fonts-noto-core \
+    poppler-utils \
     curl \
     && rm -rf /var/lib/apt/lists/*
 

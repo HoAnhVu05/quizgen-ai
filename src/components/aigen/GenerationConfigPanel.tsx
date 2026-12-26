@@ -63,6 +63,12 @@ interface GenerationConfigPanelProps {
   onSelectBlueprintMode?: (useBlueprint: boolean) => void;
   onResetBlueprint?: () => void;
   onOpenBlueprintModal?: () => void;
+  subscriptionInfo?: {
+    plan_name?: string;
+    plan_code?: string;
+    tokens_remaining?: number;
+    monthly_token_limit?: number;
+  } | null;
 }
 
 export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
@@ -151,39 +157,47 @@ export const GenerationConfigPanel: React.FC<GenerationConfigPanelProps> = ({
     defaultBloomRatio.phanTich,
   ]);
 
+  const skipNextBloomPctSyncRef = React.useRef(false);
+
   const applySinglePercentToCounts = (targetTotal: number, pcts: BloomRatioPct) => {
-    const safeTotal = Math.max(1, Math.min(80, targetTotal || 20));
+    const safeTotal = Math.max(1, Math.min(80, Number.isFinite(targetTotal) ? Math.round(targetTotal) : 20));
     setSingleTotalTarget(safeTotal);
     setSinglePercentRatio(pcts);
-    const sumPct = pcts.nhanBiet + pcts.thongHieu + pcts.vanDung + pcts.phanTich || 100;
     const keys: (keyof BloomRatioPct)[] = ['nhanBiet', 'thongHieu', 'vanDung', 'phanTich'];
+    const nonZeroKeys = keys.filter((k) => Math.max(0, Number(pcts[k] || 0)) > 0);
+    const sumPct = nonZeroKeys.reduce((acc, k) => acc + Math.max(0, Number(pcts[k] || 0)), 0) || 100;
     const raw: Record<keyof BloomRatioPct, number> = {
-      nhanBiet: (pcts.nhanBiet / sumPct) * safeTotal,
-      thongHieu: (pcts.thongHieu / sumPct) * safeTotal,
-      vanDung: (pcts.vanDung / sumPct) * safeTotal,
-      phanTich: (pcts.phanTich / sumPct) * safeTotal,
+      nhanBiet: (Math.max(0, Number(pcts.nhanBiet || 0)) / sumPct) * safeTotal,
+      thongHieu: (Math.max(0, Number(pcts.thongHieu || 0)) / sumPct) * safeTotal,
+      vanDung: (Math.max(0, Number(pcts.vanDung || 0)) / sumPct) * safeTotal,
+      phanTich: (Math.max(0, Number(pcts.phanTich || 0)) / sumPct) * safeTotal,
     };
     const floored: Record<keyof BloomRatioPct, number> = {
-      nhanBiet: Math.min(20, Math.floor(raw.nhanBiet)),
-      thongHieu: Math.min(20, Math.floor(raw.thongHieu)),
-      vanDung: Math.min(20, Math.floor(raw.vanDung)),
-      phanTich: Math.min(20, Math.floor(raw.phanTich)),
+      nhanBiet: pcts.nhanBiet > 0 ? Math.floor(raw.nhanBiet) : 0,
+      thongHieu: pcts.thongHieu > 0 ? Math.floor(raw.thongHieu) : 0,
+      vanDung: pcts.vanDung > 0 ? Math.floor(raw.vanDung) : 0,
+      phanTich: pcts.phanTich > 0 ? Math.floor(raw.phanTich) : 0,
     };
     let rem = safeTotal - (floored.nhanBiet + floored.thongHieu + floored.vanDung + floored.phanTich);
-    const sorted = [...keys].sort((a, b) => (raw[b] - floored[b]) - (raw[a] - floored[a]));
-    for (let pass = 0; pass < 4 && rem > 0; pass++) {
+    // Chỉ phân bổ phần dư vào các mức có tỷ lệ > 0% (không đẩy vào mức 0%)
+    const poolKeys = nonZeroKeys.length > 0 ? nonZeroKeys : keys;
+    const sorted = [...poolKeys].sort((a, b) => (raw[b] - floored[b]) - (raw[a] - floored[a]));
+    for (let pass = 0; pass < safeTotal && rem > 0; pass++) {
       for (const k of sorted) {
         if (rem <= 0) break;
-        if (floored[k] < 20) {
-          floored[k] += 1;
-          rem -= 1;
-        }
+        floored[k] += 1;
+        rem -= 1;
       }
     }
+    skipNextBloomPctSyncRef.current = true;
     onBloomDistributionChange(floored);
   };
 
   React.useEffect(() => {
+    if (skipNextBloomPctSyncRef.current) {
+      skipNextBloomPctSyncRef.current = false;
+      return;
+    }
     if (totalQuestions > 0) {
       setSingleTotalTarget(totalQuestions);
       const nb = Math.round((bloomDistribution.nhanBiet / totalQuestions) * 100);

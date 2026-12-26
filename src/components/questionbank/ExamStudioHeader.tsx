@@ -16,6 +16,9 @@ import {
   BarChart3,
   Plus,
   X,
+  Save,
+  Send,
+  ScanLine,
 } from 'lucide-react';
 import { SavedExamItem } from './types';
 
@@ -41,6 +44,10 @@ interface ExamStudioHeaderProps {
   targetQuestionsCount: number;
   isExporting: string | null;
   onExport: (format: 'docx' | 'pdf' | 'qti') => void;
+  onExportOmr?: () => void;
+  onSaveExam?: () => void;
+  onAssignToGroup?: () => void;
+  isSavingExam?: boolean;
   onDownloadAnswerKey: () => void;
   viewMode: 'preview_paper' | 'question_list' | 'answer_key' | 'analytics';
   onViewModeChange: (mode: 'preview_paper' | 'question_list' | 'answer_key' | 'analytics') => void;
@@ -70,6 +77,10 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
   targetQuestionsCount,
   isExporting,
   onExport,
+  onExportOmr,
+  onSaveExam,
+  onAssignToGroup,
+  isSavingExam = false,
   onDownloadAnswerKey,
   viewMode,
   onViewModeChange,
@@ -352,23 +363,53 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
           </div>
         </div>
 
-        {/* Nhóm 5 Nút Chức Năng (Góc Trên Bên Phải): Kho Đề ở đầu canh giữa theo chiều dọc + 4 nút xuất dạng lưới 2 hàng */}
-        <div className="flex items-center gap-2 shrink-0 2xl:self-center">
-          {/* 1. Nút Kho Đề Đã Sinh */}
-          <button
-            data-testid="qbank-header-saved-exams-btn"
-            type="button"
-            onClick={onOpenExamHistory}
-            className="h-9 inline-flex items-center justify-center gap-1.5 px-2.5 rounded-lg text-[11px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 transition-colors shadow-2xs whitespace-nowrap cursor-pointer"
-            title="Xem và chọn các đề thi đã lưu / đã sinh trước đó để in"
-          >
-            <FolderOpen className="w-3.5 h-3.5 text-slate-600" />
-            <span>Kho Đề Đã Sinh{savedExams.length > 0 ? ` (${savedExams.length})` : ''}</span>
-          </button>
+        {/* Nhóm Nút Chức Năng (Góc Trên Bên Phải): Kho Đề / Lưu / Giao lớp + 5 nút xuất file */}
+        <div className="flex flex-wrap items-center gap-2 shrink-0 2xl:self-center">
+          {/* Cột tác vụ quản lý đề */}
+          <div className="flex flex-col gap-1.5">
+            <button
+              data-testid="qbank-header-saved-exams-btn"
+              type="button"
+              onClick={onOpenExamHistory}
+              className="h-7 inline-flex items-center justify-center gap-1.5 px-2.5 rounded-md text-[10.5px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 transition-colors shadow-2xs whitespace-nowrap cursor-pointer"
+              title="Xem và chọn các đề thi đã lưu / đã sinh trước đó để in"
+            >
+              <FolderOpen className="w-3.5 h-3.5 text-slate-600" />
+              <span>Kho Đề Đã Sinh{savedExams.length > 0 ? ` (${savedExams.length})` : ''}</span>
+            </button>
+            <div className="flex items-center gap-1.5">
+              {onSaveExam && (
+                <button
+                  data-testid="qbank-header-save-exam-btn"
+                  type="button"
+                  onClick={onSaveExam}
+                  disabled={isSavingExam || targetQuestionsCount === 0}
+                  title={targetQuestionsCount === 0 ? 'Chưa có câu hỏi để lưu đề' : 'Lưu đề thi hiện tại vào Kho Đề trên máy chủ'}
+                  className="h-7 flex-1 px-2.5 rounded-md text-[10.5px] font-bold bg-sky-600 hover:bg-sky-700 text-white transition-colors shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
+                >
+                  {isSavingExam ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
+                  <span>Lưu Đề</span>
+                </button>
+              )}
+              {onAssignToGroup && (
+                <button
+                  data-testid="qbank-header-assign-group-btn"
+                  type="button"
+                  onClick={onAssignToGroup}
+                  disabled={isSavingExam || targetQuestionsCount === 0}
+                  title={targetQuestionsCount === 0 ? 'Chưa có câu hỏi để giao lớp' : 'Lưu đề và giao bài thi tới Lớp Học Tập Q-Group'}
+                  className="h-7 flex-1 px-2.5 rounded-md text-[10.5px] font-bold bg-indigo-600 hover:bg-indigo-700 text-white transition-colors shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
+                >
+                  <Send className="w-3 h-3" />
+                  <span>Giao Lớp</span>
+                </button>
+              )}
+            </div>
+          </div>
 
-          {/* Lưới 2x2 cho 4 nút xuất file */}
-          <div className="grid grid-cols-2 gap-1.5">
-            {/* Hàng trên: Tải Đề Word & Tải Đề PDF */}
+          {/* Lưới 3x2 / 2x2 cho các nút xuất file */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+            {/* Hàng trên: Tải Đề Word, Tải Đề PDF, Phiếu OMR */}
             <button
               data-testid="qbank-header-export-docx-btn"
               type="button"
@@ -390,7 +431,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
               type="button"
               onClick={() => onExport('pdf')}
               disabled={isExporting !== null || targetQuestionsCount === 0}
-              title={targetQuestionsCount === 0 ? 'Chưa có câu hỏi để xuất đề thi' : 'Tải đề thi PDF in ấn chuẩn A4 kèm phiếu tô OMR 50 câu'}
+              title={targetQuestionsCount === 0 ? 'Chưa có câu hỏi để xuất đề thi' : 'Tải đề thi PDF in ấn chuẩn A4 kèm phiếu tô OMR'}
               className="h-7 px-2.5 rounded-md text-[10.5px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
             >
               {isExporting === 'pdf' ? (
@@ -400,6 +441,24 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = ({
               )}
               <span>Tải Đề PDF</span>
             </button>
+
+            {onExportOmr && (
+              <button
+                data-testid="qbank-header-export-omr-btn"
+                type="button"
+                onClick={onExportOmr}
+                disabled={isExporting !== null || targetQuestionsCount === 0}
+                title={targetQuestionsCount === 0 ? 'Chưa có câu hỏi để xuất phiếu OMR' : 'Tải riêng phiếu tô trả lời trắc nghiệm OMR chuẩn A4 (.pdf)'}
+                className="h-7 px-2.5 rounded-md text-[10.5px] font-bold bg-teal-700 hover:bg-teal-800 text-white transition-colors shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
+              >
+                {isExporting === 'omr' ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <ScanLine className="w-3 h-3" />
+                )}
+                <span>Phiếu OMR</span>
+              </button>
+            )}
 
             {/* Hàng dưới: Tải Bảng Đáp Án & Xuất Gói LMS */}
             <button

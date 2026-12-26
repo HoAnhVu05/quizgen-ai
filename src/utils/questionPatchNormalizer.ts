@@ -55,6 +55,9 @@ export function normalizeQuestionPatch(
   if (p.bloomLevel !== undefined) out.bloomLevel = p.bloomLevel;
   if (p.points !== undefined) out.points = p.points;
   if (p.sectionTitle !== undefined) out.sectionTitle = p.sectionTitle;
+  if (p.sectionId !== undefined) out.sectionId = p.sectionId;
+  if (p.sectionOrder !== undefined) out.sectionOrder = p.sectionOrder;
+  if (p.examStandard !== undefined) out.examStandard = p.examStandard;
   if (p.confidenceScore !== undefined) out.confidenceScore = p.confidenceScore;
   if (p.textbookName !== undefined) out.textbookName = p.textbookName;
   if (p.chapter !== undefined) out.chapter = p.chapter;
@@ -64,7 +67,12 @@ export function normalizeQuestionPatch(
   if (p.imageCaption !== undefined) out.imageCaption = p.imageCaption;
   if (p.imageWidthPct !== undefined) out.imageWidthPct = p.imageWidthPct;
   if (p.imagePositionPct !== undefined) out.imagePositionPct = p.imagePositionPct;
+  if (p.imageAlign !== undefined) out.imageAlign = p.imageAlign;
+  if (p.imageOffsetPct !== undefined) out.imageOffsetPct = p.imageOffsetPct;
+  if (p.answerLineSpacing !== undefined) out.answerLineSpacing = p.answerLineSpacing;
+  if (p.answerLineWidthPct !== undefined) out.answerLineWidthPct = p.answerLineWidthPct;
   if (p.hasFormula !== undefined) out.hasFormula = p.hasFormula;
+  if (p.passageData !== undefined) out.passageData = p.passageData;
 
   const nextType = (p.questionType as QuestionType | undefined) ?? undefined;
   const typeChanged = Boolean(nextType && nextType !== previousType);
@@ -98,10 +106,6 @@ export function normalizeQuestionPatch(
     } else if (nextType !== 'MULTIPLE_RESPONSE' && !Array.isArray(p.correctAnswerIds)) {
       out.correctAnswerIds = undefined;
     }
-
-    if (nextType !== 'MULTIPLE_RESPONSE' && !Array.isArray(p.correctAnswerIds)) {
-      out.correctAnswerIds = undefined;
-    }
     if (nextType !== 'TRUE_FALSE_GROUP' && !Array.isArray(p.statements)) {
       out.statements = undefined;
     }
@@ -128,6 +132,26 @@ export function normalizeQuestionPatch(
     out.correctAnswerId = String(out.correctAnswerIds[0]);
   }
 
+  // Keep options[].isCorrect strictly aligned with correctAnswerId / correctAnswerIds
+  if (Array.isArray(out.options) && out.options.length > 0) {
+    const hasMulti = Array.isArray(out.correctAnswerIds) && out.correctAnswerIds.length > 0;
+    const hasSingle = typeof out.correctAnswerId === 'string' && out.correctAnswerId.trim() !== '';
+    if (hasMulti || hasSingle) {
+      const targetIds = hasMulti
+        ? (out.correctAnswerIds as string[]).map((id) => String(id).trim()).filter(Boolean)
+        : [String(out.correctAnswerId).trim()];
+      out.options = out.options.map((opt: any) => {
+        const oid = String(opt?.id || '').trim();
+        const olabel = String(opt?.label || '').trim().toUpperCase();
+        const matched = targetIds.some((cid) => {
+          const cleanCid = cid.replace(/^opt[-_]/i, '').toUpperCase();
+          return cid === oid || (Boolean(olabel) && cleanCid === olabel);
+        });
+        return { ...opt, isCorrect: matched };
+      });
+    }
+  }
+
   return out;
 }
 
@@ -142,10 +166,12 @@ export function toApiQuestionPatchBody(
   const body: Record<string, any> = {};
   const copyKeys = [
     'options', 'correctAnswerId', 'correctAnswerIds', 'explanation', 'bloomLevel',
-    'questionType', 'answerMode', 'points', 'sectionTitle', 'shortAnswer',
-    'sampleAnswer', 'essayRubric', 'statements', 'matchingPairs', 'answerLines',
+    'questionType', 'answerMode', 'points', 'sectionTitle', 'sectionId', 'sectionOrder',
+    'examStandard', 'passageData', 'shortAnswer', 'sampleAnswer', 'essayRubric',
+    'statements', 'matchingPairs', 'answerLines', 'answerLineSpacing', 'answerLineWidthPct',
     'confidenceScore', 'textbookName', 'chapter', 'status', 'sourceChunkId',
-    'imageUrl', 'imageCaption', 'imageWidthPct', 'imagePositionPct', 'hasFormula',
+    'imageUrl', 'imageCaption', 'imageWidthPct', 'imagePositionPct', 'imageAlign',
+    'imageOffsetPct', 'hasFormula',
   ];
   if (normalizedPatch.question !== undefined) {
     body.questionText = normalizedPatch.question;
@@ -177,8 +203,32 @@ export function applyNormalizedQuestionPatch(
   rawPatch: Record<string, any> | null | undefined,
 ): Question {
   const norm = normalizeQuestionPatch(rawPatch, targetQ.questionType);
-  return {
+  const merged = {
     ...targetQ,
     ...norm,
   } as Question;
+  if (
+    !('options' in norm) &&
+    Array.isArray(merged.options) &&
+    merged.options.length > 0 &&
+    (norm.correctAnswerId !== undefined || norm.correctAnswerIds !== undefined)
+  ) {
+    const hasMulti = Array.isArray(merged.correctAnswerIds) && merged.correctAnswerIds.length > 0;
+    const hasSingle = typeof merged.correctAnswerId === 'string' && merged.correctAnswerId.trim() !== '';
+    if (hasMulti || hasSingle) {
+      const targetIds = hasMulti
+        ? (merged.correctAnswerIds as string[]).map((id) => String(id).trim()).filter(Boolean)
+        : [String(merged.correctAnswerId).trim()];
+      merged.options = merged.options.map((opt) => {
+        const oid = String(opt?.id || '').trim();
+        const olabel = String(opt?.label || '').trim().toUpperCase();
+        const matched = targetIds.some((cid) => {
+          const cleanCid = cid.replace(/^opt[-_]/i, '').toUpperCase();
+          return cid === oid || (Boolean(olabel) && cleanCid === olabel);
+        });
+        return { ...opt, isCorrect: matched };
+      });
+    }
+  }
+  return merged;
 }
