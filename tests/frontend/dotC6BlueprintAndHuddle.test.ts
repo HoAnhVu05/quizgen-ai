@@ -119,10 +119,10 @@ describe('Dot C6 [SCRUM-275] — Blueprint bloomRatio, appendMode & atomic start
     expect(wsSrc).toContain('persistQuestions(merged)');
   });
 
-  it('AIGenerationScreen.tsx passes effBloomRatioPct to blueprint and forwards { append: true } on appendMode', () => {
-    const aiSrc = readFileSync(resolve(__dirname, '../../src/components/AIGenerationScreen.tsx'), 'utf-8');
+  it('useAIGenerationJob passes effBloomRatioPct to blueprint and forwards { append: true } on appendMode', () => {
+    const aiSrc = readFileSync(resolve(__dirname, '../../src/components/aigen/useAIGenerationJob.ts'), 'utf-8');
     expect(aiSrc).toContain('const shouldAppend = Boolean(overrideObj?.appendMode);');
     expect(aiSrc).toContain('effBloomRatioPct');
-    expect(aiSrc).toContain("onGenerateSuccess(mappedQuestions, undefined, shouldAppend ? { append: true } : undefined);");
+    expect(aiSrc).toContain("p.onGenerateSuccess(mappedQuestions, undefined, shouldAppend ? { append: true } : undefined);");
   });
 });

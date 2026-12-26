@@ -3,7 +3,6 @@ import { TextbookFile, UserProfile } from '../../types';
 import apiClient from '../../services/apiClient';
 import { normalizeVietnameseLegacyFont } from '../../utils/vietnameseFontUtils';
 import {
-  ACTIVE_DOC_STATUSES,
   API_BASE,
   clearAiGenDocsCache,
   isDocActiveOrQueued,
@@ -12,6 +11,7 @@ import {
   PreviewDocumentState,
   UploadGuardStatus,
 } from './textbookDocHelpers';
+import { pollSingleTextbookProgress } from './textbookPollHelpers';
 
 interface UseTextbookListFetchParams {
   currentUser?: UserProfile | null;
@@ -68,10 +68,7 @@ export function useTextbookListFetch({
   const fetchUploadGuardStatus = useCallback(async () => {
     try {
       const res = await apiClient.fetch(`${API_BASE}/documents/upload-guard-status`);
-      if (res.ok) {
-        const data = await res.json();
-        setUploadGuardStatus(data);
-      }
+      if (res.ok) setUploadGuardStatus(await res.json());
     } catch {}
   }, []);
 
@@ -90,35 +87,28 @@ export function useTextbookListFetch({
             const payloadMy = await resMy.json();
             loadedMy = Array.isArray(payloadMy) ? payloadMy.map(normalizeTextbook) : [];
             setTextbooks((prev) => mergeMonotonicDocList(prev, loadedMy));
-            try {
-              localStorage.setItem(userStorageKey, JSON.stringify(loadedMy.slice(0, 20)));
-            } catch {}
+            try { localStorage.setItem(userStorageKey, JSON.stringify(loadedMy.slice(0, 20))); } catch {}
           }
-
           const resShared = await apiClient.fetch(`${API_BASE}/documents/documents?scope=shared`);
           if (resShared.ok) {
             const payloadShared = await resShared.json();
             loadedShared = Array.isArray(payloadShared) ? payloadShared.map(normalizeTextbook) : [];
             setLibraryTextbooks((prev) => mergeMonotonicDocList(prev, loadedShared));
           }
-
           if (!silent) {
             const pendingDocId = sessionStorage.getItem('quizgen_pending_open_doc_id');
             if (pendingDocId) {
               sessionStorage.removeItem('quizgen_pending_open_doc_id');
               let targetBook = loadedMy.find((b) => b.id === pendingDocId);
-              if (targetBook) {
-                onSwitchTabRef.current?.('my');
-              } else {
+              if (targetBook) onSwitchTabRef.current?.('my');
+              else {
                 targetBook = loadedShared.find((b) => b.id === pendingDocId);
-                if (targetBook) {
-                  onSwitchTabRef.current?.('library');
-                } else {
+                if (targetBook) onSwitchTabRef.current?.('library');
+                else {
                   try {
                     const detailRes = await apiClient.fetch(`${API_BASE}/documents/documents/${encodeURIComponent(pendingDocId)}`);
                     if (detailRes.ok) {
-                      const detailJson = await detailRes.json();
-                      targetBook = normalizeTextbook(detailJson);
+                      targetBook = normalizeTextbook(await detailRes.json());
                       onSwitchTabRef.current?.(targetBook.isShared ? 'library' : 'my');
                     }
                   } catch {}
@@ -127,27 +117,23 @@ export function useTextbookListFetch({
               if (targetBook) {
                 const docName = normalizeVietnameseLegacyFont(targetBook.name || 'Tai_lieu_giao_trinh.pdf');
                 const lower = docName.toLowerCase();
-                const isWord = lower.endsWith('.docx') || lower.endsWith('.doc');
-                const isPdf = lower.endsWith('.pdf');
                 setPreviewDocumentFile({
                   url: `${API_BASE}/documents/documents/${targetBook.id}/download?inline=true`,
                   name: docName,
                   size: targetBook.size || (targetBook.totalPages ? `${targetBook.totalPages} trang` : undefined),
-                  type: isPdf ? 'pdf' : isWord ? 'docx' : 'file',
+                  type: lower.endsWith('.pdf') ? 'pdf' : lower.endsWith('.docx') || lower.endsWith('.doc') ? 'docx' : 'file',
                 });
                 onShowToastRef.current('info', 'Đã mở giáo trình được chia sẻ', `Đang hiển thị tài liệu "${docName}".`);
               } else {
-                onShowToastRef.current('warning', 'Không tìm thấy giáo trình', 'Giáo trình từ liên kết email không còn tồn tại hoặc đã bị xóa.');
+                onShowToastRef.current('warning', 'Không tìm thấy giáo trình', 'Giáo trình từ liên kết email không còn tồn tại.');
               }
             }
           }
         } catch (err) {
-          console.warn('[DOCUMENTS] Lỗi khi tải danh sách giáo trình từ máy chủ:', err);
+          console.warn('[DOCUMENTS] Lỗi khi tải danh sách giáo trình:', err);
         } finally {
           if (!silent) setIsLoadingDocuments(false);
-          if (fetchDocumentsPromiseRef.current === run) {
-            fetchDocumentsPromiseRef.current = null;
-          }
+          if (fetchDocumentsPromiseRef.current === run) fetchDocumentsPromiseRef.current = null;
         }
       })();
       fetchDocumentsPromiseRef.current = run;
@@ -173,9 +159,7 @@ export function useTextbookListFetch({
   const hasPendingDocs = textbooks.some(isDocActiveOrQueued) || libraryTextbooks.some(isDocActiveOrQueued);
 
   useEffect(() => {
-    const waitingBook = textbooks.find(
-      (b) => b.status === 'awaiting_ocr_confirm' && !seenOcrConfirmIdsRef.current.has(b.id)
-    );
+    const waitingBook = textbooks.find((b) => b.status === 'awaiting_ocr_confirm' && !seenOcrConfirmIdsRef.current.has(b.id));
     if (waitingBook) {
       seenOcrConfirmIdsRef.current.add(waitingBook.id);
       setOcrConfirmBook(waitingBook);
@@ -186,11 +170,7 @@ export function useTextbookListFetch({
         openSimilarConfirmModal(b.id, b.name, b.similarMeta, b);
         break;
       }
-      if (
-        b.pendingVersion?.status === 'awaiting_lineage_confirm' &&
-        b.pendingVersion.similarMeta &&
-        !seenSimilarConfirmIdsRef.current.has(b.pendingVersion.id)
-      ) {
+      if (b.pendingVersion?.status === 'awaiting_lineage_confirm' && b.pendingVersion.similarMeta && !seenSimilarConfirmIdsRef.current.has(b.pendingVersion.id)) {
         seenSimilarConfirmIdsRef.current.add(b.pendingVersion.id);
         openSimilarConfirmModal(b.pendingVersion.id, b.pendingVersion.name, b.pendingVersion.similarMeta, b);
         break;
@@ -205,154 +185,35 @@ export function useTextbookListFetch({
     }
     let cancelled = false;
     let timerId: ReturnType<typeof setTimeout> | null = null;
-    const getPollDelayMs = (tick: number): number => (tick <= 45 ? 4000 : tick <= 120 ? 8000 : 12000);
+    const getPollDelayMs = (tick: number) => (tick <= 45 ? 4000 : tick <= 120 ? 8000 : 12000);
 
     const runPoll = async () => {
       if (cancelled) return;
       pendingPollCountRef.current += 1;
       const mergedMap = new Map<string, TextbookFile>();
-      for (const b of textbooksRef.current) {
-        if (isDocActiveOrQueued(b)) mergedMap.set(b.id, b);
-      }
-      for (const b of libraryTextbooksRef.current) {
-        if (isDocActiveOrQueued(b) && !mergedMap.has(b.id)) mergedMap.set(b.id, b);
-      }
+      for (const b of textbooksRef.current) if (isDocActiveOrQueued(b)) mergedMap.set(b.id, b);
+      for (const b of libraryTextbooksRef.current) if (isDocActiveOrQueued(b) && !mergedMap.has(b.id)) mergedMap.set(b.id, b);
       let anyFinished = false;
       for (const book of Array.from(mergedMap.values())) {
         if (cancelled) return;
-        const pv = book.pendingVersion;
-        const isPollingPendingVersion = Boolean(pv && pv.id && ACTIVE_DOC_STATUSES.has(pv.status));
-        const pollDocId = isPollingPendingVersion && pv ? pv.id : book.id;
         try {
-          const progRes = await apiClient.fetch(`${API_BASE}/documents/documents/${pollDocId}/progress`);
-          if (!progRes.ok) continue;
-          const progData = await progRes.json();
-          if (isPollingPendingVersion && pv) {
-            const nextPvStatus = (progData?.status || pv.status) as TextbookFile['status'];
-            const rawPvProg = typeof progData?.progress === 'number' ? progData.progress : pv.progress;
-            const nextPvProg =
-              ACTIVE_DOC_STATUSES.has(pv.status) && ACTIVE_DOC_STATUSES.has(nextPvStatus)
-                ? Math.max(Number(pv.progress || 0), Number(rawPvProg || 0))
-                : Number(rawPvProg || 0);
-            if (['ready', 'error', 'cancelled', 'awaiting_ocr_confirm', 'awaiting_lineage_confirm', 'quarantined', 'rejected_final'].includes(nextPvStatus)) {
-              anyFinished = true;
-            }
-            if (nextPvProg !== pv.progress || nextPvStatus !== pv.status || Boolean(progData?.similarMeta) || Boolean(progData?.ocrMeta)) {
-              const patchedPv = {
-                ...pv,
-                status: nextPvStatus,
-                progress: nextPvProg,
-                errorMessage: progData?.errorMessage || progData?.error_message || pv.errorMessage,
-                similarMeta: progData?.similarMeta || pv.similarMeta,
-                ocrMeta: progData?.ocrMeta || progData?.ocr_meta || pv.ocrMeta,
-              };
-              const patchedParent: TextbookFile = { ...book, pendingVersion: patchedPv };
-              patchBookAcrossLists(book.id, patchedParent);
-              if (nextPvStatus === 'awaiting_lineage_confirm' && patchedPv.similarMeta && !seenSimilarConfirmIdsRef.current.has(pv.id)) {
-                seenSimilarConfirmIdsRef.current.add(pv.id);
-                openSimilarConfirmModal(pv.id, pv.name, patchedPv.similarMeta, patchedParent);
-              }
-              if (nextPvStatus === 'awaiting_ocr_confirm' && !seenOcrConfirmIdsRef.current.has(pv.id)) {
-                seenOcrConfirmIdsRef.current.add(pv.id);
-                setOcrConfirmBook({ ...patchedParent, id: pv.id, name: pv.name, status: 'awaiting_ocr_confirm', ocrMeta: patchedPv.ocrMeta });
-              }
-            }
-            continue;
-          }
-          const nextStatus = (progData?.status || book.status) as TextbookFile['status'];
-          const nextWorkerStatus = progData?.workerStatus || progData?.worker_status || book.workerStatus;
-          const nextWorkerProgress =
-            typeof (progData?.workerProgress ?? progData?.worker_progress) === 'number'
-              ? Number(progData?.workerProgress ?? progData?.worker_progress)
-              : book.workerProgress;
-          const nextOcrMeta = progData?.ocrMeta || progData?.ocr_meta || book.ocrMeta;
-          const nextModReason =
-            progData?.moderationReason ||
-            progData?.moderation_reason ||
-            (nextStatus === 'quarantined' || nextStatus === 'rejected_final'
-              ? progData?.errorMessage || progData?.error_message || book.moderationReason
-              : book.moderationReason);
-          const nextModCategory = progData?.moderationCategory || progData?.moderation_category || book.moderationCategory;
-          const rawNextProg = typeof progData?.progress === 'number' ? progData.progress : book.progress;
-          const nextProg =
-            ACTIVE_DOC_STATUSES.has(book.status) && ACTIVE_DOC_STATUSES.has(nextStatus)
-              ? Math.max(Number(book.progress || 0), Number(rawNextProg || 0))
-              : Number(rawNextProg ?? book.progress);
-          const workerJustFinished =
-            (book.workerStatus === 'queued' || book.workerStatus === 'processing') &&
-            ['completed', 'failed', 'revoked', 'cancelled'].includes(String(nextWorkerStatus || ''));
-          if (
-            workerJustFinished ||
-            (book.status !== 'ready' && nextStatus === 'ready') ||
-            ['error', 'cancelled', 'awaiting_ocr_confirm', 'awaiting_lineage_confirm', 'quarantined', 'rejected_final'].includes(nextStatus)
-          ) {
-            anyFinished = true;
-          }
-          if (
-            progData &&
-            (nextProg !== book.progress ||
-              nextStatus !== book.status ||
-              nextWorkerStatus !== book.workerStatus ||
-              nextWorkerProgress !== book.workerProgress ||
-              Boolean(progData.ocrMeta) ||
-              nextModReason !== book.moderationReason ||
-              nextModCategory !== book.moderationCategory)
-          ) {
-            const patchedBook: TextbookFile = {
-              ...book,
-              status: nextStatus,
-              progress: nextProg,
-              errorMessage: progData.errorMessage || progData.error_message || book.errorMessage,
-              moderationReason: nextModReason,
-              moderationCategory: nextModCategory,
-              totalPages: progData.totalPages || book.totalPages,
-              chaptersCount: progData.chaptersCount || book.chaptersCount,
-              ocrMeta: nextOcrMeta,
-              workerStatus: nextWorkerStatus,
-              workerProgress: nextWorkerProgress,
-              workerStage: progData?.workerStage || progData?.worker_stage || book.workerStage,
-              workerCompletedAt: progData?.workerCompletedAt || progData?.worker_completed_at || book.workerCompletedAt,
-            };
-            patchBookAcrossLists(book.id, patchedBook);
-            if (nextStatus === 'awaiting_ocr_confirm' && !seenOcrConfirmIdsRef.current.has(book.id)) {
-              seenOcrConfirmIdsRef.current.add(book.id);
-              setOcrConfirmBook(patchedBook);
-            }
-            if (nextStatus === 'awaiting_lineage_confirm' && (progData.similarMeta || patchedBook.similarMeta) && !seenSimilarConfirmIdsRef.current.has(book.id)) {
-              seenSimilarConfirmIdsRef.current.add(book.id);
-              openSimilarConfirmModal(book.id, patchedBook.name, progData.similarMeta || patchedBook.similarMeta, patchedBook);
-            }
-            if (nextStatus === 'ready' && !seenParseWarnIdsRef.current.has(book.id) && (patchedBook.ocrMeta?.parseWarnings?.length || (patchedBook.ocrMeta?.unsupportedMathTypeCount || 0) > 0)) {
-              seenParseWarnIdsRef.current.add(book.id);
-              onShowToastRef.current(
-                'warning',
-                'Lưu ý công thức khi đọc Word',
-                patchedBook.ocrMeta?.parseWarnings?.[0] ||
-                  `Tệp "${patchedBook.name}" có ${patchedBook.ocrMeta?.unsupportedMathTypeCount} công thức MathType cũ (.wmf/.emf) không thể tự dịch sang chữ.`
-              );
-            }
-          }
+          const done = await pollSingleTextbookProgress({
+            book, patchBookAcrossLists, openSimilarConfirmModal, setOcrConfirmBook,
+            seenOcrConfirmIdsRef, seenSimilarConfirmIdsRef, seenParseWarnIdsRef,
+            onWarn: (title, msg) => onShowToastRef.current('warning', title, msg),
+          });
+          if (done) anyFinished = true;
         } catch {}
       }
       if (!cancelled && anyFinished) {
         void fetchDocuments(true);
         void fetchUploadGuardStatus();
       }
-      if (!cancelled) {
-        timerId = setTimeout(() => {
-          void runPoll();
-        }, getPollDelayMs(pendingPollCountRef.current));
-      }
+      if (!cancelled) timerId = setTimeout(() => void runPoll(), getPollDelayMs(pendingPollCountRef.current));
     };
-
-    timerId = setTimeout(() => {
-      void runPoll();
-    }, 4000);
-    return () => {
-      cancelled = true;
-      if (timerId) clearTimeout(timerId);
-    };
-  }, [hasPendingDocs, fetchDocuments, fetchUploadGuardStatus, patchBookAcrossLists, openSimilarConfirmModal, setOcrConfirmBook, seenOcrConfirmIdsRef, seenSimilarConfirmIdsRef]);
+    timerId = setTimeout(() => void runPoll(), 4000);
+    return () => { cancelled = true; if (timerId) clearTimeout(timerId); };
+  }, [hasPendingDocs, fetchDocuments, fetchUploadGuardStatus, patchBookAcrossLists, openSimilarConfirmModal, setOcrConfirmBook, seenOcrConfirmIdsRef, seenSimilarConfirmIdsRef, pendingPollCountRef]);
 
   useEffect(() => {
     const onTextbookSync = (e: Event) => {
@@ -371,12 +232,8 @@ export function useTextbookListFetch({
         setTextbooks((prev) => prev.map((b) => (b.id === docId ? patchBook(b) : b)));
         setLibraryTextbooks((prev) => {
           const exists = prev.some((b) => b.id === docId);
-          if (exists) {
-            if (raw.isShared === false) return prev.filter((b) => b.id !== docId);
-            return prev.map((b) => (b.id === docId ? patchBook(b) : b));
-          }
-          if (raw.isShared === true && raw.name) return [normalizeTextbook(raw), ...prev];
-          return prev;
+          if (exists) return raw.isShared === false ? prev.filter((b) => b.id !== docId) : prev.map((b) => (b.id === docId ? patchBook(b) : b));
+          return raw.isShared === true && raw.name ? [normalizeTextbook(raw), ...prev] : prev;
         });
         return;
       }
@@ -405,9 +262,7 @@ export function useTextbookListFetch({
       }
       if (matched) viewOriginalRef.current(matched, validPage);
     };
-    const onOpenDocPreviewSync = (e: Event) => {
-      void onOpenDocPreview(e);
-    };
+    const onOpenDocPreviewSync = (e: Event) => void onOpenDocPreview(e);
     window.addEventListener('quanta:textbook-sync', onTextbookSync);
     window.addEventListener('quanta:open-doc-preview', onOpenDocPreviewSync);
     return () => {
@@ -417,17 +272,8 @@ export function useTextbookListFetch({
   }, [fetchDocuments, currentUser?.id]);
 
   return {
-    textbooks,
-    setTextbooks,
-    libraryTextbooks,
-    textbooksRef,
-    libraryTextbooksRef,
-    isLoadingDocuments,
-    uploadGuardStatus,
-    fetchDocuments,
-    fetchUploadGuardStatus,
-    patchBookAcrossLists,
-    pendingPollCountRef,
-    seenParseWarnIdsRef,
+    textbooks, setTextbooks, libraryTextbooks, textbooksRef, libraryTextbooksRef,
+    isLoadingDocuments, uploadGuardStatus, fetchDocuments, fetchUploadGuardStatus,
+    patchBookAcrossLists, pendingPollCountRef, seenParseWarnIdsRef,
   };
 }

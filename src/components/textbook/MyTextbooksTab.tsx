@@ -1,14 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Clock, FileText, GitBranch, Globe, Lock, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { TextbookFile } from '../../types';
 import { SkeletonTable } from '../common/Skeleton';
 import { normalizeValidUniversity } from './universityUtils';
 import { TextbookAppealModal } from './TextbookAppealModal';
 import { UploadGuardStatus, UploadProgressState } from './textbookDocHelpers';
-import { TextbookStatusCell } from './TextbookStatusCell';
 import { TextbookUploadBanner } from './TextbookUploadBanner';
-import { TextbookRowActionsMenu } from './TextbookRowActionsMenu';
 import { TextbookMobileCardList } from './TextbookMobileCardList';
+import { TextbookTableRow } from './TextbookTableRow';
 
 export type { UploadProgressState };
 
@@ -52,18 +51,6 @@ export interface MyTextbooksTabProps {
     fallbackBook: TextbookFile
   ) => void;
 }
-
-const LOCKED_SHARE_STATUSES = [
-  'uploading',
-  'screening',
-  'awaiting_ocr_confirm',
-  'awaiting_lineage_confirm',
-  'error',
-  'cancelled',
-  'quarantined',
-  'appealing',
-  'rejected_final',
-];
 
 function useIsCompactViewport(): boolean {
   const [isCompact, setIsCompact] = useState(() =>
@@ -142,11 +129,8 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
     () =>
       filteredMyBooks.filter((b) => {
         if (majorFilter !== 'all' && (b.major || '').trim() !== majorFilter) return false;
-        if (universityFilter === '__other__') {
-          if (normalizeValidUniversity(b.university)) return false;
-        } else if (universityFilter !== 'all' && normalizeValidUniversity(b.university) !== universityFilter) {
-          return false;
-        }
+        if (universityFilter === '__other__') return !normalizeValidUniversity(b.university);
+        if (universityFilter !== 'all' && normalizeValidUniversity(b.university) !== universityFilter) return false;
         return true;
       }),
     [filteredMyBooks, majorFilter, universityFilter]
@@ -260,105 +244,28 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-slate-700">
-                {visibleMyBooks.map((book) => {
-                  const readyCnt = Number(book.readyVersionCount ?? book.versionCount ?? 1);
-                  const sharedCnt = Number(book.sharedVersionCount ?? (book.isShared ? readyCnt : 0));
-                  const isPartial = readyCnt > 1 && sharedCnt > 0 && sharedCnt < readyCnt;
-                  const isAllShared = sharedCnt > 0 && sharedCnt >= readyCnt;
-                  return (
-                    <tr key={book.id} data-doc-id={book.id} data-testid={`textbook-my-row-${book.id}`} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-3.5 px-5">
-                        <div className="flex items-center space-x-3">
-                          <FileText className="w-4 h-4 text-[#008689] shrink-0" />
-                          <div>
-                            <div className="font-semibold text-slate-900 flex items-center gap-1.5 flex-wrap">
-                              <span>{book.name}</span>
-                              {!['awaiting_ocr_confirm', 'awaiting_lineage_confirm', 'cancelled', 'quarantined', 'appealing', 'rejected_final'].includes(book.status) && onOpenLineage && (
-                                <button
-                                  type="button"
-                                  data-testid={`textbook-my-lineage-btn-${book.id}`}
-                                  data-doc-id={book.id}
-                                  onClick={() => onOpenLineage(book)}
-                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-xs font-bold bg-teal-50 text-[#008689] border border-teal-200 hover:bg-teal-100 cursor-pointer"
-                                  title="Xem & quản lý Đời sách (các phiên bản v1, v2...)"
-                                >
-                                  <GitBranch className="w-3 h-3" />
-                                  <span>v{book.versionNumber || 1}{(book.versionCount || 1) > 1 ? ` · ${book.versionCount} bản` : ''}</span>
-                                </button>
-                              )}
-                            </div>
-                            <div className="text-xs text-slate-500 font-mono">{book.size} • Tải lên: {book.uploadedAt}</div>
-                            {book.pendingVersion && (
-                              <button
-                                type="button"
-                                data-testid={`textbook-my-pending-chip-${book.id}-btn`}
-                                onClick={() => onOpenLineage?.(book)}
-                                className="mt-1 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 border border-amber-200 text-xs font-semibold text-amber-800 cursor-pointer"
-                              >
-                                <Clock className="w-3 h-3 shrink-0" />
-                                <span>
-                                  Bản v{book.pendingVersion.versionNumber}:{' '}
-                                  {book.pendingVersion.status === 'awaiting_lineage_confirm'
-                                    ? 'Chờ xác nhận trùng lặp'
-                                    : book.pendingVersion.status === 'awaiting_ocr_confirm'
-                                    ? 'Chờ xác nhận OCR'
-                                    : book.pendingVersion.status === 'error'
-                                    ? 'Lỗi xử lý'
-                                    : `Đang xử lý (${book.pendingVersion.progress || 0}%)`}
-                                </span>
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-4 text-slate-600 font-mono text-xs whitespace-nowrap">{book.totalPages} trang · {book.chaptersCount} chương</td>
-                      <td className="py-3.5 px-4">
-                        {LOCKED_SHARE_STATUSES.includes(book.status) ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">
-                            <Lock className="w-3 h-3" />
-                            <span>Riêng tư (Chờ duyệt)</span>
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            data-testid={`textbook-my-toggle-share-btn-${book.id}`}
-                            data-doc-id={book.id}
-                            onClick={() => void handleToggleShare(book)}
-                            className={`h-9 inline-flex items-center gap-1.5 px-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer whitespace-nowrap ${
-                              isAllShared || isPartial
-                                ? 'bg-teal-50 text-[#008689] border-teal-200 hover:bg-teal-100'
-                                : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
-                            }`}
-                          >
-                            {isAllShared || isPartial ? <Globe className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-                            <span>{isAllShared ? 'Đã chia sẻ Thư viện' : isPartial ? `Thư viện (${sharedCnt}/${readyCnt} bản)` : 'Riêng tư'}</span>
-                          </button>
-                        )}
-                      </td>
-                      <td className="py-3.5 px-5 min-w-[170px]"><TextbookStatusCell item={book} /></td>
-                      <td className="py-3.5 px-5 text-right whitespace-nowrap">
-                        <TextbookRowActionsMenu
-                          book={book}
-                          isOpen={openMenuBookId === book.id}
-                          onToggleOpen={setOpenMenuBookId}
-                          retryingDocId={retryingDocId}
-                          onUseBook={handleUseBook}
-                          onViewOriginalDocument={handleViewOriginalDocument}
-                          onInspectChunks={handleInspectChunks}
-                          onOpenShareEmail={openShareEmail}
-                          onOpenLineage={onOpenLineage}
-                          onOpenOcrConfirm={onOpenOcrConfirm}
-                          onCancelProcessing={onCancelProcessing}
-                          onRetryScan={onRetryScan}
-                          onOpenAppeal={onSubmitAppeal ? (b) => setAppealingBook(b) : undefined}
-                          onRequestDelete={onRequestDelete}
-                          onDeleteFallback={handleDelete}
-                          onOpenSimilarConfirm={onOpenSimilarConfirm}
-                        />
-                      </td>
-                    </tr>
-                  );
-                })}
+                {visibleMyBooks.map((book) => (
+                  <TextbookTableRow
+                    key={book.id}
+                    book={book}
+                    isMenuOpen={openMenuBookId === book.id}
+                    onToggleMenu={setOpenMenuBookId}
+                    retryingDocId={retryingDocId}
+                    onToggleShare={handleToggleShare}
+                    onOpenLineage={onOpenLineage}
+                    onUseBook={handleUseBook}
+                    onViewOriginalDocument={handleViewOriginalDocument}
+                    onInspectChunks={handleInspectChunks}
+                    onOpenShareEmail={openShareEmail}
+                    onOpenOcrConfirm={onOpenOcrConfirm}
+                    onCancelProcessing={onCancelProcessing}
+                    onRetryScan={onRetryScan}
+                    onOpenAppeal={onSubmitAppeal ? (b) => setAppealingBook(b) : undefined}
+                    onRequestDelete={onRequestDelete}
+                    onDeleteFallback={handleDelete}
+                    onOpenSimilarConfirm={onOpenSimilarConfirm}
+                  />
+                ))}
               </tbody>
             </table>
           </div>

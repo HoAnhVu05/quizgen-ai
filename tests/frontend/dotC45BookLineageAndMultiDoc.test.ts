@@ -585,7 +585,7 @@ describe('Đợt C4.5 — Book Lineage, Multi-Doc UX & Copilot Feedback', () => 
     expect(localStorage.getItem(PRIMARY_BOOK_STORAGE_KEY)).toBeNull();
     expect(localStorage.getItem(FOCUSED_BOOK_STORAGE_KEY)).toBeNull();
 
-    const aiGenSrc = readFileSync(resolve(process.cwd(), 'src/components/AIGenerationScreen.tsx'), 'utf8');
+    const aiGenSrc = readFileSync(resolve(process.cwd(), 'src/components/aigen/useDocumentChaptersLoader.ts'), 'utf8');
     expect(aiGenSrc).toContain('const candidateIds = loadPersistedSelectedBooks();');
     expect(aiGenSrc).toContain('persistSelectedBooks(validIds, nextFocused);');
   });

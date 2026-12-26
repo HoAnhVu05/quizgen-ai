@@ -60,3 +60,22 @@ export const sanitizeAvatarUri = (val: unknown): string => {
 
 export const roleLabelOf = (role: UserRole): string =>
   role === 'head_of_department' ? 'Trưởng bộ môn' : role === 'admin' ? 'Quản trị Hệ thống' : role === 'student' ? 'Học sinh / Sinh viên' : 'Giảng viên';
+
+export function consumeStartupUrlParams(normalizeAscii: (raw: string, maxLen: number) => string): { kind: 'study' | 'qgroup'; code: string } | null {
+  try {
+    const url = new URL(window.location.href);
+    const rawDoc = url.searchParams.get('openDoc');
+    if (rawDoc) {
+      const clean = normalizeAscii(rawDoc.trim(), 128);
+      if (clean) sessionStorage.setItem('quizgen_pending_open_doc_id', clean);
+      url.searchParams.delete('openDoc');
+      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+    const joinStudy = url.searchParams.get('joinStudyGroup');
+    const joinQ = url.searchParams.get('joinGroup');
+    if (joinStudy || joinQ) {
+      return { kind: joinStudy ? 'study' : 'qgroup', code: (joinStudy || joinQ || '').trim() };
+    }
+  } catch {}
+  return null;
+}

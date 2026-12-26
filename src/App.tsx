@@ -21,6 +21,7 @@ import { getCanonicalHuddleRoomId } from './utils/huddleRoomId';
 import { getUserAvatarUrl, syncGlobalAvatarsFromBackend } from './utils/avatarHelper';
 import { usePresenceHeartbeat } from './hooks/usePresenceHeartbeat';
 import { useAuthSession } from './hooks/useAuthSession';
+import { consumeStartupUrlParams } from './hooks/authSessionHelpers';
 import { useWorkspaceQuestionsSync } from './hooks/useWorkspaceQuestionsSync';
 import { useGlobalHuddleController } from './hooks/useGlobalHuddleController';
 import { usePublicProfileActions } from './hooks/usePublicProfileActions';
@@ -121,21 +122,8 @@ const AppContent: React.FC = () => {
   }, [auth.isAuthenticated]);
 
   useEffect(() => {
-    try {
-      const url = new URL(window.location.href);
-      const rawDoc = url.searchParams.get('openDoc');
-      if (rawDoc) {
-        const clean = normalizeAllowlistedAscii(rawDoc.trim(), 128);
-        if (clean) sessionStorage.setItem('quizgen_pending_open_doc_id', clean);
-        url.searchParams.delete('openDoc');
-        window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
-      }
-      const joinStudy = url.searchParams.get('joinStudyGroup');
-      const joinQ = url.searchParams.get('joinGroup');
-      if (joinStudy || joinQ) {
-        setInviteLinkTarget({ kind: joinStudy ? 'study' : 'qgroup', code: (joinStudy || joinQ || '').trim() });
-      }
-    } catch {}
+    const target = consumeStartupUrlParams(normalizeAllowlistedAscii);
+    if (target) setInviteLinkTarget(target);
   }, []);
 
   useEffect(() => {

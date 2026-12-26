@@ -6412,7 +6412,7 @@
       "label": "Nút khôi phục mẫu cấu trúc đề thi mặc định",
       "type": "button",
       "selector": "[data-testid=\"aigen-blueprint-default-preset-btn\"]",
-      "file": "src/components/aigen/ExamBlueprintModal.tsx"
+      "file": "src/components/aigen/BlueprintPresetSelector.tsx"
     },
     "aigen-blueprint-duration-input": {
       "zone": "aigen.blueprint_modal",
@@ -6420,7 +6420,7 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"aigen-blueprint-duration-input\"]",
-      "file": "src/components/aigen/ExamBlueprintModal.tsx"
+      "file": "src/components/aigen/BlueprintStandardBar.tsx"
     },
     "aigen-blueprint-modal": {
       "zone": "aigen.blueprint_modal",
@@ -6434,14 +6434,14 @@
       "label": "Nút chọn đánh số câu Phần II Tự luận nối tiếp liên tục theo Phần I",
       "type": "button",
       "selector": "[data-testid=\"aigen-blueprint-numbering-continuous-btn\"]",
-      "file": "src/components/aigen/ExamBlueprintModal.tsx"
+      "file": "src/components/aigen/BlueprintStandardBar.tsx"
     },
     "aigen-blueprint-numbering-restart-btn": {
       "zone": "aigen.blueprint_modal",
       "label": "Nút chọn đánh số câu Phần II Tự luận bắt đầu lại từ Câu 1",
       "type": "button",
       "selector": "[data-testid=\"aigen-blueprint-numbering-restart-btn\"]",
-      "file": "src/components/aigen/ExamBlueprintModal.tsx"
+      "file": "src/components/aigen/BlueprintStandardBar.tsx"
     },
     "aigen-blueprint-preset-item-btn": {
       "zone": "aigen.blueprint_modal",
@@ -6456,6 +6456,13 @@
       "type": "button",
       "selector": "[data-testid=\"aigen-blueprint-save-btn\"]",
       "file": "src/components/aigen/ExamBlueprintModal.tsx"
+    },
+    "aigen-blueprint-sec-advanced-toggle-item-btn": {
+      "zone": "aigen.blueprint_modal",
+      "label": "Nút đóng mở tùy chọn nâng cao (lời dặn thí sinh và Bloom riêng) của từng phần thi",
+      "type": "button",
+      "selector": "[data-testid^=\"aigen-blueprint-sec-advanced-toggle-\"]",
+      "file": "src/components/aigen/BlueprintSectionRow.tsx"
     },
     "aigen-blueprint-sec-bloom-input": {
       "zone": "aigen.blueprint_modal",
@@ -6543,20 +6550,34 @@
       "label": "Nút chọn chuẩn đề Tiểu học và THCS làm trực tiếp trên giấy",
       "type": "button",
       "selector": "[data-testid=\"aigen-blueprint-standard-paper-btn\"]",
-      "file": "src/components/aigen/ExamBlueprintModal.tsx"
+      "file": "src/components/aigen/BlueprintStandardBar.tsx"
     },
     "aigen-blueprint-standard-thpt2025-btn": {
       "zone": "aigen.blueprint_modal",
       "label": "Nút chọn chuẩn đề Bộ GD&ĐT 2025 THPT",
       "type": "button",
       "selector": "[data-testid=\"aigen-blueprint-standard-thpt2025-btn\"]",
-      "file": "src/components/aigen/ExamBlueprintModal.tsx"
+      "file": "src/components/aigen/BlueprintStandardBar.tsx"
     },
     "aigen-blueprint-standard-university-btn": {
       "zone": "aigen.blueprint_modal",
       "label": "Nút chọn chuẩn đề OMR A-B-C-D và Tự luận tách phần",
       "type": "button",
       "selector": "[data-testid=\"aigen-blueprint-standard-university-btn\"]",
+      "file": "src/components/aigen/BlueprintStandardBar.tsx"
+    },
+    "aigen-blueprint-tab-presets-btn": {
+      "zone": "aigen.blueprint_modal",
+      "label": "Tab chọn mẫu đề chuẩn và thiết lập chuẩn khảo thí trong hộp thoại cấu trúc đề",
+      "type": "button",
+      "selector": "[data-testid=\"aigen-blueprint-tab-presets-btn\"]",
+      "file": "src/components/aigen/ExamBlueprintModal.tsx"
+    },
+    "aigen-blueprint-tab-sections-btn": {
+      "zone": "aigen.blueprint_modal",
+      "label": "Tab cấu hình chi tiết từng phần thi trong hộp thoại cấu trúc đề",
+      "type": "button",
+      "selector": "[data-testid=\"aigen-blueprint-tab-sections-btn\"]",
       "file": "src/components/aigen/ExamBlueprintModal.tsx"
     },
     "aigen-blueprint-title-input": {
@@ -6565,7 +6586,7 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"aigen-blueprint-title-input\"]",
-      "file": "src/components/aigen/ExamBlueprintModal.tsx"
+      "file": "src/components/aigen/BlueprintStandardBar.tsx"
     },
     "aigen-card-item": {
       "zone": "aigen.question_card",
@@ -6593,7 +6614,7 @@
       "label": "Nút cân bằng nhanh ma trận Bloom theo tỷ lệ chuẩn 3-4-2-1",
       "type": "button",
       "selector": "[data-testid=\"aigen-config-balance-bloom-btn\"]",
-      "file": "src/components/aigen/GenerationConfigPanel.tsx"
+      "file": "src/components/aigen/GenerationSummarySidebar.tsx"
     },
     "aigen-config-bloom-input-mode-btn": {
       "zone": "generate.main",
@@ -6653,7 +6674,7 @@
       "label": "Nút mở hộp thoại Tùy biến Cấu trúc Đề thi Đa phần (Blueprint)",
       "type": "modal_trigger",
       "selector": "[data-testid=\"aigen-config-blueprint-btn\"]",
-      "file": "src/components/aigen/GenerationConfigPanel.tsx"
+      "file": "src/components/aigen/BlueprintSummaryCard.tsx"
     },
     "aigen-config-chapter-item": {
       "zone": "generate.main",
@@ -6668,14 +6689,14 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"aigen-config-chapter-search-input\"]",
-      "file": "src/components/aigen/GenerationConfigPanel.tsx"
+      "file": "src/components/aigen/ChapterSelectorCard.tsx"
     },
     "aigen-config-choose-library-btn": {
       "zone": "generate.main",
       "label": "Nút mở Thư viện giáo trình dùng chung khi chưa chọn sách",
       "type": "modal_trigger",
       "selector": "[data-testid=\"aigen-config-choose-library-btn\"]",
-      "file": "src/components/aigen/GenerationConfigPanel.tsx"
+      "file": "src/components/aigen/ChapterSelectorCard.tsx"
     },
     "aigen-config-default-bloom-input": {
       "zone": "generate.main",
@@ -6704,6 +6725,13 @@
       "type": "dynamic_item",
       "selector": "[data-testid^=\"aigen-config-grouped-chapter-\"]",
       "file": "src/components/aigen/GenerationConfigPanel.tsx"
+    },
+    "aigen-config-guidance-toggle-btn": {
+      "zone": "generate.main",
+      "label": "Nút đóng mở mục 3 Định hướng sư phạm bổ sung khi sinh đề AI",
+      "type": "button",
+      "selector": "[data-testid=\"aigen-config-guidance-toggle-btn\"]",
+      "file": "src/components/aigen/GenerationSummarySidebar.tsx"
     },
     "aigen-config-mode-bloom-btn": {
       "zone": "generate.main",
@@ -6760,14 +6788,14 @@
       "label": "Nút chọn tất cả hoặc bỏ chọn tất cả chương mục",
       "type": "button",
       "selector": "[data-testid=\"aigen-config-toggle-all-chapters-btn\"]",
-      "file": "src/components/aigen/GenerationConfigPanel.tsx"
+      "file": "src/components/aigen/ChapterSelectorCard.tsx"
     },
     "aigen-config-upload-book-btn": {
       "zone": "generate.main",
       "label": "Nút chuyển sang Bước 1 để nạp giáo trình cá nhân",
       "type": "button",
       "selector": "[data-testid=\"aigen-config-upload-book-btn\"]",
-      "file": "src/components/aigen/GenerationConfigPanel.tsx"
+      "file": "src/components/aigen/ChapterSelectorCard.tsx"
     },
     "aigen-config-version-dropdown-btn": {
       "zone": "generate.main",
@@ -6788,35 +6816,35 @@
       "label": "Nút chọn nhanh cấu hình Cuối kỳ (40 câu)",
       "type": "button",
       "selector": "[data-testid=\"aigen-header-preset-cuoiky-btn\"]",
-      "file": "src/components/AIGenerationScreen.tsx"
+      "file": "src/components/aigen/AIGenHeaderBar.tsx"
     },
     "aigen-header-preset-giuaky-btn": {
       "zone": "generate.main",
       "label": "Nút chọn nhanh cấu hình Giữa kỳ (20 câu)",
       "type": "button",
       "selector": "[data-testid=\"aigen-header-preset-giuaky-btn\"]",
-      "file": "src/components/AIGenerationScreen.tsx"
+      "file": "src/components/aigen/AIGenHeaderBar.tsx"
     },
     "aigen-header-preset-quiz15p-btn": {
       "zone": "generate.main",
       "label": "Nút chọn nhanh cấu hình Kiểm tra 15 phút (10 câu)",
       "type": "button",
       "selector": "[data-testid=\"aigen-header-preset-quiz15p-btn\"]",
-      "file": "src/components/AIGenerationScreen.tsx"
+      "file": "src/components/aigen/AIGenHeaderBar.tsx"
     },
     "aigen-header-tab-generate-btn": {
       "zone": "generate.main",
       "label": "Tab chuyển sang Cấu hình sinh câu hỏi mới",
       "type": "menu_trigger",
       "selector": "[data-testid=\"aigen-header-tab-generate-btn\"]",
-      "file": "src/components/AIGenerationScreen.tsx"
+      "file": "src/components/aigen/AIGenHeaderBar.tsx"
     },
     "aigen-header-tab-history-btn": {
       "zone": "generate.main",
       "label": "Tab chuyển sang Lịch sử sinh câu hỏi AI",
       "type": "menu_trigger",
       "selector": "[data-testid=\"aigen-header-tab-history-btn\"]",
-      "file": "src/components/AIGenerationScreen.tsx"
+      "file": "src/components/aigen/AIGenHeaderBar.tsx"
     },
     "aigen-history-apply-btn": {
       "zone": "aigen.history_drawer",
@@ -7053,6 +7081,13 @@
       "inputMode": "replace",
       "selector": "[data-testid=\"aigen-prompt-textarea\"]",
       "file": "src/components/aigen/PromptGuidanceSection.tsx"
+    },
+    "aigen-sticky-generate-btn": {
+      "zone": "generate.main",
+      "label": "Nút sinh đề AI cố định ở đáy màn hình cho giao diện nhỏ và di động",
+      "type": "button",
+      "selector": "[data-testid=\"aigen-sticky-generate-btn\"]",
+      "file": "src/components/aigen/GenerationSummarySidebar.tsx"
     },
     "assign-study-cancel-btn": {
       "zone": "aigen.assign_study_modal",
@@ -7385,6 +7420,13 @@
       "type": "button",
       "selector": "[data-testid=\"copilot-bridge-resume-btn\"]",
       "file": "src/components/copilot/QuantaUIBridge.tsx"
+    },
+    "copilot-dock-toggle-btn": {
+      "zone": "copilot.panel",
+      "label": "Nút ghim hoặc bỏ ghim Quanta Copilot thành thanh bên cố định",
+      "type": "button",
+      "selector": "[data-testid=\"copilot-dock-toggle-btn\"]",
+      "file": "src/components/copilot/CopilotHeader.tsx"
     },
     "copilot-fab-open-btn": {
       "zone": "app.global_ui",
@@ -8587,7 +8629,7 @@
       "label": "Nút bắt đầu sinh câu hỏi AI ở Bước 2",
       "type": "button",
       "selector": "[data-testid=\"generate-exam-start-btn\"]",
-      "file": "src/components/aigen/GenerationConfigPanel.tsx",
+      "file": "src/components/aigen/GenerationSummarySidebar.tsx",
       "aiCallable": false
     },
     "group-invite-cancel-btn": {
@@ -9152,112 +9194,112 @@
       "label": "Nút tùy chỉnh thông số ma trận đề trong Bước 2",
       "type": "button",
       "selector": "[data-testid=\"markdown-blueprint-customize-btn\"]",
-      "file": "src/components/QuantaMarkdownRenderer.tsx"
+      "file": "src/components/copilot/cards/ExamBlueprintCard.tsx"
     },
     "markdown-blueprint-start-btn": {
       "zone": "copilot.panel",
       "label": "Nút bắt đầu sinh đề ngay từ thẻ cấu trúc đề trong chat",
       "type": "button",
       "selector": "[data-testid=\"markdown-blueprint-start-btn\"]",
-      "file": "src/components/QuantaMarkdownRenderer.tsx"
+      "file": "src/components/copilot/cards/ExamBlueprintCard.tsx"
     },
     "markdown-blueprint-view-review-btn": {
       "zone": "copilot.panel",
       "label": "Nút chuyển sang xem và duyệt câu hỏi vừa sinh ở Bước 3",
       "type": "button",
       "selector": "[data-testid=\"markdown-blueprint-view-review-btn\"]",
-      "file": "src/components/QuantaMarkdownRenderer.tsx"
+      "file": "src/components/copilot/cards/ExamBlueprintCard.tsx"
     },
     "markdown-codeblock-copy-btn": {
       "zone": "copilot.panel",
       "label": "Nút sao chép đoạn mã nguồn trong tin nhắn Quanta",
       "type": "button",
       "selector": "[data-testid=\"markdown-codeblock-copy-btn\"]",
-      "file": "src/components/QuantaMarkdownRenderer.tsx"
+      "file": "src/components/copilot/cards/markdownParserUtils.tsx"
     },
     "markdown-export-download-btn": {
       "zone": "copilot.panel",
       "label": "Nút tải về file đề thi từ thẻ xuất file trong chat",
       "type": "button",
       "selector": "[data-testid=\"markdown-export-download-btn\"]",
-      "file": "src/components/QuantaMarkdownRenderer.tsx"
+      "file": "src/components/copilot/cards/DocxAndQuickNavCards.tsx"
     },
     "markdown-export-print-btn": {
       "zone": "copilot.panel",
       "label": "Nút mở hộp thoại in đề thi từ thẻ xuất file trong chat",
       "type": "button",
       "selector": "[data-testid=\"markdown-export-print-btn\"]",
-      "file": "src/components/QuantaMarkdownRenderer.tsx"
+      "file": "src/components/copilot/cards/DocxAndQuickNavCards.tsx"
     },
     "markdown-import-bank-btn": {
       "zone": "copilot.panel",
       "label": "Nút lưu bộ câu hỏi vừa tạo vào Ngân hàng đề thi Bước 4",
       "type": "button",
       "selector": "[data-testid=\"markdown-import-bank-btn\"]",
-      "file": "src/components/QuantaMarkdownRenderer.tsx"
+      "file": "src/components/copilot/cards/ExamImportCard.tsx"
     },
     "markdown-import-docx-btn": {
       "zone": "copilot.panel",
       "label": "Nút xuất nhanh bộ câu hỏi ra file Word DOCX",
       "type": "button",
       "selector": "[data-testid=\"markdown-import-docx-btn\"]",
-      "file": "src/components/QuantaMarkdownRenderer.tsx"
+      "file": "src/components/copilot/cards/ExamImportCard.tsx"
     },
     "markdown-import-print-btn": {
       "zone": "copilot.panel",
       "label": "Nút in hoặc xuất PDF bộ câu hỏi từ thẻ kết quả",
       "type": "button",
       "selector": "[data-testid=\"markdown-import-print-btn\"]",
-      "file": "src/components/QuantaMarkdownRenderer.tsx"
+      "file": "src/components/copilot/cards/ExamImportCard.tsx"
     },
     "markdown-import-review-btn": {
       "zone": "copilot.panel",
       "label": "Nút chuyển bộ câu hỏi sang không gian duyệt Bước 3",
       "type": "button",
       "selector": "[data-testid=\"markdown-import-review-btn\"]",
-      "file": "src/components/QuantaMarkdownRenderer.tsx"
+      "file": "src/components/copilot/cards/ExamImportCard.tsx"
     },
     "markdown-import-toggle-expand-btn": {
       "zone": "copilot.panel",
       "label": "Nút mở rộng hoặc thu gọn danh sách câu hỏi trong thẻ kết quả",
       "type": "button",
       "selector": "[data-testid=\"markdown-import-toggle-expand-btn\"]",
-      "file": "src/components/QuantaMarkdownRenderer.tsx"
+      "file": "src/components/copilot/cards/ExamImportCard.tsx"
     },
     "markdown-patch-apply-btn": {
       "zone": "copilot.panel",
       "label": "Nút áp dụng chỉnh sửa câu hỏi từ thẻ đề xuất của Quanta",
       "type": "button",
       "selector": "[data-testid=\"markdown-patch-apply-btn\"]",
-      "file": "src/components/QuantaMarkdownRenderer.tsx"
+      "file": "src/components/copilot/cards/QuestionPatchCard.tsx"
     },
     "markdown-quicknav-btn": {
       "zone": "copilot.panel",
       "label": "Nút điều hướng nhanh theo thẻ gợi ý trong tin nhắn Quanta",
       "type": "button",
       "selector": "[data-testid=\"markdown-quicknav-btn\"]",
-      "file": "src/components/QuantaMarkdownRenderer.tsx"
+      "file": "src/components/copilot/cards/DocxAndQuickNavCards.tsx"
     },
     "markdown-ticket-add-attach-btn": {
       "zone": "copilot.panel",
       "label": "Nút thêm tệp đính kèm bổ sung vào phiếu hỗ trợ",
       "type": "button",
       "selector": "[data-testid=\"markdown-ticket-add-attach-btn\"]",
-      "file": "src/components/QuantaMarkdownRenderer.tsx"
+      "file": "src/components/copilot/cards/SupportTicketCard.tsx"
     },
     "markdown-ticket-attach-btn": {
       "zone": "copilot.panel",
       "label": "Nút mở chọn tệp đính kèm trên thẻ phiếu hỗ trợ trong chat",
       "type": "button",
       "selector": "[data-testid=\"markdown-ticket-attach-btn\"]",
-      "file": "src/components/QuantaMarkdownRenderer.tsx"
+      "file": "src/components/copilot/cards/SupportTicketCard.tsx"
     },
     "markdown-ticket-desc-input": {
       "zone": "copilot.panel",
       "label": "Ô nhập: Mô tả chi tiết lỗi hoặc nội dung cần hỗ trợ...",
       "type": "textarea",
       "selector": "[data-testid=\"markdown-ticket-desc-input\"]",
-      "file": "src/components/QuantaMarkdownRenderer.tsx",
+      "file": "src/components/copilot/cards/SupportTicketCard.tsx",
       "inputMode": "replace"
     },
     "markdown-ticket-extra-file-input": {
@@ -9265,7 +9307,7 @@
       "label": "Ô chọn tệp đính kèm bổ sung cho phiếu hỗ trợ",
       "type": "input",
       "selector": "[data-testid=\"markdown-ticket-extra-file-input\"]",
-      "file": "src/components/QuantaMarkdownRenderer.tsx",
+      "file": "src/components/copilot/cards/SupportTicketCard.tsx",
       "inputMode": "replace"
     },
     "markdown-ticket-extra-note-input": {
@@ -9273,7 +9315,7 @@
       "label": "Ô nhập: Bổ sung ghi chú thêm cho Admin...",
       "type": "textarea",
       "selector": "[data-testid=\"markdown-ticket-extra-note-input\"]",
-      "file": "src/components/QuantaMarkdownRenderer.tsx",
+      "file": "src/components/copilot/cards/SupportTicketCard.tsx",
       "inputMode": "replace"
     },
     "markdown-ticket-file-input": {
@@ -9281,7 +9323,7 @@
       "label": "Ô chọn ảnh chụp lỗi đính kèm vào thẻ phiếu hỗ trợ trong chat",
       "type": "input",
       "selector": "[data-testid=\"markdown-ticket-file-input\"]",
-      "file": "src/components/QuantaMarkdownRenderer.tsx",
+      "file": "src/components/copilot/cards/SupportTicketCard.tsx",
       "inputMode": "replace"
     },
     "markdown-ticket-note-input": {
@@ -9289,7 +9331,7 @@
       "label": "Ô nhập: Mã giao dịch / ghi chú thêm (không bắt buộc)...",
       "type": "input",
       "selector": "[data-testid=\"markdown-ticket-note-input\"]",
-      "file": "src/components/QuantaMarkdownRenderer.tsx",
+      "file": "src/components/copilot/cards/SupportTicketCard.tsx",
       "inputMode": "replace"
     },
     "markdown-ticket-submit-btn": {
@@ -9297,14 +9339,14 @@
       "label": "Nút gửi phiếu hỗ trợ từ thẻ đề xuất của Quanta",
       "type": "button",
       "selector": "[data-testid=\"markdown-ticket-submit-btn\"]",
-      "file": "src/components/QuantaMarkdownRenderer.tsx"
+      "file": "src/components/copilot/cards/SupportTicketCard.tsx"
     },
     "markdown-ticket-title-input": {
       "zone": "copilot.panel",
       "label": "Ô nhập: Tiêu đề sự cố / yêu cầu...",
       "type": "textarea",
       "selector": "[data-testid=\"markdown-ticket-title-input\"]",
-      "file": "src/components/QuantaMarkdownRenderer.tsx",
+      "file": "src/components/copilot/cards/SupportTicketCard.tsx",
       "inputMode": "replace"
     },
     "markdown-ticket-toggle-note-btn": {
@@ -9312,14 +9354,14 @@
       "label": "Nút mở khung nhập bổ sung ghi chú cho phiếu hỗ trợ đã gửi",
       "type": "button",
       "selector": "[data-testid=\"markdown-ticket-toggle-note-btn\"]",
-      "file": "src/components/QuantaMarkdownRenderer.tsx"
+      "file": "src/components/copilot/cards/SupportTicketCard.tsx"
     },
     "markdown-ticket-update-btn": {
       "zone": "copilot.panel",
       "label": "Nút gửi cập nhật ghi chú bổ sung cho phiếu hỗ trợ",
       "type": "button",
       "selector": "[data-testid=\"markdown-ticket-update-btn\"]",
-      "file": "src/components/QuantaMarkdownRenderer.tsx"
+      "file": "src/components/copilot/cards/SupportTicketCard.tsx"
     },
     "markdown-vh-external-link": {
       "zone": "copilot.panel",
@@ -15311,6 +15353,14 @@
       "selector": "[data-testid=\"textbook-dedup-close-btn\"]",
       "file": "src/components/textbook/SmartDeduplicationModal.tsx"
     },
+    "textbook-dedup-confirm-btn": {
+      "id": "textbook-dedup-confirm-btn",
+      "zone": "textbook.dedup_modal",
+      "label": "Nút xác nhận lựa chọn xử lý giáo trình tương đồng hoặc phiên bản mới",
+      "type": "button",
+      "selector": "[data-testid=\"textbook-dedup-confirm-btn\"]",
+      "file": "src/components/textbook/SmartDeduplicationModal.tsx"
+    },
     "textbook-dedup-keep-new-btn": {
       "zone": "textbook.dedup_modal",
       "label": "Nút vẫn lưu tệp gần giống thành một giáo trình mới độc lập",
@@ -15712,7 +15762,7 @@
       "label": "Nút mở dòng đời sách để xem các phiên bản giáo trình cá nhân",
       "type": "modal_trigger",
       "selector": "button[data-testid^=\"textbook-my-lineage-btn-\"]",
-      "file": "src/components/textbook/MyTextbooksTab.tsx"
+      "file": "src/components/textbook/TextbookTableRow.tsx"
     },
     "textbook-my-major-filter": {
       "zone": "textbook.my_tab",
@@ -15748,7 +15798,7 @@
       "label": "Dòng giáo trình cá nhân (định danh theo data-doc-id)",
       "type": "dynamic_item",
       "selector": "tr[data-doc-id]",
-      "file": "src/components/textbook/MyTextbooksTab.tsx"
+      "file": "src/components/textbook/TextbookTableRow.tsx"
     },
     "textbook-my-rules-toggle-btn": {
       "zone": "textbook.my_tab",
@@ -15786,7 +15836,7 @@
       "label": "Nút bật tắt chia sẻ giáo trình cá nhân lên thư viện chung",
       "type": "dynamic_item",
       "selector": "button[data-testid^=\"textbook-my-toggle-share-btn-\"]",
-      "file": "src/components/textbook/MyTextbooksTab.tsx"
+      "file": "src/components/textbook/TextbookTableRow.tsx"
     },
     "textbook-my-university-filter": {
       "zone": "textbook.my_tab",
@@ -15890,6 +15940,22 @@
       "selector": "[data-testid=\"textbook-report-submit-btn\"]",
       "file": "src/components/textbook/TextbookReportModal.tsx",
       "aiCallable": false
+    },
+    "textbook-row-menu-lineage-item-btn": {
+      "id": "textbook-row-menu-lineage-item-btn",
+      "zone": "textbook.row_actions_menu",
+      "label": "Nút mở hộp thoại Quản lý Đời sách từ menu dòng giáo trình",
+      "type": "button",
+      "selector": "[data-testid^=\"textbook-row-menu-lineage-btn-\"]",
+      "file": "src/components/textbook/TextbookRowActionsMenu.tsx"
+    },
+    "textbook-row-more-menu-item-btn": {
+      "id": "textbook-row-more-menu-item-btn",
+      "zone": "textbook.my_tab",
+      "label": "Nút mở menu thao tác khác (⋯) trên dòng giáo trình",
+      "type": "menu_trigger",
+      "selector": "[data-testid^=\"textbook-row-more-menu-btn-\"]",
+      "file": "src/components/textbook/TextbookRowActionsMenu.tsx"
     },
     "textbook-share-attach-checkbox": {
       "zone": "textbook.share_email_modal",
@@ -16243,30 +16309,6 @@
       "type": "button",
       "selector": "[data-testid=\"topheader-support-btn\"]",
       "file": "src/components/shell/TopHeaderLecturerActions.tsx"
-    },
-    "textbook-row-more-menu-item-btn": {
-      "id": "textbook-row-more-menu-item-btn",
-      "zone": "textbook.my_tab",
-      "label": "Nút mở menu thao tác khác (⋯) trên dòng giáo trình",
-      "type": "menu_trigger",
-      "selector": "[data-testid^=\"textbook-row-more-menu-btn-\"]",
-      "file": "src/components/textbook/TextbookRowActionsMenu.tsx"
-    },
-    "textbook-row-menu-lineage-item-btn": {
-      "id": "textbook-row-menu-lineage-item-btn",
-      "zone": "textbook.row_actions_menu",
-      "label": "Nút mở hộp thoại Quản lý Đời sách từ menu dòng giáo trình",
-      "type": "button",
-      "selector": "[data-testid^=\"textbook-row-menu-lineage-btn-\"]",
-      "file": "src/components/textbook/TextbookRowActionsMenu.tsx"
-    },
-    "textbook-dedup-confirm-btn": {
-      "id": "textbook-dedup-confirm-btn",
-      "zone": "textbook.dedup_modal",
-      "label": "Nút xác nhận lựa chọn xử lý giáo trình tương đồng hoặc phiên bản mới",
-      "type": "button",
-      "selector": "[data-testid=\"textbook-dedup-confirm-btn\"]",
-      "file": "src/components/textbook/SmartDeduplicationModal.tsx"
     }
   }
 }

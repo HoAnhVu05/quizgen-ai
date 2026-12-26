@@ -242,8 +242,8 @@ describe('Đợt C4 — Quanta Copilot UI, Multimodal, Unfriended DM & C3 Hotfix
     expect(qgSrc).toContain('data-testid="qgroup-dm-unfriended-banner"');
   });
 
-  it('AIGenerationScreen distinguishes user_cancelled AbortError from real 5-minute timeout', () => {
-    const src = readSrc('src/components/AIGenerationScreen.tsx');
+  it('useAIGenerationJob distinguishes user_cancelled AbortError from real 5-minute timeout', () => {
+    const src = readSrc('src/components/aigen/useAIGenerationJob.ts');
     expect(src).toContain('abortReasonRef');
     expect(src).toContain("abortReasonRef.current = 'user_cancelled'");
     expect(src).toContain("abortReasonRef.current = 'timeout'");

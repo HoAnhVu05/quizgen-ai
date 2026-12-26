@@ -116,11 +116,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       setShowProfileModal(true);
       if (currentUser?.id) void loadBillingData(currentUser.id, currentUser.email);
     };
-    window.addEventListener('quanta:close-modals', handleCloseModals);
-    window.addEventListener('quanta:open-billing-modal', handleOpenBilling);
+    window.addEventListener('quanta:close-global-modals', handleCloseModals);
+    window.addEventListener('quanta:open-billing', handleOpenBilling);
     return () => {
-      window.removeEventListener('quanta:close-modals', handleCloseModals);
-      window.removeEventListener('quanta:open-billing-modal', handleOpenBilling);
+      window.removeEventListener('quanta:close-global-modals', handleCloseModals);
+      window.removeEventListener('quanta:open-billing', handleOpenBilling);
     };
   }, [currentUser?.id, currentUser?.email]);
 
