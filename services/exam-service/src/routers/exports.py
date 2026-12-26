@@ -361,7 +361,7 @@ def _split_separated_variant_parts(
     """Tách 1 mã đề hỗn hợp thành (phần Trắc nghiệm, phần Tự luận) khi xuất ZIP riêng từng phần."""
     if export_part_scope != "separate_sheets":
         return [], []
-    from .exporters.blueprint_helpers import partition_exam_questions as _part_qs
+    from ..exporters.blueprint_helpers import partition_exam_questions as _part_qs
     v_omr, v_written, _, _, _ = _part_qs(
         questions,
         exam_standard,
