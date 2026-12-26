@@ -9,6 +9,7 @@ import random
 import secrets
 import sqlite3
 import json
+import logging
 from datetime import datetime, timedelta, timezone
 from typing import Optional, List, Dict, Any
 from fastapi import FastAPI, HTTPException, Query, Request, status, BackgroundTasks, Depends
@@ -17,6 +18,8 @@ from pydantic import BaseModel, Field
 
 from .email_sender import send_payment_success_email
 from .auth import require_actor, require_admin_actor, assert_owner_or_admin, _is_admin_actor
+
+logger = logging.getLogger("payment-service")
 
 
 def _utc_now_naive() -> datetime:
@@ -645,8 +648,8 @@ def update_plan(plan_id: str, payload: PlanUpdateRequest, _admin: Dict[str, str]
                 if updated_feats != existing_feats:
                     updates.append("features_json = ?")
                     values.append(json.dumps(updated_feats, ensure_ascii=False))
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("[PAYMENT-SERVICE] Invalid plan features_json: %s", exc)
     if payload.is_popular is not None:
         updates.append("is_popular = ?")
         values.append(bool(payload.is_popular))
@@ -1481,7 +1484,7 @@ def check_auto_detect_bank_transfer(order: dict) -> bool:
                     _activate_subscription(order, bank_ref=f"PAYOS_{payos_code}")
                     return True
         except Exception as e:
-            pass
+            logger.warning("[PAYOS AUTO-DETECT] %s", e)
 
     # 2. Fallback qua SePay nếu có cấu hình
     token = os.getenv("SEPAY_API_TOKEN", "")

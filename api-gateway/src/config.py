@@ -1,4 +1,4 @@
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     GATEWAY_PORT: int = 8000
@@ -27,8 +27,6 @@ class Settings(BaseSettings):
     SUPPORT_SERVICE_URL: str = "http://127.0.0.1:8008"
     STUDENT_SERVICE_URL: str = "http://127.0.0.1:8009"
 
-    class Config:
-        env_file = ".env"
-        extra = "ignore"
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 settings = Settings()

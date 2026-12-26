@@ -36,6 +36,7 @@ jobs:
       - run: python -m unittest discover -s tests/backend -v
       - run: bash -n deploy/azure/deploy_vm.sh
       - run: CLOUDFLARE_TUNNEL_TOKEN=ci-validate docker compose -f docker-compose.yml -f docker-compose.ghcr.yml --profile tunnel config -q
+      - run: SECRET_KEY=ci-validate INTERNAL_GATEWAY_SECRET=ci-validate POSTGRES_PASSWORD=ci-validate CLOUDFLARE_TUNNEL_TOKEN=ci-validate docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile tunnel config -q
 
   deploy-frontend:
     name: Build & Deploy Frontend -> Cloudflare Pages

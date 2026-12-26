@@ -403,8 +403,7 @@ class QuestionAuditLogResponse(BaseModel):
     ipAddress: Optional[str] = None
     performedAt: Optional[str] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class BloomLevelStat(BaseModel):
@@ -895,8 +894,7 @@ class SubjectResponse(BaseModel):
     credits: int
     description: Optional[str] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class WorkspaceSyncRequest(BaseModel):
