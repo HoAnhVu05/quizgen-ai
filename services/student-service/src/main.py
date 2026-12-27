@@ -8,7 +8,7 @@ from sqlalchemy import text
 
 from .database import Base, engine
 from .assignment_notifier import run_30m_reminder_sweep
-from .routers import assignments, attempts, groups, social, student_ai
+from .routers import assignments, attempts, attempts_monitor, attempts_taking, groups, groups_join, groups_messages, social, student_ai
 
 Base.metadata.create_all(bind=engine)
 
@@ -139,7 +139,11 @@ def health():
 
 
 app.include_router(groups.router)
+app.include_router(groups_join.router)
+app.include_router(groups_messages.router)
 app.include_router(assignments.router)
 app.include_router(attempts.router)
+app.include_router(attempts_taking.router)
+app.include_router(attempts_monitor.router)
 app.include_router(social.router)
 app.include_router(student_ai.router)
