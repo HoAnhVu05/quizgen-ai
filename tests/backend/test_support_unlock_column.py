@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SUPPORT_MAIN = REPO_ROOT / "services" / "support-service" / "src" / "main.py"
+SUPPORT_MAIN = REPO_ROOT / "services" / "support-service" / "src" / "routers" / "unlock.py"
 
 
 class TestSupportUnlockColumn(unittest.TestCase):

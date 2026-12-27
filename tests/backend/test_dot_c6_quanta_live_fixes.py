@@ -103,7 +103,7 @@ class TestDotC6QuantaLiveFixes(unittest.TestCase):
         self.assertEqual(actor["role"], "lecturer")
 
     def test_item1_auth_service_internal_caller_rules(self):
-        src = (AUTH_SERVICE_ROOT / "src" / "main.py").read_text(encoding="utf-8")
+        src = (AUTH_SERVICE_ROOT / "src" / "auth_security.py").read_text(encoding="utf-8")
         self.assertIn("def _require_internal_auth_caller", src)
         self.assertIn("jwt.decode(raw_tok, SECRET_KEY, algorithms=[ALGORITHM])", src)
         self.assertIn("Forbidden: Invalid internal gateway secret.", src)
