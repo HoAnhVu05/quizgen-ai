@@ -71,12 +71,21 @@ def _make_fake_request(method: str, path: str):
 
 
 class TestGatewayKeepAliveRetry(unittest.IsolatedAsyncioTestCase):
-    def test_keepalive_expiry_is_under_uvicorn_default_5s(self) -> None:
+    def test_keepalive_expiry_is_under_uvicorn_keepalive(self) -> None:
         src = GW_MAIN_PATH.read_text(encoding="utf-8")
         m = re.search(r"keepalive_expiry\s*=\s*([0-9]+(?:\.[0-9]+)?)", src)
         self.assertIsNotNone(m, "keepalive_expiry not found in api-gateway/src/main.py")
         val = float(m.group(1))
-        self.assertLessEqual(val, 4.0, f"keepalive_expiry={val}s must be <= 4.0s (< Uvicorn 5s default)")
+        repo_root = GW_MAIN_PATH.parents[2]
+        dockerfiles = [repo_root / "api-gateway" / "Dockerfile"] + sorted((repo_root / "services").glob("*/Dockerfile"))
+        uvicorn_keepalives = []
+        for df in dockerfiles:
+            df_txt = df.read_text(encoding="utf-8")
+            km = re.search(r'--timeout-keep-alive(?:["\s,]+)([0-9]+)', df_txt)
+            self.assertIsNotNone(km, f"--timeout-keep-alive missing in {df}")
+            uvicorn_keepalives.append(float(km.group(1)))
+        min_uvicorn_ka = min(uvicorn_keepalives)
+        self.assertLess(val, min_uvicorn_ka, f"keepalive_expiry={val}s must be < min Uvicorn keep-alive {min_uvicorn_ka}s")
 
     async def test_get_retries_once_on_remote_protocol_error(self) -> None:
         gw = _load_gw_main()

@@ -149,7 +149,7 @@ class TestDotC6QuantaLiveFixes(unittest.TestCase):
         self.assertAlmostEqual(ratios["phanTich"], 0.2)
 
     def test_item3_blueprint_bloom_matrix_overrides_default_ratio(self):
-        gen_src = (AI_SERVICE_ROOT / "src" / "generator.py").read_text(encoding="utf-8")
+        gen_src = "\n".join(p.read_text(encoding="utf-8") for p in sorted((AI_SERVICE_ROOT / "src").glob("generator*.py")))
         self.assertLess(
             gen_src.index("self._extract_bloom_ratios(bloom_matrix)"),
             gen_src.index("self._extract_bloom_ratios(blueprint.get(\"defaultBloomRatio\")"),

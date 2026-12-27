@@ -115,7 +115,12 @@ def generate_variants(req: GenerateVariantsRequest, db: Session = Depends(get_db
 
 # EXPORT ENDPOINTS (Word, PDF, QTI, Unified)
 @router.post("/export/word")
-def export_word(req: ExportDocxRequest, db: Session = Depends(get_db)):
+def export_word(
+    req: ExportDocxRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _assert_exam_staff_access(current_user, "xuất đề thi")
     questions = _resolve_questions(req.questions, req.selectedQuestionIds, db)
     if not questions:
         raise HTTPException(status_code=400, detail="Danh sách câu hỏi không được rỗng.")
@@ -142,7 +147,12 @@ def export_word(req: ExportDocxRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/export/pdf")
-def export_pdf(req: ExportPdfRequest, db: Session = Depends(get_db)):
+def export_pdf(
+    req: ExportPdfRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _assert_exam_staff_access(current_user, "xuất đề thi")
     questions = _resolve_questions(req.questions, req.selectedQuestionIds, db)
     if not questions:
         raise HTTPException(status_code=400, detail="Danh sách câu hỏi không được rỗng.")

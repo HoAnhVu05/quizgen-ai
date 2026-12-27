@@ -67,6 +67,50 @@ upload_dump_telegram() {
   fi
 }
 
+read_env_val() {
+  local key="$1"
+  local env_file=".env"
+  if [ ! -f "$env_file" ]; then
+    return 0
+  fi
+  local line
+  line="$(grep -E "^[[:space:]]*${key}=" "$env_file" | tail -n 1 || true)"
+  if [ -z "$line" ]; then
+    return 0
+  fi
+  line="${line#*=}"
+  line="$(printf '%s' "$line" | tr -d '\r')"
+  line="${line#\"}"
+  line="${line%\"}"
+  line="${line#\'}"
+  line="${line%\'}"
+  printf '%s' "$line"
+}
+
+MISSING_PROD_VARS=""
+for req_var in SECRET_KEY INTERNAL_GATEWAY_SECRET POSTGRES_PASSWORD; do
+  val="${!req_var:-}"
+  if [ -z "$val" ]; then
+    val="$(read_env_val "$req_var")"
+  fi
+  if [ -z "$val" ]; then
+    if [ -z "$MISSING_PROD_VARS" ]; then
+      MISSING_PROD_VARS="$req_var"
+    else
+      MISSING_PROD_VARS="${MISSING_PROD_VARS}, ${req_var}"
+    fi
+  fi
+done
+
+if [ -z "$MISSING_PROD_VARS" ]; then
+  COMPOSE_FILES="${COMPOSE_FILES} -f docker-compose.prod.yml"
+  echo "[parity] Đã bật docker-compose.prod.yml (đủ SECRET_KEY, INTERNAL_GATEWAY_SECRET, POSTGRES_PASSWORD)."
+else
+  WARN_MSG="[parity][WARNING] Thiếu biến (${MISSING_PROD_VARS}) trong .env; chưa bật docker-compose.prod.yml"
+  echo "$WARN_MSG" >&2
+  notify_telegram "[QuizGen AI] ${WARN_MSG}"
+fi
+
 SHORT_TAG="$(printf '%.12s' "$DEPLOY_TAG")"
 DUMP_SIZE="N/A"
 

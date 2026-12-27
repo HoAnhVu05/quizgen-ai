@@ -105,7 +105,8 @@ def extract_pdf_tables_with_bboxes(page: Any) -> List[Dict[str, Any]]:
     draw_fn = getattr(page, "get_drawings", None)
     if callable(draw_fn):
         try:
-            if len(draw_fn() or []) < 4:
+            drawings = draw_fn() or []
+            if len(drawings) < 4 or len(drawings) > 1500:
                 return []
         except Exception:
             pass
@@ -236,7 +237,7 @@ def extract_pdf_vector_diagrams(
     except Exception:
         return []
 
-    if len(drawings) < 4:
+    if len(drawings) < 4 or len(drawings) > 1200:
         return []
 
     boxes: List[List[float]] = []  # [x0, y0, x1, y1, count]
@@ -254,13 +255,15 @@ def extract_pdf_vector_diagrams(
             continue
         boxes.append([x0, y0, x1, y1, 1.0])
 
-    if len(boxes) < 4:
+    if len(boxes) < 4 or len(boxes) > 400:
         return []
 
-    # Gom cụm các nét vẽ gần nhau (pad 16pt)
+    # Gom cụm các nét vẽ gần nhau (pad 16pt, giới hạn 8 lượt chống O(N^3))
     pad = 16.0
     changed = True
-    while changed and len(boxes) > 1:
+    passes = 0
+    while changed and len(boxes) > 1 and passes < 8:
+        passes += 1
         changed = False
         merged: List[List[float]] = []
         used = [False] * len(boxes)

@@ -14,6 +14,7 @@ export interface SavedExamItem {
   examStandard?: 'UNIVERSITY_ABCD' | 'THPT_2025' | 'GENERAL_PAPER';
   partNumberingMode?: 'restart' | 'continuous';
   createdAt: string;
+  createdAtTs?: number;
   format?: string;
 }
 

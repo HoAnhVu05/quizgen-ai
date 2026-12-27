@@ -84,8 +84,35 @@ def _load_hostile_args_module():
     return mod
 
 
+def _collect_transitive_executor_files(start_file: str) -> Set[str]:
+    """Theo dấu import tương đối nội bộ trong `EXECUTORS_DIR` (bắc cầu) cho module đã tách phẳng."""
+    visited: Set[str] = set()
+    stack: List[str] = [start_file]
+    while stack:
+        cur = stack.pop()
+        if cur in visited:
+            continue
+        cur_path = EXECUTORS_DIR / cur
+        if not cur_path.is_file():
+            continue
+        visited.add(cur)
+        tree = ast.parse(cur_path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.level == 1:
+                if node.module:
+                    cand = f"{node.module}.py"
+                    if cand not in visited and (EXECUTORS_DIR / cand).is_file():
+                        stack.append(cand)
+                else:
+                    for alias in node.names:
+                        cand = f"{alias.name}.py"
+                        if cand not in visited and (EXECUTORS_DIR / cand).is_file():
+                            stack.append(cand)
+    return visited
+
+
 def _map_tools_to_executor_files() -> Dict[str, Set[str]]:
-    """Ánh xạ động `tool_name -> set(executor .py filenames)` qua `executors/__init__.py`."""
+    """Ánh xạ động `tool_name -> set(executor .py filenames)` qua `executors/__init__.py` (theo dấu cả submodule phẳng)."""
     init_path = EXECUTORS_DIR / "__init__.py"
     tree = ast.parse(init_path.read_text(encoding="utf-8"))
     func_to_file: Dict[str, str] = {}
@@ -96,6 +123,7 @@ def _map_tools_to_executor_files() -> Dict[str, Set[str]]:
                 for alias in node.names:
                     func_to_file[alias.name] = mod_file
 
+    transitive_cache: Dict[str, Set[str]] = {}
     tool_to_files: Dict[str, Set[str]] = {}
     for node in tree.body:
         if isinstance(node, ast.AsyncFunctionDef) and node.name == "execute_domain_tool":
@@ -115,7 +143,10 @@ def _map_tools_to_executor_files() -> Dict[str, Set[str]]:
                             for call in ast.walk(sub):
                                 if isinstance(call, ast.Call) and isinstance(call.func, ast.Name):
                                     if call.func.id in func_to_file:
-                                        called_files.add(func_to_file[call.func.id])
+                                        root_f = func_to_file[call.func.id]
+                                        if root_f not in transitive_cache:
+                                            transitive_cache[root_f] = _collect_transitive_executor_files(root_f)
+                                        called_files.update(transitive_cache[root_f])
                         for tn in t_names:
                             tool_to_files.setdefault(tn, set()).update(called_files)
     return tool_to_files
