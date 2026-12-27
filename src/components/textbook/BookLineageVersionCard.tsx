@@ -81,6 +81,7 @@ export const BookLineageVersionCard: React.FC<BookLineageVersionCardProps> = ({
   const isReady = ver.status === 'ready';
   const isPublic = Boolean(ver.isShared) && String(ver.sharingScope || 'private').toLowerCase() !== 'private';
   const isBusy = busyId === ver.id;
+  const canDownload = Boolean(ver.isOwner || canSetDefault);
 
   return (
     <div
@@ -290,17 +291,19 @@ export const BookLineageVersionCard: React.FC<BookLineageVersionCardProps> = ({
                 <FileText className="w-3.5 h-3.5" />
                 <span>File gốc</span>
               </button>
-              <button
-                type="button"
-                data-testid={`textbook-lineage-download-btn-${ver.id}`}
-                data-doc-id={ver.id}
-                onClick={() => onDownload(ver)}
-                className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer inline-flex items-center"
-                title="Tải xuống phiên bản này"
-                aria-label="Tải xuống phiên bản này"
-              >
-                <Download className="w-3.5 h-3.5" />
-              </button>
+              {canDownload && (
+                <button
+                  type="button"
+                  data-testid={`textbook-lineage-download-btn-${ver.id}`}
+                  data-doc-id={ver.id}
+                  onClick={() => onDownload(ver)}
+                  className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer inline-flex items-center"
+                  title="Tải xuống phiên bản này"
+                  aria-label="Tải xuống phiên bản này"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                </button>
+              )}
               <button
                 type="button"
                 data-testid={`textbook-lineage-use-btn-${ver.id}`}

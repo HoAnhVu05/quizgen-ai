@@ -122,7 +122,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
   const [isJoiningCode] = useState(false);
   const [isTextbookModalOpen, setIsTextbookModalOpen] = useState(false);
   const [previewMediaUrl, setPreviewMediaUrl] = useState<{ url: string; name: string } | null>(null);
-  const [previewFile, setPreviewFile] = useState<{ url: string; name: string; size?: string; type?: string } | null>(null);
+  const [previewFile, setPreviewFile] = useState<{ url: string; name: string; size?: string; type?: string; allowDownload?: boolean } | null>(null);
   const [isMentionOpen, setIsMentionOpen] = useState(false);
   const [mentionSearch, setMentionSearch] = useState<string | null>(null);
   const [viewportBottomOffset, setViewportBottomOffset] = useState<number>(0);
@@ -2421,10 +2421,10 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
         />
       )}
       {confirmDialog && <ConfirmModal {...confirmDialog} onCancel={() => setConfirmDialog(null)} />}
-      {previewFile && <DocumentPreviewModal isOpen={Boolean(previewFile)} fileUrl={previewFile.url} fileName={previewFile.name} fileSize={previewFile.size} fileType={previewFile.type} onClose={() => setPreviewFile(null)} onDownload={() => downloadFileSafely(previewFile.name, previewFile.url, onShowToast)} />}
+      {previewFile && <DocumentPreviewModal isOpen={Boolean(previewFile)} fileUrl={previewFile.url} fileName={previewFile.name} fileSize={previewFile.size} fileType={previewFile.type} allowDownload={previewFile.allowDownload ?? true} onClose={() => setPreviewFile(null)} onDownload={() => downloadFileSafely(previewFile.name, previewFile.url, onShowToast)} />}
       {previewMediaUrl && <MediaLightboxModal previewMedia={previewMediaUrl} onClose={() => setPreviewMediaUrl(null)} />}
       {activeGroup && <SharedMediaDrawer isOpen={isSharedMediaOpen} onClose={() => setIsSharedMediaOpen(false)} group={activeGroup} myEmail={myEmail} onSelectImage={(f) => setPreviewMediaUrl({ url: f.url, name: f.name })} onUseTextbookForExam={(n) => { try { localStorage.setItem('quizgen_selected_book_name', n); } catch {} onShowToast('success', 'Đã nạp giáo trình', `Đã chuyển ${n} vào sinh đề thi`); onNavigate('generate'); }} onShowToast={onShowToast} />}
-      <TextbookPickerModal isOpen={isTextbookModalOpen} onClose={() => setIsTextbookModalOpen(false)} onSelectTextbook={(tb) => attachments.setSelectedAttachments((p) => [...p, { type: 'textbook', id: tb.id, name: tb.name, size: tb.size || '15.0 MB', totalPages: tb.totalPages, authorName: tb.authorName, fileUrl: tb.fileUrl, versionNumber: tb.versionNumber, lineageId: tb.lineageId }])} currentUser={currentUser} onNavigateUpload={() => onNavigate('upload')} onShowToast={onShowToast} />
+      <TextbookPickerModal isOpen={isTextbookModalOpen} onClose={() => setIsTextbookModalOpen(false)} onSelectTextbook={(tb) => attachments.setSelectedAttachments((p) => [...p, { type: 'textbook', id: tb.id, name: tb.name, size: tb.size || '15.0 MB', totalPages: tb.totalPages, authorName: tb.authorName, fileUrl: tb.fileUrl, versionNumber: tb.versionNumber, lineageId: tb.lineageId, userId: tb.userId }])} currentUser={currentUser} onNavigateUpload={() => onNavigate('upload')} onShowToast={onShowToast} />
 
       {currentUser && (
         <CreateOrJoinStudyGroupModal

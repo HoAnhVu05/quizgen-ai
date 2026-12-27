@@ -31,6 +31,8 @@ export interface DocumentItem {
   totalPages: number;
   chaptersCount: number;
   isShared?: boolean;
+  isOwner?: boolean;
+  userId?: string;
   lineageId?: string;
   versionNumber?: number;
   versionCount?: number;

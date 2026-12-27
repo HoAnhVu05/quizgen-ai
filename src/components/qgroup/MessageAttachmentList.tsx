@@ -1,14 +1,16 @@
 import React from 'react';
 import { Download, BookOpen, Sparkles } from 'lucide-react';
-import type { QGroupMessage, ScreenId } from '../../types';
+import type { QGroupMessage, ScreenId, UserProfile } from '../../types';
 import { AudioMessagePlayer } from '../AudioMessagePlayer';
 import { getFileIcon } from './qgroupHelpers';
 import { downloadFileSafely } from '../../utils/fileDownloadHelper';
+import { canDownloadSharedAttachment } from '../../utils/docDownloadPolicy';
 import { resolveApiUrl } from '../../services/apiClient';
 import { CircularUploadProgress } from './CircularUploadProgress';
 
 interface MessageAttachmentListProps {
   msg: QGroupMessage;
+  currentUser?: UserProfile | null;
   setPreviewMediaUrl: (media: { url: string; name: string } | null) => void;
   setPreviewFile: (file: any) => void;
   onNavigate: (screen: ScreenId) => void;
@@ -22,6 +24,7 @@ interface MessageAttachmentListProps {
 
 export const MessageAttachmentList: React.FC<MessageAttachmentListProps> = ({
   msg,
+  currentUser,
   setPreviewMediaUrl,
   setPreviewFile,
   onNavigate,
@@ -193,27 +196,47 @@ export const MessageAttachmentList: React.FC<MessageAttachmentListProps> = ({
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 pt-1 border-t border-slate-100">
-                  {attItem.fileUrl && (
-                    <>
-                      <button
-                        data-testid={`qgroup-att-view-textbook-btn-${attKey}`}
-                        type="button"
-                        onClick={() => setPreviewFile({ url: attItem.fileUrl!, name: attItem.name, size: attItem.size || '', type: attItem.fileType || 'application/pdf' })}
-                        className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs cursor-pointer"
-                      >
-                        Xem
-                      </button>
-                      <button
-                        data-testid={`qgroup-att-download-textbook-btn-${attKey}`}
-                        type="button"
-                        onClick={() => void downloadFileSafely(attItem.name, attItem.fileUrl!, onShowToast)}
-                        className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs cursor-pointer inline-flex items-center gap-1"
-                      >
-                        <Download className="w-3 h-3" />
-                        <span>Tải</span>
-                      </button>
-                    </>
-                  )}
+                  {attItem.fileUrl && (() => {
+                    const canDownloadTextbook = canDownloadSharedAttachment(
+                      {
+                        url: attItem.fileUrl,
+                        isTextbook: true,
+                        ownerUserId: (attItem as any).userId || (attItem as any).ownerUserId,
+                      },
+                      currentUser
+                    );
+                    return (
+                      <>
+                        <button
+                          data-testid={`qgroup-att-view-textbook-btn-${attKey}`}
+                          type="button"
+                          onClick={() =>
+                            setPreviewFile({
+                              url: attItem.fileUrl!,
+                              name: attItem.name,
+                              size: attItem.size || '',
+                              type: attItem.fileType || 'application/pdf',
+                              allowDownload: canDownloadTextbook,
+                            })
+                          }
+                          className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs cursor-pointer"
+                        >
+                          Xem
+                        </button>
+                        {canDownloadTextbook && (
+                          <button
+                            data-testid={`qgroup-att-download-textbook-btn-${attKey}`}
+                            type="button"
+                            onClick={() => void downloadFileSafely(attItem.name, attItem.fileUrl!, onShowToast)}
+                            className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs cursor-pointer inline-flex items-center gap-1"
+                          >
+                            <Download className="w-3 h-3" />
+                            <span>Tải</span>
+                          </button>
+                        )}
+                      </>
+                    );
+                  })()}
                   <button
                     data-testid={`qgroup-att-use-textbook-btn-${attKey}`}
                     type="button"

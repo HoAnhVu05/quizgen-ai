@@ -3,6 +3,7 @@ import { BloomLevel, Question, QuestionStatus, ScreenId, UserProfile } from '../
 import { isOmrScannableQuestion, partitionExamQuestions } from '../../utils/examPartitionUtils';
 import apiClient, { API_BASE } from '../../services/apiClient';
 import { runCommand } from '../../services/quantaCommandRegistry';
+import { canDownloadTextbookDoc, isDocumentStaffRole } from '../../utils/docDownloadPolicy';
 import { normalizeVietnameseLegacyFont } from '../../utils/vietnameseFontUtils';
 import { normalizeGeneratedQuestion } from '../../utils/questionNormalizer';
 import { applyNormalizedQuestionPatch } from '../../utils/questionPatchNormalizer';
@@ -34,7 +35,13 @@ export function useReviewWorkspaceState({
   const [isGeneratingMissing, setIsGeneratingMissing] = useState(false);
   const [evidenceCache, setEvidenceCache] = useState<Record<string, { text: string; pageNumber?: number | string; documentId?: string; chapter?: string }>>({});
   const [evidenceLoading, setEvidenceLoading] = useState(false);
-  const [docPreviewModal, setDocPreviewModal] = useState<{ isOpen: boolean; fileUrl: string; fileName: string; initialPage?: number }>({ isOpen: false, fileUrl: '', fileName: '' });
+  const [docPreviewModal, setDocPreviewModal] = useState<{
+    isOpen: boolean;
+    fileUrl: string;
+    fileName: string;
+    initialPage?: number;
+    allowDownload?: boolean;
+  }>({ isOpen: false, fileUrl: '', fileName: '' });
   const [genAudit, setGenAudit] = useState<GenAuditState | null>(() => {
     try {
       const raw = sessionStorage.getItem('quizgen_last_gen_audit');
@@ -140,6 +147,7 @@ export function useReviewWorkspaceState({
     const cached = evidenceCache[activeQuestion.sourceChunkId];
     let targetDocId = cached?.documentId || activeQuestion.documentId || '';
     const targetPage = Number(cached?.pageNumber || activeQuestion.pageNumber || 1) || 1;
+    let docMeta: { isOwner?: boolean; userId?: string } | null = null;
     if (!targetDocId) {
       try {
         const res = await apiClient.fetch(`${API_BASE}/documents/documents`);
@@ -151,7 +159,13 @@ export function useReviewWorkspaceState({
             const dn = normalizeVietnameseLegacyFont(String(d?.name || d?.fileName || '')).toLowerCase().trim();
             return dn === tName || (tName && (dn.includes(tName) || tName.includes(dn)));
           });
-          if (found?.id) targetDocId = String(found.id);
+          if (found?.id) {
+            targetDocId = String(found.id);
+            docMeta = {
+              isOwner: typeof found.isOwner === 'boolean' ? found.isOwner : undefined,
+              userId: found.userId || found.user_id,
+            };
+          }
         }
       } catch {}
     }
@@ -159,7 +173,29 @@ export function useReviewWorkspaceState({
       onShowToast('warning', 'Chưa liên kết được tệp gốc', `Không tìm thấy ID giáo trình "${activeQuestion.textbookName}" trong kho tài liệu để mở tự động.`);
       return;
     }
-    setDocPreviewModal({ isOpen: true, fileUrl: `${API_BASE}/documents/documents/${encodeURIComponent(targetDocId)}/stream`, fileName: activeQuestion.textbookName || 'Giaotrinh.pdf', initialPage: targetPage });
+    let allowDownload = isDocumentStaffRole(currentUser?.role);
+    if (!allowDownload) {
+      if (!docMeta) {
+        try {
+          const dRes = await apiClient.fetch(`${API_BASE}/documents/documents/${encodeURIComponent(targetDocId)}`);
+          if (dRes.ok) {
+            const dJson = await dRes.json();
+            docMeta = {
+              isOwner: typeof dJson?.isOwner === 'boolean' ? dJson.isOwner : undefined,
+              userId: dJson?.userId || dJson?.user_id,
+            };
+          }
+        } catch {}
+      }
+      allowDownload = canDownloadTextbookDoc(docMeta, currentUser);
+    }
+    setDocPreviewModal({
+      isOpen: true,
+      fileUrl: `${API_BASE}/documents/documents/${encodeURIComponent(targetDocId)}/stream`,
+      fileName: activeQuestion.textbookName || 'Giaotrinh.pdf',
+      initialPage: targetPage,
+      allowDownload,
+    });
   };
 
   const handleStatusChange = useCallback((status: QuestionStatus) => {

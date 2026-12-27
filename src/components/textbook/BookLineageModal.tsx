@@ -122,6 +122,8 @@ export const BookLineageModal: React.FC<BookLineageModalProps> = ({
     versionNote: ver.versionNote,
     isShared: ver.isShared,
     sharingScope: (ver.sharingScope as TextbookFile['sharingScope']) || 'private',
+    isOwner: ver.isOwner ?? book.isOwner,
+    userId: ver.userId ?? book.userId,
     errorMessage: ver.errorMessage || undefined,
     ocrMeta: ver.ocrMeta || undefined,
     similarMeta: ver.similarMeta || undefined,
