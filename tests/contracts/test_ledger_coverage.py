@@ -353,11 +353,12 @@ class TestLedgerCoverage(unittest.TestCase):
         self.assertEqual(_PURE_WRITE_TOOLS, WRITE_TOOL_NAMES | {"qgroup.setMute"})
         mismatches: List[str] = []
         exec_dir = AI_ROOT / "src/quanta_v3/executors"
-        acc_txt = (exec_dir / "account_exec.py").read_text(encoding="utf-8")
+        acc_txt = "\n".join(p.read_text(encoding="utf-8") for p in sorted(exec_dir.glob("account_exec*.py")))
         doc_txt = "\n".join(p.read_text(encoding="utf-8") for p in sorted(exec_dir.glob("docs_exec*.py")))
         soc_txt = "\n".join(p.read_text(encoding="utf-8") for p in sorted(exec_dir.glob("social_exec*.py")))
         sg_txt = (exec_dir / "study_group_exec.py").read_text(encoding="utf-8")
-        if "email" in (V3_TOOLS["account.manage"]["schema"].properties or {}) and '"email":' not in acc_txt.split("_PROFILE_FIELD_ALIASES")[1].split("}")[0]:
+        alias_match = re.search(r"_PROFILE_FIELD_ALIASES\b[^=]*=\s*\{([^}]+)\}", acc_txt)
+        if "email" in (V3_TOOLS["account.manage"]["schema"].properties or {}) and (not alias_match or '"email":' not in alias_match.group(1)):
             mismatches.append("account.manage: schema has 'email' missing in _PROFILE_FIELD_ALIASES")
         if "shareWith" in (V3_TOOLS["doc.manage"]["schema"].properties or {}) and "shareWith" not in doc_txt:
             mismatches.append("doc.manage: schema has 'shareWith' unread in docs_exec.py")
