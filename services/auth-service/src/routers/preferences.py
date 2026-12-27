@@ -26,6 +26,7 @@ from ..models import UserDB, UserPreferencesDB, UserPreferencesResponse, UserPre
 
 logger = logging.getLogger("auth-service")
 router = APIRouter()
+_PREFERENCES_TABLE_READY = False
 
 
 def _main():

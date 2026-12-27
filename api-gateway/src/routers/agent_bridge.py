@@ -104,7 +104,6 @@ def get_agent_bridge_status():
 @router.post("/agent-bridge/cancel")
 async def cancel_agent_command(request: Request):
     """Hủy thực thi hoặc xóa các lệnh đang chờ trong hàng đợi theo yêu cầu của anh Vũ"""
-    global AGENT_COMMAND_QUEUE
     try:
         data = await request.json()
         item_id = data.get("id")
@@ -115,7 +114,7 @@ async def cancel_agent_command(request: Request):
     now_vn = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=7))).strftime("%H:%M")
     
     if item_id:
-        AGENT_COMMAND_QUEUE = [c for c in AGENT_COMMAND_QUEUE if c.get("id") != item_id]
+        AGENT_COMMAND_QUEUE[:] = [c for c in AGENT_COMMAND_QUEUE if c.get("id") != item_id]
         return {"status": "success", "message": "Đã hủy lệnh trong hàng đợi"}
     else:
         cancelled_count = len([c for c in AGENT_COMMAND_QUEUE if c.get("status") == "queued"])

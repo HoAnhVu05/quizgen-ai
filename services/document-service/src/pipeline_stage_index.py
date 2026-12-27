@@ -47,6 +47,7 @@ def run_step4_chunk_and_index(ctx: Dict[str, Any]) -> None:
     active_scan_lang = ctx["active_scan_lang"]
     is_heavy_ocr_lane = ctx["is_heavy_ocr_lane"]
     skip_visual_confirm = ctx["skip_visual_confirm"]
+    skip_screening = ctx["skip_screening"]
     content = ctx.get("content", b"")
     docx_parse_meta = ctx.get("docx_parse_meta", {})
     docx_parse_warnings = ctx.get("docx_parse_warnings", [])
