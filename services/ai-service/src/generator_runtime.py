@@ -196,7 +196,7 @@ class _GeneratorRuntimeMixin:
     def _record_gen_error(self, cand: str, key_fp: str, e: Exception) -> str:
         """Ghi nhận cooldown qua shared_runtime_store; trả về 'rotate' | 'skip_model' | 'raise'."""
         err_kind = record_gemini_error_cooldown(cand, key_fp, e)
-        if err_kind in ("rate_limit", "not_found"):
+        if err_kind in ("rate_limit", "not_found", "auth_key_error"):
             return "rotate"
         if err_kind == "server_error":
             return "skip_model"

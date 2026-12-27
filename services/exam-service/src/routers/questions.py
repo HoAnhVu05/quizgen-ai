@@ -192,6 +192,7 @@ def update_question(
     question_id: str, 
     payload: QuestionUpdateSchema, 
     request: Request,
+    current_user: Dict[str, Any] = Depends(get_current_user),
     x_user_id: Optional[str] = Header(None),
     db: Session = Depends(get_db)
 ):
@@ -199,11 +200,14 @@ def update_question(
     [SCRUM-58] Cập nhật câu hỏi và tự động ghi nhận vết chỉnh sửa của giảng viên vào exams.question_audit_logs.
     Tính toán diff chi tiết (field_changes), lưu previous_state/new_state và tạo change_summary.
     """
+    _reject_if_student_request(request, "chỉnh sửa câu hỏi Ngân hàng Giảng viên")
+    _assert_exam_staff_access(current_user, "chỉnh sửa câu hỏi Ngân hàng Giảng viên")
     q = db.query(QuestionDB).filter(QuestionDB.id == question_id).first()
     if not q:
         creator_uid = (
             payload.lecturer_id
             or payload.lecturerId
+            or current_user.get("user_id")
             or x_user_id
             or get_optional_user_id(authorization=request.headers.get("Authorization"), x_user_id=x_user_id)
             or "lecturer"

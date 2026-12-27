@@ -101,6 +101,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Content-Disposition"],
 )
 
 _shared_proxy_client: Optional[httpx.AsyncClient] = None
@@ -110,7 +111,7 @@ def get_shared_proxy_client() -> httpx.AsyncClient:
     global _shared_proxy_client
     if _shared_proxy_client is None or _shared_proxy_client.is_closed:
         _shared_proxy_client = httpx.AsyncClient(
-            limits=httpx.Limits(max_connections=200, max_keepalive_connections=50, keepalive_expiry=4.0),
+            limits=httpx.Limits(max_connections=200, max_keepalive_connections=50, keepalive_expiry=15.0),
             timeout=httpx.Timeout(360.0, connect=10.0),
             follow_redirects=True,
         )
