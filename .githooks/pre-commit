@@ -11,4 +11,13 @@ if [ -n "$STAGED_UI" ]; then
     exit 1
   fi
 fi
+
+# Hard-lock 400-line file size ratchet guard
+echo "[Pre-commit] Checking 400-line file size ratchet guard..."
+node scripts/check_file_size_guard.cjs
+if [ $? -ne 0 ]; then
+  echo ""
+  echo "[BLOCKED] Commit bi chan boi Quy tac kich thuoc file <= 400 dong (npm run check:file-size)!"
+  exit 1
+fi
 exit 0
