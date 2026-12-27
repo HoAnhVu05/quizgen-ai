@@ -27,6 +27,7 @@ logger = logging.getLogger("api-gateway")
 
 _EVENT_CLIENTS: dict[str, set[WebSocket]] = {}
 _REALTIME_SUBSCRIBER_TASK: Optional[asyncio.Task] = None
+_HUDDLE_SWEEPER_TASK: Optional[asyncio.Task] = None
 _REALTIME_BACKGROUND_TASKS: set[asyncio.Task] = set()
 
 
