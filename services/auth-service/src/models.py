@@ -4,8 +4,8 @@ from datetime import datetime, timezone
 def _utc_now():
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
-from typing import Optional, List
-from pydantic import BaseModel, EmailStr
+from typing import Any, List, Optional, Union, List
+from pydantic import BaseModel, EmailStr, ConfigDict, Field, AliasChoices
 from sqlalchemy import Column, String, Boolean, DateTime, ForeignKey, Text, Integer, UniqueConstraint
 from sqlalchemy.orm import relationship
 from .database import Base, DATABASE_URL
@@ -178,6 +178,19 @@ class UserTokenDB(Base):
     user = relationship("UserDB", back_populates="tokens")
 
 
+class UserPreferencesDB(Base):
+    """Lưu trữ tùy chọn giao diện và danh sách nhóm ghim/tắt thông báo theo user_key."""
+    __tablename__ = "user_preferences"
+    __table_args__ = {"schema": SCHEMA_NAME} if SCHEMA_NAME else ()
+
+    user_key = Column(String(160), primary_key=True, index=True)
+    muted_groups_json = Column(Text, nullable=False, default="[]")
+    pinned_groups_json = Column(Text, nullable=False, default="[]")
+    show_particles = Column(Boolean, nullable=False, default=True)
+    visual_mode = Column(Boolean, nullable=False, default=True)
+    updated_at = Column(DateTime, default=_utc_now, onupdate=_utc_now)
+
+
 # ====================================================================
 # PYDANTIC SCHEMAS (API REQUEST / RESPONSE)
 # ====================================================================
@@ -188,8 +201,7 @@ class UniversityResponse(BaseModel):
     city: Optional[str] = None
     website: Optional[str] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class FacultyResponse(BaseModel):
@@ -199,8 +211,7 @@ class FacultyResponse(BaseModel):
     name: str
     dean_name: Optional[str] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class LecturerBase(BaseModel):
@@ -238,8 +249,8 @@ class UpdateProfileRequest(BaseModel):
     department: Optional[str] = None
     phone_number: Optional[str] = None
     office_room: Optional[str] = None
-    primary_subjects: Optional[str] = None
-    research_interests: Optional[str] = None
+    primary_subjects: Optional[Union[str, List[str]]] = None
+    research_interests: Optional[Union[str, List[str]]] = None
     bio: Optional[str] = None
     role: Optional[str] = None
     avatar_url: Optional[str] = None
@@ -279,8 +290,7 @@ class LecturerResponse(BaseModel):
     custom_quota_storage_mb: Optional[int] = None
     created_at: Optional[datetime] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class TokenResponse(BaseModel):
@@ -293,3 +303,35 @@ class TokenResponse(BaseModel):
 
 class RefreshTokenRequest(BaseModel):
     refresh_token: str
+
+
+class UserPreferencesResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+
+    userKey: Optional[str] = None
+    mutedGroups: List[str] = Field(default_factory=list)
+    pinnedGroups: List[str] = Field(default_factory=list)
+    showParticles: bool = True
+    visualMode: bool = True
+    updatedAt: Optional[datetime] = None
+
+
+class UserPreferencesUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="allow", populate_by_name=True)
+
+    mutedGroups: Optional[List[str]] = Field(
+        default=None,
+        validation_alias=AliasChoices("mutedGroups", "muted_groups"),
+    )
+    pinnedGroups: Optional[List[str]] = Field(
+        default=None,
+        validation_alias=AliasChoices("pinnedGroups", "pinned_groups"),
+    )
+    showParticles: Optional[bool] = Field(
+        default=None,
+        validation_alias=AliasChoices("showParticles", "show_particles"),
+    )
+    visualMode: Optional[bool] = Field(
+        default=None,
+        validation_alias=AliasChoices("visualMode", "visual_mode"),
+    )

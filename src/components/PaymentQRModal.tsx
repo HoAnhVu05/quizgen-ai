@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   X,
   Copy,
@@ -19,11 +19,13 @@ import {
 } from 'lucide-react';
 import { OrderData } from '../types';
 import { apiClient, API_BASE } from '../services/apiClient';
+import { runCommand } from '../services/quantaCommandRegistry';
 
 interface PaymentQRModalProps {
   order: OrderData | null;
   onClose: () => void;
   onSuccess: () => void;
+  onOrderUpdated?: (order: OrderData) => void;
   onShowToast: (type: 'success' | 'info' | 'warning' | 'error', title: string, message: string) => void;
 }
 
@@ -31,6 +33,7 @@ export const PaymentQRModal: React.FC<PaymentQRModalProps> = ({
   order,
   onClose,
   onSuccess,
+  onOrderUpdated,
   onShowToast
 }) => {
   const [copiedField, setCopiedField] = useState<string | null>(null);
@@ -38,27 +41,62 @@ export const PaymentQRModal: React.FC<PaymentQRModalProps> = ({
   const [isSuccess, setIsSuccess] = useState<boolean>(
     Boolean(order && (order.status === 'COMPLETED' || order.instant_activated))
   );
+  const [isExpired, setIsExpired] = useState<boolean>(
+    Boolean(order && order.status === 'EXPIRED')
+  );
+  const [isRecreating, setIsRecreating] = useState<boolean>(false);
   const [isConfirmingManual, setIsConfirmingManual] = useState<boolean>(false);
+  const hasSyncedSuccessRef = useRef<boolean>(false);
+  const onSuccessRef = useRef(onSuccess);
+  const onShowToastRef = useRef(onShowToast);
+  const bankLabel = order?.bank_info?.bank_name || 'Ngân hàng';
+
+  useEffect(() => {
+    onSuccessRef.current = onSuccess;
+  }, [onSuccess]);
+
+  useEffect(() => {
+    onShowToastRef.current = onShowToast;
+  }, [onShowToast]);
+
+  const triggerSuccessSyncOnce = useCallback(() => {
+    if (hasSyncedSuccessRef.current) return;
+    hasSyncedSuccessRef.current = true;
+    onSuccessRef.current();
+  }, []);
 
   // Tự động làm mới trạng thái mỗi khi mở một đơn hàng / gói cước mới
   useEffect(() => {
-    setIsSuccess(Boolean(order && (order.status === 'COMPLETED' || order.instant_activated)));
+    const completed = Boolean(order && (order.status === 'COMPLETED' || order.instant_activated));
+    hasSyncedSuccessRef.current = false;
+    setIsSuccess(completed);
+    setIsExpired(Boolean(order && order.status === 'EXPIRED'));
     setIsConfirmingManual(false);
+    setIsRecreating(false);
     setCopiedField(null);
     if (order) {
       setTimeLeft(order.countdown_seconds || 900);
+      if (completed) {
+        triggerSuccessSyncOnce();
+      }
     }
-  }, [order?.order_id]);
+  }, [order?.order_id, order?.status, order?.instant_activated, triggerSuccessSyncOnce]);
 
   // Countdown Timer
   useEffect(() => {
-    if (!order || isSuccess) return;
+    if (!order || isSuccess || isExpired) return;
 
-    setTimeLeft(order.countdown_seconds || 900);
+    const initialSec = Math.max(0, Number(order.countdown_seconds ?? 900));
+    setTimeLeft(initialSec);
+    if (initialSec <= 0) {
+      setIsExpired(true);
+      return;
+    }
     const interval = setInterval(() => {
       setTimeLeft((prev) => {
         if (prev <= 1) {
           clearInterval(interval);
+          setIsExpired(true);
           return 0;
         }
         return prev - 1;
@@ -66,11 +104,11 @@ export const PaymentQRModal: React.FC<PaymentQRModalProps> = ({
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [order, isSuccess]);
+  }, [order?.order_id, isSuccess, isExpired]);
 
-  // Smart Polling status every 2 seconds for real-time TPBank transaction detection
+  // Smart Polling status every 2 seconds (stops cleanly on COMPLETED or EXPIRED)
   useEffect(() => {
-    if (!order || isSuccess) return;
+    if (!order || isSuccess || isExpired || timeLeft <= 0) return;
 
     const pollInterval = setInterval(async () => {
       try {
@@ -80,16 +118,21 @@ export const PaymentQRModal: React.FC<PaymentQRModalProps> = ({
           if (data.status === 'COMPLETED') {
             setIsSuccess(true);
             clearInterval(pollInterval);
-            onShowToast('success', 'Nhận diện tiền về thành công!', `Đã kích hoạt ${order.plan_name}.`);
+            triggerSuccessSyncOnce();
+            onShowToastRef.current('success', 'Nhận diện tiền về thành công!', `Đã kích hoạt ${order.plan_name}.`);
+          } else if (data.status === 'EXPIRED' || data.status === 'CANCELLED') {
+            setIsExpired(true);
+            setTimeLeft(0);
+            clearInterval(pollInterval);
           }
         }
-      } catch (err) {
-        // Silent poll error
+      } catch {
+        // Transient network hiccup during polling; retry on next tick
       }
     }, 2000);
 
     return () => clearInterval(pollInterval);
-  }, [order, isSuccess]);
+  }, [order?.order_id, isSuccess, isExpired, timeLeft <= 0, triggerSuccessSyncOnce]);
 
   if (!order) return null;
 
@@ -103,28 +146,20 @@ export const PaymentQRModal: React.FC<PaymentQRModalProps> = ({
   const handleManualConfirm = async () => {
     setIsConfirmingManual(true);
     try {
-      const res = await apiClient.fetch(`${API_BASE}/payment/orders/${order.order_id}/auto-detect`, {
-        method: 'POST'
+      const cmdRes = await runCommand('payment.manage', {
+        action: 'confirm_order',
+        orderId: order.order_id,
+        tryAutoDetect: true,
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
       });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.status === 'COMPLETED') {
-          setIsSuccess(true);
-          onShowToast('success', 'Kích hoạt thành công', `Chúc mừng! Bạn đã nâng cấp thành công ${order.plan_name}.`);
-          return;
-        }
-      }
-
-      // Fallback gọi confirm chuẩn
-      const confirmRes = await apiClient.fetch(`${API_BASE}/payment/orders/${order.order_id}/confirm`, {
-        method: 'POST'
-      });
-      if (confirmRes.ok) {
+      if (cmdRes.ok) {
         setIsSuccess(true);
+        triggerSuccessSyncOnce();
         onShowToast('success', 'Kích hoạt thành công', `Chúc mừng! Bạn đã nâng cấp thành công ${order.plan_name}.`);
       } else {
-        const err = await confirmRes.json().catch(() => ({}));
-        throw new Error(err.detail || 'Chưa nhận diện được số dư. Vui lòng thử lại sau 3-5 giây.');
+        throw new Error(cmdRes.data?.detail || cmdRes.error || 'Chưa nhận diện được số dư. Vui lòng thử lại sau 3-5 giây.');
       }
     } catch (err: any) {
       onShowToast(
@@ -134,6 +169,41 @@ export const PaymentQRModal: React.FC<PaymentQRModalProps> = ({
       );
     } finally {
       setIsConfirmingManual(false);
+    }
+  };
+
+  const handleRecreateOrder = async () => {
+    if (!order || isRecreating) return;
+    setIsRecreating(true);
+    try {
+      const rawUser = sessionStorage.getItem('quizgen_user') || localStorage.getItem('quizgen_user') || '{}';
+      const u = JSON.parse(rawUser);
+      const res = await apiClient.fetch(`${API_BASE}/payment/orders/create`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          user_id: String(u?.id || ''),
+          user_email: String(u?.email || ''),
+          user_name: String(u?.fullName || u?.full_name || 'Người dùng QuizGen'),
+          plan_id: order.plan_id,
+          payment_method: 'VIETQR',
+          voucher_code: order.voucher_code || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.detail || 'Không thể tạo mã QR mới. Vui lòng thử lại.');
+      }
+      if (onOrderUpdated) {
+        onOrderUpdated(data as OrderData);
+      }
+      setIsExpired(false);
+      setTimeLeft(Number(data?.countdown_seconds || 900));
+      onShowToast('success', 'Đã tạo mã QR mới', `Đơn hàng #${data?.order_code || ''} đã sẵn sàng thanh toán.`);
+    } catch (err: any) {
+      onShowToast('error', 'Không thể tạo mã QR mới', err?.message || 'Vui lòng thử lại sau ít phút.');
+    } finally {
+      setIsRecreating(false);
     }
   };
 
@@ -150,14 +220,14 @@ export const PaymentQRModal: React.FC<PaymentQRModalProps> = ({
       >
         
         {/* ===== 1. COMPACT SLIM WAVE CANOPY (Thanh trên cùng thu nhỏ gọn, tinh tế) ===== */}
-        <div className="wave-canopy-flow relative text-white px-5 sm:px-6 pt-3.5 pb-7 overflow-visible shadow-xs shrink-0">
+        <div className="wave-canopy-flow relative text-white px-5 sm:px-6 pt-3.5 pb-7 overflow-visible shadow-sm shrink-0">
           {/* Subtle Ambient Organic Floating Blobs */}
           <div className="fluid-blob-animate absolute top-0 right-1/4 w-64 h-64 bg-white/15 blur-2xl pointer-events-none" />
           
           <div className="relative z-20 flex items-center justify-between gap-3">
             {/* Left: Identity & Order Info */}
             <div className="flex items-center gap-2.5 flex-wrap">
-              <div className="w-7 h-7 rounded-lg bg-white/20 text-white flex items-center justify-center border border-white/30 shadow-xs backdrop-blur-xs">
+              <div className="w-7 h-7 rounded-lg bg-white/20 text-white flex items-center justify-center border border-white/30 shadow-sm backdrop-blur-sm">
                 <QrCode className="w-3.5 h-3.5 text-amber-200" />
               </div>
               <h3 className="font-extrabold text-xs sm:text-sm text-white tracking-tight flex items-center gap-2">
@@ -174,7 +244,7 @@ export const PaymentQRModal: React.FC<PaymentQRModalProps> = ({
 
             {/* Right: Compact Total Amount & Close Button */}
             <div className="flex items-center gap-2.5 shrink-0">
-              <div className="bg-white/15 backdrop-blur-xs px-2.5 py-1 rounded-lg border border-white/25 flex items-baseline gap-1 shadow-2xs">
+              <div className="bg-white/15 backdrop-blur-sm px-2.5 py-1 rounded-lg border border-white/25 flex items-baseline gap-1 shadow-sm">
                 <span className="text-[10px] text-teal-100 uppercase font-bold">Tổng:</span>
                 <span className="text-sm sm:text-base font-black text-white tracking-tight">
                   {order.amount_vnd.toLocaleString('vi-VN')}
@@ -186,7 +256,7 @@ export const PaymentQRModal: React.FC<PaymentQRModalProps> = ({
                 type="button"
                 data-testid="payment-qr-close-btn"
                 onClick={onClose}
-                className="p-1.5 rounded-lg text-white/80 hover:text-white bg-white/10 hover:bg-white/20 border border-white/25 transition-all cursor-pointer shadow-xs"
+                className="p-1.5 rounded-lg text-white/80 hover:text-white bg-white/10 hover:bg-white/20 border border-white/25 transition-all cursor-pointer shadow-sm"
                 title="Đóng (Esc)"
               >
                 <X className="w-4 h-4" />
@@ -240,7 +310,7 @@ export const PaymentQRModal: React.FC<PaymentQRModalProps> = ({
               </div>
 
               {/* Transaction Receipt Card */}
-              <div className="bg-white border border-slate-200/90 rounded-2xl p-4 text-left text-xs space-y-2 shadow-2xs">
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-4 text-left text-xs space-y-2 shadow-sm">
                 <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
                   <span className="text-slate-500">Mã đơn hàng:</span>
                   <span className="font-mono font-bold text-slate-900">#{order.order_code}</span>
@@ -269,7 +339,7 @@ export const PaymentQRModal: React.FC<PaymentQRModalProps> = ({
                   <span className="font-semibold text-slate-800">
                     {order.amount_vnd === 0 && order.voucher_code
                       ? `Mã ưu đãi ${order.voucher_code} (Miễn phí 100%)`
-                      : 'VietQR Napas 24/7 (TPBank)'}
+                      : `VietQR Napas 24/7 (${bankLabel})`}
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5 pt-1 text-[11px] text-emerald-700 bg-emerald-50 p-2 rounded-xl border border-emerald-200">
@@ -282,7 +352,7 @@ export const PaymentQRModal: React.FC<PaymentQRModalProps> = ({
                 type="button"
                 data-testid="payment-success-continue-btn"
                 onClick={() => {
-                  onSuccess();
+                  triggerSuccessSyncOnce();
                   onClose();
                 }}
                 className="w-full py-3 px-5 bg-gradient-to-r from-[#008689] to-teal-700 hover:from-[#007073] hover:to-teal-800 text-white font-extrabold text-xs rounded-xl shadow-md transition-all cursor-pointer flex items-center justify-center gap-2"
@@ -296,7 +366,7 @@ export const PaymentQRModal: React.FC<PaymentQRModalProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
               
               {/* --- LEFT COLUMN: MÃ QR ĐƯỢC ƯU TIÊN TO LÊN RÕ RÀNG (6 cols) --- */}
-              <div className="md:col-span-6 bg-white rounded-3xl p-4 sm:p-5 border border-slate-200/90 shadow-2xs space-y-3 flex flex-col items-center">
+              <div className="md:col-span-6 bg-white rounded-3xl p-4 sm:p-5 border border-slate-200/90 shadow-sm space-y-3 flex flex-col items-center">
                 
                 {/* Timer Header */}
                 <div className="w-full flex items-center justify-between px-3 py-1 rounded-xl bg-slate-50 border border-slate-200/70 text-xs">
@@ -325,22 +395,39 @@ export const PaymentQRModal: React.FC<PaymentQRModalProps> = ({
                 </div>
 
                 {/* Pulsing Radar Status Badge */}
-                <div className="flex items-center gap-2 text-[11px] text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200 font-bold shadow-2xs text-center">
-                  <span className="relative flex h-2 w-2 shrink-0">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-                  </span>
-                  <span>Đang tự động quét biến động số dư TPBank...</span>
-                </div>
+                {isExpired || timeLeft <= 0 ? (
+                  <div className="w-full space-y-2 text-center">
+                    <div className="text-[11px] text-rose-700 bg-rose-50 px-3 py-1.5 rounded-full border border-rose-200 font-bold">
+                      Mã QR đã hết hạn thanh toán
+                    </div>
+                    <button
+                      type="button"
+                      data-testid="payment-qr-recreate-btn"
+                      onClick={() => void handleRecreateOrder()}
+                      disabled={isRecreating}
+                      className="w-full py-2 px-3 rounded-xl text-xs font-bold text-white bg-[#008689] hover:bg-[#006d70] transition-all cursor-pointer disabled:opacity-50"
+                    >
+                      {isRecreating ? 'Đang tạo mã mới...' : 'Tạo mã QR mới'}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 text-[11px] text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200 font-bold shadow-sm text-center">
+                    <span className="relative flex h-2 w-2 shrink-0">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                    </span>
+                    <span>Đang tự động quét biến động số dư {bankLabel}...</span>
+                  </div>
+                )}
 
                 <div className="text-[10px] text-slate-400 text-center flex items-center justify-center gap-1">
                   <Smartphone className="w-3 h-3 text-teal-600 shrink-0" />
-                  <span>Quét bằng app ngân hàng bất kỳ (TPBank, VCB, MB, Techcombank, Momo...)</span>
+                  <span>Quét bằng app ngân hàng bất kỳ (MB, VCB, Techcombank, TPBank, Momo...)</span>
                 </div>
               </div>
 
               {/* --- RIGHT COLUMN: CÁC MỤC THÔNG TIN NHỎ GỌN LẠI (6 cols) --- */}
-              <div className="md:col-span-6 bg-white rounded-3xl p-4 sm:p-5 border border-slate-200/90 shadow-2xs space-y-3">
+              <div className="md:col-span-6 bg-white rounded-3xl p-4 sm:p-5 border border-slate-200/90 shadow-sm space-y-3">
                 
                 {/* Bank Header Strip */}
                 <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
@@ -367,7 +454,7 @@ export const PaymentQRModal: React.FC<PaymentQRModalProps> = ({
                       type="button"
                       data-testid="payment-copy-account-btn"
                       onClick={() => copyToClipboard(order.bank_info.account_no, 'Số tài khoản')}
-                      className="px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg text-slate-700 font-bold text-[11px] transition-colors flex items-center gap-1 cursor-pointer shadow-2xs"
+                      className="px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg text-slate-700 font-bold text-[11px] transition-colors flex items-center gap-1 cursor-pointer shadow-sm"
                     >
                       {copiedField === 'Số tài khoản' ? (
                         <>
@@ -417,7 +504,7 @@ export const PaymentQRModal: React.FC<PaymentQRModalProps> = ({
                       type="button"
                       data-testid="payment-copy-amount-btn"
                       onClick={() => copyToClipboard(String(order.amount_vnd), 'Số tiền')}
-                      className="px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg text-slate-700 font-bold text-[11px] transition-colors flex items-center gap-1 cursor-pointer shadow-2xs"
+                      className="px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg text-slate-700 font-bold text-[11px] transition-colors flex items-center gap-1 cursor-pointer shadow-sm"
                     >
                       {copiedField === 'Số tiền' ? (
                         <span className="text-emerald-600 font-bold">Đã chép</span>
@@ -431,7 +518,7 @@ export const PaymentQRModal: React.FC<PaymentQRModalProps> = ({
                   </div>
 
                   {/* Transfer Content */}
-                  <div className="p-2.5 rounded-xl bg-amber-50/90 border border-amber-300/80 flex items-center justify-between gap-2 shadow-2xs">
+                  <div className="p-2.5 rounded-xl bg-amber-50/90 border border-amber-300/80 flex items-center justify-between gap-2 shadow-sm">
                     <div>
                       <span className="text-[10px] text-amber-900 font-extrabold uppercase tracking-wider block">
                         Nội dung chuyển khoản (bắt buộc):
@@ -444,7 +531,7 @@ export const PaymentQRModal: React.FC<PaymentQRModalProps> = ({
                       type="button"
                       data-testid="payment-copy-content-btn"
                       onClick={() => copyToClipboard(order.transfer_content, 'Nội dung chuyển khoản')}
-                      className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white font-extrabold rounded-lg text-[11px] shadow-2xs transition-all shrink-0 flex items-center gap-1 cursor-pointer"
+                      className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white font-extrabold rounded-lg text-[11px] shadow-sm transition-all shrink-0 flex items-center gap-1 cursor-pointer"
                     >
                       {copiedField === 'Nội dung chuyển khoản' ? (
                         <>
@@ -469,7 +556,9 @@ export const PaymentQRModal: React.FC<PaymentQRModalProps> = ({
                         <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                         <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
                       </span>
-                      <span className="font-medium">Tự động đối soát TPBank mỗi 2s</span>
+                      <span className="font-medium">
+                        {isExpired || timeLeft <= 0 ? 'Đã dừng đối soát (hết hạn)' : `Tự động đối soát ${bankLabel} mỗi 2s`}
+                      </span>
                     </div>
                     <span className="font-mono font-bold text-teal-900">{formattedTime}</span>
                   </div>

@@ -256,12 +256,16 @@ export const QuestionListView: React.FC<QuestionListViewProps> = ({
                         ) : q.questionType === 'ESSAY' ? (
                           <div className="p-2.5 rounded-lg bg-rose-50/50 border border-rose-200 text-xs space-y-1">
                             <div className="font-bold text-rose-800">Tự luận — Bài giải mẫu &amp; Rubric:</div>
-                            {q.sampleAnswer && <div className="text-slate-700 whitespace-pre-wrap">{q.sampleAnswer}</div>}
+                            {q.sampleAnswer && (
+                              <div className="text-slate-700 whitespace-pre-wrap">
+                                <MathRenderer content={q.sampleAnswer} />
+                              </div>
+                            )}
                             {q.essayRubric && q.essayRubric.length > 0 && (
                               <div className="flex flex-wrap gap-1 pt-1">
                                 {q.essayRubric.map((rb, rIdx) => (
                                   <span key={rIdx} className="px-2 py-0.5 rounded bg-white border border-rose-200 text-rose-800 font-semibold">
-                                    {rb.step} ({rb.score}đ)
+                                    <MathRenderer content={rb.step} inline /> ({rb.score}đ)
                                   </span>
                                 ))}
                               </div>
@@ -314,7 +318,7 @@ export const QuestionListView: React.FC<QuestionListViewProps> = ({
                               data-testid={`qbank-list-item-detail-expanded-${q.id}-btn`}
                               type="button"
                               onClick={() => onViewDetail(q)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-bold text-[#008689] bg-teal-50 hover:bg-teal-100 border border-teal-200 transition-colors shadow-2xs cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-bold text-[#008689] bg-teal-50 hover:bg-teal-100 border border-teal-200 transition-colors shadow-sm cursor-pointer"
                             >
                               <Eye className="w-3.5 h-3.5" />
                               <span>Xem Chi Tiết &amp; Căn Cứ RAG</span>
@@ -440,7 +444,7 @@ export const QuestionListView: React.FC<QuestionListViewProps> = ({
                         onClick={() => onPageChange(p)}
                         className={`min-w-[32px] py-1.5 px-2 rounded font-semibold text-xs transition-colors cursor-pointer ${
                           currentDisplayPage === p
-                            ? 'bg-[#008689] text-white shadow-xs'
+                            ? 'bg-[#008689] text-white shadow-sm'
                             : 'border border-slate-300 bg-white hover:bg-slate-50 text-slate-700'
                         }`}
                       >

@@ -73,6 +73,8 @@ export interface SubscriptionPlan {
 export interface UserSubscriptionInfo {
   user_id: string;
   plan_code: string;
+  effective_plan_code?: string;
+  effective_token_limit?: number;
   plan_name: string;
   status: string;
   is_free: boolean;
@@ -168,6 +170,7 @@ export interface Question {
   imageUrl?: string;
   imageCaption?: string;
   imageWidthPct?: number;
+  imagePositionPct?: number;
   imageAlign?: 'left' | 'center' | 'right';
   imageOffsetPct?: number;
   answerLines?: number;
@@ -270,16 +273,53 @@ export interface OcrPreflightMeta {
   detectedLanguage?: string;
 }
 
+export interface SimilarMatchMeta {
+  matchedDocId: string;
+  matchedDocName: string;
+  matchedLineageId: string;
+  matchedVersionNumber: number;
+  nextVersionNumber: number;
+  similarityPct: number;
+  containmentPct: number;
+  jaccardPct: number;
+  simhashPct: number;
+  matchedPageCount: number;
+  newPageCount: number;
+  isSameOwner: boolean;
+  matchedIsShared?: boolean;
+}
+
+export interface PendingVersionInfo {
+  id: string;
+  name: string;
+  versionNumber: number;
+  status: string;
+  progress: number;
+  stage?: string;
+  statusDetail?: string;
+  errorMessage?: string | null;
+  similarMeta?: SimilarMatchMeta | null;
+  ocrMeta?: OcrPreflightMeta | null;
+  uploadedAt?: string;
+}
+
 export interface TextbookFile {
   id: string;
   name: string;
   size: string;
   totalPages: number;
   chaptersCount: number;
-  status: 'screening' | 'awaiting_ocr_confirm' | 'uploading' | 'extracting' | 'embedding' | 'ready' | 'error' | 'cancelled' | 'quarantined' | 'appealing' | 'rejected_final';
+  status: 'screening' | 'awaiting_ocr_confirm' | 'awaiting_lineage_confirm' | 'uploading' | 'extracting' | 'embedding' | 'ready' | 'error' | 'cancelled' | 'quarantined' | 'appealing' | 'rejected_final';
   progress: number;
   errorMessage?: string;
   ocrMeta?: OcrPreflightMeta;
+  similarMeta?: SimilarMatchMeta | null;
+  versionCount?: number;
+  readyVersionCount?: number;
+  sharedVersionCount?: number;
+  latestVersionNumber?: number;
+  pendingVersion?: PendingVersionInfo | null;
+  pendingVersions?: PendingVersionInfo[];
   scanLanguage?: string;
   moderationStatus?: string;
   moderationCategory?: string;
@@ -351,6 +391,9 @@ export interface QGroupAttachment {
   waveform?: number[];
   authorName?: string;
   localPreviewUrl?: string;
+  versionNumber?: number;
+  lineageId?: string;
+  versionNote?: string;
 }
 
 export type QGroupMessageDeliveryStatus =

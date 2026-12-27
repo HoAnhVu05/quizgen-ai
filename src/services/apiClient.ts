@@ -186,6 +186,7 @@ class ApiClient {
   private refreshPromise: Promise<string | null> | null = null;
   private onAuthExpiredListeners: Array<() => void> = [];
   private lastRevokeTime = 0;
+  private lastRefreshSuccessAt = 0;
   private pendingRequests = 0;
   private activeEndpoints: Set<string> = new Set();
 
@@ -237,6 +238,9 @@ class ApiClient {
           localStorage.setItem('quizgen_refresh_token', refreshToken);
         }
       }
+      if (accessToken && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('quizgen:auth-tokens-updated'));
+      }
     } catch (e) {
       console.warn('[API Client] Không thể lưu token:', e);
     }
@@ -251,6 +255,9 @@ class ApiClient {
       localStorage.removeItem('quizgen_remember_me');
       localStorage.removeItem('quizgen_last_active');
       sessionStorage.clear();
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('quizgen:auth-cleared'));
+      }
     } catch (e) {
       console.warn('[API Client] Không thể xóa phiên đăng nhập:', e);
     }
@@ -383,6 +390,7 @@ class ApiClient {
                 localStorage.setItem('quizgen_user', merged);
               }
             }
+            this.lastRefreshSuccessAt = Date.now();
             return data.access_token;
           }
         }
@@ -449,6 +457,7 @@ class ApiClient {
     if (token && !headers.has('Authorization') && !isAuthEndpoint) {
       headers.set('Authorization', `Bearer ${token}`);
     }
+    const sentAuthHeader = headers.get('Authorization') || '';
 
     try {
       const userStr = sessionStorage.getItem('quizgen_user') || localStorage.getItem('quizgen_user');
@@ -551,6 +560,16 @@ class ApiClient {
         }
       } catch {}
 
+      if (Date.now() - this.lastRefreshSuccessAt < 5000) {
+        const latestAccess = this.getAccessToken();
+        if (latestAccess && `Bearer ${latestAccess}` !== sentAuthHeader) {
+          const retryHeaders = new Headers(init?.headers || {});
+          retryHeaders.set('Authorization', `Bearer ${latestAccess}`);
+          return await fetch(safeFetchInput, { ...init, headers: retryHeaders });
+        }
+        return res;
+      }
+
       const newToken = await this.refreshAccessToken();
       if (newToken) {
         // Thử lại yêu cầu ban đầu với Access Token vừa tái cấp (xây dựng lại URL an toàn theo origin cho phép)
@@ -609,20 +628,6 @@ class ApiClient {
           httpStatus: res.status,
           errorMessage: detailMsg,
         });
-      } else if (
-        !quantaRecoveryBus.isSupervising() &&
-        !cleanEp.includes('/ai/chat') &&
-        !cleanEp.includes('/health') &&
-        !cleanEp.includes('/notifications') &&
-        !cleanEp.includes('/workspace/sync')
-      ) {
-        quantaRecoveryBus.notifyProactiveNudge({
-          source: 'api_error',
-          title: res.status === 402 ? 'Hết hạn mức gói cước' : `Lỗi kết nối (${res.status})`,
-          detail: detailMsg,
-          endpoint: cleanEp,
-          httpStatus: res.status,
-        });
       }
     }
 
@@ -642,8 +647,25 @@ class ApiClient {
     throw new Error(detail ? `HTTP ${res.status}: ${detail}` : `HTTP ${res.status}`);
   }
 
+  public resolveEndpointUrl(endpoint: string): string {
+    const trimmed = String(endpoint || '').trim();
+    if (/^https?:\/\//i.test(trimmed)) {
+      return trimmed;
+    }
+    const base = API_BASE.replace(/\/+$/, '');
+    const ep = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+    if (
+      (base && (ep === base || ep.startsWith(`${base}/`))) ||
+      ep === '/api/v1' ||
+      ep.startsWith('/api/v1/')
+    ) {
+      return ep;
+    }
+    return `${base}${ep}`;
+  }
+
   public async get<T = any>(endpoint: string, init?: RequestInit): Promise<T> {
-    const url = endpoint.startsWith('http') ? endpoint : `${API_BASE}${endpoint}`;
+    const url = this.resolveEndpointUrl(endpoint);
     const res = await this.fetch(url, { ...init, method: 'GET' });
     if (!res.ok) {
       await this.throwHttpError(res);
@@ -652,7 +674,7 @@ class ApiClient {
   }
 
   public async post<T = any>(endpoint: string, body?: any, init?: RequestInit): Promise<T> {
-    const url = endpoint.startsWith('http') ? endpoint : `${API_BASE}${endpoint}`;
+    const url = this.resolveEndpointUrl(endpoint);
     const headers = new Headers(init?.headers || {});
     if (body && !(body instanceof FormData) && !headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json');
@@ -672,7 +694,7 @@ class ApiClient {
   }
 
   public async patch<T = any>(endpoint: string, body?: any, init?: RequestInit): Promise<T> {
-    const url = endpoint.startsWith('http') ? endpoint : `${API_BASE}${endpoint}`;
+    const url = this.resolveEndpointUrl(endpoint);
     const headers = new Headers(init?.headers || {});
     if (body && !(body instanceof FormData) && !headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json');
@@ -692,7 +714,7 @@ class ApiClient {
   }
 
   public async delete<T = any>(endpoint: string, init?: RequestInit): Promise<T> {
-    const url = endpoint.startsWith('http') ? endpoint : `${API_BASE}${endpoint}`;
+    const url = this.resolveEndpointUrl(endpoint);
     const res = await this.fetch(url, { ...init, method: 'DELETE' });
     if (!res.ok) {
       await this.throwHttpError(res);
@@ -709,7 +731,7 @@ class ApiClient {
     formData: FormData,
     onProgress?: (percent: number) => void
   ): Promise<Response> {
-    const rawUrl = endpoint.startsWith('http') ? endpoint : `${API_BASE}${endpoint}`;
+    const rawUrl = this.resolveEndpointUrl(endpoint);
     const safeUrl = validateTrustedApiInput(rawUrl);
     if (typeof safeUrl !== 'string') {
       throw new Error('URL tải tệp không hợp lệ.');

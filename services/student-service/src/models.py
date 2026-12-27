@@ -116,6 +116,7 @@ class StudentAttemptDB(Base):
     score = Column(Float, nullable=True)
     correct_count = Column(Integer, nullable=False, default=0)
     total_questions = Column(Integer, nullable=False, default=0)
+    review_json = Column(Text, nullable=False, default="[]")
     started_at = Column(DateTime, default=_utc_now)
     submitted_at = Column(DateTime, nullable=True)
     duration_seconds = Column(Integer, nullable=False, default=0)

@@ -24,7 +24,6 @@ import { SupportCenterScreen } from '../SupportCenterScreen';
 import { StudentCopilot } from './StudentCopilot';
 import { formatOpenCountdown } from '../../utils/countdownUtils';
 import { SebAttemptPayload, SebExamRunnerModal } from './SebExamRunnerModal';
-import { StudyGroupChatPanel } from './StudyGroupChatPanel';
 import { StudentQGroupWorkspace } from './StudentQGroupWorkspace';
 import { StudentOverviewDashboard } from './StudentOverviewDashboard';
 import {
@@ -109,7 +108,7 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
   useEffect(() => {
     const unsub = realtimeClient.subscribe((ev) => {
       if (ev?.type === 'qgroup.updated') {
-        window.dispatchEvent(new CustomEvent('quizgen:study-groups-refresh'));
+        window.dispatchEvent(new CustomEvent('quanta:study-groups-sync'));
         void loadStudentHome();
         if (selectedGroupId) void loadGroupDetails(selectedGroupId);
         return;
@@ -120,7 +119,7 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
       if (!asgId || seenPopupAssignmentIdsRef.current.has(asgId)) return;
       seenPopupAssignmentIdsRef.current.add(asgId);
       setIncomingAssignmentPopup(p);
-      window.dispatchEvent(new CustomEvent('quizgen:study-groups-refresh'));
+      window.dispatchEvent(new CustomEvent('quanta:study-groups-sync'));
     });
     return () => unsub();
   }, [selectedGroupId]);
@@ -267,9 +266,12 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
     }
   };
 
+  const scoredAttempts = myAttempts.filter(
+    (a) => a.canViewScore !== false && a.score != null && Number.isFinite(Number(a.score))
+  );
   const avgScore =
-    myAttempts.length > 0
-      ? (myAttempts.reduce((acc, a) => acc + Number(a.score || 0), 0) / myAttempts.length).toFixed(2)
+    scoredAttempts.length > 0
+      ? (scoredAttempts.reduce((acc, a) => acc + Number(a.score), 0) / scoredAttempts.length).toFixed(2)
       : '0.00';
 
   const reviewItems = (reviewData?.items || []).filter((it: any) => {
@@ -291,7 +293,7 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
         />
         {assignmentPopupEl}
 
-      <StudentCopilot currentUser={currentUser} />
+      <StudentCopilot currentUser={currentUser} currentScreen={activeTab === 'groups' ? 'qgroup' : activeTab} />
       </div>
     );
   }
@@ -317,7 +319,7 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
         ) : reviewData ? (
           /* 2. Result & Wrong Question Review */
           <div className="space-y-4">
-            <div className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4 shadow-xs">
+            <div className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4 shadow-sm">
               <div>
                 <h2 className="text-base font-extrabold text-slate-900">Kết quả: {reviewData.title}</h2>
                 <p className="text-xs text-slate-500 mt-0.5">
@@ -462,225 +464,6 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
             onGoToHistory={() => setActiveTab('history')}
             onGoToGroupsTab={() => setActiveTab('groups')}
           />
-        ) : activeTab === 'groups' ? (
-          /* 4. Groups Tab */
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            <div className="lg:col-span-4 space-y-3">
-              <div className="bg-white border border-slate-200 rounded-2xl p-3.5 space-y-2">
-                <div className="text-xs font-bold text-slate-800">Tham gia bằng mã lớp</div>
-                <div className="flex gap-1.5">
-                  <input
-                    data-testid="student-groups-join-code-input"
-                    type="text"
-                    value={joinCode}
-                    onChange={(e) => setJoinCode(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') void handleJoinByCode();
-                    }}
-                    placeholder="Mã lớp hoặc link mời..."
-                    className="flex-1 min-w-0 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-mono outline-none focus:border-[#008689]"
-                  />
-                  <button
-                    type="button"
-                    data-testid="student-groups-join-btn"
-                    disabled={joining || !joinCode.trim()}
-                    onClick={() => void handleJoinByCode()}
-                    className="px-3 py-1.5 rounded-xl bg-[#008689] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
-                  >
-                    <Plus className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                {myGroups.map((g) => (
-                  <button
-                    key={g.id}
-                    type="button"
-                    data-testid="student-groups-select-btn"
-                    onClick={() => setSelectedGroupId(g.id)}
-                    className={`w-full text-left p-3.5 rounded-2xl border cursor-pointer ${
-                      selectedGroupId === g.id ? 'bg-teal-50/70 border-[#008689]' : 'bg-white border-slate-200'
-                    }`}
-                  >
-                    <div className="text-xs font-extrabold text-slate-900">{g.name}</div>
-                    <div className="text-[11px] text-slate-500 mt-0.5">
-                      {g.subject} · GV: {g.lecturerName}
-                    </div>
-                    {g.myStatus === 'pending' && (
-                      <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
-                        Đang chờ Giảng viên duyệt
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
-
-              {publicGroups.length > 0 && (
-                <div className="bg-white border border-slate-200 rounded-2xl p-3.5 space-y-2">
-                  <div className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                    <Search className="w-3.5 h-3.5" />
-                    <span>Nhóm công khai</span>
-                  </div>
-                  {publicGroups.map((pg) => (
-                    <div key={pg.id} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-xs">
-                      <div className="min-w-0">
-                        <div className="font-bold text-slate-800 truncate">{pg.name}</div>
-                        <div className="text-[10px] text-slate-500 truncate">{pg.lecturerName}</div>
-                      </div>
-                      {!pg.myStatus && (
-                        <button
-                          type="button"
-                          data-testid="student-groups-join-public-btn"
-                          onClick={() => void handleJoinByCode(pg.joinCode)}
-                          className="px-2.5 py-1 rounded-lg bg-[#008689] text-white text-[11px] font-bold shrink-0 cursor-pointer"
-                        >
-                          Vào lớp
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="lg:col-span-8 space-y-3">
-              {announcements.length > 0 && (
-                <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 space-y-2">
-                  <div className="text-xs font-extrabold text-amber-900">Thông báo từ Giảng viên</div>
-                  {announcements.map((a) => (
-                    <div key={a.id} className="text-xs text-slate-700">
-                      <strong>{a.title}:</strong> {a.content}
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      data-testid="student-groups-subtab-assignments-btn"
-                      onClick={() => setGroupInnerTab('assignments')}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
-                        groupInnerTab === 'assignments' ? 'bg-[#008689] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                      }`}
-                    >
-                      Bài Ôn tập &amp; Thi thử ({assignments.length})
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="student-groups-subtab-chat-btn"
-                      onClick={() => setGroupInnerTab('chat')}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
-                        groupInnerTab === 'chat' ? 'bg-[#008689] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                      }`}
-                    >
-                      Thảo luận lớp
-                    </button>
-                  </div>
-                </div>
-                {groupInnerTab === 'chat' ? (
-                  selectedGroupId ? (
-                    <StudyGroupChatPanel
-                      groupId={selectedGroupId}
-                      groupName={myGroups.find((g) => g.id === selectedGroupId)?.name}
-                      currentUser={currentUser}
-                      onSelectAssignment={() => setGroupInnerTab('assignments')}
-                      onShowToast={onShowToast}
-                    />
-                  ) : (
-                    <p className="text-xs text-slate-400">Chọn một nhóm học tập bên trái để tham gia thảo luận.</p>
-                  )
-                ) : assignments.length === 0 ? (
-                  <p className="text-xs text-slate-400">Chưa có bài giao nào trong nhóm này.</p>
-                ) : (
-                  assignments.map((a) => {
-                    const lastAtt = (a.myAttempts || [])[0];
-                    const countdown = formatOpenCountdown(a.openAt, nowMs);
-                    const effectiveStatus =
-                      a.windowStatus === 'closed'
-                        ? 'closed'
-                        : countdown.isUpcoming
-                        ? 'upcoming'
-                        : 'open';
-
-                    return (
-                      <div key={a.id} className="p-3.5 rounded-xl border border-slate-200 space-y-2.5">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                          <div className="space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-xs font-extrabold text-slate-900">{a.title}</span>
-                              <span
-                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                  effectiveStatus === 'open'
-                                    ? 'bg-emerald-100 text-emerald-700'
-                                    : effectiveStatus === 'upcoming'
-                                    ? 'bg-amber-100 text-amber-800'
-                                    : 'bg-slate-200 text-slate-600'
-                                }`}
-                              >
-                                {effectiveStatus === 'open'
-                                  ? 'Đang mở'
-                                  : effectiveStatus === 'upcoming'
-                                  ? 'Sắp mở'
-                                  : 'Đã đóng'}
-                              </span>
-                            </div>
-                            <div className="text-[11px] text-slate-500">
-                              {a.questionCount} câu · {a.durationMinutes} phút
-                              {lastAtt
-                                ? lastAtt.canViewScore === false || lastAtt.score === null || lastAtt.score === undefined
-                                  ? ' · Điểm đang khóa'
-                                  : ` · Điểm gần nhất: ${lastAtt.score}`
-                                : ''}
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-2 shrink-0">
-                            {lastAtt && lastAtt.status !== 'in_progress' && (
-                              <button
-                                type="button"
-                                data-testid="student-assignment-review-btn"
-                                onClick={() => void handleOpenReview(lastAtt.id)}
-                                className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
-                              >
-                                Xem điểm &amp; Câu sai
-                              </button>
-                            )}
-                            {effectiveStatus === 'open' && (
-                              <button
-                                type="button"
-                                data-testid="student-assignment-start-btn"
-                                onClick={() => void handleStartAssignment(a.id)}
-                                className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl bg-[#008689] text-white text-xs font-bold cursor-pointer"
-                              >
-                                <Play className="w-3.5 h-3.5" />
-                                <span>Làm bài</span>
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        {effectiveStatus === 'upcoming' && a.openAt && (
-                          <div className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-900">
-                            <div className="flex items-center gap-1.5 font-semibold">
-                              <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                              <span>Thông báo: Đề kiểm tra sắp mở lúc {new Date(a.openAt).toLocaleString('vi-VN')}</span>
-                            </div>
-                            <span className="font-mono font-black text-amber-800 bg-white px-2.5 py-0.5 rounded-lg border border-amber-200">
-                              Đếm ngược: {countdown.countdownText}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-          </div>
         ) : activeTab === 'history' ? (
           /* 5. History Tab */
           <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3">
@@ -730,7 +513,7 @@ export const StudentPortalScreen: React.FC<StudentPortalScreenProps> = ({
 
       {assignmentPopupEl}
 
-      <StudentCopilot currentUser={currentUser} />
+      <StudentCopilot currentUser={currentUser} currentScreen={activeTab === 'groups' ? 'qgroup' : activeTab} />
     </div>
   );
 };

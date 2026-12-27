@@ -42,7 +42,7 @@ export const StudyAssignmentChatCard: React.FC<StudyAssignmentChatCardProps> = (
   const isOpen = !isClosed && !isUpcoming;
 
   return (
-    <div className="mt-1.5 w-full max-w-md rounded-2xl border border-teal-200/90 bg-gradient-to-br from-white to-teal-50/45 p-3.5 shadow-2xs hover:shadow-md hover:border-teal-300 transition-all space-y-2.5 text-left">
+    <div className="mt-1.5 w-full max-w-md rounded-2xl border border-teal-200/90 bg-gradient-to-br from-white to-teal-50/45 p-3.5 shadow-sm hover:shadow-md hover:border-teal-300 transition-all space-y-2.5 text-left">
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-start gap-2.5 min-w-0">
           <div className="w-9 h-9 rounded-xl bg-[#008689]/10 text-[#008689] flex items-center justify-center shrink-0">
@@ -88,7 +88,7 @@ export const StudyAssignmentChatCard: React.FC<StudyAssignmentChatCardProps> = (
                   data-testid="qgroup-chat-start-assignment-btn"
                   onClick={() => onStartAssignment(assignment.assignmentId)}
                   title="Bắt đầu làm bài"
-                  className="w-8 h-8 rounded-lg bg-[#008689] hover:bg-[#007375] text-white inline-flex items-center justify-center cursor-pointer shadow-2xs"
+                  className="w-8 h-8 rounded-lg bg-[#008689] hover:bg-[#007375] text-white inline-flex items-center justify-center cursor-pointer shadow-sm"
                 >
                   <Play className="w-4 h-4" />
                 </button>

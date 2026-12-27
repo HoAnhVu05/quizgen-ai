@@ -19,6 +19,7 @@ import type { QGroup } from '../../types';
 import { resolveChatDisplayInfo } from './chatUtils';
 import { isConversationPinned } from '../../utils/notificationPrefs';
 import { UserAvatar } from '../common/UserAvatar';
+import type { FriendPresenceEntry } from '../../hooks/usePresenceHeartbeat';
 
 export interface ConversationItemProps {
   group: QGroup;
@@ -26,6 +27,7 @@ export interface ConversationItemProps {
   myEmail: string;
   isMenuOpen: boolean;
   hasActiveHuddle?: boolean;
+  presenceEntry?: FriendPresenceEntry | null;
   onSelect: () => void;
   onMenuToggle: (e: React.MouseEvent) => void;
   onViewProfile: () => void;
@@ -66,6 +68,7 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
   myEmail,
   isMenuOpen,
   hasActiveHuddle = false,
+  presenceEntry,
   onSelect,
   onMenuToggle,
   onViewProfile,
@@ -128,13 +131,13 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
           )}
           {isPinned && <Pin className="w-3 h-3 text-amber-500 fill-amber-500 shrink-0" />}
           {isOwner && (
-            <span className="px-1.5 py-0.2 rounded text-[9px] font-semibold bg-slate-100 text-slate-700 border border-slate-300 shrink-0">
+            <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-slate-100 text-slate-700 border border-slate-300 shrink-0">
               Trưởng nhóm
             </span>
           )}
           {isOwner && (group.pendingRequests || []).length > 0 && (
             <span
-              className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[9px] font-bold shrink-0 animate-pulse shadow-2xs"
+              className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[9px] font-bold shrink-0 animate-pulse shadow-sm"
               title={`Có ${(group.pendingRequests || []).length} yêu cầu xin gia nhập cần duyệt`}
             >
               {(group.pendingRequests || []).length}
@@ -233,8 +236,8 @@ export const ConversationItem: React.FC<ConversationItemProps> = ({
           size="xs"
           rounded="rounded-md"
           className="w-5 h-5 text-[9px] shrink-0"
-          showOnlineIndicator
-          isOnline
+          showOnlineIndicator={Boolean(!group.isUnfriended && presenceEntry && !presenceEntry.hidden)}
+          isOnline={Boolean(!group.isUnfriended && presenceEntry?.isOnline)}
         />
         <div className="min-w-0 flex-1 flex items-center gap-1.5">
           <p className="text-xs truncate">{info.displayName}</p>

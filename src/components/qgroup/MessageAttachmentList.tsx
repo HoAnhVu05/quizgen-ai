@@ -47,7 +47,7 @@ export const MessageAttachmentList: React.FC<MessageAttachmentListProps> = ({
         return (
           <div key={attKey}>
             {attItem.type === 'image' && resolvedUrl ? (
-              <div className="relative group inline-block max-w-sm rounded-2xl overflow-hidden border border-slate-200/80 bg-slate-50/50 shadow-xs transition-all hover:border-teal-400">
+              <div className="relative group inline-block max-w-sm rounded-2xl overflow-hidden border border-slate-200/80 bg-slate-50/50 shadow-sm transition-all hover:border-teal-400">
                 <img
                   src={resolvedUrl}
                   alt={attItem.name || 'Ảnh đính kèm'}
@@ -86,7 +86,7 @@ export const MessageAttachmentList: React.FC<MessageAttachmentListProps> = ({
                 )}
               </div>
             ) : attItem.type === 'video' && resolvedUrl ? (
-              <div className="relative rounded-2xl overflow-hidden border border-slate-200 bg-black shadow-2xs">
+              <div className="relative rounded-2xl overflow-hidden border border-slate-200 bg-black shadow-sm">
                 <div className="relative">
                   <video src={resolvedUrl} controls className="max-h-72 w-full" />
                   {isUploading && (
@@ -127,7 +127,7 @@ export const MessageAttachmentList: React.FC<MessageAttachmentListProps> = ({
                     });
                   }
                 }}
-                className="p-3 rounded-2xl bg-white border border-slate-200 hover:border-teal-500 hover:shadow-xs flex items-center justify-between gap-3 cursor-pointer group transition-all"
+                className="p-3 rounded-2xl bg-white border border-slate-200 hover:border-teal-500 hover:shadow-sm flex items-center justify-between gap-3 cursor-pointer group transition-all"
                 title={isUploading ? 'Đang tải tệp lên...' : `Bấm để mở xem tệp ${attItem.name}`}
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -178,18 +178,51 @@ export const MessageAttachmentList: React.FC<MessageAttachmentListProps> = ({
                     <BookOpen className="w-5 h-5 text-teal-700" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-bold text-slate-900 truncate">{attItem.name}</p>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <p className="text-xs font-bold text-slate-900 truncate">{attItem.name}</p>
+                      {attItem.versionNumber && (
+                        <span className="shrink-0 px-1.5 py-0.5 rounded bg-teal-50 border border-teal-200 text-[9px] font-bold text-[#008689] font-mono">
+                          v{attItem.versionNumber}
+                        </span>
+                      )}
+                    </div>
                     <p className="text-[10px] text-slate-500 font-medium">
                       {attItem.totalPages ? `${attItem.totalPages} trang • ` : ''}
                       {attItem.size} • Giáo trình UTH
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2 pt-1 border-t border-slate-100">
+                <div className="flex items-center gap-1.5 pt-1 border-t border-slate-100">
+                  {attItem.fileUrl && (
+                    <>
+                      <button
+                        data-testid={`qgroup-att-view-textbook-btn-${attKey}`}
+                        type="button"
+                        onClick={() => setPreviewFile({ url: attItem.fileUrl!, name: attItem.name, size: attItem.size || '', type: attItem.fileType || 'application/pdf' })}
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs cursor-pointer"
+                      >
+                        Xem
+                      </button>
+                      <button
+                        data-testid={`qgroup-att-download-textbook-btn-${attKey}`}
+                        type="button"
+                        onClick={() => void downloadFileSafely(attItem.name, attItem.fileUrl!, onShowToast)}
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs cursor-pointer inline-flex items-center gap-1"
+                      >
+                        <Download className="w-3 h-3" />
+                        <span>Tải</span>
+                      </button>
+                    </>
+                  )}
                   <button
                     data-testid={`qgroup-att-use-textbook-btn-${attKey}`}
                     type="button"
                     onClick={() => {
+                      const targetId = (attItem as any).documentId || attItem.id;
+                      try {
+                        if (targetId) localStorage.setItem('quizgen_selected_book_id', String(targetId));
+                        if (attItem.name) localStorage.setItem('quizgen_selected_book_name', String(attItem.name));
+                      } catch {}
                       onShowToast('success', 'Đã nạp giáo trình', `Đã chuyển ${attItem.name} vào màn hình sinh đề AI`);
                       onNavigate('generate');
                     }}

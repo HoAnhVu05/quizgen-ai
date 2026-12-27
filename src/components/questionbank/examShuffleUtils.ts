@@ -106,25 +106,24 @@ export function buildExamVariants(
           normalizedRawCorrectIds.length > 1);
       const isNonChoice = qMode !== 'MCQ_OMR';
 
-      const rawOpts =
-        Array.isArray(q.options) && q.options.length > 0
-          ? q.options
-          : !isNonChoice
-          ? [
-              { id: 'opt-a', label: 'A', text: 'Phương án A', isCorrect: true },
-              { id: 'opt-b', label: 'B', text: 'Phương án B', isCorrect: false },
-              { id: 'opt-c', label: 'C', text: 'Phương án C', isCorrect: false },
-              { id: 'opt-d', label: 'D', text: 'Phương án D', isCorrect: false },
-            ]
-          : [];
+      const rawOpts = Array.isArray(q.options) ? q.options : [];
 
-      const matchesMultiId = (opt: any) => {
+      const hasExplicitSingleId = typeof q.correctAnswerId === 'string' && q.correctAnswerId.trim() !== '';
+      const hasExplicitMultiIds = normalizedRawCorrectIds.length > 0;
+      const hasExplicitKey = hasExplicitSingleId || hasExplicitMultiIds;
+
+      const matchesOptionId = (opt: any, cid: string) => {
         const oid = String(opt?.id || '').trim();
         const olabel = String(opt?.label || '').trim().toUpperCase();
-        return normalizedRawCorrectIds.some((cid) => {
-          const cleanCid = cid.replace(/^opt[-_]/i, '').toUpperCase();
-          return cid === oid || (olabel && cleanCid === olabel);
-        }) || Boolean(opt?.isCorrect);
+        const cleanCid = cid.replace(/^opt[-_]/i, '').toUpperCase();
+        return cid === oid || (Boolean(olabel) && cleanCid === olabel);
+      };
+
+      const matchesMultiId = (opt: any) => {
+        if (hasExplicitMultiIds) {
+          return normalizedRawCorrectIds.some((cid) => matchesOptionId(opt, cid));
+        }
+        return Boolean(opt?.isCorrect);
       };
 
       const orderedRawOpts =
@@ -139,31 +138,23 @@ export function buildExamVariants(
           typeof opt === 'string'
             ? opt
             : opt.text || (opt as any).content || `Phương án ${labels[oIdx] || oIdx + 1}`,
-        isCorrect: isMultiple
+        isCorrect: hasExplicitKey
+          ? isMultiple
+            ? normalizedRawCorrectIds.some((cid) => matchesOptionId(opt, cid))
+            : hasExplicitSingleId
+            ? matchesOptionId(opt, String(q.correctAnswerId).trim())
+            : normalizedRawCorrectIds.some((cid) => matchesOptionId(opt, cid))
+          : isMultiple
           ? matchesMultiId(opt)
-          : opt.id === q.correctAnswerId ||
-            (normalizedRawCorrectIds.length === 1 && matchesMultiId(opt)) ||
-            Boolean((opt as any).isCorrect),
+          : Boolean((opt as any).isCorrect),
       }));
 
-      if (shuffledOpts.length > 0 && shuffledOpts.length < 4 && !isNonChoice) {
-        while (shuffledOpts.length < 4) {
-          const idx = shuffledOpts.length;
-          shuffledOpts.push({
-            id: `opt-${String.fromCharCode(97 + idx)}`,
-            label: labels[idx] || String.fromCharCode(65 + idx),
-            text: `Phương án ${labels[idx] || idx + 1}`,
-            isCorrect: false,
-          });
-        }
-      }
-
-      const correctOpt = shuffledOpts.find((o) => o.isCorrect) || shuffledOpts[0];
+      const correctOpt = shuffledOpts.find((o) => o.isCorrect);
       const correctLabels = shuffledOpts.filter((o) => o.isCorrect).map((o) => o.label);
 
       // Xử lý trộn Cột B cho dạng MATCHING và ánh xạ đáp án chuẩn
       let shuffledMatchingRight: ExamVariantQuestion['shuffledMatchingRight'];
-      let correctLabel = correctOpt ? correctOpt.label : 'A';
+      let correctLabel = correctOpt ? correctOpt.label : (isNonChoice ? '' : (shuffledOpts[0]?.label || ''));
 
       if (qMode !== 'MCQ_OMR' && qType === 'MATCHING' && Array.isArray(q.matchingPairs) && q.matchingPairs.length > 0) {
         const indexedRight = q.matchingPairs.map((pair, pIdx) => ({

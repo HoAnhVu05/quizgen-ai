@@ -44,7 +44,16 @@ export const PinnedMessagesBar: React.FC<PinnedMessagesBarProps> = ({
   return (
     <div className="px-3.5 py-2 bg-amber-50/90 border-b border-amber-200/80 flex items-center justify-between gap-2.5 shrink-0">
       <div
+        role="button"
+        tabIndex={0}
+        data-testid="qgroup-pinned-jump-btn"
         onClick={() => onScrollToMessage(currentMsg.id)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onScrollToMessage(currentMsg.id);
+          }
+        }}
         className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer group"
         title="Nhấn để cuộn đến tin nhắn được ghim"
       >

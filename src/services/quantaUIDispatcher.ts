@@ -320,5 +320,10 @@ class QuantaUIDispatcher {
   }
 }
 
-// Singleton Instance dùng chung toàn ứng dụng
-export const quantaUIDispatcher = new QuantaUIDispatcher();
+// Singleton Instance dùng chung toàn ứng dụng (neo trên globalThis chống tách instance khi Vite HMR / dynamic import)
+const _globalDispatcherHolder = globalThis as typeof globalThis & {
+  __quizgenQuantaUIDispatcher?: QuantaUIDispatcher;
+};
+export const quantaUIDispatcher: QuantaUIDispatcher =
+  _globalDispatcherHolder.__quizgenQuantaUIDispatcher ??
+  (_globalDispatcherHolder.__quizgenQuantaUIDispatcher = new QuantaUIDispatcher());

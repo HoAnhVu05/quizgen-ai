@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import re
+from typing import Dict
 """
 QUIZGEN AI - AI SERVICE PROMPTS
 Định nghĩa hệ thống Prompt chuẩn cho Mô hình Đa phương thức Gemini 2.5 Flash:
@@ -151,26 +152,55 @@ def detect_domain(text: str = "", title: str = "") -> str:
     - languages: Tiếng Anh, Ngoại ngữ, English, Grammar, Reading, Vocabulary
     - chem_env: Hóa học, Sinh học, Môi trường, Hóa sinh, Thực phẩm
     """
-    combined = f"{title.lower()} {text[:3000].lower()}"
+    t_low = (title or "").lower()
+    combined = f"{t_low} {(text or '')[:3000].lower()}"
 
-    # 1. Ngoại ngữ
-    if any(k in combined for k in ["tiếng anh", "english", "grammar", "vocabulary", "cefr", "ielts", "reading comprehension", "listening"]):
+    # 1. Ngoại ngữ (ưu tiên theo tiêu đề hoặc mật độ từ khóa chuyên biệt)
+    lang_kws = ("tiếng anh", "ngoại ngữ", "english", "grammar", "vocabulary", "cefr", "ielts", "reading comprehension", "listening")
+    if any(k in t_low for k in lang_kws) or sum(1 for k in lang_kws if k in combined) >= 2:
         return "languages"
 
-    # 2. Hóa học & Môi trường
-    if any(k in combined for k in ["hóa học", "phản ứng hóa", "vô cơ", "hữu cơ", "axit", "bazơ", "nguyên tử", "sinh học", "môi trường", "chất thải"]):
-        return "chem_env"
+    # 2. Tính điểm có trọng số để tránh từ khóa ghép như "quy luật" / "định luật" trong Toán-Lý kéo nhầm sang law_humanities
+    scores: Dict[str, int] = {
+        "stem": 0,
+        "chem_env": 0,
+        "law_humanities": 0,
+        "economics": 0,
+    }
+    domain_kw_map = {
+        "stem": (
+            "toán", "kỹ thuật", "biến phức", "vi phân", "tích phân", "laplace", "fourier",
+            "biến đổi z", "đạo hàm", "hàm số", "ma trận", "vật lý", "cơ học", "mạch điện",
+            "tin học", "lập trình", "thuật toán", "cơ khí", "xây dựng", "xác suất", "markov",
+        ),
+        "chem_env": (
+            "hóa học", "phản ứng hóa", "vô cơ", "hữu cơ", "axit", "bazơ", "nguyên tử",
+            "sinh học", "môi trường", "chất thải", "hóa sinh",
+        ),
+        "law_humanities": (
+            "pháp luật", "luật học", "bộ luật", "hiến pháp", "triết học", "chính trị",
+            "mác - lênin", "tư tưởng hồ chí minh", "lịch sử đảng", "xã hội học", "tội phạm", "chế tài",
+        ),
+        "economics": (
+            "kinh tế", "doanh nghiệp", "quản trị", "marketing", "tài chính", "kế toán",
+            "logistics", "lợi nhuận", "cung cầu", "lãi suất", "gdp",
+        ),
+    }
+    for dom, kws in domain_kw_map.items():
+        for kw in kws:
+            if kw in t_low:
+                scores[dom] += 3
+            elif kw in combined:
+                scores[dom] += 1
 
-    # 3. Pháp luật & Khoa học Xã hội
-    if any(k in combined for k in ["luật", "pháp luật", "triết học", "chính trị", "mác - lênin", "tư tưởng", "lịch sử đảng", "xã hội học", "tội phạm", "chế tài"]):
-        return "law_humanities"
+    # Bắt từ đứng riêng "luật" CHỈ khi không nằm trong cụm STEM "quy luật" / "định luật" / "tính luật"
+    if re.search(r"(?<!quy\s)(?<!định\s)(?<![\wÀ-ỹ])luật(?![\wÀ-ỹ])", combined):
+        scores["law_humanities"] += 1
+        if re.search(r"(?<!quy\s)(?<!định\s)(?<![\wÀ-ỹ])luật(?![\wÀ-ỹ])", t_low):
+            scores["law_humanities"] += 3
 
-    # 4. Kinh tế & QTKD
-    if any(k in combined for k in ["kinh tế", "doanh nghiệp", "quản trị", "marketing", "tài chính", "kế toán", "logistics", "lợi nhuận", "cung cầu", "lãi suất", "gdp"]):
-        return "economics"
-
-    # 5. Mặc định: STEM & Kỹ thuật
-    return "stem"
+    best_dom = max(("stem", "economics", "law_humanities", "chem_env"), key=lambda d: scores[d])
+    return best_dom if scores[best_dom] > 0 else "stem"
 
 _VI_DIACRITICS = set(
     "àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ"

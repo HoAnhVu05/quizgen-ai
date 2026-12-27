@@ -41,7 +41,7 @@ export const TextbookOcrConfirmModal: React.FC<TextbookOcrConfirmModalProps> = (
   return (
     <div
       data-testid="textbook-ocr-confirm-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-[65] flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4"
     >
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden">
         <div className="px-5 py-4 bg-amber-50 border-b border-amber-200 flex items-center justify-between">

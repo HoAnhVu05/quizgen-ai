@@ -6,6 +6,7 @@ import {
   getUserAvatarUrl,
   isSystemAdminIdentity,
 } from '../../utils/avatarHelper';
+import { resolveApiUrl } from '../../services/apiClient';
 
 export interface UserAvatarProps {
   avatarUrl?: string | null;
@@ -115,7 +116,11 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
     };
   }, []);
 
-  const displayImageSrc = resolvedAvatar || (isAdminBrandFallback ? brandLogoFallback : null);
+  const rawDisplayImageSrc = resolvedAvatar || (isAdminBrandFallback ? brandLogoFallback : null);
+  const displayImageSrc =
+    rawDisplayImageSrc && rawDisplayImageSrc.startsWith('/api/')
+      ? resolveApiUrl(rawDisplayImageSrc)
+      : rawDisplayImageSrc;
   const initials = getInitials(name, email);
   const gradient = getAvatarGradient(email || name);
   const sizeClass = SIZE_MAP[size] || SIZE_MAP.md;

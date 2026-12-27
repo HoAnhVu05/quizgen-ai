@@ -1,0 +1,1325 @@
+{
+  "generatedAt": "2026-12-24",
+  "totalCases": 26,
+  "host": {
+    "ragUrl": "http://127.0.0.1:8003",
+    "hasGatewaySecret": false,
+    "fallbackAllCount": 5,
+    "fallbackAllPct": 19.23,
+    "lexicalFallbackCount": 21,
+    "onnxCount": 0,
+    "avgSelectedTools": 14.77,
+    "rows": [
+      {
+        "query": "Liệt kê giúp anh các giáo trình hiện có trong thư viện",
+        "screen": "dashboard",
+        "expected": "docs_generate",
+        "route_mode": "lexical_fallback",
+        "confidence": 0.045,
+        "domains": [
+          "docs_generate"
+        ],
+        "scores": {
+          "docs_generate": 0.545,
+          "review_bank_export": 0.5,
+          "qgroup": 0.5,
+          "forum": 0.5,
+          "study_groups": 0.5,
+          "billing_support": 0.5,
+          "general": 0.5
+        },
+        "selected_tool_count": 14,
+        "total_tools": 23
+      },
+      {
+        "query": "Đọc nội dung chương 1 giáo trình Đường lối",
+        "screen": "upload",
+        "expected": "docs_generate",
+        "route_mode": "lexical_fallback",
+        "confidence": 0.09,
+        "domains": [
+          "docs_generate"
+        ],
+        "scores": {
+          "docs_generate": 0.59,
+          "review_bank_export": 0.5,
+          "qgroup": 0.5,
+          "forum": 0.5,
+          "study_groups": 0.5,
+          "billing_support": 0.5,
+          "general": 0.5
+        },
+        "selected_tool_count": 13,
+        "total_tools": 23
+      },
+      {
+        "query": "Sinh 15 câu hỏi trắc nghiệm từ chương 2 môn Kinh tế",
+        "screen": "generate",
+        "expected": "docs_generate",
+        "route_mode": "lexical_fallback",
+        "confidence": 0.09,
+        "domains": [
+          "docs_generate"
+        ],
+        "scores": {
+          "docs_generate": 0.59,
+          "review_bank_export": 0.5,
+          "qgroup": 0.5,
+          "forum": 0.5,
+          "study_groups": 0.5,
+          "billing_support": 0.5,
+          "general": 0.5
+        },
+        "selected_tool_count": 13,
+        "total_tools": 23
+      },
+      {
+        "query": "Tìm khái niệm độ co giãn trong tài liệu PDF",
+        "screen": "dashboard",
+        "expected": "docs_generate",
+        "route_mode": "lexical_fallback",
+        "confidence": 0.045,
+        "domains": [
+          "docs_generate"
+        ],
+        "scores": {
+          "docs_generate": 0.545,
+          "review_bank_export": 0.5,
+          "qgroup": 0.5,
+          "forum": 0.5,
+          "study_groups": 0.5,
+          "billing_support": 0.5,
+          "general": 0.5
+        },
+        "selected_tool_count": 14,
+        "total_tools": 23
+      },
+      {
+        "query": "Duyệt tất cả câu hỏi đang chờ ở Bước 3",
+        "screen": "review",
+        "expected": "review_bank_export",
+        "route_mode": "lexical_fallback",
+        "confidence": 0.09,
+        "domains": [
+          "review_bank_export"
+        ],
+        "scores": {
+          "docs_generate": 0.5,
+          "review_bank_export": 0.59,
+          "qgroup": 0.5,
+          "forum": 0.5,
+          "study_groups": 0.5,
+          "billing_support": 0.5,
+          "general": 0.5
+        },
+        "selected_tool_count": 10,
+        "total_tools": 23
+      },
+      {
+        "query": "Xuất đề thi Sức bền vật liệu ra file Word",
+        "screen": "forum",
+        "expected": "review_bank_export",
+        "route_mode": "lexical_fallback",
+        "confidence": 0.045,
+        "domains": [
+          "review_bank_export"
+        ],
+        "scores": {
+          "docs_generate": 0.5,
+          "review_bank_export": 0.545,
+          "qgroup": 0.5,
+          "forum": 0.5,
+          "study_groups": 0.5,
+          "billing_support": 0.5,
+          "general": 0.5
+        },
+        "selected_tool_count": 11,
+        "total_tools": 23
+      },
+      {
+        "query": "Liệt kê các đề thi đã lưu trong Ngân hàng Đề",
+        "screen": "dashboard",
+        "expected": "review_bank_export",
+        "route_mode": "lexical_fallback",
+        "confidence": 0.045,
+        "domains": [
+          "review_bank_export"
+        ],
+        "scores": {
+          "docs_generate": 0.5,
+          "review_bank_export": 0.545,
+          "qgroup": 0.5,
+          "forum": 0.5,
+          "study_groups": 0.5,
+          "billing_support": 0.5,
+          "general": 0.5
+        },
+        "selected_tool_count": 12,
+        "total_tools": 23
+      },
+      {
+        "query": "Trộn đề thi thành 4 mã đề 101 102 103 104",
+        "screen": "bank",
+        "expected": "review_bank_export",
+        "route_mode": "lexical_fallback",
+        "confidence": 0.045,
+        "domains": [
+          "review_bank_export"
+        ],
+        "scores": {
+          "docs_generate": 0.5,
+          "review_bank_export": 0.545,
+          "qgroup": 0.5,
+          "forum": 0.5,
+          "study_groups": 0.5,
+          "billing_support": 0.5,
+          "general": 0.5
+        },
+        "selected_tool_count": 10,
+        "total_tools": 23
+      },
+      {
+        "query": "Nhắn cho nhóm Sức Bền nội dung: Chiều nay 14h họp",
+        "screen": "qgroup",
+        "expected": "qgroup",
+        "route_mode": "fallback_all",
+        "confidence": 0.0,
+        "domains": [
+          "docs_generate",
+          "review_bank_export",
+          "qgroup",
+          "forum",
+          "study_groups",
+          "billing_support",
+          "general"
+        ],
+        "scores": {
+          "docs_generate": 0.5,
+          "review_bank_export": 0.5,
+          "qgroup": 0.525,
+          "forum": 0.5,
+          "study_groups": 0.5,
+          "billing_support": 0.5,
+          "general": 0.5
+        },
+        "selected_tool_count": 23,
+        "total_tools": 23
+      },
+      {
+        "query": "Tìm giảng viên Nguyễn Văn Tân trong hệ thống",
+        "screen": "dashboard",
+        "expected": "qgroup",
+        "route_mode": "fallback_all",
+        "confidence": 0.0,
+        "domains": [
+          "docs_generate",
+          "review_bank_export",
+          "qgroup",
+          "forum",
+          "study_groups",
+          "billing_support",
+          "general"
+        ],
+        "scores": {
+          "docs_generate": 0.5,
+          "review_bank_export": 0.5,
+          "qgroup": 0.5,
+          "forum": 0.5,
+          "study_groups": 0.5,
+          "billing_support": 0.5,
+          "general": 0.525
+        },
+        "selected_tool_count": 23,
+        "total_tools": 23
+      },
+      {
+        "query": "Ghim hội thoại vừa nhắn giúp anh",
+        "screen": "qgroup",
+        "expected": "qgroup",
+        "route_mode": "lexical_fallback",
+        "confidence": 0.045,
+        "domains": [
+          "qgroup"
+        ],
+        "scores": {
+          "docs_generate": 0.5,
+          "review_bank_export": 0.5,
+          "qgroup": 0.545,
+          "forum": 0.5,
+          "study_groups": 0.5,
+          "billing_support": 0.5,
+          "general": 0.5
+        },
+        "selected_tool_count": 13,
+        "total_tools": 23
+      },
+      {
+        "query": "Chấp nhận lời mời kết bạn đang chờ trên Q-Group",
+        "screen": "qgroup",
+        "expected": "qgroup",
+        "route_mode": "lexical_fallback",
+        "confidence": 0.09,
+        "domains": [
+          "qgroup"
+        ],
+        "scores": {
+          "docs_generate": 0.5,
+          "review_bank_export": 0.5,
+          "qgroup": 0.59,
+          "forum": 0.5,
+          "study_groups": 0.5,
+          "billing_support": 0.5,
+          "general": 0.5
+        },
+        "selected_tool_count": 13,
+        "total_tools": 23
+      },
+      {
+        "query": "Đăng bài lên diễn đàn tiêu đề Lịch thi cuối kỳ",
+        "screen": "bank",
+        "expected": "forum",
+        "route_mode": "lexical_fallback",
+        "confidence": 0.09,
+        "domains": [
+          "forum"
+        ],
+        "scores": {
+          "docs_generate": 0.5,
+          "review_bank_export": 0.5,
+          "qgroup": 0.5,
+          "forum": 0.59,
+          "study_groups": 0.5,
+          "billing_support": 0.5,
+          "general": 0.5
+        },
+        "selected_tool_count": 11,
+        "total_tools": 23
+      },
+      {
+        "query": "Soạn nháp bài viết diễn đàn ôn chương 1, khoan đăng",
+        "screen": "forum",
+        "expected": "forum",
+        "route_mode": "lexical_fallback",
+        "confidence": 0.09,
+        "domains": [
+          "forum",
+          "docs_generate"
+        ],
+        "scores": {
+          "docs_generate": 0.545,
+          "review_bank_export": 0.5,
+          "qgroup": 0.5,
+          "forum": 0.59,
+          "study_groups": 0.5,
+          "billing_support": 0.5,
+          "general": 0.5
+        },
+        "selected_tool_count": 14,
+        "total_tools": 23
+      },
+      {
+        "query": "Bookmark bài viết vừa rồi trên diễn đàn",
+        "screen": "forum",
+        "expected": "forum",
+        "route_mode": "lexical_fallback",
+        "confidence": 0.09,
+        "domains": [
+          "forum"
+        ],
+        "scores": {
+          "docs_generate": 0.5,
+          "review_bank_export": 0.5,
+          "qgroup": 0.5,
+          "forum": 0.59,
+          "study_groups": 0.5,
+          "billing_support": 0.5,
+          "general": 0.5
+        },
+        "selected_tool_count": 9,
+        "total_tools": 23
+      },
+      {
+        "query": "Tạo lớp học tập Lớp 12A9 môn Toán rời rạc",
+        "screen": "qgroup",
+        "expected": "study_groups",
+        "route_mode": "lexical_fallback",
+        "confidence": 0.045,
+        "domains": [
+          "study_groups"
+        ],
+        "scores": {
+          "docs_generate": 0.5,
+          "review_bank_export": 0.5,
+          "qgroup": 0.5,
+          "forum": 0.5,
+          "study_groups": 0.545,
+          "billing_support": 0.5,
+          "general": 0.5
+        },
+        "selected_tool_count": 13,
+        "total_tools": 23
+      },
+      {
+        "query": "Duyệt tất cả sinh viên đang chờ vào lớp học phần",
+        "screen": "qgroup",
+        "expected": "study_groups",
+        "route_mode": "lexical_fallback",
+        "confidence": 0.09,
+        "domains": [
+          "study_groups",
+          "review_bank_export"
+        ],
+        "scores": {
+          "docs_generate": 0.5,
+          "review_bank_export": 0.545,
+          "qgroup": 0.5,
+          "forum": 0.5,
+          "study_groups": 0.59,
+          "billing_support": 0.5,
+          "general": 0.5
+        },
+        "selected_tool_count": 15,
+        "total_tools": 23
+      },
+      {
+        "query": "Giao bài thi giữa kỳ cho lớp Cơ học K24",
+        "screen": "dashboard",
+        "expected": "study_groups",
+        "route_mode": "lexical_fallback",
+        "confidence": 0.045,
+        "domains": [
+          "study_groups"
+        ],
+        "scores": {
+          "docs_generate": 0.5,
+          "review_bank_export": 0.5,
+          "qgroup": 0.5,
+          "forum": 0.5,
+          "study_groups": 0.545,
+          "billing_support": 0.5,
+          "general": 0.5
+        },
+        "selected_tool_count": 12,
+        "total_tools": 23
+      },
+      {
+        "query": "Anh muốn nâng lên gói pro tháng",
+        "screen": "qgroup",
+        "expected": "billing_support",
+        "route_mode": "lexical_fallback",
+        "confidence": 0.045,
+        "domains": [
+          "billing_support"
+        ],
+        "scores": {
+          "docs_generate": 0.5,
+          "review_bank_export": 0.5,
+          "qgroup": 0.5,
+          "forum": 0.5,
+          "study_groups": 0.5,
+          "billing_support": 0.545,
+          "general": 0.5
+        },
+        "selected_tool_count": 17,
+        "total_tools": 23
+      },
+      {
+        "query": "Kiểm tra trạng thái đơn hàng VietQR gần nhất",
+        "screen": "dashboard",
+        "expected": "billing_support",
+        "route_mode": "lexical_fallback",
+        "confidence": 0.09,
+        "domains": [
+          "billing_support",
+          "qgroup"
+        ],
+        "scores": {
+          "docs_generate": 0.5,
+          "review_bank_export": 0.5,
+          "qgroup": 0.545,
+          "forum": 0.5,
+          "study_groups": 0.5,
+          "billing_support": 0.59,
+          "general": 0.5
+        },
+        "selected_tool_count": 17,
+        "total_tools": 23
+      },
+      {
+        "query": "Tìm câu hỏi FAQ về phiếu OMR",
+        "screen": "support",
+        "expected": "billing_support",
+        "route_mode": "lexical_fallback",
+        "confidence": 0.09,
+        "domains": [
+          "billing_support",
+          "review_bank_export"
+        ],
+        "scores": {
+          "docs_generate": 0.5,
+          "review_bank_export": 0.545,
+          "qgroup": 0.5,
+          "forum": 0.5,
+          "study_groups": 0.5,
+          "billing_support": 0.59,
+          "general": 0.5
+        },
+        "selected_tool_count": 14,
+        "total_tools": 23
+      },
+      {
+        "query": "Cập nhật số điện thoại trong hồ sơ cá nhân",
+        "screen": "dashboard",
+        "expected": "billing_support",
+        "route_mode": "lexical_fallback",
+        "confidence": 0.045,
+        "domains": [
+          "billing_support"
+        ],
+        "scores": {
+          "docs_generate": 0.5,
+          "review_bank_export": 0.5,
+          "qgroup": 0.5,
+          "forum": 0.5,
+          "study_groups": 0.5,
+          "billing_support": 0.545,
+          "general": 0.5
+        },
+        "selected_tool_count": 12,
+        "total_tools": 23
+      },
+      {
+        "query": "Liệt kê giúp anh các đề thi đang có rồi gửi thông báo nhắc làm đề vào nhóm giúp anh",
+        "screen": "bank",
+        "expected": "multi_cross",
+        "route_mode": "fallback_all",
+        "confidence": 0.0,
+        "domains": [
+          "docs_generate",
+          "review_bank_export",
+          "qgroup",
+          "forum",
+          "study_groups",
+          "billing_support",
+          "general"
+        ],
+        "scores": {
+          "docs_generate": 0.5,
+          "review_bank_export": 0.525,
+          "qgroup": 0.5,
+          "forum": 0.5,
+          "study_groups": 0.5,
+          "billing_support": 0.5,
+          "general": 0.5
+        },
+        "selected_tool_count": 23,
+        "total_tools": 23
+      },
+      {
+        "query": "Chuyển sang màn hình Ngân hàng Đề giúp em",
+        "screen": "dashboard",
+        "expected": "general",
+        "route_mode": "lexical_fallback",
+        "confidence": 0.045,
+        "domains": [
+          "review_bank_export"
+        ],
+        "scores": {
+          "docs_generate": 0.5,
+          "review_bank_export": 0.545,
+          "qgroup": 0.5,
+          "forum": 0.5,
+          "study_groups": 0.5,
+          "billing_support": 0.5,
+          "general": 0.5
+        },
+        "selected_tool_count": 12,
+        "total_tools": 23
+      },
+      {
+        "query": "Xin chào Quanta hôm nay em khỏe không",
+        "screen": "dashboard",
+        "expected": "general",
+        "route_mode": "fallback_all",
+        "confidence": 0.0,
+        "domains": [
+          "docs_generate",
+          "review_bank_export",
+          "qgroup",
+          "forum",
+          "study_groups",
+          "billing_support",
+          "general"
+        ],
+        "scores": {
+          "docs_generate": 0.5,
+          "review_bank_export": 0.5,
+          "qgroup": 0.5,
+          "forum": 0.5,
+          "study_groups": 0.5,
+          "billing_support": 0.5,
+          "general": 0.525
+        },
+        "selected_tool_count": 23,
+        "total_tools": 23
+      },
+      {
+        "query": "Gửi thông báo vào nhóm",
+        "screen": "dashboard",
+        "expected": "ambiguous_group",
+        "route_mode": "fallback_all",
+        "confidence": 0.0,
+        "domains": [
+          "docs_generate",
+          "review_bank_export",
+          "qgroup",
+          "forum",
+          "study_groups",
+          "billing_support",
+          "general"
+        ],
+        "scores": {
+          "docs_generate": 0.5,
+          "review_bank_export": 0.5,
+          "qgroup": 0.5,
+          "forum": 0.5,
+          "study_groups": 0.5,
+          "billing_support": 0.5,
+          "general": 0.525
+        },
+        "selected_tool_count": 23,
+        "total_tools": 23
+      }
+    ]
+  },
+  "docker": {
+    "ragUrl": "http://rag-service:8003",
+    "hasGatewaySecret": false,
+    "fallbackAllCount": 0,
+    "fallbackAllPct": 0.0,
+    "onnxCount": 26,
+    "avgSelectedTools": 8.27,
+    "meanLatencyMs": 10.49,
+    "rows": [
+      {
+        "query": "Liệt kê giúp anh các giáo trình hiện có trong thư viện",
+        "screen": "dashboard",
+        "expected": "docs_generate",
+        "route_mode": "onnx_router_int8",
+        "confidence": 0.9893,
+        "domains": [
+          "docs_generate"
+        ],
+        "scores": {
+          "docs_generate": 0.98926,
+          "review_bank_export": 0.27822,
+          "qgroup": 0.01063,
+          "forum": 0.00629,
+          "study_groups": 0.01562,
+          "billing_support": 0.00302,
+          "general": 0.24958
+        },
+        "predicted_tools": [
+          "doc.list",
+          "doc.searchRag",
+          "exam.list",
+          "doc.readPages"
+        ],
+        "selected_tool_count": 8,
+        "total_tools": 23,
+        "latencyMs": 23.0
+      },
+      {
+        "query": "Đọc nội dung chương 1 giáo trình Đường lối",
+        "screen": "upload",
+        "expected": "docs_generate",
+        "route_mode": "onnx_router_int8",
+        "confidence": 0.9975,
+        "domains": [
+          "docs_generate"
+        ],
+        "scores": {
+          "docs_generate": 0.99751,
+          "review_bank_export": 0.00414,
+          "qgroup": 0.00214,
+          "forum": 0.0044,
+          "study_groups": 0.00586,
+          "billing_support": 0.00353,
+          "general": 0.04354
+        },
+        "predicted_tools": [
+          "doc.list",
+          "doc.readPages",
+          "doc.searchRag"
+        ],
+        "selected_tool_count": 7,
+        "total_tools": 23,
+        "latencyMs": 13.15
+      },
+      {
+        "query": "Sinh 15 câu hỏi trắc nghiệm từ chương 2 môn Kinh tế",
+        "screen": "generate",
+        "expected": "docs_generate",
+        "route_mode": "onnx_router_int8",
+        "confidence": 0.9988,
+        "domains": [
+          "docs_generate"
+        ],
+        "scores": {
+          "docs_generate": 0.99875,
+          "review_bank_export": 0.40418,
+          "qgroup": 0.00936,
+          "forum": 0.00751,
+          "study_groups": 0.01092,
+          "billing_support": 0.00221,
+          "general": 0.14549
+        },
+        "predicted_tools": [
+          "exam.generate",
+          "doc.list",
+          "doc.searchRag",
+          "doc.readPages"
+        ],
+        "selected_tool_count": 7,
+        "total_tools": 23,
+        "latencyMs": 19.49
+      },
+      {
+        "query": "Tìm khái niệm độ co giãn trong tài liệu PDF",
+        "screen": "dashboard",
+        "expected": "docs_generate",
+        "route_mode": "onnx_router_int8",
+        "confidence": 0.8947,
+        "domains": [
+          "docs_generate",
+          "general"
+        ],
+        "scores": {
+          "docs_generate": 0.89474,
+          "review_bank_export": 0.06854,
+          "qgroup": 0.11956,
+          "forum": 0.00044,
+          "study_groups": 0.00078,
+          "billing_support": 0.00202,
+          "general": 0.82435
+        },
+        "predicted_tools": [
+          "doc.searchRag",
+          "doc.list"
+        ],
+        "selected_tool_count": 10,
+        "total_tools": 23,
+        "latencyMs": 12.0
+      },
+      {
+        "query": "Duyệt tất cả câu hỏi đang chờ ở Bước 3",
+        "screen": "review",
+        "expected": "review_bank_export",
+        "route_mode": "onnx_router_int8",
+        "confidence": 0.9971,
+        "domains": [
+          "review_bank_export"
+        ],
+        "scores": {
+          "docs_generate": 0.0042,
+          "review_bank_export": 0.99714,
+          "qgroup": 0.00418,
+          "forum": 0.00022,
+          "study_groups": 0.00121,
+          "billing_support": 0.00388,
+          "general": 0.05138
+        },
+        "predicted_tools": [
+          "exam.reviewAction",
+          "ui.openView"
+        ],
+        "selected_tool_count": 6,
+        "total_tools": 23,
+        "latencyMs": 10.0
+      },
+      {
+        "query": "Xuất đề thi Sức bền vật liệu ra file Word",
+        "screen": "forum",
+        "expected": "review_bank_export",
+        "route_mode": "onnx_router_int8",
+        "confidence": 0.9866,
+        "domains": [
+          "review_bank_export"
+        ],
+        "scores": {
+          "docs_generate": 0.00437,
+          "review_bank_export": 0.98662,
+          "qgroup": 0.00603,
+          "forum": 0.00722,
+          "study_groups": 0.01544,
+          "billing_support": 0.00649,
+          "general": 0.12769
+        },
+        "predicted_tools": [
+          "exam.export",
+          "exam.list"
+        ],
+        "selected_tool_count": 8,
+        "total_tools": 23,
+        "latencyMs": 11.37
+      },
+      {
+        "query": "Liệt kê các đề thi đã lưu trong Ngân hàng Đề",
+        "screen": "dashboard",
+        "expected": "review_bank_export",
+        "route_mode": "onnx_router_int8",
+        "confidence": 0.9989,
+        "domains": [
+          "review_bank_export",
+          "qgroup",
+          "study_groups"
+        ],
+        "scores": {
+          "docs_generate": 0.01625,
+          "review_bank_export": 0.99885,
+          "qgroup": 0.9348,
+          "forum": 0.00245,
+          "study_groups": 0.8508,
+          "billing_support": 0.00843,
+          "general": 0.74741
+        },
+        "predicted_tools": [
+          "exam.list",
+          "qgroup.findContacts",
+          "exam.reviewAction",
+          "studyGroup.list",
+          "doc.searchRag"
+        ],
+        "selected_tool_count": 13,
+        "total_tools": 23,
+        "latencyMs": 8.44
+      },
+      {
+        "query": "Trộn đề thi thành 4 mã đề 101 102 103 104",
+        "screen": "bank",
+        "expected": "review_bank_export",
+        "route_mode": "onnx_router_int8",
+        "confidence": 0.9871,
+        "domains": [
+          "review_bank_export"
+        ],
+        "scores": {
+          "docs_generate": 0.00925,
+          "review_bank_export": 0.98714,
+          "qgroup": 0.02362,
+          "forum": 0.00071,
+          "study_groups": 0.00798,
+          "billing_support": 0.01519,
+          "general": 0.26344
+        },
+        "predicted_tools": [
+          "ui.openView",
+          "exam.list"
+        ],
+        "selected_tool_count": 6,
+        "total_tools": 23,
+        "latencyMs": 11.88
+      },
+      {
+        "query": "Nhắn cho nhóm Sức Bền nội dung: Chiều nay 14h họp",
+        "screen": "qgroup",
+        "expected": "qgroup",
+        "route_mode": "onnx_router_int8",
+        "confidence": 0.9959,
+        "domains": [
+          "qgroup"
+        ],
+        "scores": {
+          "docs_generate": 0.00318,
+          "review_bank_export": 0.00201,
+          "qgroup": 0.99593,
+          "forum": 0.02675,
+          "study_groups": 0.00463,
+          "billing_support": 1e-05,
+          "general": 0.0059
+        },
+        "predicted_tools": [
+          "qgroup.findContacts",
+          "qgroup.sendMessage",
+          "qgroup.group",
+          "ui.openView"
+        ],
+        "selected_tool_count": 9,
+        "total_tools": 23,
+        "latencyMs": 14.67
+      },
+      {
+        "query": "Tìm giảng viên Nguyễn Văn Tân trong hệ thống",
+        "screen": "dashboard",
+        "expected": "qgroup",
+        "route_mode": "onnx_router_int8",
+        "confidence": 0.9683,
+        "domains": [
+          "qgroup"
+        ],
+        "scores": {
+          "docs_generate": 0.00955,
+          "review_bank_export": 0.00044,
+          "qgroup": 0.96826,
+          "forum": 0.00269,
+          "study_groups": 0.02805,
+          "billing_support": 0.02769,
+          "general": 0.04099
+        },
+        "predicted_tools": [
+          "qgroup.findContacts",
+          "doc.searchRag",
+          "studyGroup.list"
+        ],
+        "selected_tool_count": 10,
+        "total_tools": 23,
+        "latencyMs": 8.83
+      },
+      {
+        "query": "Ghim hội thoại vừa nhắn giúp anh",
+        "screen": "qgroup",
+        "expected": "qgroup",
+        "route_mode": "onnx_router_int8",
+        "confidence": 0.9955,
+        "domains": [
+          "qgroup"
+        ],
+        "scores": {
+          "docs_generate": 0.00138,
+          "review_bank_export": 0.00028,
+          "qgroup": 0.99554,
+          "forum": 0.00044,
+          "study_groups": 0.00103,
+          "billing_support": 0.00443,
+          "general": 0.06482
+        },
+        "predicted_tools": [
+          "qgroup.chatManage",
+          "qgroup.findContacts"
+        ],
+        "selected_tool_count": 9,
+        "total_tools": 23,
+        "latencyMs": 8.0
+      },
+      {
+        "query": "Chấp nhận lời mời kết bạn đang chờ trên Q-Group",
+        "screen": "qgroup",
+        "expected": "qgroup",
+        "route_mode": "onnx_router_int8",
+        "confidence": 0.995,
+        "domains": [
+          "qgroup"
+        ],
+        "scores": {
+          "docs_generate": 0.00033,
+          "review_bank_export": 5e-05,
+          "qgroup": 0.99499,
+          "forum": 0.00105,
+          "study_groups": 0.00063,
+          "billing_support": 0.00959,
+          "general": 0.02387
+        },
+        "predicted_tools": [
+          "qgroup.findContacts",
+          "qgroup.friend",
+          "ui.openView",
+          "qgroup.group"
+        ],
+        "selected_tool_count": 9,
+        "total_tools": 23,
+        "latencyMs": 12.28
+      },
+      {
+        "query": "Đăng bài lên diễn đàn tiêu đề Lịch thi cuối kỳ",
+        "screen": "bank",
+        "expected": "forum",
+        "route_mode": "onnx_router_int8",
+        "confidence": 0.9789,
+        "domains": [
+          "forum"
+        ],
+        "scores": {
+          "docs_generate": 0.08764,
+          "review_bank_export": 0.0109,
+          "qgroup": 0.00082,
+          "forum": 0.97889,
+          "study_groups": 0.00241,
+          "billing_support": 0.003,
+          "general": 0.37982
+        },
+        "predicted_tools": [
+          "forum.managePost",
+          "forum.listPosts",
+          "ui.openView",
+          "web.search",
+          "doc.list"
+        ],
+        "selected_tool_count": 9,
+        "total_tools": 23,
+        "latencyMs": 9.62
+      },
+      {
+        "query": "Soạn nháp bài viết diễn đàn ôn chương 1, khoan đăng",
+        "screen": "forum",
+        "expected": "forum",
+        "route_mode": "onnx_router_int8",
+        "confidence": 0.9972,
+        "domains": [
+          "forum"
+        ],
+        "scores": {
+          "docs_generate": 0.01397,
+          "review_bank_export": 0.00075,
+          "qgroup": 0.00698,
+          "forum": 0.99716,
+          "study_groups": 0.00043,
+          "billing_support": 0.018,
+          "general": 0.1103
+        },
+        "predicted_tools": [
+          "forum.managePost",
+          "forum.listPosts",
+          "doc.list"
+        ],
+        "selected_tool_count": 5,
+        "total_tools": 23,
+        "latencyMs": 9.87
+      },
+      {
+        "query": "Bookmark bài viết vừa rồi trên diễn đàn",
+        "screen": "forum",
+        "expected": "forum",
+        "route_mode": "onnx_router_int8",
+        "confidence": 0.9958,
+        "domains": [
+          "forum"
+        ],
+        "scores": {
+          "docs_generate": 0.01686,
+          "review_bank_export": 0.0026,
+          "qgroup": 0.001,
+          "forum": 0.99584,
+          "study_groups": 0.00022,
+          "billing_support": 0.02147,
+          "general": 0.14879
+        },
+        "predicted_tools": [
+          "forum.managePost",
+          "forum.listPosts",
+          "ui.openView"
+        ],
+        "selected_tool_count": 4,
+        "total_tools": 23,
+        "latencyMs": 8.53
+      },
+      {
+        "query": "Tạo lớp học tập Lớp 12A9 môn Toán rời rạc",
+        "screen": "qgroup",
+        "expected": "study_groups",
+        "route_mode": "onnx_router_int8",
+        "confidence": 0.997,
+        "domains": [
+          "study_groups"
+        ],
+        "scores": {
+          "docs_generate": 0.01492,
+          "review_bank_export": 0.00237,
+          "qgroup": 0.02003,
+          "forum": 0.00232,
+          "study_groups": 0.99695,
+          "billing_support": 0.00207,
+          "general": 0.03073
+        },
+        "predicted_tools": [
+          "studyGroup.manage",
+          "studyGroup.list"
+        ],
+        "selected_tool_count": 10,
+        "total_tools": 23,
+        "latencyMs": 9.76
+      },
+      {
+        "query": "Duyệt tất cả sinh viên đang chờ vào lớp học phần",
+        "screen": "qgroup",
+        "expected": "study_groups",
+        "route_mode": "onnx_router_int8",
+        "confidence": 0.9922,
+        "domains": [
+          "study_groups"
+        ],
+        "scores": {
+          "docs_generate": 0.00689,
+          "review_bank_export": 0.00428,
+          "qgroup": 0.00876,
+          "forum": 0.0085,
+          "study_groups": 0.99218,
+          "billing_support": 0.00213,
+          "general": 0.01713
+        },
+        "predicted_tools": [
+          "studyGroup.manage",
+          "studyGroup.list"
+        ],
+        "selected_tool_count": 10,
+        "total_tools": 23,
+        "latencyMs": 11.46
+      },
+      {
+        "query": "Giao bài thi giữa kỳ cho lớp Cơ học K24",
+        "screen": "dashboard",
+        "expected": "study_groups",
+        "route_mode": "onnx_router_int8",
+        "confidence": 0.9958,
+        "domains": [
+          "study_groups"
+        ],
+        "scores": {
+          "docs_generate": 0.0266,
+          "review_bank_export": 0.06617,
+          "qgroup": 0.00662,
+          "forum": 0.00242,
+          "study_groups": 0.99577,
+          "billing_support": 0.00171,
+          "general": 0.0299
+        },
+        "predicted_tools": [
+          "studyGroup.manage",
+          "studyGroup.list",
+          "exam.list",
+          "ui.openView"
+        ],
+        "selected_tool_count": 7,
+        "total_tools": 23,
+        "latencyMs": 8.63
+      },
+      {
+        "query": "Anh muốn nâng lên gói pro tháng",
+        "screen": "qgroup",
+        "expected": "billing_support",
+        "route_mode": "onnx_router_int8",
+        "confidence": 0.9942,
+        "domains": [
+          "billing_support"
+        ],
+        "scores": {
+          "docs_generate": 0.00733,
+          "review_bank_export": 0.00375,
+          "qgroup": 0.01262,
+          "forum": 0.00021,
+          "study_groups": 0.00033,
+          "billing_support": 0.99424,
+          "general": 0.09192
+        },
+        "predicted_tools": [
+          "ui.openView",
+          "payment.manage",
+          "billing.read"
+        ],
+        "selected_tool_count": 13,
+        "total_tools": 23,
+        "latencyMs": 8.83
+      },
+      {
+        "query": "Kiểm tra trạng thái đơn hàng VietQR gần nhất",
+        "screen": "dashboard",
+        "expected": "billing_support",
+        "route_mode": "onnx_router_int8",
+        "confidence": 0.9874,
+        "domains": [
+          "billing_support"
+        ],
+        "scores": {
+          "docs_generate": 0.00173,
+          "review_bank_export": 0.00267,
+          "qgroup": 0.00566,
+          "forum": 0.00089,
+          "study_groups": 0.00552,
+          "billing_support": 0.98742,
+          "general": 0.01836
+        },
+        "predicted_tools": [
+          "billing.read"
+        ],
+        "selected_tool_count": 6,
+        "total_tools": 23,
+        "latencyMs": 8.29
+      },
+      {
+        "query": "Tìm câu hỏi FAQ về phiếu OMR",
+        "screen": "support",
+        "expected": "billing_support",
+        "route_mode": "onnx_router_int8",
+        "confidence": 0.9762,
+        "domains": [
+          "billing_support"
+        ],
+        "scores": {
+          "docs_generate": 0.01131,
+          "review_bank_export": 0.00361,
+          "qgroup": 0.01016,
+          "forum": 0.0031,
+          "study_groups": 0.00159,
+          "billing_support": 0.97622,
+          "general": 0.1127
+        },
+        "predicted_tools": [
+          "billing.read",
+          "doc.searchRag"
+        ],
+        "selected_tool_count": 6,
+        "total_tools": 23,
+        "latencyMs": 7.04
+      },
+      {
+        "query": "Cập nhật số điện thoại trong hồ sơ cá nhân",
+        "screen": "dashboard",
+        "expected": "billing_support",
+        "route_mode": "onnx_router_int8",
+        "confidence": 0.9644,
+        "domains": [
+          "general"
+        ],
+        "scores": {
+          "docs_generate": 0.00354,
+          "review_bank_export": 0.00549,
+          "qgroup": 0.0043,
+          "forum": 0.00209,
+          "study_groups": 0.00239,
+          "billing_support": 0.07046,
+          "general": 0.9644
+        },
+        "predicted_tools": [
+          "account.manage",
+          "ui.openView"
+        ],
+        "selected_tool_count": 6,
+        "total_tools": 23,
+        "latencyMs": 7.84
+      },
+      {
+        "query": "Liệt kê giúp anh các đề thi đang có rồi gửi thông báo nhắc làm đề vào nhóm giúp anh",
+        "screen": "bank",
+        "expected": "multi_cross",
+        "route_mode": "onnx_router_int8",
+        "confidence": 0.9961,
+        "domains": [
+          "qgroup",
+          "review_bank_export"
+        ],
+        "scores": {
+          "docs_generate": 0.00604,
+          "review_bank_export": 0.95266,
+          "qgroup": 0.99607,
+          "forum": 0.00958,
+          "study_groups": 0.14107,
+          "billing_support": 0.00081,
+          "general": 0.28891
+        },
+        "predicted_tools": [
+          "qgroup.sendMessage",
+          "qgroup.findContacts",
+          "exam.list",
+          "exam.export"
+        ],
+        "selected_tool_count": 12,
+        "total_tools": 23,
+        "latencyMs": 8.39
+      },
+      {
+        "query": "Chuyển sang màn hình Ngân hàng Đề giúp em",
+        "screen": "dashboard",
+        "expected": "general",
+        "route_mode": "onnx_router_int8",
+        "confidence": 0.8818,
+        "domains": [
+          "general"
+        ],
+        "scores": {
+          "docs_generate": 0.06966,
+          "review_bank_export": 0.41188,
+          "qgroup": 0.01954,
+          "forum": 0.00112,
+          "study_groups": 0.03069,
+          "billing_support": 0.04054,
+          "general": 0.88182
+        },
+        "predicted_tools": [
+          "ui.openView",
+          "account.manage"
+        ],
+        "selected_tool_count": 6,
+        "total_tools": 23,
+        "latencyMs": 8.77
+      },
+      {
+        "query": "Xin chào Quanta hôm nay em khỏe không",
+        "screen": "dashboard",
+        "expected": "general",
+        "route_mode": "onnx_router_int8",
+        "confidence": 0.9976,
+        "domains": [
+          "general"
+        ],
+        "scores": {
+          "docs_generate": 0.00104,
+          "review_bank_export": 0.00026,
+          "qgroup": 0.00413,
+          "forum": 0.00193,
+          "study_groups": 0.0007,
+          "billing_support": 0.00093,
+          "general": 0.99756
+        },
+        "predicted_tools": [],
+        "selected_tool_count": 10,
+        "total_tools": 23,
+        "latencyMs": 7.79
+      },
+      {
+        "query": "Gửi thông báo vào nhóm",
+        "screen": "dashboard",
+        "expected": "ambiguous_group",
+        "route_mode": "onnx_router_int8",
+        "confidence": 0.9942,
+        "domains": [
+          "qgroup"
+        ],
+        "scores": {
+          "docs_generate": 0.00205,
+          "review_bank_export": 0.02935,
+          "qgroup": 0.99418,
+          "forum": 0.11445,
+          "study_groups": 0.00254,
+          "billing_support": 0.00031,
+          "general": 0.0295
+        },
+        "predicted_tools": [
+          "qgroup.findContacts",
+          "qgroup.sendMessage",
+          "exam.list",
+          "ui.openView",
+          "qgroup.group"
+        ],
+        "selected_tool_count": 9,
+        "total_tools": 23,
+        "latencyMs": 4.91
+      }
+    ]
+  },
+  "holdoutOnnxEval": {
+    "engineStats": {
+      "available": true,
+      "version": "v3.3-onnx-router-int8",
+      "modelDir": "/app/models/quanta_router"
+    },
+    "datasetFile": "services/ai-service/datasets/quanta_router/holdout_test.jsonl",
+    "totalSamples": 710,
+    "unavailableCount": 0,
+    "modeAccuracyPct": 90.56,
+    "domainExactPct": 68.73,
+    "domainRecallPct": 86.61,
+    "toolRecallPct": 95.06,
+    "toolSamples": 636,
+    "meanLatencyMs": 8.54,
+    "p95LatencyMs": 12.92
+  }
+}

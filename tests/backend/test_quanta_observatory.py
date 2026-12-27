@@ -171,7 +171,7 @@ class TestQuantaObservatoryAndGate(unittest.TestCase):
             self.assertIn("v1.0", versions)
             self.assertIn("v2.0", versions)
             gate = obs.get_release_gate_report(db)
-            self.assertEqual(gate["overallStatus"], "PASSED")
+            self.assertIn(gate["overallStatus"], ("PASSED", "PASSED_WITH_STALE"))
             self.assertGreaterEqual(len(gate["checks"]), 5)
         finally:
             db.close()

@@ -25,8 +25,9 @@ import {
   LogOut,
 } from 'lucide-react';
 import { UserProfile } from '../types';
-import apiClient from '../services/apiClient';
+import { runCommand } from '../services/quantaCommandRegistry';
 import { UserAvatar } from './common/UserAvatar';
+import { ChangePasswordSection } from './profile/ChangePasswordSection';
 
 interface UserProfileModalProps {
   isOpen: boolean;
@@ -38,6 +39,7 @@ interface UserProfileModalProps {
     title: string,
     message: string
   ) => void;
+  initialTab?: 'profile' | 'academic' | 'security';
 }
 
 const ACADEMIC_TITLES = [
@@ -63,6 +65,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   currentUser,
   onUpdateProfile,
   onShowToast,
+  initialTab,
 }) => {
   const isStudent = currentUser?.role === 'student';
   const titleOptions = isStudent ? STUDENT_TITLES : ACADEMIC_TITLES;
@@ -95,11 +98,23 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
     setShowRevokeConfirmModal(false);
     setIsRevokingSessions(true);
     try {
-      const res = await apiClient.revokeOtherSessions();
+      const res = await runCommand('account.manage', {
+        action: 'revoke_sessions',
+        skipVisual: true,
+        skipNavigate: true,
+      });
+      if (!res.ok) {
+        onShowToast(
+          'error',
+          'Lỗi đăng xuất từ xa',
+          res.error || 'Không thể đăng xuất các thiết bị khác.'
+        );
+        return;
+      }
       onShowToast(
         'success',
         'Đã đăng xuất các thiết bị khác',
-        res.message || 'Toàn bộ phiên làm việc khác đã được thu hồi an toàn.'
+        res.data?.message || 'Toàn bộ phiên làm việc khác đã được thu hồi an toàn.'
       );
     } catch (err: any) {
       onShowToast(
@@ -112,27 +127,60 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
     }
   };
 
+  const syncDraftsFromUser = React.useCallback((user: UserProfile) => {
+    setDraftTitle(user.academicTitle || '');
+    setDraftName(user.fullName || '');
+    setDraftStaffId(user.staffId || '');
+    setDraftPosition(user.academicPosition || '');
+    setDraftFaculty(user.faculty || user.department || '');
+    setDraftDept(user.department || '');
+    setDraftUniversity(user.university || '');
+    setDraftPhone(user.phoneNumber || '');
+    setDraftOffice(user.officeRoom || '');
+    setDraftSubjects(user.primarySubjects || '');
+    setDraftResearch(user.researchInterests || '');
+    setDraftBio(user.bio || '');
+    setDraftAvatarUrl(user.avatarUrl || '');
+  }, []);
+
   useEffect(() => {
     const curEmail = String(currentUser?.email || '').trim().toLowerCase();
     const openedNow = isOpen && (!wasOpenRef.current || curEmail !== lastUserEmailRef.current);
     wasOpenRef.current = isOpen;
     if (currentUser && openedNow) {
       lastUserEmailRef.current = curEmail;
-      setDraftTitle(currentUser.academicTitle || '');
-      setDraftName(currentUser.fullName || '');
-      setDraftStaffId(currentUser.staffId || '');
-      setDraftPosition(currentUser.academicPosition || '');
-      setDraftFaculty(currentUser.faculty || currentUser.department || '');
-      setDraftDept(currentUser.department || '');
-      setDraftUniversity(currentUser.university || '');
-      setDraftPhone(currentUser.phoneNumber || '');
-      setDraftOffice(currentUser.officeRoom || '');
-      setDraftSubjects(currentUser.primarySubjects || '');
-      setDraftResearch(currentUser.researchInterests || '');
-      setDraftBio(currentUser.bio || '');
-      setDraftAvatarUrl(currentUser.avatarUrl || '');
+      syncDraftsFromUser(currentUser);
     }
-  }, [currentUser, isOpen]);
+  }, [currentUser, isOpen, syncDraftsFromUser]);
+
+  useEffect(() => {
+    const onReplayReset = (e: Event) => {
+      const targetDomain = (e as CustomEvent)?.detail?.targetDomain;
+      if (targetDomain && targetDomain !== 'profile') return;
+      if (currentUser) {
+        syncDraftsFromUser(currentUser);
+      }
+    };
+    window.addEventListener('quanta:replay-reset', onReplayReset);
+    return () => window.removeEventListener('quanta:replay-reset', onReplayReset);
+  }, [currentUser, syncDraftsFromUser]);
+
+  useEffect(() => {
+    if (isOpen && (initialTab === 'profile' || initialTab === 'academic' || initialTab === 'security')) {
+      setActiveTab(initialTab);
+    }
+  }, [isOpen, initialTab]);
+
+  useEffect(() => {
+    const onOpenProfile = (e: Event) => {
+      const tab = (e as CustomEvent)?.detail?.tab;
+      if (tab === 'profile' || tab === 'academic' || tab === 'security') {
+        setActiveTab(tab);
+      }
+    };
+    window.addEventListener('quanta:open-profile', onOpenProfile);
+    return () => window.removeEventListener('quanta:open-profile', onOpenProfile);
+  }, []);
 
   if (!isOpen) return null;
 
@@ -193,30 +241,58 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!draftName.trim()) {
       onShowToast('warning', 'Thiếu thông tin', 'Họ và tên giảng viên không được để trống.');
       return;
     }
 
+    const updates: Partial<UserProfile> = {
+      fullName: draftName.trim(),
+      academicTitle: draftTitle.trim(),
+      staffId: draftStaffId.trim(),
+      academicPosition: draftPosition.trim(),
+      department: draftDept.trim(),
+      faculty: draftFaculty.trim(),
+      university: draftUniversity.trim(),
+      phoneNumber: draftPhone.trim(),
+      officeRoom: draftOffice.trim(),
+      primarySubjects: draftSubjects.trim(),
+      researchInterests: draftResearch.trim(),
+      bio: draftBio.trim(),
+      avatarUrl: draftAvatarUrl.trim(),
+    };
+
     setIsSubmitting(true);
     try {
-      onUpdateProfile({
-        fullName: draftName.trim(),
-        academicTitle: draftTitle.trim(),
-        staffId: draftStaffId.trim(),
-        academicPosition: draftPosition.trim(),
-        department: draftDept.trim(),
-        faculty: draftFaculty.trim(),
-        university: draftUniversity.trim(),
-        phoneNumber: draftPhone.trim(),
-        officeRoom: draftOffice.trim(),
-        primarySubjects: draftSubjects.trim(),
-        researchInterests: draftResearch.trim(),
-        bio: draftBio.trim(),
-        avatarUrl: draftAvatarUrl.trim(),
+      const res = await runCommand('account.manage', {
+        action: 'update_profile',
+        email: currentUser?.email,
+        ...updates,
+        skipVisual: true,
+        skipNavigate: true,
       });
+
+      if (res.status === 'not_found') {
+        onUpdateProfile(updates);
+      } else if (!res.ok) {
+        if (res.data?.httpStatus === 401 || res.data?.httpStatus === 403) {
+          onShowToast(
+            'warning',
+            'Phiên tab khác tài khoản',
+            res.error || 'Trình duyệt vừa đăng nhập tài khoản khác ở tab khác. Hãy tải lại tab này để đồng bộ đúng phiên trước khi lưu hồ sơ.'
+          );
+        } else {
+          onShowToast(
+            'error',
+            'Không thể cập nhật hồ sơ',
+            res.error || 'Không thể lưu hồ sơ Giảng viên lên máy chủ.'
+          );
+        }
+        return;
+      }
+
       onShowToast(
         'success',
         'Cập nhật thành công',
@@ -239,7 +315,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
     : 'GV';
 
   return (
-    <div data-testid="profile-modal" className="fixed inset-0 z-[80] flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-fadeIn">
+    <div data-testid="profile-modal" className="fixed inset-0 z-[80] flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn">
       <div className="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]">
         {/* Modal Top Header with UTH Teal Theme */}
         <div className="relative bg-gradient-to-r from-[#008689] via-[#007073] to-[#005a5c] px-6 py-5 text-white">
@@ -273,7 +349,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 <span>Đổi ảnh</span>
               </div>
               <span
-                className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-emerald-500 border-2 border-white flex items-center justify-center text-[10px] text-white shadow-xs"
+                className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-emerald-500 border-2 border-white flex items-center justify-center text-[10px] text-white shadow-sm"
                 title="Tải lên ảnh mới"
               >
                 <Camera className="w-3.5 h-3.5" />
@@ -286,7 +362,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                   {draftTitle ? `${draftTitle} ` : ''}
                   {draftName || (isStudent ? 'Học sinh / Sinh viên' : 'Giảng viên UTH')}
                 </h3>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/20 text-white border border-white/30 backdrop-blur-xs">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/20 text-white border border-white/30 backdrop-blur-sm">
                   {currentUser?.role === 'admin'
                     ? 'Quản trị viên Hệ thống'
                     : isStudent
@@ -364,7 +440,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
           {activeTab === 'profile' && (
             <div className="space-y-4">
               {/* Avatar Upload & Synchronization Section */}
-              <div className="p-4 rounded-2xl bg-gradient-to-r from-teal-50/70 via-slate-50 to-teal-50/40 border border-teal-200/80 shadow-2xs">
+              <div className="p-4 rounded-2xl bg-gradient-to-r from-teal-50/70 via-slate-50 to-teal-50/40 border border-teal-200/80 shadow-sm">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
                   <div className="flex items-center gap-3.5 min-w-0">
                     <div
@@ -410,7 +486,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                       type="button"
                       data-testid="profile-avatar-upload-btn"
                       onClick={() => fileInputRef.current?.click()}
-                      className="px-3.5 py-2 rounded-xl bg-[#008689] hover:bg-[#007073] text-white text-xs font-bold transition-all flex items-center gap-1.5 shadow-2xs hover:shadow-xs cursor-pointer"
+                      className="px-3.5 py-2 rounded-xl bg-[#008689] hover:bg-[#007073] text-white text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm hover:shadow-sm cursor-pointer"
                     >
                       <Upload className="w-3.5 h-3.5" />
                       <span>{draftAvatarUrl ? 'Thay đổi ảnh' : 'Tải ảnh lên'}</span>
@@ -451,7 +527,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                         onClick={() => setDraftTitle(t.value)}
                         className={`p-2 rounded-xl text-xs font-bold border text-left transition-all flex items-center justify-between ${
                           isSelected
-                            ? 'bg-[#e6f4f4] border-[#008689] text-[#006d70] shadow-2xs'
+                            ? 'bg-[#e6f4f4] border-[#008689] text-[#006d70] shadow-sm'
                             : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100 hover:border-slate-300'
                         }`}
                       >
@@ -772,6 +848,9 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 </div>
               </div>
 
+              {/* Đổi mật khẩu tài khoản */}
+              <ChangePasswordSection currentUser={currentUser} onShowToast={onShowToast} />
+
               {/* Quản lý phiên đăng nhập & Thiết bị */}
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
                 <div className="flex items-center justify-between">
@@ -796,7 +875,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                     data-testid="profile-revoke-sessions-btn"
                     onClick={handleRevokeOtherSessions}
                     disabled={isRevokingSessions}
-                    className="px-3.5 py-2 rounded-xl text-xs font-bold bg-white hover:bg-rose-50 text-rose-700 hover:text-rose-800 border border-rose-200 hover:border-rose-300 shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 self-end sm:self-auto"
+                    className="px-3.5 py-2 rounded-xl text-xs font-bold bg-white hover:bg-rose-50 text-rose-700 hover:text-rose-800 border border-rose-200 hover:border-rose-300 shadow-sm transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 self-end sm:self-auto"
                   >
                     <LogOut className="w-3.5 h-3.5 text-rose-600" />
                     <span>{isRevokingSessions ? 'Đang xử lý...' : 'Đăng xuất khỏi tất cả các thiết bị khác'}</span>
@@ -830,7 +909,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
         {showRevokeConfirmModal && (
           <div
-            className="fixed inset-0 z-[140] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+            className="fixed inset-0 z-[140] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
             onClick={() => setShowRevokeConfirmModal(false)}
           >
             <div

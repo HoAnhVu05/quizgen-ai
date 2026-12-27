@@ -76,7 +76,7 @@ export const InvitationsPanel: React.FC<InvitationsPanelProps> = ({
           onClick={() => setSubTab('received')}
           className={`flex-1 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
             subTab === 'received'
-              ? 'bg-white text-slate-900 shadow-2xs font-bold'
+              ? 'bg-white text-slate-900 shadow-sm font-bold'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
@@ -93,7 +93,7 @@ export const InvitationsPanel: React.FC<InvitationsPanelProps> = ({
           onClick={() => setSubTab('sent')}
           className={`flex-1 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
             subTab === 'sent'
-              ? 'bg-white text-slate-900 shadow-2xs font-bold'
+              ? 'bg-white text-slate-900 shadow-sm font-bold'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
@@ -110,7 +110,7 @@ export const InvitationsPanel: React.FC<InvitationsPanelProps> = ({
           onClick={() => setSubTab('accepted')}
           className={`flex-1 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
             subTab === 'accepted'
-              ? 'bg-white text-emerald-800 shadow-2xs font-bold'
+              ? 'bg-white text-emerald-800 shadow-sm font-bold'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
@@ -134,7 +134,7 @@ export const InvitationsPanel: React.FC<InvitationsPanelProps> = ({
               {friendRequests.map((req) => (
                 <div
                   key={req.id}
-                  className="p-3 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-2.5"
+                  className="p-3 bg-white rounded-xl border border-slate-200 shadow-sm space-y-2.5"
                 >
                   <div className="flex items-center gap-2.5">
                     <UserAvatar
@@ -195,7 +195,7 @@ export const InvitationsPanel: React.FC<InvitationsPanelProps> = ({
                 <div
                   key={inv.id}
                   data-group-id={inv.groupId}
-                  className="p-3 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-2.5"
+                  className="p-3 bg-white rounded-xl border border-slate-200 shadow-sm space-y-2.5"
                 >
                   <div className="flex items-center gap-2.5">
                     <div className="w-8 h-8 rounded-lg bg-slate-700 text-white font-bold text-xs flex items-center justify-center shrink-0">
@@ -254,7 +254,7 @@ export const InvitationsPanel: React.FC<InvitationsPanelProps> = ({
               {sentFriendRequests.map((req) => (
                 <div
                   key={req.id}
-                  className="p-3 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-2"
+                  className="p-3 bg-white rounded-xl border border-slate-200 shadow-sm space-y-2"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -321,7 +321,7 @@ export const InvitationsPanel: React.FC<InvitationsPanelProps> = ({
                 return (
                   <div
                     key={`acc-${req.id}-${partnerEmail}`}
-                    className="p-3 bg-emerald-50/40 rounded-xl border border-emerald-200/80 shadow-2xs space-y-2"
+                    className="p-3 bg-emerald-50/40 rounded-xl border border-emerald-200/80 shadow-sm space-y-2"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">

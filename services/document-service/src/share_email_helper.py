@@ -65,6 +65,7 @@ def _build_share_email_message(
     sender_email: str,
     note_message: str = "",
     is_shared: bool = False,
+    version_number: Optional[int] = None,
     attachment_payload: Optional[bytes] = None,
     attachment_filename: Optional[str] = None,
 ) -> EmailMessage:
@@ -72,6 +73,8 @@ def _build_share_email_message(
     safe_sender = html.escape(sender_name or "Giảng viên")
     safe_sender_email = html.escape(sender_email or "")
     safe_note = html.escape(note_message.strip()) if note_message and note_message.strip() else ""
+    ver_num = int(version_number or 1)
+    ver_tag = f"v{ver_num}"
 
     access_link = f"{app_url}/?openDoc={quote(str(doc_id or ''), safe='')}"
     scope_note = (
@@ -81,7 +84,7 @@ def _build_share_email_message(
     )
 
     msg = EmailMessage()
-    msg["Subject"] = f"[QuizGen AI] {sender_name} chia sẻ giáo trình: {doc_name}"
+    msg["Subject"] = f"[QuizGen AI] {sender_name} chia sẻ giáo trình: {doc_name} ({ver_tag})"
     msg["From"] = f"{smtp_from_name} <{smtp_user}>"
     msg["To"] = recipient_email.strip()
     if sender_email and is_valid_email(sender_email):
@@ -90,8 +93,8 @@ def _build_share_email_message(
     plain_body = (
         f"Xin chào Thầy/Cô,\n\n"
         f"{sender_name} ({sender_email or 'Giảng viên'}) đã chia sẻ giáo trình với bạn qua QuizGen AI:\n"
-        f"- Tên tài liệu: {doc_name}\n"
-        f"- Quy mô: {total_pages} trang | {chapters_count} chương | {file_size_label}\n"
+        f"- Tên tài liệu: {doc_name} ({ver_tag})\n"
+        f"- Quy mô: {total_pages} trang | {chapters_count} chương | {file_size_label} | Phiên bản: {ver_tag}\n"
         + (f"- Lời nhắn gửi kèm: {note_message.strip()}\n" if note_message and note_message.strip() else "")
         + f"\n{scope_note}\n"
         f"Mở & xem trực tiếp giáo trình tại: {access_link}\n\n"
@@ -111,9 +114,9 @@ def _build_share_email_message(
         <strong>{safe_sender}</strong> {f'({safe_sender_email})' if safe_sender_email else ''} đã chia sẻ tài liệu giáo trình cho Thầy/Cô:
       </p>
       <div style="padding:14px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;margin:12px 0;">
-        <div style="font-weight:bold;font-size:15px;color:#0f172a;">{safe_doc_name}</div>
+        <div style="font-weight:bold;font-size:15px;color:#0f172a;">{safe_doc_name} <span style="display:inline-block;padding:1px 6px;border-radius:999px;background:#e0f2f1;color:#00695c;font-size:11px;font-weight:700;margin-left:4px;">{ver_tag}</span></div>
         <div style="font-size:12px;color:#475569;margin-top:4px;">
-          Quy mô: {total_pages} trang • {chapters_count} chương • {html.escape(file_size_label)} • Mã TL: {html.escape(doc_id)}
+          Phiên bản: {ver_tag} • Quy mô: {total_pages} trang • {chapters_count} chương • {html.escape(file_size_label)} • Mã TL: {html.escape(doc_id)}
         </div>
       </div>
       {note_html}
@@ -153,6 +156,7 @@ def send_textbook_share_emails(
     is_shared: bool = False,
     attach_file: bool = False,
     file_path: Optional[str] = None,
+    version_number: Optional[int] = None,
 ) -> Dict[str, Any]:
     smtp_host = (os.getenv("SMTP_HOST") or "").strip()
     smtp_port = int(os.getenv("SMTP_PORT") or "587")
@@ -203,6 +207,7 @@ def send_textbook_share_emails(
                     sender_email=sender_email,
                     note_message=note_message,
                     is_shared=is_shared,
+                    version_number=version_number,
                     attachment_payload=attachment_payload,
                     attachment_filename=doc_name if attached else None,
                 )
@@ -245,6 +250,7 @@ def send_textbook_share_email(
     is_shared: bool = False,
     attach_file: bool = False,
     file_path: Optional[str] = None,
+    version_number: Optional[int] = None,
 ) -> Dict[str, Any]:
     return send_textbook_share_emails(
         recipient_emails=[recipient_email.strip()],

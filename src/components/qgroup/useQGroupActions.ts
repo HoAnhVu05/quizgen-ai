@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react';
 import type { QGroup, QGroupMessage, QGroupInvitation, FriendRequest, UserProfile } from '../../types';
 import apiClient, { API_BASE } from '../../services/apiClient';
+import { runCommand } from '../../services/quantaCommandRegistry';
 import { isExcludedAdminAccount } from './chatUtils';
 import type { SystemUserSummary } from './useQGroupLookup';
 
@@ -115,11 +116,17 @@ export function useQGroupActions({
       ]);
 
       try {
-        await apiClient.fetch(`${API_BASE}/documents/qgroups/invitations`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(inv),
+        const cmdRes = await runCommand('qgroup.membership', {
+          action: 'send_invitation',
+          invitationPayload: inv,
+          skipVisual: true,
+          skipNavigate: true,
+          silentSync: true,
         });
+        if (!cmdRes.ok) {
+          onShowToast('error', 'Lỗi kết nối', 'Không thể gửi lời mời nhóm.');
+          return;
+        }
         onShowToast(
           'success',
           'Đã gửi lời mời tham gia',
@@ -196,17 +203,36 @@ export function useQGroupActions({
 
       try {
         const { messages: _msgs, ...groupMetaOnly } = updatedGroup as any;
-        await apiClient.fetch(`${API_BASE}/documents/qgroups/${encodeURIComponent(activeGroup.id)}/members`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: clean, name: memberName, inviterName: myName, group: groupMetaOnly }),
+        const cmdRes = await runCommand('qgroup.membership', {
+          action: 'add_member',
+          groupId: activeGroup.id,
+          email: clean,
+          name: memberName,
+          inviterName: myName,
+          group: groupMetaOnly,
+          skipVisual: true,
+          skipNavigate: true,
+          silentSync: true,
         });
+        if (!cmdRes.ok) {
+          await runCommand('qgroup.membership', {
+            action: 'update_group',
+            groupId: activeGroup.id,
+            patch: { members: updatedMembers, memberCount: updatedMembers.length },
+            skipVisual: true,
+            skipNavigate: true,
+            silentSync: true,
+          });
+        }
       } catch {
         try {
-          await apiClient.fetch(`${API_BASE}/documents/qgroups/${encodeURIComponent(activeGroup.id)}`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ members: updatedMembers, memberCount: updatedMembers.length }),
+          await runCommand('qgroup.membership', {
+            action: 'update_group',
+            groupId: activeGroup.id,
+            patch: { members: updatedMembers, memberCount: updatedMembers.length },
+            skipVisual: true,
+            skipNavigate: true,
+            silentSync: true,
           });
         } catch {}
       }
@@ -277,16 +303,20 @@ export function useQGroupActions({
     setSentFriendRequests((prev) => [...prev, newReq]);
 
     try {
-      const res = await apiClient.fetch(`${API_BASE}/documents/friend-requests`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const cmdRes = await runCommand('qgroup.membership', {
+        action: 'add_friend',
+        targetEmail: email,
+        skipLookup: true,
+        requestPayload: {
           ...newReq,
           recipientEmail: email,
-        }),
+        },
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
       });
-      if (res.ok) {
-        const resData = await res.json().catch(() => null);
+      if (cmdRes.ok) {
+        const resData = cmdRes.data?.response || cmdRes.data;
         if (resData?.status === 'already_friend') {
           setSentFriendRequests((prev) => prev.filter((r) => r.id !== reqId));
           onShowToast('info', 'Đã là bạn bè', resData.message || `${email} đã kết nối bạn bè trước đó.`);
@@ -302,6 +332,8 @@ export function useQGroupActions({
           lookup.handleCloseAddFriendModal();
         }
         void fetchFriendRequests();
+      } else if (cmdRes.status === 'error') {
+        onShowToast('error', 'Lỗi', 'Không thể gửi lời mời.');
       }
     } catch {
       onShowToast('error', 'Lỗi', 'Không thể gửi lời mời.');
@@ -337,14 +369,18 @@ export function useQGroupActions({
     setLocallyInvitedGroupMembers((prev) => new Set(prev).add(`${group.id}:${email}`));
     setSentGroupInvitations((prev) => [inv, ...prev.filter((x) => !(x.groupId === group.id && x.targetEmail.toLowerCase() === email))]);
     try {
-      await apiClient.fetch(`${API_BASE}/documents/qgroups/invitations`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(inv),
+      const cmdRes = await runCommand('qgroup.membership', {
+        action: 'send_invitation',
+        invitationPayload: inv,
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
       });
-      onShowToast('success', 'Đã gửi lời mời', `Đã mời ${email} vào nhóm.`);
-      setInviteEmailInput('');
-      void fetchGroupInvitations();
+      if (cmdRes.ok) {
+        onShowToast('success', 'Đã gửi lời mời', `Đã mời ${email} vào nhóm.`);
+        setInviteEmailInput('');
+        void fetchGroupInvitations();
+      }
     } catch {}
   };
 
@@ -442,10 +478,12 @@ export function useQGroupActions({
         };
         setSentGroupInvitations((prev) => [inv, ...prev]);
         setLocallyInvitedGroupMembers((prev) => new Set(prev).add(`${persistedGroup.id}:${cleanTarget}`));
-        void apiClient.fetch(`${API_BASE}/documents/qgroups/invitations`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(inv),
+        void runCommand('qgroup.membership', {
+          action: 'send_invitation',
+          invitationPayload: inv,
+          skipVisual: true,
+          skipNavigate: true,
+          silentSync: true,
         });
       });
 
@@ -500,7 +538,7 @@ export function useQGroupActions({
           setIsCreateGroupOpen(false);
           setShowMobileChat(true);
           window.dispatchEvent(
-            new CustomEvent('quizgen:study-groups-refresh', {
+            new CustomEvent('quanta:study-groups-sync', {
               detail: { group: sgData.group, membershipStatus: sgData.membershipStatus },
             })
           );
@@ -511,20 +549,24 @@ export function useQGroupActions({
         return;
       }
 
-      const res = await apiClient
-        .fetch(`${API_BASE}/documents/qgroups/${encodeURIComponent(c)}/join-by-code`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            userEmail: myEmail,
-            userName: myName,
-            userTitle: currentUser?.academicTitle || 'ThS.',
-          }),
-        })
-        .then(async (r) => {
-          if (r.status === 404) return { status: 'not_found', message: `Không tìm thấy kênh học thuật Giảng viên với mã ${c}.` };
-          return r.json();
-        });
+      const cmdRes = await runCommand('qgroup.membership', {
+        action: 'join_by_code',
+        code: c,
+        userEmail: myEmail,
+        userName: myName,
+        userTitle: currentUser?.academicTitle || 'ThS.',
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
+      });
+      if (cmdRes.status === 'error') {
+        onShowToast('error', 'Lỗi kết nối', 'Không thể gửi yêu cầu tham gia nhóm.');
+        return;
+      }
+      const res =
+        cmdRes.data?.httpStatus === 404 || cmdRes.status === 'not_found'
+          ? { status: 'not_found', message: `Không tìm thấy kênh học thuật Giảng viên với mã ${c}.` }
+          : cmdRes.data?.response || cmdRes.data || {};
 
       if (res.status === 'not_found') {
         onShowToast(

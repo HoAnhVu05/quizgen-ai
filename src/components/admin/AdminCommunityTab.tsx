@@ -26,14 +26,14 @@ export const AdminCommunityTab: React.FC<AdminCommunityTabProps> = ({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="bg-white border border-slate-200 rounded-2xl p-1.5 inline-flex items-center gap-1.5 shadow-2xs">
+        <div className="bg-white border border-slate-200 rounded-2xl p-1.5 inline-flex items-center gap-1.5 shadow-sm">
           <button
             type="button"
             data-testid="admin-community-tab-forum-btn"
             onClick={() => setSubTab('forum')}
             className={`px-4 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-2 transition-all cursor-pointer ${
               subTab === 'forum'
-                ? 'bg-[#008689] text-white shadow-xs'
+                ? 'bg-[#008689] text-white shadow-sm'
                 : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
             }`}
           >
@@ -46,7 +46,7 @@ export const AdminCommunityTab: React.FC<AdminCommunityTabProps> = ({
             onClick={() => setSubTab('qgroup')}
             className={`px-4 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-2 transition-all cursor-pointer ${
               subTab === 'qgroup'
-                ? 'bg-[#008689] text-white shadow-xs'
+                ? 'bg-[#008689] text-white shadow-sm'
                 : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
             }`}
           >

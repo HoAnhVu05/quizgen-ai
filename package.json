@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "check:ui-map": "node scripts/check_ui_address_map.cjs --strict-all",
+    "check:capability": "node scripts/check_capability_coverage.cjs --scope=lecturer",
     "prepare": "node scripts/install-git-hooks.cjs",
     "build": "node scripts/check_ui_address_map.cjs --strict-all && tsc && vite build",
     "preview": "vite preview",
@@ -18,7 +19,6 @@
     "katex": "^0.19.1",
     "livekit-client": "^2.26.2",
     "lucide-react": "^1.16.0",
-    "nodemailer": "^10.5.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-katex": "^3.1.0",

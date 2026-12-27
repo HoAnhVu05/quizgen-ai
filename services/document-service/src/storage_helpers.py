@@ -327,12 +327,17 @@ def _augment_qgroups_with_study_groups(groups: list) -> list:
             return groups
 
         try:
+            all_sg_id_rows = conn.execute("SELECT id FROM student.study_groups").fetchall()
+            all_sg_ids = {str(r[0] or "").strip() for r in all_sg_id_rows if r and r[0]}
             sg_rows = conn.execute(
                 "SELECT id, lecturer_email, lecturer_name, name, subject, description, join_code, join_policy, updated_at "
                 "FROM student.study_groups WHERE COALESCE(is_archived, false) = false"
             ).fetchall()
             if not sg_rows:
-                return groups
+                return [
+                    g for g in groups
+                    if not (isinstance(g, dict) and str(g.get("id") or "").strip().lower().startswith("sgrp-") and str(g.get("id") or "").strip() not in all_sg_ids)
+                ]
 
             mem_rows = conn.execute(
                 "SELECT group_id, LOWER(TRIM(student_email)), status "
@@ -376,7 +381,14 @@ def _augment_qgroups_with_study_groups(groups: list) -> list:
         finally:
             conn.close()
 
-        out = list(groups)
+        out = [
+            g for g in groups
+            if not (
+                isinstance(g, dict)
+                and str(g.get("id") or "").strip().lower().startswith("sgrp-")
+                and str(g.get("id") or "").strip() not in all_sg_ids
+            )
+        ]
         by_id = {str(g.get("id") or ""): g for g in out if isinstance(g, dict) and g.get("id")}
         policy_map = {"auto": "open", "approval": "approval_required", "closed": "invite_only"}
 
@@ -696,4 +708,19 @@ def save_server_forum_posts(posts: list):
         _CACHED_FORUM_MTIME_NS = FORUM_POSTS_FILE.stat().st_mtime_ns
     except Exception as e:
         logger.error(f"Error saving forum posts to server storage: {e}")
+
+
+async def coerce_router_payload(payload_in: Any) -> Any:
+    """Chuẩn hóa payload đầu vào từ Pydantic model, dict/list hoặc Request/_FakeRequest."""
+    if isinstance(payload_in, list):
+        return [await coerce_router_payload(item) for item in payload_in]
+    if hasattr(payload_in, "model_dump"):
+        return payload_in.model_dump(exclude_unset=True)
+    if isinstance(payload_in, dict):
+        return dict(payload_in)
+    if hasattr(payload_in, "json"):
+        data = await payload_in.json()
+        return data if isinstance(data, (dict, list)) else {}
+    return {}
+
 

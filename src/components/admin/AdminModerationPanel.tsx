@@ -59,7 +59,7 @@ export const AdminModerationPanel: React.FC<AdminModerationPanelProps> = ({
   };
 
   return (
-    <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
+    <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
         <div>
           <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
@@ -103,6 +103,9 @@ export const AdminModerationPanel: React.FC<AdminModerationPanelProps> = ({
                       <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold">Nội bộ</span>
                     )}
                     <p className="text-xs font-bold text-slate-900 truncate">{d.name}</p>
+                    <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold font-mono shrink-0">
+                      v{d.version_number || 1}{d.is_active_version ? ' · Mặc định' : ''}
+                    </span>
                   </div>
                   <p className="text-[11px] text-slate-500">
                     Người tải: {d.user_id} • {d.total_pages || 0} trang • Trạng thái: {d.status}

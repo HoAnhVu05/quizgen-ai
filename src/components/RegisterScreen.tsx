@@ -532,7 +532,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
   };
 
   return (
-    <div className="w-full min-h-full bg-[#f4f7f9] text-slate-800 flex flex-col justify-between selection:bg-[#008689]/20 selection:text-[#006d70] relative overflow-x-hidden">
+    <div data-testid="register-main-screen" className="w-full min-h-full bg-[#f4f7f9] text-slate-800 flex flex-col justify-between selection:bg-[#008689]/20 selection:text-[#006d70] relative overflow-x-hidden">
       {/* Crisp Seasonal Background */}
       {currentTheme?.cardImage && (
         <div className="fixed inset-0 pointer-events-none select-none z-0 overflow-hidden" aria-hidden="true">
@@ -623,7 +623,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                   '--auth-input-border': `${currentTheme.colors.primary}33`,
                 } as React.CSSProperties
               }
-              className="space-y-3.5 [&_input:not([type='checkbox'])]:bg-[var(--auth-input-bg)] [&_input:not([type='checkbox'])]:border-[var(--auth-input-border)] [&_select]:bg-[var(--auth-input-bg)] [&_select]:border-[var(--auth-input-border)]"
+              className="space-y-3.5 [&_input:not([type='checkbox'])]:bg-[var(--auth-input-bg)] [&_select]:bg-[var(--auth-input-bg)]"
               noValidate
             >
               {/* 1. Họ và tên */}
@@ -875,7 +875,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                     }}
                     className={`p-3 rounded-xl border-2 text-left transition-all cursor-pointer ${
                       form.role === 'student'
-                        ? 'border-[#008689] bg-teal-50/70 shadow-xs'
+                        ? 'border-[#008689] bg-teal-50/70 shadow-sm'
                         : 'border-slate-200 bg-white hover:border-slate-300'
                     }`}
                   >
@@ -900,7 +900,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                     }}
                     className={`p-3 rounded-xl border-2 text-left transition-all cursor-pointer ${
                       form.role === 'lecturer'
-                        ? 'border-[#008689] bg-teal-50/70 shadow-xs'
+                        ? 'border-[#008689] bg-teal-50/70 shadow-sm'
                         : 'border-slate-200 bg-white hover:border-slate-300'
                     }`}
                   >
@@ -1137,7 +1137,7 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ onRegister, onNa
                 data-testid="register-pending-login-btn"
                 onClick={onNavigateLogin}
                 style={{ backgroundColor: currentTheme.colors.primary }}
-                className="w-full py-2.5 rounded-xl text-white text-xs font-bold shadow-xs hover:brightness-95 cursor-pointer"
+                className="w-full py-2.5 rounded-xl text-white text-xs font-bold shadow-sm hover:brightness-95 cursor-pointer"
               >
                 Quay về trang Đăng nhập
               </button>

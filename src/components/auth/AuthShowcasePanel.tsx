@@ -194,10 +194,10 @@ export const AuthShowcasePanel: React.FC<AuthShowcasePanelProps> = ({
       <div className="relative z-10 flex items-center justify-between gap-2 pb-3 border-b border-slate-200/70">
         <div className="flex items-center gap-2.5 min-w-0">
           <div
-            className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center text-white shadow-xs shrink-0 transition-colors duration-300"
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center text-white shadow-sm shrink-0 transition-colors duration-300"
             style={{ backgroundColor: accentColor }}
           >
-            <Layers className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
+            <Layers className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
           </div>
           <div className="min-w-0">
             <h2 className="text-xs sm:text-sm font-extrabold uppercase tracking-wide text-slate-800 truncate">
@@ -237,7 +237,7 @@ export const AuthShowcasePanel: React.FC<AuthShowcasePanelProps> = ({
             return (
               <div key={tab.id} className="w-full shrink-0 flex flex-col justify-center space-y-3.5 sm:space-y-4">
                 <div
-                  className={`relative w-full rounded-xl overflow-hidden border border-slate-200/70 shadow-xs ${
+                  className={`relative w-full rounded-xl overflow-hidden border border-slate-200/70 shadow-sm ${
                     resolvedVideo ? 'aspect-video bg-[#050B16]' : 'h-36 sm:h-48 bg-white/70'
                   }`}
                 >
@@ -262,7 +262,7 @@ export const AuthShowcasePanel: React.FC<AuthShowcasePanelProps> = ({
                         onClick={handleToggleVideoPlay}
                         title={isVideoPaused ? 'Tiếp tục phát video' : 'Tạm dừng video'}
                         aria-label={isVideoPaused ? 'Tiếp tục phát video' : 'Tạm dừng video'}
-                        className="absolute bottom-2 right-2 w-7 h-7 rounded-full inline-flex items-center justify-center bg-slate-950/65 hover:bg-slate-950/85 text-white backdrop-blur-xs border border-white/20 transition-colors cursor-pointer"
+                        className="absolute bottom-2 right-2 w-7 h-7 rounded-full inline-flex items-center justify-center bg-slate-950/65 hover:bg-slate-950/85 text-white backdrop-blur-sm border border-white/20 transition-colors cursor-pointer"
                       >
                         {isVideoPaused ? (
                           <Play className="w-3 h-3 translate-x-[0.5px]" />
@@ -278,7 +278,7 @@ export const AuthShowcasePanel: React.FC<AuthShowcasePanelProps> = ({
                         alt={tab.title}
                         className="w-full h-full object-cover object-center"
                       />
-                      <div className="absolute top-2.5 left-2.5 sm:top-3 sm:left-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/90 backdrop-blur-xs text-slate-800 text-[11px] font-bold shadow-xs border border-slate-200/70">
+                      <div className="absolute top-2.5 left-2.5 sm:top-3 sm:left-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/90 backdrop-blur-sm text-slate-800 text-[11px] font-bold shadow-sm border border-slate-200/70">
                         <TabIcon className="w-3.5 h-3.5" />
                         <span>{tab.badge}</span>
                       </div>

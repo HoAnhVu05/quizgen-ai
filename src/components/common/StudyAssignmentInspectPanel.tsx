@@ -226,7 +226,7 @@ export const StudyAssignmentInspectPanel: React.FC<StudyAssignmentInspectPanelPr
             data-testid="study-inspect-tab-submissions-btn"
             onClick={() => setActiveTab('submissions')}
             className={`flex-1 min-w-[110px] py-1.5 px-2.5 rounded-lg font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
-              activeTab === 'submissions' ? 'bg-white text-[#008689] shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+              activeTab === 'submissions' ? 'bg-white text-[#008689] shadow-sm' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             <FileCheck2 className="w-3.5 h-3.5" />
@@ -237,7 +237,7 @@ export const StudyAssignmentInspectPanel: React.FC<StudyAssignmentInspectPanelPr
             data-testid="study-inspect-tab-seb-btn"
             onClick={() => setActiveTab('seb_warnings')}
             className={`flex-1 min-w-[110px] py-1.5 px-2.5 rounded-lg font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
-              activeTab === 'seb_warnings' ? 'bg-white text-rose-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+              activeTab === 'seb_warnings' ? 'bg-white text-rose-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             <ShieldAlert className="w-3.5 h-3.5" />
@@ -249,7 +249,7 @@ export const StudyAssignmentInspectPanel: React.FC<StudyAssignmentInspectPanelPr
               data-testid="study-inspect-tab-overview-btn"
               onClick={() => setActiveTab('overview')}
               className={`flex-1 min-w-[130px] py-1.5 px-2.5 rounded-lg font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
-                activeTab === 'overview' ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                activeTab === 'overview' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <Monitor className="w-3.5 h-3.5" />
@@ -266,7 +266,7 @@ export const StudyAssignmentInspectPanel: React.FC<StudyAssignmentInspectPanelPr
         </div>
       ) : activeTab === 'submissions' ? (
         /* TAB 1: LƯỢT NỘP BÀI (Kèm nút con mắt ở cuối từng người nộp) */
-        <div className="border border-slate-200 rounded-xl overflow-hidden">
+        <div className="border border-slate-200 rounded-xl overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase text-slate-500">
@@ -313,7 +313,7 @@ export const StudyAssignmentInspectPanel: React.FC<StudyAssignmentInspectPanelPr
         </div>
       ) : activeTab === 'seb_warnings' ? (
         /* TAB 2: CẢNH BÁO SEB (Tách riêng) */
-        <div className="border border-rose-200 rounded-xl overflow-hidden">
+        <div className="border border-rose-200 rounded-xl overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-rose-50/70 border-b border-rose-200 text-[10px] font-bold uppercase text-rose-700">
@@ -363,7 +363,7 @@ export const StudyAssignmentInspectPanel: React.FC<StudyAssignmentInspectPanelPr
                             data-testid="admin-seb-lock-attempt-btn"
                             onClick={() => void handleLockAttempt(st.attemptId, st.studentName)}
                             title="Khóa bài thi của thí sinh này ngay lập tức (vi phạm > 2 lần)"
-                            className="w-8 h-8 rounded-lg bg-rose-600 hover:bg-rose-700 text-white inline-flex items-center justify-center cursor-pointer shadow-2xs"
+                            className="w-8 h-8 rounded-lg bg-rose-600 hover:bg-rose-700 text-white inline-flex items-center justify-center cursor-pointer shadow-sm"
                           >
                             <Lock className="w-4 h-4" />
                           </button>
@@ -544,7 +544,7 @@ export const StudyAssignmentInspectPanel: React.FC<StudyAssignmentInspectPanelPr
             );
           })()}
 
-          <div className="border border-slate-200 rounded-xl overflow-hidden">
+          <div className="border border-slate-200 rounded-xl overflow-x-auto">
             <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 font-bold text-slate-700 flex items-center gap-1.5">
               <Monitor className="w-3.5 h-3.5 text-[#008689]" />
               <span>Tình hình tham gia & Tiến độ làm bài</span>

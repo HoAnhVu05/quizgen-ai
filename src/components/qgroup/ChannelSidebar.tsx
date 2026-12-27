@@ -11,13 +11,18 @@ import {
   EyeOff,
   RotateCcw,
   BookOpen,
+  FolderArchive,
 } from 'lucide-react';
 import type { QGroup, FriendRequest, QGroupInvitation } from '../../types';
 import { getCanonicalHuddleRoomId } from '../../utils/huddleRoomId';
+import { isConversationPinned, isGroupMuted } from '../../utils/notificationPrefs';
 import { ConversationItem } from './ConversationItem';
 import { InvitationsPanel } from './InvitationsPanel';
+import { StudyGroupSidebarItem } from './StudyGroupSidebarItem';
+import type { StudyGroupSummary, StudySortBy } from './studyGroupTypes';
 import { deduplicateDMsAndChannels, isGroupHidden, resolveChatDisplayInfo } from './chatUtils';
 import { UserAvatar } from '../common/UserAvatar';
+import type { PresenceMap } from '../../hooks/usePresenceHeartbeat';
 
 export interface ChannelSidebarProps {
   sortedGroups: QGroup[];
@@ -29,6 +34,7 @@ export interface ChannelSidebarProps {
   searchQuery: string;
   setSearchQuery: (query: string) => void;
   activeHuddleRoomIds?: Set<string>;
+  presenceMap?: PresenceMap;
   hiddenGroupIds?: Set<string>;
   onUnhideGroup?: (groupId: string) => void;
   totalInvitations: number;
@@ -56,10 +62,23 @@ export interface ChannelSidebarProps {
   onTransferOwner: (group: QGroup) => void;
   onDisbandGroup: (group: QGroup) => void;
   onCopyCode: (code: string) => void;
-  studyGroups?: Array<{ id: string; name: string; subject?: string; joinCode?: string; memberCount?: number }>;
+  studyGroups?: StudyGroupSummary[];
   selectedStudyGroupId?: string;
   onSelectStudyGroup?: (groupId: string) => void;
   onOpenCreateStudyGroup?: () => void;
+  onViewStudyDetails?: (sg: StudyGroupSummary) => void;
+  onOpenStudyHistoryForGroup?: (sg: StudyGroupSummary) => void;
+  onOpenStudyAnnouncementsForGroup?: (sg: StudyGroupSummary) => void;
+  onToggleStudyPin?: (sg: StudyGroupSummary) => void;
+  onToggleStudyMute?: (sg: StudyGroupSummary) => void;
+  onToggleStudyArchive?: (sg: StudyGroupSummary) => void;
+  onRegenerateStudyCode?: (sg: StudyGroupSummary) => void;
+  onDeleteStudyGroup?: (sg: StudyGroupSummary) => void;
+  onLeaveStudyGroup?: (sg: StudyGroupSummary) => void;
+  showArchivedStudyGroups?: boolean;
+  onToggleShowArchivedStudyGroups?: () => void;
+  studySortBy?: StudySortBy;
+  onChangeStudySortBy?: (sort: StudySortBy) => void;
   isStudent?: boolean;
 }
 
@@ -73,6 +92,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
   searchQuery,
   setSearchQuery,
   activeHuddleRoomIds,
+  presenceMap,
   totalInvitations,
   friendRequests,
   sentFriendRequests,
@@ -104,6 +124,19 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
   selectedStudyGroupId = '',
   onSelectStudyGroup,
   onOpenCreateStudyGroup,
+  onViewStudyDetails,
+  onOpenStudyHistoryForGroup,
+  onOpenStudyAnnouncementsForGroup,
+  onToggleStudyPin,
+  onToggleStudyMute,
+  onToggleStudyArchive,
+  onRegenerateStudyCode,
+  onDeleteStudyGroup,
+  onLeaveStudyGroup,
+  showArchivedStudyGroups = false,
+  onToggleShowArchivedStudyGroups,
+  studySortBy = 'pinned_updated',
+  onChangeStudySortBy,
   isStudent = false,
 }) => {
   const [isChannelsOpen, setIsChannelsOpen] = useState(true);
@@ -133,6 +166,38 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
     [studyGroups]
   );
 
+  const filteredStudyGroups = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = (studyGroups || []).filter((sg) => {
+      if (!q) return true;
+      return (
+        sg.name.toLowerCase().includes(q) ||
+        (sg.subject || '').toLowerCase().includes(q) ||
+        (sg.joinCode || '').toLowerCase().includes(q)
+      );
+    });
+    if (isStudent) return list;
+    return [...list].sort((a, b) => {
+      if (studySortBy === 'name_asc') {
+        return a.name.localeCompare(b.name);
+      }
+      if (studySortBy === 'member_count') {
+        const pinDiff = Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned));
+        if (pinDiff !== 0) return pinDiff;
+        return Number(b.memberCount || 0) - Number(a.memberCount || 0) || a.name.localeCompare(b.name);
+      }
+      if (studySortBy === 'pending_first') {
+        const pendDiff = Number(b.pendingCount || 0) - Number(a.pendingCount || 0);
+        if (pendDiff !== 0) return pendDiff;
+        const pinDiff = Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned));
+        return pinDiff !== 0 ? pinDiff : a.name.localeCompare(b.name);
+      }
+      const pinDiff = Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned));
+      if (pinDiff !== 0) return pinDiff;
+      return Number(Boolean(a.isArchived)) - Number(Boolean(b.isArchived));
+    });
+  }, [studyGroups, searchQuery, isStudent, studySortBy]);
+
   const channelGroups = useMemo(
     () => visibleGroups.filter((g) => !g.isDirect && !studyGroupIds.has(g.id) && !(g as any).isStudyChannel),
     [visibleGroups, studyGroupIds]
@@ -149,6 +214,10 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
       activeHuddleRoomIds?.has(roomKey) || (group.id && activeHuddleRoomIds?.has(group.id.toLowerCase()))
     );
 
+    const info = resolveChatDisplayInfo(group, myEmail);
+    const partnerEmail = (info.partnerEmail || group.directPartnerEmail || '').trim().toLowerCase();
+    const presenceEntry = group.isDirect && partnerEmail ? presenceMap?.[partnerEmail] ?? null : null;
+
     return (
       <ConversationItem
         key={group.id}
@@ -157,6 +226,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
         myEmail={myEmail}
         isMenuOpen={menuGroupId === group.id}
         hasActiveHuddle={hasActiveHuddle}
+        presenceEntry={presenceEntry}
         onSelect={() => onSelectGroup(group.id)}
         onMenuToggle={(e) => onToggleMenu(group.id, e)}
         onViewProfile={() => onViewProfile(group)}
@@ -192,11 +262,22 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
             >
               <UserPlus className="w-3.5 h-3.5" />
             </button>
+            {!isStudent && onOpenCreateStudyGroup && (
+              <button
+                type="button"
+                data-testid="qgroup-header-create-study-btn"
+                onClick={onOpenCreateStudyGroup}
+                className="w-7 h-7 rounded-lg bg-teal-50 hover:bg-teal-100 text-[#008689] border border-teal-200/80 flex items-center justify-center transition-colors cursor-pointer"
+                title="Tạo hoặc tham gia Nhóm học tập HS/SV"
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+              </button>
+            )}
             <button
               type="button"
               data-testid="qgroup-create-group-btn"
               onClick={isStudent && onOpenCreateStudyGroup ? onOpenCreateStudyGroup : onOpenCreateGroup}
-              className="w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-800 text-white flex items-center justify-center transition-colors shadow-xs cursor-pointer"
+              className="w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-800 text-white flex items-center justify-center transition-colors shadow-sm cursor-pointer"
               title={isStudent ? 'Tham gia Lớp học tập mới' : 'Tạo kênh mới hoặc Nhập mã'}
             >
               <Plus className="w-3.5 h-3.5" />
@@ -228,7 +309,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
             }}
             className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer ${
               filterTab === 'all'
-                ? 'bg-slate-900 text-white shadow-2xs'
+                ? 'bg-slate-900 text-white shadow-sm'
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
             }`}
           >
@@ -243,7 +324,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
             }}
             className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer ${
               filterTab === 'unread'
-                ? 'bg-slate-900 text-white shadow-2xs'
+                ? 'bg-slate-900 text-white shadow-sm'
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
             }`}
           >
@@ -258,7 +339,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
             }}
             className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
               filterTab === 'invitations'
-                ? 'bg-slate-900 text-white shadow-2xs'
+                ? 'bg-slate-900 text-white shadow-sm'
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
             }`}
           >
@@ -294,7 +375,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
           {friendRequests.length > 0 && (
             <div
               onClick={() => setFilterTab('invitations')}
-              className="mx-2 mb-2 p-2.5 rounded-lg bg-slate-900 text-white flex items-center justify-between gap-2.5 cursor-pointer hover:bg-slate-800 transition-all shadow-xs"
+              className="mx-2 mb-2 p-2.5 rounded-lg bg-slate-900 text-white flex items-center justify-between gap-2.5 cursor-pointer hover:bg-slate-800 transition-all shadow-sm"
             >
               <div className="flex items-center gap-2 min-w-0">
                 <UserPlus className="w-4 h-4 text-teal-400 shrink-0" />
@@ -314,19 +395,20 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
             </div>
           )}
 
-          {cleanGroups.length === 0 && (!onSelectStudyGroup || studyGroups.length === 0) ? (
-            <div className="p-8 text-center text-slate-400 space-y-2">
-              <MessageCircle className="w-8 h-8 mx-auto text-slate-300" />
-              <p className="text-xs font-semibold text-slate-600">Không có kênh hay tin nhắn nào</p>
-              <p className="text-[11px]">Bấm dấu + để tạo kênh chuyên môn hoặc kết nối đồng nghiệp.</p>
-            </div>
-          ) : filterTab === 'unread' ? (
-            <div className="space-y-0.5">
-              <div className="px-3 py-1 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                Tin nhắn chưa đọc ({cleanGroups.length})
+          {filterTab === 'unread' ? (
+            cleanGroups.length === 0 ? (
+              <div className="p-8 text-center text-slate-400 space-y-2">
+                <MessageCircle className="w-8 h-8 mx-auto text-slate-300" />
+                <p className="text-xs font-semibold text-slate-600">Không có tin nhắn chưa đọc</p>
               </div>
-              {cleanGroups.map(renderConversationItem)}
-            </div>
+            ) : (
+              <div className="space-y-0.5">
+                <div className="px-3 py-1 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                  Tin nhắn chưa đọc ({cleanGroups.length})
+                </div>
+                {cleanGroups.map(renderConversationItem)}
+              </div>
+            )
           ) : (
             <div className="space-y-3">
               {/* SECTION 1: KÊNH CHUYÊN MÔN (Hiển thị với GV hoặc với HS/SV nếu đã tham gia ít nhất 1 kênh) */}
@@ -361,6 +443,9 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
                 {isChannelsOpen && (
                   <div className="space-y-0.5 mt-0.5">
                     {channelGroups.map(renderConversationItem)}
+                    {channelGroups.length === 0 && (
+                      <p className="px-3 py-1 text-[11px] text-slate-400 italic">Chưa có kênh chuyên môn nào</p>
+                    )}
                   </div>
                 )}
               </div>
@@ -382,7 +467,7 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
                         <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
                       )}
                       <Hash className="w-3.5 h-3.5 text-[#008689]" />
-                      <span>Kênh học tập ({studyGroups.length})</span>
+                      <span>Kênh học tập ({filteredStudyGroups.length})</span>
                     </button>
                     {onOpenCreateStudyGroup && (
                       <button
@@ -398,35 +483,102 @@ export const ChannelSidebar: React.FC<ChannelSidebarProps> = ({
                   </div>
 
                   {isStudyGroupsOpen && (
-                    <div className="space-y-0.5 mt-0.5">
-                      {studyGroups.map((sg) => {
-                        const isSelected = selectedStudyGroupId === sg.id;
+                    <div className="space-y-1 mt-0.5">
+                      {!isStudent && (onToggleShowArchivedStudyGroups || onChangeStudySortBy) && (
+                        <div className="px-2.5 pb-1 flex items-center gap-1.5">
+                          {onToggleShowArchivedStudyGroups && (
+                            <button
+                              type="button"
+                              data-testid="qgroup-sidebar-study-archive-toggle-btn"
+                              onClick={onToggleShowArchivedStudyGroups}
+                              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold border cursor-pointer shrink-0 transition-colors ${
+                                showArchivedStudyGroups
+                                  ? 'bg-amber-50 border-amber-200 text-amber-800'
+                                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
+                              }`}
+                              title="Chuyển xem lớp đang dạy hoặc đã lưu trữ"
+                            >
+                              <FolderArchive className="w-3 h-3" />
+                              <span>{showArchivedStudyGroups ? 'Đã lưu trữ' : 'Đang dạy'}</span>
+                            </button>
+                          )}
+                          {onChangeStudySortBy && (
+                            <select
+                              data-testid="qgroup-sidebar-study-sort-select"
+                              value={studySortBy}
+                              onChange={(e) => onChangeStudySortBy(e.target.value as StudySortBy)}
+                              className="flex-1 min-w-0 px-2 py-1 rounded-md border border-slate-200 bg-white text-[10px] font-semibold text-slate-600 outline-none cursor-pointer"
+                            >
+                              <option value="pinned_updated">Ghim &amp; Mới nhất</option>
+                              <option value="pending_first">Chờ duyệt trước</option>
+                              <option value="member_count">Đông SV nhất</option>
+                              <option value="name_asc">Tên lớp A → Z</option>
+                            </select>
+                          )}
+                        </div>
+                      )}
+
+                      {filteredStudyGroups.map((sg) => {
+                        const matchedQGroup = cleanGroups.find((g) => g.id === sg.id);
+                        const roomKey = matchedQGroup ? getCanonicalHuddleRoomId(matchedQGroup) : sg.id.toLowerCase();
+                        const hasActiveHuddle = Boolean(
+                          activeHuddleRoomIds?.has(roomKey) || activeHuddleRoomIds?.has(sg.id.toLowerCase())
+                        );
+                        const isPinned =
+                          Boolean(sg.isPinned) ||
+                          isConversationPinned(sg.id, myEmail, matchedQGroup?.pinnedBy) ||
+                          Boolean(matchedQGroup?.isPinned);
+                        const isMuted =
+                          Boolean(sg.muted) || isGroupMuted(sg.id, myEmail) || Boolean(matchedQGroup?.muted);
                         return (
-                          <button
+                          <StudyGroupSidebarItem
                             key={sg.id}
-                            type="button"
-                            data-testid="qgroup-sidebar-study-item-btn"
-                            onClick={() => onSelectStudyGroup(sg.id)}
-                            className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-left transition-colors cursor-pointer ${
-                              isSelected
-                                ? 'bg-teal-50 text-[#008689] font-bold'
-                                : 'text-slate-700 hover:bg-slate-100/80 font-medium'
-                            }`}
-                          >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <BookOpen className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-[#008689]' : 'text-slate-400'}`} />
-                              <div className="min-w-0">
-                                <div className="text-xs truncate">{sg.name}</div>
-                                <div className="text-[10px] text-slate-400 truncate">
-                                  {sg.joinCode ? `Mã: ${sg.joinCode}` : sg.subject || 'Lớp HS/SV'} · {sg.memberCount || 0} SV
-                                </div>
-                              </div>
-                            </div>
-                          </button>
+                            group={sg}
+                            isSelected={selectedStudyGroupId === sg.id}
+                            isMenuOpen={menuGroupId === sg.id}
+                            isStudent={isStudent}
+                            isPinned={isPinned}
+                            isMuted={isMuted}
+                            hasActiveHuddle={hasActiveHuddle}
+                            onSelect={() => onSelectStudyGroup(sg.id)}
+                            onMenuToggle={(e) => onToggleMenu(sg.id, e)}
+                            onCopyCode={sg.joinCode ? () => onCopyCode(sg.joinCode!) : undefined}
+                            onViewDetails={
+                              onViewStudyDetails
+                                ? () => onViewStudyDetails(sg)
+                                : matchedQGroup
+                                ? () => onViewDetails(matchedQGroup)
+                                : undefined
+                            }
+                            onOpenHistory={onOpenStudyHistoryForGroup ? () => onOpenStudyHistoryForGroup(sg) : undefined}
+                            onOpenAnnouncements={
+                              onOpenStudyAnnouncementsForGroup ? () => onOpenStudyAnnouncementsForGroup(sg) : undefined
+                            }
+                            onTogglePin={
+                              onToggleStudyPin
+                                ? () => onToggleStudyPin(sg)
+                                : matchedQGroup
+                                ? () => onTogglePin(matchedQGroup)
+                                : undefined
+                            }
+                            onToggleMute={
+                              onToggleStudyMute
+                                ? () => onToggleStudyMute(sg)
+                                : matchedQGroup
+                                ? () => onMute(matchedQGroup)
+                                : undefined
+                            }
+                            onToggleArchive={onToggleStudyArchive ? () => onToggleStudyArchive(sg) : undefined}
+                            onRegenerateCode={onRegenerateStudyCode ? () => onRegenerateStudyCode(sg) : undefined}
+                            onDelete={onDeleteStudyGroup ? () => onDeleteStudyGroup(sg) : undefined}
+                            onLeave={onLeaveStudyGroup ? () => onLeaveStudyGroup(sg) : undefined}
+                          />
                         );
                       })}
-                      {studyGroups.length === 0 && (
-                        <p className="px-3 py-1 text-[11px] text-slate-400 italic">Chưa có lớp học tập nào</p>
+                      {filteredStudyGroups.length === 0 && (
+                        <p className="px-3 py-1 text-[11px] text-slate-400 italic">
+                          {showArchivedStudyGroups ? 'Không có lớp đã lưu trữ' : 'Chưa có lớp học tập nào'}
+                        </p>
                       )}
                     </div>
                   )}

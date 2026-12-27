@@ -166,7 +166,7 @@ export const ThemeCornerSticker: React.FC<ThemeCornerStickerProps> = ({
           </svg>
         ) : (
           /* Góc trái: Mây trắng hè bồng bềnh và chim hải âu lượn sóng (KHÔNG CÓ CÀNH CÂY!) */
-          <svg width="200" height="120" viewBox="0 0 200 120" fill="none" className="drop-shadow-xs opacity-90">
+          <svg width="200" height="120" viewBox="0 0 200 120" fill="none" className="drop-shadow-sm opacity-90">
             {/* Đám mây hè xốp trắng */}
             <g transform="translate(10, 15)">
               <path
@@ -225,7 +225,7 @@ export const ThemeCornerSticker: React.FC<ThemeCornerStickerProps> = ({
           </svg>
         ) : (
           /* Góc trái: Dây cờ tựu trường nối tiếp & lá vàng bay theo gió */
-          <svg width="200" height="120" viewBox="0 0 200 120" fill="none" className="drop-shadow-xs opacity-95">
+          <svg width="200" height="120" viewBox="0 0 200 120" fill="none" className="drop-shadow-sm opacity-95">
             <path d="M0 15 C50 30 120 32 200 10" stroke="#70452F" strokeWidth="1.5" strokeDasharray="3,2" fill="none" />
             <polygon points="15,20 35,24 25,48" fill="#E9B85D" />
             <polygon points="50,26 70,28 60,54" fill="#B85C38" />
@@ -286,7 +286,7 @@ export const ThemeCornerSticker: React.FC<ThemeCornerStickerProps> = ({
           </svg>
         ) : (
           /* Góc trái: Dải nhũ băng tuyết pha lê tiếp nối */
-          <svg width="200" height="120" viewBox="0 0 200 120" fill="none" className="drop-shadow-xs opacity-95">
+          <svg width="200" height="120" viewBox="0 0 200 120" fill="none" className="drop-shadow-sm opacity-95">
             <path d="M0 0 L200 0 L200 8 Q170 18 140 8 Q110 24 80 10 Q50 20 20 8 L0 12 Z" fill="#F3FAFF" opacity="0.95" />
             <polygon points="20,8 27,8 24,70" fill="#FFFFFF" stroke="#BAE6FD" strokeWidth="0.8" />
             <polygon points="55,8 61,8 58,40" fill="#E0F2FE" stroke="#BAE6FD" strokeWidth="0.6" />
@@ -376,7 +376,7 @@ export const ThemeCornerSticker: React.FC<ThemeCornerStickerProps> = ({
           </svg>
         ) : (
           /* Góc trái: Nhánh tre thanh mảnh, đóa sen hồng vươn cánh & bồ câu bay về phương Nam */
-          <svg width="200" height="140" viewBox="0 0 200 140" fill="none" className="drop-shadow-xs opacity-95">
+          <svg width="200" height="140" viewBox="0 0 200 140" fill="none" className="drop-shadow-sm opacity-95">
             {/* Nhánh tre thanh mảnh góc trái */}
             <path d="M-10 -5 C25 15 65 35 110 50" stroke="#15803D" strokeWidth="2.5" strokeLinecap="round" fill="none" />
             <path d="M40 22 C60 16 75 25 65 32 Z" fill="#16A34A" />
@@ -466,7 +466,7 @@ export const ThemeCornerSticker: React.FC<ThemeCornerStickerProps> = ({
           </svg>
         ) : (
           /* Góc trái: Cụm Sen Vàng Ba Đình thanh cao & Đàn Chim Lạc dát vàng bay về cội nguồn */
-          <svg width="200" height="140" viewBox="0 0 200 140" fill="none" className="drop-shadow-xs opacity-95">
+          <svg width="200" height="140" viewBox="0 0 200 140" fill="none" className="drop-shadow-sm opacity-95">
             <defs>
               <linearGradient id="lacGold" x1="0" y1="0" x2="1" y2="1">
                 <stop offset="0%" stopColor="#FEF08A" />
@@ -521,7 +521,7 @@ export const ThemeHangingScrolls: React.FC<ThemeHangingScrollsProps> = ({ themeI
       {/* ── DẢI CÂU ĐỐI BÊN TRÁI (LEFT FLANK) ── */}
       <div className="fixed left-3 lg:left-6 xl:left-10 top-20 md:top-24 hidden lg:flex flex-col items-center animate-in fade-in slide-in-from-top-4 duration-500">
         {/* Dây treo vàng & núm treo */}
-        <div className="w-1.5 h-1.5 rounded-full bg-amber-400 border border-amber-600 shadow-xs mb-0.5" />
+        <div className="w-1.5 h-1.5 rounded-full bg-amber-400 border border-amber-600 shadow-sm mb-0.5" />
         <div className="w-0.5 h-6 bg-amber-500" />
 
         {/* Thanh cuộn gỗ trên */}
@@ -564,7 +564,7 @@ export const ThemeHangingScrolls: React.FC<ThemeHangingScrollsProps> = ({ themeI
       {/* ── DẢI CÂU ĐỐI BÊN PHẢI (RIGHT FLANK) ── */}
       <div className="fixed right-3 lg:right-6 xl:right-10 top-20 md:top-24 hidden lg:flex flex-col items-center animate-in fade-in slide-in-from-top-4 duration-500">
         {/* Dây treo vàng */}
-        <div className="w-1.5 h-1.5 rounded-full bg-amber-400 border border-amber-600 shadow-xs mb-0.5" />
+        <div className="w-1.5 h-1.5 rounded-full bg-amber-400 border border-amber-600 shadow-sm mb-0.5" />
         <div className="w-0.5 h-6 bg-amber-500" />
 
         {/* Thanh cuộn gỗ trên */}

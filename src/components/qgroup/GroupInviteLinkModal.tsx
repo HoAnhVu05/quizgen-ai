@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Hash, Link2, Loader2, ShieldCheck, Users, X } from 'lucide-react';
 import { apiClient, API_BASE } from '../../services/apiClient';
+import { runCommand } from '../../services/quantaCommandRegistry';
 import { UserProfile } from '../../types';
 
 export interface InviteLinkTarget {
@@ -116,20 +117,18 @@ export const GroupInviteLinkModal: React.FC<GroupInviteLinkModalProps> = ({
           onShowToast?.('warning', 'Không thể tham gia', data?.detail || 'Vui lòng thử lại.');
         }
       } else {
-        const res = await apiClient.fetch(
-          `${API_BASE}/documents/qgroups/${encodeURIComponent(groupInfo.code || groupInfo.id)}/join-by-code`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              userEmail: currentUser.email,
-              userName: currentUser.fullName,
-              userTitle: currentUser.academicTitle || (currentUser.role === 'student' ? 'HS/SV' : 'ThS.'),
-            }),
-          }
-        );
-        const data = await res.json().catch(() => ({}));
-        if (res.ok) {
+        const cmdRes = await runCommand('qgroup.membership', {
+          action: 'join_by_code',
+          code: groupInfo.code || groupInfo.id,
+          userEmail: currentUser.email,
+          userName: currentUser.fullName,
+          userTitle: currentUser.academicTitle || (currentUser.role === 'student' ? 'HS/SV' : 'ThS.'),
+          skipVisual: true,
+          skipNavigate: true,
+          silentSync: true,
+        });
+        const data = cmdRes.data?.response || cmdRes.data || {};
+        if (cmdRes.ok) {
           if (data?.status === 'invite_only') {
             onShowToast?.('warning', 'Nhóm riêng tư', data?.message || 'Nhóm chỉ vào khi được mời trực tiếp.');
           } else {
@@ -138,7 +137,7 @@ export const GroupInviteLinkModal: React.FC<GroupInviteLinkModalProps> = ({
             onClose();
           }
         } else {
-          onShowToast?.('warning', 'Không thể tham gia', data?.detail || 'Vui lòng thử lại.');
+          onShowToast?.('warning', 'Không thể tham gia', data?.detail || cmdRes.error || 'Vui lòng thử lại.');
         }
       }
     } finally {
@@ -244,7 +243,7 @@ export const GroupInviteLinkModal: React.FC<GroupInviteLinkModalProps> = ({
                     data-testid="group-invite-join-btn"
                     disabled={joining || Boolean(roleMismatchMsg)}
                     onClick={() => void handleJoin()}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#007375] text-white font-bold shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#007375] text-white font-bold shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {joining ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
                     <span>{isDirectJoin ? 'Tham gia ngay' : 'Gửi yêu cầu tham gia'}</span>

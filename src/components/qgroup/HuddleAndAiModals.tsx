@@ -405,17 +405,36 @@ export const HuddleCallModal: React.FC<{
                 members: allMembers,
               }),
             })
+            .then(async (res) => {
+              if (res.status === 409) {
+                const body = await res.json().catch(() => ({}));
+                ringtoneManager.stop();
+                if (!isCancelled) {
+                  setConnectionStatus('error');
+                  setErrorMessage(
+                    body?.message || 'Người nhận hiện đang bận trong một cuộc gọi Huddle khác.'
+                  );
+                  if (currentIsDirect) {
+                    window.setTimeout(() => {
+                      if (!isCancelled) onClose();
+                    }, 1800);
+                  }
+                }
+              }
+            })
             .catch(() => {});
           void ringtoneManager.playSingleNotificationChime(`ring_${normalizedRoomId}`);
         };
 
         // Gửi beacon rời phòng tức thời khi người dùng đóng tab hoặc khóa điện thoại
+        let leaveToken = '';
         const sendBeaconLeave = () => {
           try {
             const beaconPayload = JSON.stringify({
               roomId: normalizedRoomId,
               clientId: myPeerId,
               email: myEmail,
+              leaveToken,
             });
             navigator.sendBeacon?.(
               resolveApiUrl('/api/v1/huddle/beacon-leave'),
@@ -427,8 +446,8 @@ export const HuddleCallModal: React.FC<{
         window.addEventListener('beforeunload', sendBeaconLeave);
         (window as any).__huddleBeaconLeave = sendBeaconLeave;
 
-        // 2. Xin token LiveKit SFU + TURN UDP từ Gateway (tự fallback Mesh nếu chưa cấu hình LiveKit)
-        let tokenData: { mode?: string; url?: string; token?: string } = { mode: 'mesh' };
+        // 2. Xin token LiveKit SFU + TURN UDP từ Gateway (KHÔNG fallback Mesh khi 401/403/409)
+        let tokenData: { mode?: string; url?: string; token?: string; leaveToken?: string; message?: string } = { mode: 'mesh' };
         try {
           const tokRes = await apiClient.fetch(`${API_BASE}/huddle/token`, {
             method: 'POST',
@@ -436,15 +455,22 @@ export const HuddleCallModal: React.FC<{
             body: JSON.stringify({
               roomId: normalizedRoomId,
               clientId: myPeerId,
-              email: myEmail,
               name: myName,
               isDirect: isDirectCall,
               directPartnerEmail: actualPartnerEmail,
               members: allMembers,
             }),
           });
+          if (tokRes.status === 401 || tokRes.status === 403 || tokRes.status === 409) {
+            const errBody = await tokRes.json().catch(() => ({}));
+            stream.getTracks().forEach((t) => t.stop());
+            setConnectionStatus('error');
+            setErrorMessage(errBody?.detail || errBody?.message || 'Bạn không thể tham gia cuộc gọi Huddle này.');
+            return;
+          }
           if (tokRes.ok) {
             tokenData = await tokRes.json();
+            if (tokenData.leaveToken) leaveToken = tokenData.leaveToken;
           }
         } catch {}
         if (isCancelled) {
@@ -452,9 +478,10 @@ export const HuddleCallModal: React.FC<{
           return;
         }
 
+        const accessToken = apiClient.getAccessToken() || '';
         const wsUrl = validateTrustedWsUrl(
           resolveWsUrl(
-            `/ws/huddle/${encodeURIComponent(normalizedRoomId)}?email=${encodeURIComponent(myEmail)}&name=${encodeURIComponent(myName)}&client_id=${encodeURIComponent(myPeerId)}`
+            `/ws/huddle/${encodeURIComponent(normalizedRoomId)}?email=${encodeURIComponent(myEmail)}&name=${encodeURIComponent(myName)}&client_id=${encodeURIComponent(myPeerId)}&token=${encodeURIComponent(accessToken)}`
           )
         );
 
@@ -507,9 +534,34 @@ export const HuddleCallModal: React.FC<{
                   return;
                 }
                 if (msgType === 'call_declined') {
+                  ringtoneManager.stop();
                   setErrorMessage('Đồng nghiệp hiện đang bận hoặc đã từ chối cuộc gọi.');
+                  if (isDirectCallRef.current) {
+                    window.setTimeout(() => {
+                      if (!isCancelled) onClose();
+                    }, 1800);
+                  }
+                } else if (msgType === 'call_missed') {
+                  ringtoneManager.stop();
+                  setErrorMessage('Không có phản hồi — cuộc gọi đã kết thúc.');
+                  if (isDirectCallRef.current) {
+                    window.setTimeout(() => {
+                      if (!isCancelled) onClose();
+                    }, 1800);
+                  }
+                } else if (msgType === 'call_ended') {
+                  ringtoneManager.stop();
+                  setErrorMessage('Cuộc gọi đã kết thúc.');
+                  if (isDirectCallRef.current) {
+                    window.setTimeout(() => {
+                      if (!isCancelled) onClose();
+                    }, 1500);
+                  }
                 } else if (msgType === 'peer_left' && data.callEnded && isDirectCallRef.current) {
                   setErrorMessage('Đối phương đã rời khỏi cuộc gọi 1-1.');
+                  window.setTimeout(() => {
+                    if (!isCancelled) onClose();
+                  }, 1500);
                 }
               } catch {}
             };
@@ -559,6 +611,11 @@ export const HuddleCallModal: React.FC<{
               setInputLevel(level);
             },
             onDisconnected: () => {
+              if (wsRef.current && wsRef.current.readyState <= WebSocket.OPEN) {
+                try {
+                  wsRef.current.close();
+                } catch {}
+              }
               if (!isCancelled) setConnectionStatus('error');
             },
           });
@@ -758,7 +815,33 @@ export const HuddleCallModal: React.FC<{
               }
 
               if (msgType === 'call_declined') {
+                ringtoneManager.stop();
                 setErrorMessage('Đồng nghiệp hiện đang bận hoặc đã từ chối cuộc gọi.');
+                if (isDirectCallRef.current) {
+                  window.setTimeout(() => {
+                    if (!isCancelled) onClose();
+                  }, 1800);
+                }
+                return;
+              }
+              if (msgType === 'call_missed') {
+                ringtoneManager.stop();
+                setErrorMessage('Không có phản hồi — cuộc gọi đã kết thúc.');
+                if (isDirectCallRef.current) {
+                  window.setTimeout(() => {
+                    if (!isCancelled) onClose();
+                  }, 1800);
+                }
+                return;
+              }
+              if (msgType === 'call_ended') {
+                ringtoneManager.stop();
+                setErrorMessage('Cuộc gọi đã kết thúc.');
+                if (isDirectCallRef.current) {
+                  window.setTimeout(() => {
+                    if (!isCancelled) onClose();
+                  }, 1500);
+                }
                 return;
               }
 
@@ -1168,7 +1251,7 @@ export const HuddleCallModal: React.FC<{
                   unlockAudio();
                   onClose();
                 }}
-                className="w-9 h-9 rounded-full bg-rose-500 hover:bg-rose-600 text-white border border-rose-300 flex items-center justify-center transition-all cursor-pointer shadow-xs"
+                className="w-9 h-9 rounded-full bg-rose-500 hover:bg-rose-600 text-white border border-rose-300 flex items-center justify-center transition-all cursor-pointer shadow-sm"
                 title="Rời Huddle"
               >
                 <LogOut className="w-4 h-4" />
@@ -1224,7 +1307,7 @@ export const HuddleCallModal: React.FC<{
               unlockAudio();
               onToggleMinimize(true);
             }}
-            className="absolute top-4 right-4 z-20 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/75 hover:bg-white border border-white/90 text-slate-700 hover:text-teal-700 text-[11px] font-semibold shadow-xs transition-all cursor-pointer"
+            className="absolute top-4 right-4 z-20 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/75 hover:bg-white border border-white/90 text-slate-700 hover:text-teal-700 text-[11px] font-semibold shadow-sm transition-all cursor-pointer"
             title="Thu nhỏ để vừa nghe gọi vừa làm việc"
           >
             <Minimize2 className="w-3.5 h-3.5" />
@@ -1254,7 +1337,7 @@ export const HuddleCallModal: React.FC<{
 
         {/* Header */}
         <div className="relative z-10 space-y-1.5">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/70 border border-white/90 backdrop-blur-md text-teal-700 font-semibold text-[11px] tracking-wide shadow-xs">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/70 border border-white/90 backdrop-blur-md text-teal-700 font-semibold text-[11px] tracking-wide shadow-sm">
             <span className="relative flex h-2 w-2">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75" />
               <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
@@ -1436,7 +1519,7 @@ export const HuddleCallModal: React.FC<{
                 </div>
               )
             ) : (
-              <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white/75 border border-white/95 backdrop-blur-md text-[11px] text-emerald-700 font-semibold shadow-xs">
+              <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white/75 border border-white/95 backdrop-blur-md text-[11px] text-emerald-700 font-semibold shadow-sm">
                 <Radio className="w-3 h-3 text-emerald-600" />
                 <span>
                   {displayPeers.length + 1} người trong phòng •{' '}
@@ -1449,7 +1532,7 @@ export const HuddleCallModal: React.FC<{
 
         {/* Crystal Glass Mic Picker */}
         {audioDevices.length > 0 && (
-          <div className="relative z-10 flex items-center gap-2 px-3.5 py-2 rounded-full bg-white/65 hover:bg-white/85 border border-white/90 backdrop-blur-md text-xs text-slate-800 max-w-xs mx-auto transition-colors shadow-xs">
+          <div className="relative z-10 flex items-center gap-2 px-3.5 py-2 rounded-full bg-white/65 hover:bg-white/85 border border-white/90 backdrop-blur-md text-xs text-slate-800 max-w-xs mx-auto transition-colors shadow-sm">
             <Mic className="w-3.5 h-3.5 text-teal-600 shrink-0" />
             <select
               data-testid="qgroup-huddle-mic-select"

@@ -165,7 +165,7 @@ export const InteractiveExamImage: React.FC<InteractiveExamImageProps> = ({
                 {/* Circle thumb sliding over the 3 horizontal lines */}
                 <div
                   style={{ left: `calc(${activeOffset}% - ${activeOffset * 0.12}px)` }}
-                  className="pointer-events-none absolute top-1/2 -translate-y-1/2 w-3 h-3 rounded-full bg-[#008689] border-2 border-white shadow-xs"
+                  className="pointer-events-none absolute top-1/2 -translate-y-1/2 w-3 h-3 rounded-full bg-[#008689] border-2 border-white shadow-sm"
                 />
                 <input
                   data-testid={`${testIdPrefix}-pos-range-input`}
@@ -251,7 +251,7 @@ export const InteractiveExamImage: React.FC<InteractiveExamImageProps> = ({
             data-testid={imgTestId}
             src={src}
             alt={alt}
-            className="w-full h-auto max-h-[520px] rounded-md object-contain bg-white border border-slate-200/80 shadow-2xs cursor-pointer print:border-none print:shadow-none select-none"
+            className="w-full h-auto max-h-[520px] rounded-md object-contain bg-white border border-slate-200/80 shadow-sm cursor-pointer print:border-none print:shadow-none select-none"
             loading="eager"
             draggable={false}
             onError={(e) => {
@@ -282,7 +282,7 @@ export const InteractiveExamImage: React.FC<InteractiveExamImageProps> = ({
               title="Kéo cạnh trái để chỉnh cỡ ảnh"
               className="no-print print:hidden absolute inset-y-2 -left-1.5 w-3 flex items-center justify-center cursor-ew-resize opacity-0 group-hover/examimg:opacity-100 transition-opacity z-10"
             >
-              <div className="w-1 h-7 rounded-full bg-[#008689]/75 shadow-xs ring-1 ring-white" />
+              <div className="w-1 h-7 rounded-full bg-[#008689]/75 shadow-sm ring-1 ring-white" />
             </div>
           )}
 
@@ -297,7 +297,7 @@ export const InteractiveExamImage: React.FC<InteractiveExamImageProps> = ({
               title="Kéo cạnh phải để chỉnh cỡ ảnh"
               className="no-print print:hidden absolute inset-y-2 -right-1.5 w-3 flex items-center justify-center cursor-ew-resize opacity-0 group-hover/examimg:opacity-100 transition-opacity z-10"
             >
-              <div className="w-1 h-7 rounded-full bg-[#008689]/75 shadow-xs ring-1 ring-white" />
+              <div className="w-1 h-7 rounded-full bg-[#008689]/75 shadow-sm ring-1 ring-white" />
             </div>
           )}
         </div>

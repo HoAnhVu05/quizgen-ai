@@ -681,6 +681,10 @@ async function runSingleVirtualHand(act: any, callbacks?: AdminExecCallbacks): P
     }
 
     case 'create_user': {
+      const initPassword = String(p.password || '').trim();
+      if (!initPassword || initPassword.length < 8) {
+        return finishFail();
+      }
       const res = await apiClient.fetch(`${API_BASE}/admin/users`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -689,7 +693,7 @@ async function runSingleVirtualHand(act: any, callbacks?: AdminExecCallbacks): P
           full_name: String(p.fullName || 'Người dùng mới'),
           role: String(p.role || 'lecturer'),
           department: String(p.department || 'Khoa Công nghệ Thông tin'),
-          password: String(p.password || 'Admin@123456'),
+          password: initPassword,
           actor_email: admin.email,
         }),
       });

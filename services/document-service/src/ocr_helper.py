@@ -230,8 +230,9 @@ def _ocr_batch_with_gemini(
     api_keys: List[str],
     batch_idx: int,
 ) -> dict:
-    """Send a small batch of (page_number, jpeg_bytes) pairs to Gemini Flash Vision."""
-    import google.generativeai as genai
+    """Send a small batch of (page_number, jpeg_bytes) pairs to Gemini Flash Vision via google-genai."""
+    from google import genai
+    from google.genai import types
 
     model_name = os.getenv("GEMINI_VISION_MODEL", "gemini-2.5-flash")
     page_nums = [pn for pn, _ in page_images]
@@ -249,13 +250,12 @@ def _ocr_batch_with_gemini(
     for offset in range(len(api_keys)):
         key = api_keys[(batch_idx + offset) % len(api_keys)]
         try:
-            genai.configure(api_key=key)
-            model = genai.GenerativeModel(model_name)
+            client = genai.Client(api_key=key, http_options=types.HttpOptions(timeout=60000))
             parts: list = [prompt]
             for pn, img_bytes in page_images:
                 parts.append(f"[Trang {pn}]")
-                parts.append({"mime_type": "image/jpeg", "data": img_bytes})
-            resp = model.generate_content(parts, request_options={"timeout": 60})
+                parts.append(types.Part.from_bytes(data=img_bytes, mime_type="image/jpeg"))
+            resp = client.models.generate_content(model=model_name, contents=parts)
             raw_txt = (getattr(resp, "text", None) or "").strip()
             if raw_txt:
                 return _split_ocr_pages(raw_txt, page_nums)

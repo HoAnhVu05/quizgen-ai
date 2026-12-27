@@ -1,49 +1,30 @@
-import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
-import { Question, BloomLevel, UserProfile } from '../types';
-import { ExamStandardMode, PartNumberingMode } from '../types/examBlueprint';
-import { CustomExamPaperConfig, DEFAULT_CUSTOM_PAPER_CONFIG } from '../types/examPaperConfig';
-import {
-  detectExamLanguage,
-  ExamLanguage,
-  normalizeSectionHeaderForExam,
-  partitionExamQuestions,
-  resolveQuestionAnswerMode,
-} from '../utils/examPartitionUtils';
+import React, { useState, useRef } from 'react';
+import { Question, UserProfile } from '../types';
+import { partitionExamQuestions } from '../utils/examPartitionUtils';
 import { createBlankQuestion } from '../utils/questionConversionUtils';
 import apiClient, { API_BASE } from '../services/apiClient';
 import { ImageLightboxModal } from './ImageLightboxModal';
-import { cleanMathForPlainText } from '../utils/vietnameseFontUtils';
-import { getCachedSystemConfig } from '../utils/systemConfig';
 import { ModuleMaintenanceNotice } from './common/ModuleMaintenanceNotice';
+import { AccessibleModal } from './common/AccessibleModal';
+import { AssignToStudyGroupModal } from './lecturer/AssignToStudyGroupModal';
 import { useQuantaStateObserver } from '../hooks/useQuantaAction';
 import {
-  SavedExamItem,
-  ExamStudioHeader,
-  PaperPreviewView,
-  AnswerKeyView,
-  QuestionListView,
-  ExamAnalyticsView,
-  SavedExamsModal,
-  QuestionDetailModal,
-  SectionStructureModal,
-  buildExamVariants,
-  ExamVariantQuestion,
+  SavedExamItem, ExamStudioHeader, PaperPreviewView, AnswerKeyView, QuestionListView,
+  ExamAnalyticsView, SavedExamsModal, QuestionDetailModal, SectionStructureModal,
 } from './questionbank';
-import {
-  ExportConfigModal,
-  ExportActionType,
-  ExportConfirmConfig,
-} from './questionbank/ExportConfigModal';
+import { EmptyApprovedBankState } from './questionbank/EmptyApprovedBankState';
+import { ExportConfigModal } from './questionbank/ExportConfigModal';
+import { useSavedExamsStore } from './questionbank/useSavedExamsStore';
+import { useExamExportController } from './questionbank/useExamExportController';
+import { useQuestionBankQuantaHooks } from './questionbank/useQuestionBankQuantaHooks';
+import { filterBankEligibleQuestions, useExamVariantsState } from './questionbank/useExamVariantsState';
 
 export type { SavedExamItem };
+export { filterBankEligibleQuestions };
 
 interface QuestionBankScreenProps {
   questions: Question[];
-  onShowToast: (
-    type: 'success' | 'info' | 'warning' | 'error',
-    title: string,
-    message: string
-  ) => void;
+  onShowToast: (type: 'success' | 'info' | 'warning' | 'error', title: string, message: string) => void;
   currentUser?: UserProfile | null;
   onNavigate?: (screen: any) => void;
   onLoadQuestions?: (questions: Question[]) => void;
@@ -51,1316 +32,178 @@ interface QuestionBankScreenProps {
 }
 
 export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
-  questions,
-  onShowToast,
-  currentUser,
-  onNavigate,
-  onLoadQuestions,
-  syncEpoch = 0,
+  questions, onShowToast, currentUser, onNavigate, onLoadQuestions, syncEpoch = 0,
 }) => {
-  const [internalLoadedQuestions, setInternalLoadedQuestions] = useState<Question[] | null>(null);
-  const [viewMode, setViewMode] = useState<'preview_paper' | 'question_list' | 'answer_key' | 'analytics'>(
-    'preview_paper'
-  );
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedSubject, setSelectedSubject] = useState<string>('all');
-  const [selectedBloom, setSelectedBloom] = useState<'all' | BloomLevel>('all');
-  const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [isExporting, setIsExporting] = useState<string | null>(null);
+  const workspaceRef = useRef<HTMLDivElement>(null);
+  const [viewMode, setViewMode] = useState<'preview_paper' | 'question_list' | 'answer_key' | 'analytics'>('preview_paper');
   const [detailQuestion, setDetailQuestion] = useState<Question | null>(null);
   const [detailInitialEdit, setDetailInitialEdit] = useState(false);
-
-  // Pagination state
-  const [currentPage, setCurrentPage] = useState<number>(1);
-  const [itemsPerPage, setItemsPerPage] = useState<number>(10);
-
-  // Lightbox modal state
-  const [lightboxData, setLightboxData] = useState<{
-    isOpen: boolean;
-    url: string;
-    caption?: string;
-  }>({
-    isOpen: false,
-    url: '',
-    caption: '',
-  });
-  const [showQtiMaintenanceModal, setShowQtiMaintenanceModal] = useState(false);
-  const [pendingExportAction, setPendingExportAction] = useState<ExportActionType | null>(null);
-  const [activePrintJob, setActivePrintJob] = useState<{
-    codes: string[];
-    includeAnswerKey: boolean;
-    includeExplanation: boolean;
-    variants: Record<string, ExamVariantQuestion[]>;
-  } | null>(null);
-
-  // Tự động trở về trang 1 khi lọc hoặc tìm kiếm
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, selectedSubject, selectedBloom]);
-
-  // Exam Paper Configuration for the Lecturer
-  const activeExamMetaKey = `quizgen_active_exam_meta_${currentUser?.id || 'guest'}`;
-  const [examTitle, setExamTitle] = useState(() => {
-    try {
-      const raw = localStorage.getItem(activeExamMetaKey);
-      const parsed = raw ? JSON.parse(raw) : null;
-      if (parsed?.examTitle) return String(parsed.examTitle);
-    } catch {}
-    return 'ĐỀ KIỂM TRA GIỮA KỲ / KẾT THÚC HỌC PHẦN';
-  });
-  const [universityName, setUniversityName] = useState<string>(
-    currentUser?.university || 'TRƯỜNG ĐẠI HỌC GIAO THÔNG VẬN TẢI TP.HCM (UTH)'
-  );
-  const [facultyName, setFacultyName] = useState<string>(
-    currentUser?.faculty || currentUser?.department || 'KHOA CÔNG NGHỆ THÔNG TIN'
-  );
-  const [subjectName, setSubjectName] = useState<string>(() => {
-    try {
-      const raw = localStorage.getItem(activeExamMetaKey);
-      const parsed = raw ? JSON.parse(raw) : null;
-      if (parsed?.subjectName) return String(parsed.subjectName);
-    } catch {}
-    if (questions.length > 0 && questions[0]?.textbookName) {
-      return questions[0].textbookName.replace(/\.[^/.]+$/, '');
-    }
-    return '';
-  });
-  const [examDuration, setExamDuration] = useState<number>(() => {
-    try {
-      const raw = localStorage.getItem(activeExamMetaKey);
-      const parsed = raw ? JSON.parse(raw) : null;
-      if (parsed?.examDuration && Number(parsed.examDuration) > 0) return Number(parsed.examDuration);
-    } catch {}
-    return 60;
-  });
-  const [examStandard, setExamStandard] = useState<ExamStandardMode>(() => {
-    try {
-      const raw = localStorage.getItem(activeExamMetaKey);
-      const parsed = raw ? JSON.parse(raw) : null;
-      if (parsed?.examStandard) return parsed.examStandard as ExamStandardMode;
-    } catch {}
-    return 'UNIVERSITY_ABCD';
-  });
-  const [partNumberingMode, setPartNumberingMode] = useState<PartNumberingMode>(() => {
-    try {
-      const raw = localStorage.getItem(activeExamMetaKey);
-      const parsed = raw ? JSON.parse(raw) : null;
-      if (parsed?.partNumberingMode === 'continuous' || parsed?.partNumberingMode === 'restart') {
-        return parsed.partNumberingMode;
-      }
-    } catch {}
-    return 'restart';
-  });
-  const [includeOmrSheet, setIncludeOmrSheet] = useState<boolean>(() => {
-    try {
-      const raw = localStorage.getItem(activeExamMetaKey);
-      const parsed = raw ? JSON.parse(raw) : null;
-      if (typeof parsed?.includeOmrDefault === 'boolean') return parsed.includeOmrDefault;
-      if (parsed?.examStandard === 'GENERAL_PAPER') return false;
-    } catch {}
-    return true;
-  });
-  const [exportPartScope, setExportPartScope] = useState<'all' | 'separate_sheets' | 'omr' | 'written'>('all');
-  const [examLanguageMode, setExamLanguageMode] = useState<'auto' | ExamLanguage>(() => {
-    try {
-      const raw = localStorage.getItem(activeExamMetaKey);
-      const parsed = raw ? JSON.parse(raw) : null;
-      if (parsed?.examLanguageMode === 'vi' || parsed?.examLanguageMode === 'en' || parsed?.examLanguageMode === 'auto') {
-        return parsed.examLanguageMode;
-      }
-    } catch {}
-    return 'auto';
-  });
-  const [customPaperConfig, setCustomPaperConfig] = useState<CustomExamPaperConfig>(() => {
-    try {
-      const raw = localStorage.getItem(activeExamMetaKey);
-      const parsed = raw ? JSON.parse(raw) : null;
-      if (parsed?.customPaperConfig && typeof parsed.customPaperConfig === 'object') {
-        return { ...DEFAULT_CUSTOM_PAPER_CONFIG, ...parsed.customPaperConfig };
-      }
-    } catch {}
-    return { ...DEFAULT_CUSTOM_PAPER_CONFIG };
-  });
+  const [lightboxData, setLightboxData] = useState<{ isOpen: boolean; url: string; caption?: string }>({ isOpen: false, url: '', caption: '' });
+  const [assignTarget, setAssignTarget] = useState<{ questions: Question[]; title: string } | null>(null);
+  const [isExamHistoryOpen, setIsExamHistoryOpen] = useState(false);
   const [isStructureModalOpen, setIsStructureModalOpen] = useState(false);
   const [focusSectionKey, setFocusSectionKey] = useState<string | null>(null);
-  const [customExamCodes, setCustomExamCodes] = useState<string[]>(() => {
-    try {
-      const raw = localStorage.getItem(activeExamMetaKey);
-      const parsed = raw ? JSON.parse(raw) : null;
-      if (Array.isArray(parsed?.customExamCodes) && parsed.customExamCodes.length > 0) {
-        return parsed.customExamCodes.map((c: any) => String(c || '').trim()).filter(Boolean).slice(0, 12);
-      }
-      const cnt = Number(parsed?.examCodeCount) || 4;
-      return Array.from({ length: Math.max(1, Math.min(8, cnt)) }, (_, i) => String(101 + i));
-    } catch {}
-    return ['101', '102', '103', '104'];
-  });
-  const examCodeCount = customExamCodes.length;
-  const setExamCodeCount = (count: number) => {
-    const nextCount = Math.max(1, Math.min(12, Math.round(count) || 4));
-    setCustomExamCodes((prev) => {
-      if (prev.length >= nextCount) return prev.slice(0, nextCount);
-      const next = [...prev];
-      let seq = 101;
-      while (next.length < nextCount) {
-        const candidate = String(seq);
-        if (!next.includes(candidate)) next.push(candidate);
-        seq += 1;
-      }
-      return next;
-    });
-  };
-  const availableCodes = customExamCodes;
 
-  const [activeExamCode, setActiveExamCode] = useState<string>('101');
+  const vs = useExamVariantsState({ questions, currentUser, onLoadQuestions, syncEpoch, onShowToast });
+  const { effectivePool } = vs;
 
-  useQuantaStateObserver(
-    'step4_bank',
-    () => ({
-      viewMode,
-      totalQuestions: (internalLoadedQuestions ?? questions).length,
-      examTitle,
-      subjectName,
-      examDuration,
-      examStandard,
-      examCodeCount,
-      activeExamCode,
-      includeOmrSheet,
-      isExporting,
-    }),
-    [
-      viewMode,
-      internalLoadedQuestions,
-      questions.length,
-      examTitle,
-      subjectName,
-      examDuration,
-      examStandard,
-      examCodeCount,
-      activeExamCode,
-      includeOmrSheet,
-      isExporting,
-    ]
-  );
-
-  useEffect(() => {
-    if (!availableCodes.includes(activeExamCode)) {
-      setActiveExamCode(availableCodes[0] || '101');
-    }
-  }, [availableCodes, activeExamCode]);
-
-  const [isExamHistoryOpen, setIsExamHistoryOpen] = useState(false);
-  const getSavedExamsStorageKey = (uid?: string) => `quizgen_saved_exams_${uid || 'guest'}`;
-
-  const [savedExams, setSavedExams] = useState<SavedExamItem[]>(() => {
-    try {
-      const key = getSavedExamsStorageKey(currentUser?.id);
-      const stored = localStorage.getItem(key);
-      return stored ? JSON.parse(stored) : [];
-    } catch {
-      return [];
-    }
+  const store = useSavedExamsStore({
+    currentUser, examTitle: vs.examTitle, subjectName: vs.subjectName, facultyName: vs.facultyName,
+    universityName: vs.universityName, examDuration: vs.examDuration, examCodeCount: vs.examCodeCount,
+    availableCodes: vs.availableCodes, activeExamCode: vs.activeExamCode, activeExamId: vs.activeExamId,
+    setActiveExamId: vs.setActiveExamId, targetExamQuestions: vs.targetExamQuestions, onShowToast,
   });
 
-  const fetchSavedExams = useCallback(async () => {
-    const uid = currentUser?.id;
-    try {
-      const queryParam = uid ? `?user_id=${encodeURIComponent(uid)}` : '';
-      const headers: Record<string, string> = {};
-      if (uid) headers['X-User-Id'] = uid;
-      const res = await apiClient.fetch(`${API_BASE}/exams${queryParam}`, { headers });
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data)) {
-          setSavedExams((prev) => {
-            const map = new Map<string, SavedExamItem>();
-            prev.forEach((e) => map.set(e.id, e));
-            data.forEach((e: any) => {
-              const eid = e.id;
-              if (!map.has(eid)) {
-                map.set(eid, {
-                  id: eid,
-                  title: e.title || 'Đề kiểm tra',
-                  subject: e.subject || 'Học phần',
-                  faculty: e.faculty || '',
-                  university: e.university || '',
-                  durationMinutes: e.durationMinutes || 60,
-                  examCodeCount: Array.isArray(e.examCodes) ? e.examCodes.length : 4,
-                  examCodes: Array.isArray(e.examCodes) ? e.examCodes : ['101', '102', '103', '104'],
-                  questionCount: e.questionCount || (Array.isArray(e.selectedQuestionIds) ? e.selectedQuestionIds.length : 0),
-                  createdAt: e.createdAt ? new Date(e.createdAt).toLocaleString('vi-VN') : 'Gần đây',
-                  format: e.format || 'docx',
-                });
-              }
-            });
-            return Array.from(map.values()).sort((a, b) => (b.id > a.id ? 1 : -1));
-          });
-        }
-      }
-    } catch {}
-  }, [currentUser?.id, API_BASE]);
+  const exporter = useExamExportController({
+    currentUser, availableCodes: vs.availableCodes, activeExamCode: vs.activeExamCode,
+    targetExamQuestions: vs.targetExamQuestions, activeVariantQuestions: vs.activeVariantQuestions,
+    examVariants: vs.examVariants, universityName: vs.universityName, facultyName: vs.facultyName,
+    subjectName: vs.subjectName, selectedSubject: vs.selectedSubject, examTitle: vs.examTitle,
+    examDuration: vs.examDuration, examStandard: vs.examStandard, partNumberingMode: vs.partNumberingMode,
+    exportPartScope: vs.exportPartScope, setExportPartScope: vs.setExportPartScope,
+    examLanguageMode: vs.examLanguageMode, customPaperConfig: vs.customPaperConfig,
+    saveExamToStorageAndApi: store.saveExamToStorageAndApi, onShowToast,
+  });
 
-  // Khi currentUser thay đổi, nạp lại kho đề thi của đúng user đó
-  useEffect(() => {
-    const key = getSavedExamsStorageKey(currentUser?.id);
-    try {
-      const stored = localStorage.getItem(key);
-      setSavedExams(stored ? JSON.parse(stored) : []);
-    } catch {
-      setSavedExams([]);
-    }
-    void fetchSavedExams();
-  }, [currentUser?.id, fetchSavedExams]);
-
-  const savedExamIdBySignatureRef = useRef<Record<string, string>>({});
-
-  const saveExamToStorageAndApi = async (exportFormat: string) => {
-    const signature = `${examTitle}|${subjectName || ''}|${targetExamQuestions.map((q) => q.id).join(',')}`;
-    const existingSigId = savedExamIdBySignatureRef.current[signature];
-    const newExamId = existingSigId || `exam-${Date.now()}`;
-    savedExamIdBySignatureRef.current[signature] = newExamId;
-    const newRecord: SavedExamItem = {
-      id: newExamId,
-      title: examTitle,
-      subject: subjectName || 'Chưa đặt tên học phần',
-      faculty: facultyName,
-      university: universityName,
-      durationMinutes: examDuration,
-      examCodeCount,
-      examCodes: availableCodes,
-      questionCount: targetExamQuestions.length,
-      questions: targetExamQuestions,
-      createdAt: new Date().toLocaleString('vi-VN'),
-      format: exportFormat,
-    };
-
-    const userExamsKey = getSavedExamsStorageKey(currentUser?.id);
-    setSavedExams((prev) => {
-      const next = [newRecord, ...prev.filter((e) => e.id !== newRecord.id)].slice(0, 50);
-      try {
-        localStorage.setItem(userExamsKey, JSON.stringify(next));
-      } catch {}
-      return next;
-    });
-
-    try {
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (currentUser?.id) headers['X-User-Id'] = currentUser.id;
-      await apiClient.fetch(`${API_BASE}/exams/save`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          id: newExamId,
-          userId: currentUser?.id,
-          user_id: currentUser?.id,
-          userEmail: currentUser?.email,
-          title: examTitle,
-          subject: subjectName || 'Chưa đặt tên học phần',
-          faculty: facultyName,
-          university: universityName,
-          durationMinutes: examDuration,
-          examCodes: availableCodes,
-          selectedQuestionIds: targetExamQuestions.map((q) => q.id),
-          format: exportFormat,
-          questions: targetExamQuestions,
-        }),
-      });
-    } catch {}
-  };
+  useQuantaStateObserver('step4_bank', () => ({
+    viewMode, totalQuestions: vs.activeQuestionsPool.length, examTitle: vs.examTitle,
+    subjectName: vs.subjectName, examDuration: vs.examDuration, examStandard: vs.examStandard,
+    examCodeCount: vs.examCodeCount, activeExamCode: vs.activeExamCode,
+    includeOmrSheet: vs.includeOmrSheet, isExporting: exporter.isExporting,
+  }), [viewMode, vs.activeQuestionsPool.length, vs.examTitle, vs.subjectName, vs.examDuration, vs.examStandard, vs.examCodeCount, vs.activeExamCode, vs.includeOmrSheet, exporter.isExporting]);
 
   const handleLoadSavedExam = async (item: SavedExamItem) => {
-    setExamTitle(item.title);
-    setSubjectName(item.subject);
-    if (item.university) setUniversityName(item.university);
-    if (item.faculty) setFacultyName(item.faculty);
-    if (item.durationMinutes) setExamDuration(item.durationMinutes);
-    if (Array.isArray(item.examCodes) && item.examCodes.length > 0) {
-      setCustomExamCodes(item.examCodes.map((c) => String(c)));
-    } else if (item.examCodeCount) {
-      setExamCodeCount(item.examCodeCount);
-    }
-
-    let examQs: Question[] = [];
-    if (item.questions && item.questions.length > 0) {
-      examQs = item.questions;
-    } else {
-      try {
-        const res = await apiClient.fetch(`${API_BASE}/exams/${item.id}`);
-        if (res.ok) {
-          const detail = await res.json();
-          if (Array.isArray(detail?.questions) && detail.questions.length > 0) {
-            examQs = detail.questions;
-          }
-        }
-      } catch {}
-    }
-
-    if (examQs.length > 0) {
-      setInternalLoadedQuestions(examQs);
-      onLoadQuestions?.(examQs);
-      setSelectedIds(examQs.map((q) => q.id));
-      setSelectedSubject('all');
-      setViewMode('preview_paper');
-      setIsExamHistoryOpen(false);
-      onShowToast(
-        'success',
-        'Đã nạp đề thi thành công',
-        `Đã nạp ${examQs.length} câu hỏi từ đề "${item.title}" và chuyển sang bản xem trước A4.`
-      );
-    } else {
-      onShowToast(
-        'warning',
-        'Không tìm thấy câu hỏi chi tiết',
-        `Bản ghi "${item.title}" chỉ còn siêu dữ liệu cũ và không lưu danh sách câu hỏi để nạp lại.`
-      );
-    }
-  };
-
-  const handleQuickExportSavedExam = async (item: SavedExamItem, format: 'docx' | 'pdf') => {
-    let examQs: Question[] = [];
-    if (item.questions && item.questions.length > 0) {
-      examQs = item.questions;
-    } else {
-      try {
-        const res = await apiClient.fetch(`${API_BASE}/exams/${item.id}`);
-        if (res.ok) {
-          const detail = await res.json();
-          if (Array.isArray(detail?.questions)) examQs = detail.questions;
-        }
-      } catch {}
-    }
+    vs.setActiveExamId(item.id); vs.setExamTitle(item.title); vs.setSubjectName(item.subject);
+    if (item.university) vs.setUniversityName(item.university);
+    if (item.faculty) vs.setFacultyName(item.faculty);
+    if (item.durationMinutes) vs.setExamDuration(item.durationMinutes);
+    if (Array.isArray(item.examCodes) && item.examCodes.length > 0) vs.setCustomExamCodes(item.examCodes.map((c) => String(c)));
+    else if (item.examCodeCount) vs.setExamCodeCount(item.examCodeCount);
+    let examQs: Question[] = item.questions?.length ? item.questions : [];
     if (examQs.length === 0) {
-      onShowToast('warning', 'Thiếu dữ liệu câu hỏi', `Đề "${item.title}" chưa có câu hỏi chi tiết để xuất ${format.toUpperCase()}.`);
-      return;
+      try {
+        const res = await apiClient.fetch(`${API_BASE}/exams/${item.id}`);
+        if (res.ok) { const detail = await res.json(); if (Array.isArray(detail?.questions)) examQs = detail.questions; }
+      } catch (err) { console.warn('Không tải được chi tiết đề đã lưu:', err); }
     }
-
-    const codeToExport = (item.examCodes && item.examCodes[0]) || activeExamCode || '101';
-    try {
-      const exportHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (currentUser?.id) exportHeaders['X-User-Id'] = currentUser.id;
-      const response = await apiClient.fetch(`${API_BASE}/exams/export`, {
-        method: 'POST',
-        headers: exportHeaders,
-        body: JSON.stringify({
-          format,
-          examCode: codeToExport,
-          exam_code: codeToExport,
-          code: codeToExport,
-          universityName: item.university || universityName,
-          facultyName: item.faculty || facultyName,
-          university: item.university || universityName,
-          faculty: item.faculty || facultyName,
-          subjectName: item.subject || subjectName,
-          subject: item.subject || subjectName,
-          config: {
-            universityName: item.university || universityName,
-            facultyName: item.faculty || facultyName,
-            subjectName: item.subject || subjectName,
-            examTitle: item.title,
-            durationMinutes: item.durationMinutes || 60,
-            examCode: codeToExport,
-            examCodes: item.examCodes || availableCodes,
-            includeAnswerKey: true,
-            includeExplanation: true,
-            includeOmrSheet: format === 'pdf' || format === 'docx',
-            format,
-          },
-          questions: examQs,
-        }),
-      });
-      if (!response.ok) throw new Error('Xuất file thất bại.');
-      const blob = await response.blob();
-      const ext = format === 'pdf' ? 'pdf' : 'docx';
-      triggerDownload(blob, `QuizGen_AI_${item.title.replace(/[^\w\s-]/g, '').slice(0, 28) || 'DeThi'}_${codeToExport}.${ext}`);
-      onShowToast('success', `Đã xuất ${format.toUpperCase()}`, `Đã xuất trực tiếp đề "${item.title}" (${examQs.length} câu).`);
-    } catch (err: any) {
-      onShowToast('error', 'Xuất đề thất bại', err?.message || 'Không thể kết nối máy chủ xuất đề.');
+    if (examQs.length > 0) {
+      vs.setInternalLoadedQuestions(examQs); onLoadQuestions?.(examQs); vs.setSelectedIds(examQs.map((q) => q.id));
+      vs.setSelectedSubject('all'); setViewMode('preview_paper'); setIsExamHistoryOpen(false);
+      onShowToast('success', 'Đã nạp đề thi thành công', `Đã nạp ${examQs.length} câu hỏi từ đề "${item.title}" và chuyển sang bản xem trước A4.`);
+    } else {
+      onShowToast('warning', 'Không tìm thấy câu hỏi chi tiết', `Bản ghi "${item.title}" chỉ còn siêu dữ liệu cũ.`);
     }
   };
 
-  const handleDeleteSavedExam = async (id: string) => {
-    const userExamsKey = getSavedExamsStorageKey(currentUser?.id);
-    setSavedExams((prev) => {
-      const next = prev.filter((e) => e.id !== id);
-      try {
-        localStorage.setItem(userExamsKey, JSON.stringify(next));
-      } catch {}
-      return next;
-    });
-    try {
-      const headers: Record<string, string> = {};
-      if (currentUser?.id) headers['X-User-Id'] = currentUser.id;
-      await apiClient.fetch(`${API_BASE}/exams/${id}`, { method: 'DELETE', headers });
-    } catch {}
-    onShowToast('info', 'Đã xóa bản ghi đề thi', 'Đã xóa đề thi khỏi danh sách đã lưu.');
-  };
-
-  const [shuffleCounter, setShuffleCounter] = useState<number>(1);
-
-  useEffect(() => {
-    if (currentUser?.university) {
-      setUniversityName(currentUser.university);
-    }
-    if (currentUser?.faculty || currentUser?.department) {
-      setFacultyName(currentUser.faculty || currentUser.department || '');
-    }
-  }, [currentUser]);
-
-  useEffect(() => {
-    if (!subjectName && questions.length > 0 && questions[0]?.textbookName) {
-      setSubjectName(questions[0].textbookName.replace(/\.[^/.]+$/, ''));
-    }
-  }, [questions, subjectName]);
-
-  useEffect(() => {
-    if (selectedSubject !== 'all') {
-      setSubjectName(selectedSubject.replace(/\.[^/.]+$/, ''));
-    }
-  }, [selectedSubject]);
-
-  const isApplyingSyncMetaRef = useRef(false);
-  // Đồng bộ meta đề thi từ cloud sync khi thiết bị khác vừa cập nhật
-  useEffect(() => {
-    if (!syncEpoch) return;
-    try {
-      const raw = localStorage.getItem(activeExamMetaKey);
-      const parsed = raw ? JSON.parse(raw) : null;
-      if (parsed) {
-        isApplyingSyncMetaRef.current = true;
-        if (parsed.examTitle) setExamTitle(String(parsed.examTitle));
-        if (parsed.subjectName !== undefined) setSubjectName(String(parsed.subjectName || ''));
-        if (parsed.facultyName) setFacultyName(String(parsed.facultyName));
-        if (parsed.universityName) setUniversityName(String(parsed.universityName));
-        if (parsed.examDuration && Number(parsed.examDuration) > 0) setExamDuration(Number(parsed.examDuration));
-        if (Array.isArray(parsed.customExamCodes) && parsed.customExamCodes.length > 0) {
-          setCustomExamCodes(parsed.customExamCodes.map((c: any) => String(c || '').trim()).filter(Boolean).slice(0, 12));
-        } else if (parsed.examCodeCount && Number(parsed.examCodeCount) > 0) {
-          setExamCodeCount(Number(parsed.examCodeCount));
-        }
-      }
-    } catch {}
-  }, [syncEpoch, activeExamMetaKey]);
-
-  const didInitExamMetaRef = useRef(false);
-  useEffect(() => {
-    if (!didInitExamMetaRef.current) {
-      didInitExamMetaRef.current = true;
-      return;
-    }
-    if (isApplyingSyncMetaRef.current) {
-      isApplyingSyncMetaRef.current = false;
-      return;
-    }
-    try {
-      const existingRaw = localStorage.getItem(activeExamMetaKey);
-      const existingParsed = existingRaw ? JSON.parse(existingRaw) : {};
-      localStorage.setItem(
-        activeExamMetaKey,
-        JSON.stringify({
-          ...existingParsed,
-          examTitle,
-          subjectName,
-          facultyName,
-          universityName,
-          examDuration,
-          examCodeCount,
-          customExamCodes,
-          examStandard,
-          partNumberingMode,
-          includeOmrDefault: includeOmrSheet,
-          examLanguageMode,
-          customPaperConfig,
-        })
-      );
-      window.dispatchEvent(new CustomEvent('quizgen:exam-meta-changed'));
-    } catch {}
-  }, [examTitle, subjectName, facultyName, universityName, examDuration, examCodeCount, customExamCodes, examStandard, partNumberingMode, includeOmrSheet, examLanguageMode, customPaperConfig, activeExamMetaKey]);
-
-  useEffect(() => {
-    setInternalLoadedQuestions(null);
-  }, [questions]);
-
-  // Tự động khôi phục bộ câu hỏi của đúng user nếu F5 trực tiếp tại Bước 4
-  useEffect(() => {
-    if ((!questions || questions.length === 0) && !internalLoadedQuestions && onLoadQuestions && currentUser?.id) {
-      try {
-        const uid = currentUser.id;
-        const pendingKey = `quizgen_pending_review_questions_${uid}`;
-        const questionsKey = `quizgen_questions_${uid}`;
-        const savedStr =
-          localStorage.getItem(questionsKey) ||
-          localStorage.getItem(pendingKey) ||
-          sessionStorage.getItem(pendingKey);
-        if (savedStr) {
-          const loaded = JSON.parse(savedStr);
-          if (Array.isArray(loaded) && loaded.length > 0) {
-            onLoadQuestions(loaded);
-          }
-        }
-      } catch {}
-    }
-  }, [questions?.length, internalLoadedQuestions, onLoadQuestions, currentUser?.id]);
-
-  const activeQuestionsPool =
-    internalLoadedQuestions && internalLoadedQuestions.length > 0
-      ? internalLoadedQuestions
-      : questions;
-  const bankPool = activeQuestionsPool.filter((q) => q.status !== 'rejected');
-  const effectivePool = bankPool.length > 0 ? bankPool : activeQuestionsPool;
-
-  const subjects = Array.from(new Set(effectivePool.map((q) => q.textbookName)));
-
-  const filteredQuestions = effectivePool.filter((q) => {
-    const matchSearch =
-      q.question.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      q.chapter.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchSubject = selectedSubject === 'all' || q.textbookName === selectedSubject;
-    const matchBloom = selectedBloom === 'all' || q.bloomLevel === selectedBloom;
-    return matchSearch && matchSubject && matchBloom;
+  useQuestionBankQuantaHooks({
+    workspaceRef, currentUser, savedExams: store.savedExams, setSavedExams: store.setSavedExams,
+    activeQuestionsPool: vs.activeQuestionsPool, setInternalLoadedQuestions: vs.setInternalLoadedQuestions,
+    onLoadQuestions, setSelectedIds: vs.setSelectedIds, expandedId: vs.expandedId, setExpandedId: vs.setExpandedId,
+    setViewMode, setSearchQuery: vs.setSearchQuery, setIsExamHistoryOpen,
+    setExamTitle: vs.setExamTitle, setUniversityName: vs.setUniversityName, setFacultyName: vs.setFacultyName,
+    setSubjectName: vs.setSubjectName, setExamDuration: vs.setExamDuration, setExamCodeCount: vs.setExamCodeCount,
+    setDefaultIncludeAnswerKey: vs.setDefaultIncludeAnswerKey, setDefaultIncludeExplanation: vs.setDefaultIncludeExplanation,
+    setIncludeOmrSheet: vs.setIncludeOmrSheet, setExamStandard: vs.setExamStandard,
+    exportPartScope: vs.exportPartScope, setExportPartScope: vs.setExportPartScope,
+    activeExamCode: vs.activeExamCode, defaultIncludeAnswerKey: vs.defaultIncludeAnswerKey,
+    defaultIncludeExplanation: vs.defaultIncludeExplanation, includeOmrSheet: vs.includeOmrSheet,
+    targetExamQuestions: vs.targetExamQuestions, handleReshuffleCodes: vs.handleReshuffleCodes,
+    handleLoadSavedExam, handlePrintExamPaper: exporter.handlePrintExamPaper,
+    handleExportOmrOnly: exporter.handleExportOmrOnly, handleQuickExportSavedExam: store.handleQuickExportSavedExam,
+    handleConfirmExport: exporter.handleConfirmExport, onShowToast,
   });
 
-  const totalFiltered = filteredQuestions.length;
-  const totalPages = Math.max(1, Math.ceil(totalFiltered / itemsPerPage));
-  const currentDisplayPage = Math.min(currentPage, totalPages);
-  const paginatedQuestions = useMemo(() => {
-    const start = (currentDisplayPage - 1) * itemsPerPage;
-    return filteredQuestions.slice(start, start + itemsPerPage);
-  }, [filteredQuestions, currentDisplayPage, itemsPerPage]);
-
-  const targetExamQuestions = useMemo(() => {
-    if (selectedIds.length === 0) return filteredQuestions;
-    const activeSelected = filteredQuestions.filter((q) => selectedIds.includes(q.id));
-    return activeSelected.length > 0 ? activeSelected : filteredQuestions;
-  }, [filteredQuestions, selectedIds]);
-
-  // Generate shuffled exam variants with dynamic codes (101..10N), preserving Part/Section structure & configured shuffle mode
-  const examVariants = useMemo(
-    () =>
-      buildExamVariants(availableCodes, targetExamQuestions, shuffleCounter, examStandard, {
-        preserveSectionOrder: customPaperConfig.customSectionOrder,
-        shuffleMode: customPaperConfig.shuffleMode,
-      }),
-    [availableCodes, targetExamQuestions, shuffleCounter, examStandard, customPaperConfig.customSectionOrder, customPaperConfig.shuffleMode]
-  );
-
-  const activeVariantQuestions = examVariants[activeExamCode] || [];
-
-  const handleToggleSelect = (id: string) => {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
-  };
-
-  const handleSelectAll = () => {
-    if (selectedIds.length === filteredQuestions.length) {
-      setSelectedIds([]);
-    } else {
-      setSelectedIds(filteredQuestions.map((q) => q.id));
-    }
-  };
-
-  const handleReshuffleCodes = () => {
-    setShuffleCounter((c) => c + 1);
-    onShowToast(
-      'success',
-      `Đã trộn mới ${examCodeCount} Mã đề (${availableCodes.join(', ')})`,
-      `Thuật toán Fisher-Yates đã hoán vị thứ tự câu hỏi và phương án A/B/C/D cho cả ${examCodeCount} mã đề.`
-    );
-  };
-
-  const handleQuickEditQuestion = (questionId: string, updatedData: any) => {
-    const base =
-      internalLoadedQuestions && internalLoadedQuestions.length > 0
-        ? internalLoadedQuestions
-        : questions;
-    const updated = base.map((q) => {
-      if (q.id === questionId) {
-        if (typeof updatedData === 'string') {
-          return { ...q, question: updatedData };
-        }
-        let mergedOptions = q.options;
-        if (Array.isArray(updatedData.options)) {
-          const existingOpts = q.options || [];
-          const nextCorrectId = updatedData.correctAnswerId || q.correctAnswerId;
-          const nextCorrectIds: string[] = Array.isArray(updatedData.correctAnswerIds)
-            ? updatedData.correctAnswerIds
-            : nextCorrectId
-            ? [nextCorrectId]
-            : [];
-          const isMultiQ =
-            (updatedData.questionType || q.questionType) === 'MULTIPLE_RESPONSE' ||
-            nextCorrectIds.length > 1;
-          // Preserve master option order when updating existing option texts AND refresh isCorrect cleanly
-          const updatedOpts = existingOpts
-            .filter((eo) => updatedData.options.some((uo: any) => uo.id === eo.id))
-            .map((eo) => {
-              const found = updatedData.options.find((uo: any) => uo.id === eo.id);
-              const isCorr = isMultiQ ? nextCorrectIds.includes(eo.id) : eo.id === nextCorrectId;
-              return found ? { ...eo, text: found.text, isCorrect: isCorr } : { ...eo, isCorrect: isCorr };
-            });
-          // Append newly added options
-          updatedData.options.forEach((uo: any) => {
-            if (!updatedOpts.some((eo) => eo.id === uo.id)) {
-              const isCorr = isMultiQ ? nextCorrectIds.includes(uo.id) : uo.id === nextCorrectId;
-              updatedOpts.push({ id: uo.id, label: uo.label, text: uo.text, isCorrect: isCorr });
-            }
-          });
-          mergedOptions = updatedOpts.length > 0 ? updatedOpts : updatedData.options;
-        }
-        return {
-          ...q,
-          ...updatedData,
-          options: mergedOptions,
-        };
-      }
-      if (
-        updatedData &&
-        typeof updatedData === 'object' &&
-        updatedData.passageData &&
-        q.passageData?.id &&
-        q.passageData.id === updatedData.passageData.id
-      ) {
-        return {
-          ...q,
-          passageData: {
-            ...q.passageData,
-            ...updatedData.passageData,
-          },
-        };
-      }
-      return q;
-    });
-    setInternalLoadedQuestions(updated);
-    if (onLoadQuestions) {
-      onLoadQuestions(updated);
-    }
-    // Đồng bộ câu hỏi vừa sửa sang cả các đề thi đã lưu có chứa cùng câu hỏi
-    const updatedById = new Map(updated.map((item) => [item.id, item]));
-    setSavedExams((prev) => {
-      let changed = false;
-      const nextSaved = prev.map((exam) => {
-        if (!Array.isArray(exam.questions) || exam.questions.length === 0) return exam;
-        let examChanged = false;
-        const nextExamQs = exam.questions.map((eq) => {
-          const matched = updatedById.get(eq.id);
-          if (matched) {
-            examChanged = true;
-            return matched;
-          }
-          return eq;
-        });
-        if (!examChanged) return exam;
-        changed = true;
-        return { ...exam, questions: nextExamQs };
-      });
-      if (changed) {
-        try {
-          localStorage.setItem(getSavedExamsStorageKey(currentUser?.id), JSON.stringify(nextSaved));
-        } catch {}
-      }
-      return changed ? nextSaved : prev;
-    });
-    // Không tăng shuffleCounter để tránh làm xáo trộn thứ tự toàn bộ câu hỏi và đáp án khi người dùng bấm Lưu sửa nhanh
-    onShowToast('success', 'Đã cập nhật câu hỏi', 'Nội dung câu hỏi, đáp án và giải thích đã được lưu thành công.');
-  };
-
-  const handleRenameSectionTitle = (oldSectionTitle: string, newSectionTitle: string) => {
-    const cleanNew = newSectionTitle.trim();
-    if (!cleanNew) return;
-    const base =
-      internalLoadedQuestions && internalLoadedQuestions.length > 0
-        ? internalLoadedQuestions
-        : questions;
-    const effectiveLang =
-      examLanguageMode === 'auto'
-        ? detectExamLanguage(base, subjectName, examTitle)
-        : examLanguageMode;
-    const isMixed = partitionExamQuestions(base, examStandard, customPaperConfig.customSectionOrder).hasMixedParts;
-    const normalizedOld = normalizeSectionHeaderForExam(oldSectionTitle, isMixed, effectiveLang);
-    const updated = base.map((q) => {
-      const rawSec = (q.sectionTitle || '').trim();
-      const qNorm = normalizeSectionHeaderForExam(q.sectionTitle, isMixed, effectiveLang);
-      const matched =
-        (oldSectionTitle === '__EMPTY_SECTION__' && !rawSec) ||
-        rawSec === oldSectionTitle ||
-        (normalizedOld && qNorm === normalizedOld);
-      if (matched) {
-        return { ...q, sectionTitle: cleanNew };
-      }
-      return q;
-    });
-    setInternalLoadedQuestions(updated);
-    if (onLoadQuestions) {
-      onLoadQuestions(updated);
-    }
-    onShowToast('success', 'Đã đổi tên tiêu đề phần', `Tiêu đề phần mới: "${cleanNew}" đã áp dụng cho toàn bộ mã đề.`);
-  };
-
-  const handleApplyStructuredQuestions = (updated: Question[], toastMsg?: string) => {
-    setInternalLoadedQuestions(updated);
-    if (onLoadQuestions) {
-      onLoadQuestions(updated);
-    }
-    if (toastMsg) {
-      onShowToast('success', 'Đã cập nhật cấu trúc đề thi', toastMsg);
-    }
-  };
-
-  const handleAddQuestionInStudio = () => {
-    const base =
-      internalLoadedQuestions && internalLoadedQuestions.length > 0
-        ? internalLoadedQuestions
-        : questions;
-    const lastSecTitle = base[base.length - 1]?.sectionTitle;
-    const blankQ = createBlankQuestion({
-      sectionTitle: lastSecTitle,
-      questionType: 'SINGLE_CHOICE',
-      subjectName: resolvedSubjectName,
-    });
-    const next = [...base, blankQ];
-    handleApplyStructuredQuestions(next, 'Đã thêm 1 câu hỏi mới ở cuối đề. Bấm "Sửa" trên câu vừa thêm để biên tập.');
-  };
-
-  const handleDeleteQuestion = (questionId: string) => {
-    const updated = effectivePool.filter((q) => q.id !== questionId);
-    setInternalLoadedQuestions(updated);
-    if (onLoadQuestions) {
-      onLoadQuestions(updated);
-    }
-    setSelectedIds((prev) => prev.filter((id) => id !== questionId));
-    if (expandedId === questionId) setExpandedId(null);
-    onShowToast('info', 'Đã xóa câu hỏi', 'Câu hỏi đã được gỡ khỏi ngân hàng đề hiện tại.');
-  };
-
-  const triggerDownload = (blob: Blob, filename: string) => {
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.URL.revokeObjectURL(url);
-  };
-
-  const handlePrintExamPaper = () => {
-    if (activeVariantQuestions.length === 0) {
-      onShowToast('warning', 'Không có câu hỏi để in', 'Vui lòng nạp hoặc tạo câu hỏi trước khi in tờ đề.');
-      return;
-    }
-    setPendingExportAction('print');
-  };
-
-  useEffect(() => {
-    if (!activePrintJob) return;
-    const timer = setTimeout(() => {
-      const sourceEl = document.getElementById('quizgen-multi-print-source') || document.getElementById('printable-exam-paper');
-      if (!sourceEl) {
-        setActivePrintJob(null);
-        return;
-      }
-      let printMount = document.getElementById('quizgen-dedicated-print-mount');
-      if (!printMount) {
-        printMount = document.createElement('div');
-        printMount.id = 'quizgen-dedicated-print-mount';
-        document.body.appendChild(printMount);
-      }
-      const clonedPrintContent = sourceEl.cloneNode(true) as HTMLElement;
-      clonedPrintContent.classList.remove('hidden');
-      printMount.replaceChildren(...Array.from(clonedPrintContent.childNodes));
-      document.body.classList.add('quizgen-printing-exam');
-
-      let cleaned = false;
-      const cleanUp = () => {
-        if (cleaned) return;
-        cleaned = true;
-        document.body.classList.remove('quizgen-printing-exam');
-        if (printMount && printMount.parentNode) {
-          printMount.parentNode.removeChild(printMount);
-        }
-        window.removeEventListener('afterprint', cleanUp);
-        setActivePrintJob(null);
-      };
-      window.addEventListener('afterprint', cleanUp);
-      window.print();
-      setTimeout(cleanUp, 3000);
-    }, 180);
-    return () => clearTimeout(timer);
-  }, [activePrintJob]);
-
-  const handleDownloadAnswerKey = () => {
-    const lines = [
-      `QUIZGEN AI — BẢNG ĐÁP ÁN CHẤM THI & GIẢI THÍCH CHI TIẾT (${availableCodes.length} MÃ ĐỀ: ${availableCodes.join(', ')})`,
-      `Đơn vị: ${universityName || 'TRƯỜNG ĐẠI HỌC GIAO THÔNG VẬN TẢI TP.HCM (UTH)'} — ${facultyName || 'KHOA CÔNG NGHỆ THÔNG TIN'}`,
-      `Kỳ thi: ${examTitle}`,
-      `Học phần: ${subjectName || (selectedSubject !== 'all' ? selectedSubject.replace(/\.[^/.]+$/, '') : targetExamQuestions[0]?.textbookName?.replace(/\.[^/.]+$/, '') || 'Chưa đặt tên học phần')}`,
-      `Giảng viên: ${currentUser?.academicTitle || ''} ${currentUser?.fullName || 'Giảng viên'}`,
-      `Ngày xuất: ${new Date().toLocaleString('vi-VN')}`,
-      '========================================================================',
-      'I. BẢNG ĐÁP ÁN NHANH THEO MÃ ĐỀ:',
-      `Câu\t${availableCodes.map((c) => `Mã ${c}`).join('\t')}`,
-      ...targetExamQuestions.map(
-        (_, i) =>
-          `Câu ${i + 1}\t  ${availableCodes.map((c) => examVariants[c]?.[i]?.correctLabel || 'A').join('\t  ')}`
-      ),
-      '\r\n========================================================================',
-      'II. LỜI GIẢI CHI TIẾT (THEO MÃ ĐỀ ĐANG CHỌN ' + activeExamCode + '):',
-      ...activeVariantQuestions.map(
-        (q, i) => {
-          const rubricStr = q.essayRubric?.length
-            ? `\r\n- Thang điểm Rubric: ${q.essayRubric.map((r) => `${cleanMathForPlainText(r.step)} (${r.score}đ)`).join('; ')}`
-            : '';
-          const sampleStr = q.sampleAnswer ? `\r\n- Bài giải mẫu: ${cleanMathForPlainText(q.sampleAnswer)}` : '';
-          const tfStr = q.statements?.length
-            ? `\r\n- Chi tiết ý Đúng/Sai: ${q.statements.map((s, idx) => `${s.label || String.fromCharCode(97 + idx)}) ${cleanMathForPlainText(s.text)} [${s.isCorrect ? 'ĐÚNG' : 'SAI'}]`).join(' | ')}`
-            : '';
-          const matchStr = q.matchingPairs?.length
-            ? `\r\n- Cặp ghép nối: ${q.matchingPairs.map((p, idx) => `${idx + 1}. ${cleanMathForPlainText(p.leftText)} ↔ ${cleanMathForPlainText(p.rightText)}`).join(' | ')}`
-            : '';
-          return `Câu ${i + 1} (Đáp án đúng: ${q.correctLabel}) [${q.bloomLevel}]:\r\n- Câu hỏi: ${cleanMathForPlainText(q.question)}${tfStr}${matchStr}${sampleStr}${rubricStr}\r\n- Giải thích: ${cleanMathForPlainText(q.explanation || '')}\r\n`;
-        }
-      ),
-    ].join('\r\n');
-
-    const blob = new Blob(['\uFEFF' + lines], { type: 'text/plain;charset=utf-8' });
-    triggerDownload(blob, `QuizGen_AI_DapAn_${availableCodes.length}MaDe_${Date.now()}.txt`);
-    onShowToast(
-      'success',
-      `Đã tải Bảng Đáp Án Chấm Thi (${availableCodes.length} Mã đề)`,
-      `Tệp đáp án tổng hợp của ${availableCodes.length} mã đề (${availableCodes.join(', ')}) kèm lời giải đã được tải xuống.`
-    );
-  };
-
-  const handleExport = (format: 'docx' | 'pdf' | 'qti') => {
-    if (
-      format === 'qti' &&
-      !getCachedSystemConfig().feature_flags.qti_export_enabled &&
-      currentUser?.role !== 'admin'
-    ) {
-      setShowQtiMaintenanceModal(true);
-      return;
-    }
-    if (targetExamQuestions.length === 0) {
-      onShowToast('warning', 'Chưa có câu hỏi', 'Không có câu hỏi nào phù hợp để xuất đề thi.');
-      return;
-    }
-    setPendingExportAction(format);
-  };
-
-  const handleConfirmExport = async (cfg: ExportConfirmConfig) => {
-    const activeScope = cfg.partScope || exportPartScope;
-    if (activeScope !== exportPartScope) {
-      setExportPartScope(activeScope);
-    }
-
-    if (cfg.action === 'print') {
-      setPendingExportAction(null);
-      setActivePrintJob({
-        codes: cfg.selectedCodes,
-        includeAnswerKey: cfg.includeAnswerKey,
-        includeExplanation: cfg.includeExplanation,
-        variants: examVariants,
-      });
-      return;
-    }
-
-    const format = cfg.action;
-    const scopeSuffix =
-      activeScope === 'separate_sheets'
-        ? '_Tach2To'
-        : activeScope === 'omr'
-        ? '_TracNghiem'
-        : activeScope === 'written'
-        ? '_TuLuan'
-        : '';
-    const isMultiZip =
-      ((cfg.selectedCodes.length > 1 || activeScope === 'separate_sheets') && cfg.mergeMode === 'zip') ||
-      (format === 'qti' && cfg.selectedCodes.length > 1);
-    const codeTag = cfg.selectedCodes.length === 1 ? `MaDe${cfg.selectedCodes[0]}` : `${cfg.selectedCodes.length}MaDe`;
-    const filename =
-      format === 'pdf'
-        ? isMultiZip
-          ? `QuizGen_AI_BoDe_PDF${scopeSuffix}_${codeTag}_${Date.now()}.zip`
-          : `QuizGen_AI_DeThi_OMR${scopeSuffix}_${codeTag}_${Date.now()}.pdf`
-        : format === 'qti'
-        ? `QuizGen_AI_Moodle_QTI_${codeTag}_${Date.now()}.zip`
-        : isMultiZip
-        ? `QuizGen_AI_BoDe_Word${scopeSuffix}_${codeTag}_${Date.now()}.zip`
-        : `QuizGen_AI_DeThi_Word${scopeSuffix}_${codeTag}_${Date.now()}.docx`;
-
-    setIsExporting(format);
-    try {
-      const currentSubject =
-        subjectName ||
-        (selectedSubject !== 'all'
-          ? selectedSubject.replace(/\.[^/.]+$/, '')
-          : targetExamQuestions[0]?.textbookName?.replace(/\.[^/.]+$/, '') || 'Chưa đặt tên học phần');
-
-      const scopeFilter = (list: ExamVariantQuestion[]) => {
-        const partitioned = partitionExamQuestions(
-          list as unknown as Question[],
-          examStandard,
-          customPaperConfig.customSectionOrder
-        );
-        return activeScope === 'omr'
-          ? partitioned.omrQuestions
-          : activeScope === 'written'
-          ? partitioned.writtenQuestions
-          : partitioned.orderedQuestions;
-      };
-
-      const selectedVariantsPayload = cfg.selectedCodes.map((code) => ({
-        examCode: code,
-        questions: scopeFilter(examVariants[code] || activeVariantQuestions),
-      }));
-
-      const primaryQuestions = selectedVariantsPayload[0]?.questions || [];
-      if (primaryQuestions.length === 0) {
-        onShowToast('warning', 'Không có câu hỏi thuộc phần đã chọn', 'Vui lòng chuyển phạm vi về Đầy đủ hoặc phần còn lại để xuất file.');
-        return;
-      }
-
-      const shouldIncludeOmr =
-        (format === 'pdf' || format === 'docx') &&
-        cfg.includeOmrSheet &&
-        activeScope !== 'written' &&
-        primaryQuestions.some((q) => resolveQuestionAnswerMode(q as any, examStandard) !== 'WRITTEN');
-
-      const exportHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (currentUser?.id) exportHeaders['X-User-Id'] = currentUser.id;
-      const response = await apiClient.fetch(`${API_BASE}/exams/export`, {
-        method: 'POST',
-        headers: exportHeaders,
-        body: JSON.stringify({
-          format,
-          examCode: cfg.selectedCodes[0] || activeExamCode,
-          exam_code: cfg.selectedCodes[0] || activeExamCode,
-          code: cfg.selectedCodes[0] || activeExamCode,
-          selectedCodes: cfg.selectedCodes,
-          mergeMode: cfg.mergeMode,
-          includeAnswerKey: cfg.includeAnswerKey,
-          includeExplanation: cfg.includeExplanation,
-          includeOmrSheet: shouldIncludeOmr,
-          universityName,
-          facultyName,
-          university: universityName,
-          faculty: facultyName,
-          subjectName: currentSubject,
-          subject: currentSubject,
-          examTitle,
-          durationMinutes: examDuration,
-          examStandard,
-          partNumberingMode,
-          variants: selectedVariantsPayload,
-          config: {
-            universityName,
-            facultyName,
-            university: universityName,
-            faculty: facultyName,
-            subjectName: currentSubject,
-            subject: currentSubject,
-            examTitle,
-            durationMinutes: examDuration,
-            examCode: cfg.selectedCodes[0] || activeExamCode,
-            exam_code: cfg.selectedCodes[0] || activeExamCode,
-            examCodeCount: availableCodes.length,
-            examCodes: availableCodes,
-            selectedCodes: cfg.selectedCodes,
-            mergeMode: cfg.mergeMode,
-            examStandard,
-            partNumberingMode,
-            exportPartScope: activeScope,
-            examLanguage: examLanguageMode === 'auto'
-              ? detectExamLanguage(primaryQuestions, currentSubject, examTitle)
-              : examLanguageMode,
-            customPaperConfig: {
-              ...customPaperConfig,
-              separatePartSheets: activeScope === 'separate_sheets',
-            },
-            shuffleQuestions: false,
-            shuffleOptions: false,
-            includeAnswerKey: cfg.includeAnswerKey,
-            includeExplanation: cfg.includeExplanation,
-            includeOmrSheet: shouldIncludeOmr,
-            baseExamCode: Number(cfg.selectedCodes[0] || activeExamCode) || 101,
-            format,
-          },
-          questions: primaryQuestions,
-        }),
-      });
-
-      if (response.status === 403 && format === 'qti') {
-        setPendingExportAction(null);
-        setShowQtiMaintenanceModal(true);
-        return;
-      }
-
-      if (!response.ok) {
-        const errJson = await response.json().catch(() => null);
-        throw new Error(errJson?.detail || `Máy chủ xuất đề phản hồi mã lỗi ${response.status}.`);
-      }
-
-      const contentType = response.headers.get('content-type') || '';
-      if (contentType.includes('application/json')) {
-        throw new Error('Máy chủ không trả về tệp nhị phân hợp lệ.');
-      }
-
-      void saveExamToStorageAndApi(format);
-      const blob = await response.blob();
-      triggerDownload(blob, filename);
-      setPendingExportAction(null);
-
-      const formatLabels = {
-        docx: 'Đề thi Microsoft Word (.docx)',
-        pdf: 'Đề thi PDF Vector & OMR',
-        qti: 'Gói câu hỏi LMS Moodle/QTI (.zip)',
-      };
-
-      onShowToast(
-        'success',
-        `Đã tải ${formatLabels[format]}`,
-        `Đã xuất thành công "${filename}" (${cfg.selectedCodes.length} mã đề • ${primaryQuestions.length} câu/đề).`
-      );
-    } catch (err: any) {
-      onShowToast(
-        'error',
-        'Lỗi xuất đề thi từ máy chủ',
-        err?.message || 'Không thể kết nối dịch vụ xuất bản đề thi. Vui lòng thử lại sau.'
-      );
-    } finally {
-      setIsExporting(null);
-    }
-  };
-
-  const resolvedSubjectName =
-    subjectName ||
-    (selectedSubject !== 'all'
-      ? selectedSubject.replace(/\.[^/.]+$/, '')
-      : targetExamQuestions[0]?.textbookName?.replace(/\.[^/.]+$/, '') || 'Chưa đặt tên học phần');
+  const modalPart = partitionExamQuestions(vs.targetExamQuestions, vs.examStandard, vs.customPaperConfig.customSectionOrder);
+  const currentDisplayPage = Math.min(vs.currentPage, vs.totalPages);
 
   return (
-    <div data-testid="qbank-main-workspace" className="flex-1 overflow-y-auto p-3 sm:p-5 md:p-6 space-y-3.5 sm:space-y-5">
-      {/* Top Studio Header & Direct Output Bar for Lecturer */}
+    <div ref={workspaceRef} data-testid="qbank-main-workspace" className="flex-1 overflow-y-auto p-3 sm:p-5 md:p-6 space-y-3.5 sm:space-y-5">
       <ExamStudioHeader
-        universityName={universityName}
-        onUniversityNameChange={setUniversityName}
-        facultyName={facultyName}
-        onFacultyNameChange={setFacultyName}
-        subjectName={subjectName}
-        onSubjectNameChange={setSubjectName}
-        subjects={subjects}
-        examTitle={examTitle}
-        onExamTitleChange={setExamTitle}
-        examCodeCount={examCodeCount}
-        onExamCodeCountChange={setExamCodeCount}
-        availableCodes={availableCodes}
-        onCustomCodesChange={setCustomExamCodes}
-        examDuration={examDuration}
-        onExamDurationChange={setExamDuration}
-        onReshuffleCodes={handleReshuffleCodes}
-        savedExams={savedExams}
-        onOpenExamHistory={() => setIsExamHistoryOpen(true)}
-        targetQuestionsCount={targetExamQuestions.length}
-        isExporting={isExporting}
-        onExport={handleExport}
-        onDownloadAnswerKey={handleDownloadAnswerKey}
-        viewMode={viewMode}
-        onViewModeChange={setViewMode}
-        availableCodesCount={availableCodes.length}
-        filteredQuestionsCount={filteredQuestions.length}
+        universityName={vs.universityName} onUniversityNameChange={vs.setUniversityName}
+        facultyName={vs.facultyName} onFacultyNameChange={vs.setFacultyName}
+        subjectName={vs.subjectName} onSubjectNameChange={vs.setSubjectName} subjects={vs.subjects}
+        examTitle={vs.examTitle} onExamTitleChange={vs.setExamTitle}
+        examCodeCount={vs.examCodeCount} onExamCodeCountChange={vs.setExamCodeCount}
+        availableCodes={vs.availableCodes} onCustomCodesChange={vs.setCustomExamCodes}
+        examDuration={vs.examDuration} onExamDurationChange={vs.setExamDuration}
+        onReshuffleCodes={vs.handleReshuffleCodes} savedExams={store.savedExams}
+        onOpenExamHistory={() => setIsExamHistoryOpen(true)} targetQuestionsCount={vs.targetExamQuestions.length}
+        isExporting={exporter.isExporting} onExport={exporter.handleExport}
+        onExportOmr={() => { void exporter.handleExportOmrOnly(); }}
+        onSaveExam={() => { if (vs.targetExamQuestions.length === 0) onShowToast('warning', 'Chưa có câu hỏi', 'Cần ít nhất 1 câu hỏi đã duyệt để lưu đề thi.'); else void store.saveExamToStorageAndApi('docx', { notify: true }); }}
+        onAssignToGroup={() => {
+          if (vs.targetExamQuestions.length === 0) { onShowToast('warning', 'Chưa có câu hỏi', 'Cần ít nhất 1 câu hỏi đã duyệt để giao cho lớp học.'); return; }
+          void (async () => {
+            const saved = await store.saveExamToStorageAndApi('docx', { notify: false });
+            setIsExamHistoryOpen(false);
+            setAssignTarget({ questions: saved?.questions || vs.targetExamQuestions, title: saved?.title || vs.examTitle || 'Đề ôn tập / Thi thử' });
+          })();
+        }}
+        isSavingExam={store.isSavingExam} onDownloadAnswerKey={exporter.handleDownloadAnswerKey}
+        viewMode={viewMode} onViewModeChange={setViewMode}
+        availableCodesCount={vs.availableCodes.length} filteredQuestionsCount={vs.filteredQuestions.length}
       />
 
-      {/* VIEW 1: LIVE A4 EXAM PAPER PREVIEW + OMR SHEET */}
       {viewMode === 'preview_paper' && (
         <PaperPreviewView
-          activeExamCode={activeExamCode}
-          availableCodes={availableCodes}
-          onSelectExamCode={setActiveExamCode}
-          onPrint={handlePrintExamPaper}
-          universityName={universityName}
-          facultyName={facultyName}
-          examTitle={examTitle}
-          subjectName={resolvedSubjectName}
-          examDuration={examDuration}
-          activeVariantQuestions={activeVariantQuestions}
-          onImageClick={(url, caption) =>
-            setLightboxData({ isOpen: true, url, caption })
-          }
+          totalApprovedPoolCount={effectivePool.length} onBackToReview={onNavigate ? () => onNavigate('review') : undefined}
+          activeExamCode={vs.activeExamCode} availableCodes={vs.availableCodes} onSelectExamCode={vs.setActiveExamCode}
+          onPrint={exporter.handlePrintExamPaper} universityName={vs.universityName} facultyName={vs.facultyName}
+          examTitle={vs.examTitle} subjectName={vs.resolvedSubjectName} examDuration={vs.examDuration}
+          activeVariantQuestions={vs.activeVariantQuestions} onImageClick={(url, caption) => setLightboxData({ isOpen: true, url, caption })}
           onViewAnswerKey={() => setViewMode('answer_key')}
-          onQuickEditQuestion={handleQuickEditQuestion}
-          onDeleteQuestion={handleDeleteQuestion}
-          onRenameSectionTitle={handleRenameSectionTitle}
-          printConfig={activePrintJob}
-          examStandard={examStandard}
-          partNumberingMode={partNumberingMode}
-          onPartNumberingModeChange={setPartNumberingMode}
-          includeOmrSheet={includeOmrSheet}
-          onIncludeOmrSheetChange={setIncludeOmrSheet}
-          exportPartScope={exportPartScope}
-          onExportPartScopeChange={setExportPartScope}
-          examLanguageMode={examLanguageMode}
-          onExamLanguageModeChange={setExamLanguageMode}
-          customPaperConfig={customPaperConfig}
-          onQuickPaperConfigChange={(patch) => setCustomPaperConfig((prev) => ({ ...prev, ...patch }))}
-          onOpenStructureModal={(secKey) => {
-            setFocusSectionKey(secKey || null);
-            setIsStructureModalOpen(true);
+          onQuickEditQuestion={(qId, data) => vs.handleQuickEditQuestion(qId, data, store.setSavedExams)}
+          onDeleteQuestion={vs.handleDeleteQuestion} onRenameSectionTitle={vs.handleRenameSectionTitle}
+          printConfig={exporter.activePrintJob} examStandard={vs.examStandard} partNumberingMode={vs.partNumberingMode}
+          onPartNumberingModeChange={vs.setPartNumberingMode} includeOmrSheet={vs.includeOmrSheet}
+          onIncludeOmrSheetChange={vs.setIncludeOmrSheet} exportPartScope={vs.exportPartScope}
+          onExportPartScopeChange={vs.setExportPartScope} examLanguageMode={vs.examLanguageMode}
+          onExamLanguageModeChange={vs.setExamLanguageMode} customPaperConfig={vs.customPaperConfig}
+          onQuickPaperConfigChange={(patch) => vs.setCustomPaperConfig((prev) => ({ ...prev, ...patch }))}
+          onOpenStructureModal={(secKey) => { setFocusSectionKey(secKey || null); setIsStructureModalOpen(true); }}
+          onAddQuestion={() => {
+            const base = vs.internalLoadedQuestions?.length ? vs.internalLoadedQuestions : questions;
+            vs.handleApplyStructuredQuestions([...base, createBlankQuestion({ sectionTitle: base[base.length - 1]?.sectionTitle, questionType: 'SINGLE_CHOICE', subjectName: vs.resolvedSubjectName })], 'Đã thêm 1 câu hỏi mới ở cuối đề.');
           }}
-          onAddQuestion={handleAddQuestionInStudio}
         />
       )}
 
-      {/* VIEW 2: ANSWER KEY MATRIX FOR ALL DYNAMIC EXAM CODES */}
-      {viewMode === 'answer_key' && (
-        <AnswerKeyView
-          availableCodes={availableCodes}
-          targetExamQuestions={targetExamQuestions}
-          examVariants={examVariants}
-          onDownloadAnswerKey={handleDownloadAnswerKey}
-        />
-      )}
+      {viewMode === 'answer_key' && (vs.effectivePool.length === 0 ? <EmptyApprovedBankState onBackToReview={onNavigate ? () => onNavigate('review') : undefined} /> : (
+        <AnswerKeyView availableCodes={vs.availableCodes} targetExamQuestions={vs.targetExamQuestions} examVariants={vs.examVariants} onDownloadAnswerKey={exporter.handleDownloadAnswerKey} />
+      ))}
 
-      {/* VIEW 3: QUESTION BANK LIST & FILTERS */}
-      {viewMode === 'question_list' && (
+      {viewMode === 'question_list' && (vs.effectivePool.length === 0 ? <EmptyApprovedBankState onBackToReview={onNavigate ? () => onNavigate('review') : undefined} /> : (
         <QuestionListView
-          searchQuery={searchQuery}
-          onSearchQueryChange={setSearchQuery}
-          selectedSubject={selectedSubject}
-          onSubjectChange={setSelectedSubject}
-          subjects={subjects}
-          totalPoolCount={effectivePool.length}
-          selectedBloom={selectedBloom}
-          onBloomChange={setSelectedBloom}
-          filteredQuestions={filteredQuestions}
-          paginatedQuestions={paginatedQuestions}
-          selectedIds={selectedIds}
-          onToggleSelect={handleToggleSelect}
-          onSelectAll={handleSelectAll}
-          currentPage={currentPage}
-          totalPages={totalPages}
-          totalFiltered={totalFiltered}
-          itemsPerPage={itemsPerPage}
-          onPageChange={setCurrentPage}
-          onItemsPerPageChange={setItemsPerPage}
-          expandedId={expandedId}
-          onToggleExpand={(id) => setExpandedId(expandedId === id ? null : id)}
-          onViewDetail={(q) => {
-            setDetailInitialEdit(false);
-            setDetailQuestion(q);
-          }}
-          onEditQuestion={(q) => {
-            setDetailInitialEdit(true);
-            setDetailQuestion(q);
-          }}
-          onDeleteQuestion={handleDeleteQuestion}
-          onImageClick={(url, caption) =>
-            setLightboxData({ isOpen: true, url, caption })
-          }
+          searchQuery={vs.searchQuery} onSearchQueryChange={vs.setSearchQuery} selectedSubject={vs.selectedSubject}
+          onSubjectChange={vs.setSelectedSubject} subjects={vs.subjects} totalPoolCount={vs.effectivePool.length}
+          selectedBloom={vs.selectedBloom} onBloomChange={vs.setSelectedBloom} filteredQuestions={vs.filteredQuestions}
+          paginatedQuestions={vs.paginatedQuestions} selectedIds={vs.selectedIds}
+          onToggleSelect={(id) => vs.setSelectedIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]))}
+          onSelectAll={() => vs.setSelectedIds(vs.selectedIds.length === vs.filteredQuestions.length ? [] : vs.filteredQuestions.map((q) => q.id))}
+          currentPage={currentDisplayPage} totalPages={vs.totalPages} totalFiltered={vs.totalFiltered} itemsPerPage={vs.itemsPerPage}
+          onPageChange={vs.setCurrentPage} onItemsPerPageChange={vs.setItemsPerPage} expandedId={vs.expandedId}
+          onToggleExpand={(id) => vs.setExpandedId(vs.expandedId === id ? null : id)}
+          onViewDetail={(q) => { setDetailInitialEdit(false); setDetailQuestion(q); }}
+          onEditQuestion={(q) => { setDetailInitialEdit(true); setDetailQuestion(q); }}
+          onDeleteQuestion={vs.handleDeleteQuestion} onImageClick={(url, caption) => setLightboxData({ isOpen: true, url, caption })}
         />
-      )}
+      ))}
 
-      {/* VIEW 4: EXAM ANALYTICS & BLOOM MATRIX */}
-      {viewMode === 'analytics' && (
-        <ExamAnalyticsView
-          questions={targetExamQuestions}
-          examDuration={examDuration}
-          subjectName={resolvedSubjectName}
-          universityName={universityName}
-        />
-      )}
+      {viewMode === 'analytics' && (vs.effectivePool.length === 0 ? <EmptyApprovedBankState onBackToReview={onNavigate ? () => onNavigate('review') : undefined} /> : (
+        <ExamAnalyticsView questions={vs.targetExamQuestions} examDuration={vs.examDuration} subjectName={vs.resolvedSubjectName} universityName={vs.universityName} />
+      ))}
 
-      {/* MODAL: KHO ĐỀ THI ĐÃ SINH & LỊCH SỬ ĐÓNG GÓI */}
-      <SavedExamsModal
-        isOpen={isExamHistoryOpen}
-        onClose={() => setIsExamHistoryOpen(false)}
-        savedExams={savedExams}
-        onLoadExam={handleLoadSavedExam}
-        onDeleteExam={handleDeleteSavedExam}
-        onQuickExportExam={handleQuickExportSavedExam}
-        currentUser={currentUser}
-        onShowToast={onShowToast}
-      />
+      <SavedExamsModal isOpen={isExamHistoryOpen} onClose={() => setIsExamHistoryOpen(false)} savedExams={store.savedExams} onLoadExam={handleLoadSavedExam} onDeleteExam={store.handleDeleteSavedExam} onQuickExportExam={(exam, format) => { void store.handleQuickExportSavedExam(exam, format); }} onOpenAssignModal={(target) => setAssignTarget(target)} currentUser={currentUser} onShowToast={onShowToast} />
+      <SectionStructureModal isOpen={isStructureModalOpen} onClose={() => setIsStructureModalOpen(false)} questions={vs.effectivePool} onApplyQuestions={vs.handleApplyStructuredQuestions} examStandard={vs.examStandard} onExamStandardChange={vs.setExamStandard} paperConfig={vs.customPaperConfig} onPaperConfigChange={vs.setCustomPaperConfig} subjectName={vs.resolvedSubjectName} initialFocusSectionKey={focusSectionKey} />
+      <QuestionDetailModal isOpen={!!detailQuestion} question={detailQuestion} initialEditMode={detailInitialEdit} onClose={() => { setDetailQuestion(null); setDetailInitialEdit(false); }} onSave={(updatedQ) => { vs.handleQuickEditQuestion(updatedQ.id, updatedQ, store.setSavedExams); setDetailQuestion(updatedQ); }} />
+      <ImageLightboxModal isOpen={lightboxData.isOpen} imageUrl={lightboxData.url} imageCaption={lightboxData.caption} onClose={() => setLightboxData({ isOpen: false, url: '', caption: '' })} />
+      <ExportConfigModal isOpen={exporter.pendingExportAction !== null} initialAction={exporter.pendingExportAction} availableCodes={vs.availableCodes} activeExamCode={vs.activeExamCode} hasOmrQuestions={modalPart.omrQuestions.length > 0} omrCount={modalPart.omrQuestions.length} writtenCount={modalPart.writtenQuestions.length} defaultPartScope={vs.exportPartScope} defaultIncludeOmr={vs.includeOmrSheet} defaultIncludeAnswerKey={vs.defaultIncludeAnswerKey} defaultIncludeExplanation={vs.defaultIncludeExplanation} isExporting={exporter.isExporting !== null} onClose={() => exporter.setPendingExportAction(null)} onConfirm={exporter.handleConfirmExport} />
 
-      {/* MODAL: QUẢN LÝ CẤU TRÚC PHẦN, CHUYỂN DẠNG & KHUNG ĐỀ */}
-      <SectionStructureModal
-        isOpen={isStructureModalOpen}
-        onClose={() => setIsStructureModalOpen(false)}
-        questions={effectivePool}
-        onApplyQuestions={handleApplyStructuredQuestions}
-        examStandard={examStandard}
-        onExamStandardChange={(std) => setExamStandard(std)}
-        paperConfig={customPaperConfig}
-        onPaperConfigChange={setCustomPaperConfig}
-        subjectName={resolvedSubjectName}
-        initialFocusSectionKey={focusSectionKey}
-      />
+      <AccessibleModal isOpen={exporter.showQtiMaintenanceModal} onClose={() => exporter.setShowQtiMaintenanceModal(false)} zIndexClass="z-modal" title="Xuất QTI LMS đang bảo trì" panelClassName="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden">
+        <ModuleMaintenanceNotice moduleName="Xuất QTI LMS" compact actionSlot={<button type="button" data-testid="maintenance-qti-close-btn" onClick={() => exporter.setShowQtiMaintenanceModal(false)} className="px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#006d70] text-white text-xs font-bold shadow-sm cursor-pointer">Đã hiểu</button>} />
+      </AccessibleModal>
 
-      {/* MODAL: XEM NỘI DUNG TRỰC TIẾP CÂU HỎI & CĂN CỨ RAG */}
-      <QuestionDetailModal
-        isOpen={!!detailQuestion}
-        question={detailQuestion}
-        initialEditMode={detailInitialEdit}
-        onClose={() => {
-          setDetailQuestion(null);
-          setDetailInitialEdit(false);
-        }}
-        onSave={(updatedQ) => {
-          handleQuickEditQuestion(updatedQ.id, updatedQ);
-          setDetailQuestion(updatedQ);
-        }}
-      />
-
-      {/* Image Lightbox Modal */}
-      <ImageLightboxModal
-        isOpen={lightboxData.isOpen}
-        imageUrl={lightboxData.url}
-        imageCaption={lightboxData.caption}
-        onClose={() => setLightboxData({ isOpen: false, url: '', caption: '' })}
-      />
-
-      {/* Custom Export & Print Configuration Modal */}
-      {(() => {
-        const modalPart = partitionExamQuestions(targetExamQuestions, examStandard, customPaperConfig.customSectionOrder);
-        return (
-          <ExportConfigModal
-            isOpen={pendingExportAction !== null}
-            initialAction={pendingExportAction}
-            availableCodes={availableCodes}
-            activeExamCode={activeExamCode}
-            hasOmrQuestions={modalPart.omrQuestions.length > 0}
-            omrCount={modalPart.omrQuestions.length}
-            writtenCount={modalPart.writtenQuestions.length}
-            defaultPartScope={exportPartScope}
-            defaultIncludeOmr={includeOmrSheet}
-            isExporting={isExporting !== null}
-            onClose={() => setPendingExportAction(null)}
-            onConfirm={handleConfirmExport}
-          />
-        );
-      })()}
-
-      {/* QTI Maintenance Modal */}
-      {showQtiMaintenanceModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden animate-in zoom-in-95 duration-150">
-            <ModuleMaintenanceNotice
-              moduleName="Xuất QTI LMS"
-              compact
-              actionSlot={
-                <button
-                  type="button"
-                  data-testid="maintenance-qti-close-btn"
-                  onClick={() => setShowQtiMaintenanceModal(false)}
-                  className="px-5 py-2 rounded-xl bg-[#008689] hover:bg-[#007073] text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
-                >
-                  Đã hiểu
-                </button>
-              }
-            />
-          </div>
-        </div>
-      )}
+      <AssignToStudyGroupModal isOpen={!!assignTarget} onClose={() => setAssignTarget(null)} currentUser={currentUser || null} questions={assignTarget?.questions || []} defaultTitle={assignTarget?.title || 'Đề ôn tập / Thi thử'} onShowToast={onShowToast} />
     </div>
   );
 };

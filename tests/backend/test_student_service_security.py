@@ -335,7 +335,7 @@ class StudentServiceSecurityTests(unittest.TestCase):
         self.assertEqual(rg.status_code, 200)
         grp = rg.json()["group"]
 
-        # 2. GV B tham gia qua join-as-lecturer -> xuất hiện trong /lecturer với myMemberRole='co_lecturer', KHÔNG vào /my student
+        # 2. GV B xin tham gia qua join-as-lecturer -> chờ chủ lớp duyệt (pending, chống tự leo thang co_lecturer)
         rj = self.client.post(
             "/student/groups/join-as-lecturer",
             json={"join_code": grp["joinCode"], "lecturer_id": "lec-2", "lecturer_email": "gvb@uth.edu.vn", "lecturer_name": "GV B"},
@@ -343,6 +343,29 @@ class StudentServiceSecurityTests(unittest.TestCase):
         )
         self.assertEqual(rj.status_code, 200)
         self.assertEqual(rj.json()["memberRole"], "co_lecturer")
+        self.assertEqual(rj.json()["memberStatus"], "pending")
+
+        # Chưa được chủ lớp duyệt thì GV B chưa thể giao bài
+        ra_denied = self.client.post(
+            "/student/assignments",
+            json={
+                "group_id": grp["id"],
+                "lecturer_email": "gvb@uth.edu.vn",
+                "title": "Bài tập chưa được duyệt",
+                "mode": "practice",
+                "questions": [{"id": "q1", "question": "2+2=?", "options": ["3", "4"], "correctAnswer": "4"}],
+            },
+            headers=lec2_hdr,
+        )
+        self.assertEqual(ra_denied.status_code, 403)
+
+        # Chủ lớp GV A duyệt mời đồng giảng -> GV B có quyền xuất hiện trong /lecturer, KHÔNG vào /my student
+        rinv = self.client.post(
+            f"/student/groups/{grp['id']}/invite-lecturer",
+            json={"lecturer_email": "gvb@uth.edu.vn", "lecturer_name": "GV B"},
+            headers=self.lecturer_hdr,
+        )
+        self.assertEqual(rinv.status_code, 200)
 
         r_lec2_list = self.client.get("/student/groups/lecturer?lecturer_email=gvb@uth.edu.vn", headers=lec2_hdr)
         self.assertEqual(r_lec2_list.status_code, 200)

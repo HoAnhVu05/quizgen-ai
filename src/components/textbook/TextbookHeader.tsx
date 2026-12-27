@@ -10,8 +10,8 @@ interface TextbookHeaderProps {
   planName?: string;
   isLoadingDocuments: boolean;
   onRefresh: () => void;
-  activeTab: 'my' | 'library' | 'qgroup';
-  onTabChange: (tab: 'my' | 'library' | 'qgroup') => void;
+  activeTab: 'my' | 'library';
+  onTabChange: (tab: 'my' | 'library') => void;
   onNavigate: (screen: ScreenId) => void;
   myBooksCount: number;
   libraryBooksCount: number;
@@ -37,7 +37,7 @@ export const TextbookHeader: React.FC<TextbookHeaderProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 pb-3 sm:pb-4 border-b border-slate-200">
         <div>
           <div className="flex items-center gap-2 mb-1.5">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold uppercase tracking-wider bg-teal-50 text-[#008689] border border-teal-200 shadow-2xs">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold uppercase tracking-wider bg-teal-50 text-[#008689] border border-teal-200 shadow-sm">
               <UploadCloud className="w-3.5 h-3.5 text-[#008689]" />
               Bước 1/4 • Nạp &amp; Quản Lý Giáo Trình Môn Học
             </span>
@@ -72,7 +72,7 @@ export const TextbookHeader: React.FC<TextbookHeaderProps> = ({
             data-testid="textbook-header-refresh-btn"
             onClick={onRefresh}
             disabled={isLoadingDocuments}
-            className="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 shadow-2xs cursor-pointer transition-all"
+            className="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 shadow-sm cursor-pointer transition-all"
             title="Đồng bộ danh sách"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isLoadingDocuments ? 'animate-spin text-[#008689]' : ''}`} />
@@ -88,7 +88,7 @@ export const TextbookHeader: React.FC<TextbookHeaderProps> = ({
           onClick={() => onTabChange('my')}
           className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
             activeTab === 'my'
-              ? 'bg-white text-slate-900 shadow-xs border border-slate-200/60'
+              ? 'bg-white text-slate-900 shadow-sm border border-slate-200/60'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
@@ -104,7 +104,7 @@ export const TextbookHeader: React.FC<TextbookHeaderProps> = ({
           onClick={() => onTabChange('library')}
           className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
             activeTab === 'library'
-              ? 'bg-white text-slate-900 shadow-xs border border-slate-200/60'
+              ? 'bg-white text-slate-900 shadow-sm border border-slate-200/60'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >

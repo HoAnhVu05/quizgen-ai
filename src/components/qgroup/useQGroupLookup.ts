@@ -72,124 +72,37 @@ export function useQGroupLookup({
         return isStudent ? cleanRole === 'student' : true;
       };
 
-      const dynamicUser = systemUsersList.find(
-        (u) =>
-          !isExcludedAdminAccount(u.email, u.fullName, u.academicTitle, u.role) &&
-          isRoleCompatible(u.role) &&
-          (u.email.toLowerCase() === clean ||
-            u.email.toLowerCase().split('@')[0] === clean ||
-            u.fullName.toLowerCase() === clean)
-      );
-      if (dynamicUser) {
-        return {
-          email: dynamicUser.email,
-          fullName: dynamicUser.fullName,
-          academicTitle: dynamicUser.academicTitle || (isStudent ? 'Sinh viên' : 'ThS.'),
-          department: dynamicUser.department || 'Khoa Công nghệ Thông tin',
-          university: dynamicUser.university || 'Trường Đại học Giao thông Vận tải TP.HCM (UTH)',
-          role: dynamicUser.role || (isStudent ? 'student' : 'lecturer'),
-        };
+      // Chính sách riêng tư Q-Group: CHỈ tra cứu người chưa kết bạn khi nhập chính xác 100% địa chỉ email hợp lệ.
+      const strictEmailRe = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+      if (!strictEmailRe.test(clean)) {
+        return null;
       }
 
-      if (!isStudent) {
-        const localRegistered: Record<string, { fullName: string; academicTitle: string; department: string }> = {
-          'mr.av1222005@gmail.com': { fullName: 'Vũ đẹp chai', academicTitle: 'KS.', department: 'Khoa Công nghệ Thông tin' },
-          'avanimechannel@gmail.com': { fullName: 'Vũ Anh', academicTitle: 'ThS.', department: 'Khoa Công nghệ Thông tin' },
-          'hieuhieu22112005@gmail.com': { fullName: 'Hieu Huynh', academicTitle: 'ThS.', department: 'Khoa Công nghệ Thông tin' },
-          'daipqps37469@gmail.com': { fullName: 'Đại Phạm Quang', academicTitle: 'ThS.', department: 'Khoa Công nghệ Thông tin' },
-          'vuha3608@ut.edu.vn': { fullName: 'Vũ Hồ Anh', academicTitle: 'ThS.', department: 'Khoa Công nghệ Thông tin' },
-          'nguyentann0804@gmail.com': { fullName: 'Nguyễn Văn Tân', academicTitle: 'TS.', department: 'Khoa Công nghệ Thông tin' },
-          'ducngo.180305@gmail.com': { fullName: 'Ngô Phạm Công Đức', academicTitle: 'TS.', department: 'Khoa Công nghệ Thông tin' },
-          'lieuthanhau@gmail.com': { fullName: 'Liêu Thanh Hậu', academicTitle: 'ThS.', department: 'Khoa Công nghệ Thông tin' },
-          'anhvu12022005@gmail.com': { fullName: 'Anhvu12022005', academicTitle: 'ThS.', department: 'Khoa Công nghệ Thông tin' },
-          'hod.cntt@uth.edu.vn': { fullName: 'PGS. TS. Trưởng Khoa CNTT', academicTitle: 'PGS. TS.', department: 'Khoa Công nghệ Thông tin' },
-          'gv.kinhte@uth.edu.vn': { fullName: 'TS. Giảng viên Kinh tế', academicTitle: 'TS.', department: 'Khoa Kinh tế Vận tải' },
-        };
-
-        for (const [em, info] of Object.entries(localRegistered)) {
-          if (!isExcludedAdminAccount(em, info.fullName, info.academicTitle)) {
-            if (em.toLowerCase() === clean || em.toLowerCase().split('@')[0] === clean || info.fullName.toLowerCase() === clean) {
-              return {
-                email: em,
-                fullName: info.fullName,
-                academicTitle: info.academicTitle,
-                department: info.department,
-                university: 'Trường Đại học Giao thông Vận tải TP.HCM (UTH)',
-                role: 'lecturer',
-              };
+      try {
+        const res = await apiClient.fetch(`${API_BASE}/auth/users/lookup?email=${encodeURIComponent(clean)}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data.exists && data.user && !data.is_invited) {
+            if (
+              isExcludedAdminAccount(data.user.email, data.user.fullName, data.user.academicTitle, data.user.role) ||
+              !isRoleCompatible(data.user.role)
+            ) {
+              return null;
             }
+            return data.user as SystemUserSummary;
           }
         }
-      }
-
-      const roleFilterParam = isStudent ? 'student' : 'all';
-      if (clean.includes('@') && clean.includes('.')) {
-        try {
-          const res = await apiClient.fetch(`${API_BASE}/auth/users/lookup?email=${encodeURIComponent(clean)}`);
-          if (res.ok) {
-            const data = await res.json();
-            if (data.exists && data.user) {
-              if (
-                isExcludedAdminAccount(data.user.email, data.user.fullName, data.user.academicTitle, data.user.role) ||
-                !isRoleCompatible(data.user.role)
-              ) {
-                return null;
-              }
-              return data.user as SystemUserSummary;
-            }
-          }
-        } catch {}
-      } else {
-        try {
-          const res = await apiClient.fetch(`${API_BASE}/auth/users/search?q=${encodeURIComponent(clean)}&role=${roleFilterParam}`);
-          if (res.ok) {
-            const list = await res.json();
-            if (Array.isArray(list) && list.length > 0) {
-              const safeList = list.filter(
-                (u: any) => !isExcludedAdminAccount(u.email, u.fullName, u.academicTitle, u.role) && isRoleCompatible(u.role)
-              );
-              const matched =
-                safeList.find(
-                  (u: any) =>
-                    u.email.toLowerCase() === clean ||
-                    u.email.toLowerCase().split('@')[0] === clean ||
-                    u.fullName.toLowerCase() === clean
-                ) || (safeList.length === 1 ? safeList[0] : null);
-              if (matched) return matched;
-            }
-          }
-        } catch {}
-      }
-
-      const foundInGroups = qgroups.find((g) => {
-        const members = (g.members || []).map((m) => String(m).toLowerCase());
-        return members.some((m) => m === clean || m.split('@')[0] === clean) || g.ownerEmail?.toLowerCase() === clean;
-      });
-
-      if (foundInGroups) {
-        const targetMember =
-          (foundInGroups.members || []).find(
-            (m) => String(m).toLowerCase() === clean || String(m).toLowerCase().split('@')[0] === clean
-          ) || foundInGroups.ownerEmail;
-        return {
-          email: targetMember || clean,
-          fullName: (targetMember || clean).split('@')[0],
-          academicTitle: isStudent ? 'Sinh viên' : 'Giảng viên',
-          department: foundInGroups.department || 'Khoa Chuyên Ngành',
-          university: 'Trường Đại học Giao thông Vận tải TP.HCM (UTH)',
-          role: isStudent ? 'student' : 'lecturer',
-        };
-      }
+      } catch {}
 
       return null;
     },
-    [isStudent, qgroups, systemUsersList]
+    [isStudent]
   );
 
   const handleLookupUser = useCallback(
     async (email: string) => {
       const clean = email.trim().toLowerCase().replace(/^@/, '');
-      if (!clean) {
+      if (!clean || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean)) {
         setLookupStatus('idle');
         setLookedUpUser(null);
         return;
@@ -201,7 +114,7 @@ export function useQGroupLookup({
         setLookupStatus('found');
       } else {
         setLookedUpUser(null);
-        setLookupStatus(clean.includes('@') && clean.includes('.') ? 'not_found' : 'idle');
+        setLookupStatus('not_found');
       }
     },
     [lookupAccount]
@@ -210,7 +123,7 @@ export function useQGroupLookup({
   const handleFriendLookup = useCallback(
     async (emailVal: string) => {
       const clean = emailVal.trim().toLowerCase().replace(/^@/, '');
-      if (!clean) {
+      if (!clean || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean)) {
         setFriendLookupStatus('idle');
         setFriendLookedUpUser(null);
         return;
@@ -222,7 +135,7 @@ export function useQGroupLookup({
         setFriendLookupStatus('found');
       } else {
         setFriendLookedUpUser(null);
-        setFriendLookupStatus(clean.includes('@') && clean.includes('.') ? 'not_found' : 'idle');
+        setFriendLookupStatus('not_found');
       }
     },
     [lookupAccount]

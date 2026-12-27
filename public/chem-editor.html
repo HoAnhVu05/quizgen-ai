@@ -11,12 +11,43 @@
   </style>
   <script>
     var jsmeApplet;
+    var pendingJme = null;
+    function loadJmeIntoApplet(jmeStr) {
+      if (!jsmeApplet || !jmeStr) return;
+      try {
+        if (typeof jsmeApplet.readMolecule === 'function') {
+          jsmeApplet.readMolecule(jmeStr);
+        } else if (typeof jsmeApplet.readGenericMolecularInput === 'function') {
+          jsmeApplet.readGenericMolecularInput(jmeStr);
+        }
+      } catch (e) {
+        try {
+          if (typeof jsmeApplet.readGenericMolecularInput === 'function') {
+            jsmeApplet.readGenericMolecularInput(jmeStr);
+          }
+        } catch (err) {
+          console.warn('Không thể nạp lại cấu trúc JME:', err);
+        }
+      }
+    }
+    function getCurrentJme() {
+      try {
+        if (jsmeApplet && typeof jsmeApplet.jmeFile === 'function') {
+          return String(jsmeApplet.jmeFile() || '');
+        }
+      } catch (e) {}
+      return '';
+    }
     function jsmeOnLoad() {
       // Khởi tạo JSME toàn màn hình với các tùy chọn chuyên nghiệp
       jsmeApplet = new JSApplet.JSME("jsme_container", "100%", "100%", {
         "options": "oldlook,star,polarnitro,zoom"
       });
-      window.parent.postMessage({ event: 'chem_ready' }, '*');
+      if (pendingJme) {
+        loadJmeIntoApplet(pendingJme);
+        pendingJme = null;
+      }
+      window.parent.postMessage(JSON.stringify({ event: 'chem_ready' }), '*');
     }
 
     // Hàm tự động quét điểm ảnh và cắt gọn khung hình quanh cấu trúc phân tử (loại bỏ vùng trắng thừa)
@@ -80,16 +111,16 @@
 
     function exportPNG() {
       try {
+        var jmeStr = getCurrentJme();
         var svg = document.querySelector('#jsme_container svg');
         if (!svg) {
           var canvasEl = document.querySelector('#jsme_container canvas');
           if (canvasEl) {
             var croppedCanvasEl = cropCanvasToContent(canvasEl, 30) || canvasEl;
-            window.parent.postMessage(JSON.stringify({ event: 'export', data: croppedCanvasEl.toDataURL('image/png') }), '*');
+            window.parent.postMessage(JSON.stringify({ event: 'export', data: croppedCanvasEl.toDataURL('image/png'), jme: jmeStr }), '*');
             return;
           }
-          alert('Chưa có cấu trúc hóa học nào được vẽ trên bảng!');
-          window.parent.postMessage(JSON.stringify({ event: 'export_cancel' }), '*');
+          window.parent.postMessage(JSON.stringify({ event: 'export_cancel', message: 'Chưa có cấu trúc hóa học nào được vẽ trên bảng!' }), '*');
           return;
         }
 
@@ -111,26 +142,25 @@
           try {
             var cropped = cropCanvasToContent(canvas, 40);
             if (!cropped) {
-              alert('Chưa phát hiện cấu trúc phân tử nào trên bảng vẽ. Vui lòng vẽ cấu trúc trước khi áp dụng!');
-              window.parent.postMessage(JSON.stringify({ event: 'export_cancel' }), '*');
+              window.parent.postMessage(JSON.stringify({ event: 'export_cancel', message: 'Chưa phát hiện cấu trúc phân tử nào trên bảng vẽ. Vui lòng vẽ cấu trúc trước khi áp dụng!' }), '*');
               return;
             }
             var dataUrl = cropped.toDataURL('image/png');
-            window.parent.postMessage(JSON.stringify({ event: 'export', data: dataUrl }), '*');
+            window.parent.postMessage(JSON.stringify({ event: 'export', data: dataUrl, jme: jmeStr }), '*');
           } catch (cropErr) {
             console.warn('Auto-crop không khả dụng, sử dụng ảnh gốc:', cropErr);
             var fallbackUrl = canvas.toDataURL('image/png');
-            window.parent.postMessage(JSON.stringify({ event: 'export', data: fallbackUrl }), '*');
+            window.parent.postMessage(JSON.stringify({ event: 'export', data: fallbackUrl, jme: jmeStr }), '*');
           }
         };
         img.onerror = function() {
           var dataUrl = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgData)));
-          window.parent.postMessage(JSON.stringify({ event: 'export', data: dataUrl }), '*');
+          window.parent.postMessage(JSON.stringify({ event: 'export', data: dataUrl, jme: jmeStr }), '*');
         };
         img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgData)));
       } catch (err) {
         console.error('Lỗi xuất ảnh hóa học:', err);
-        window.parent.postMessage(JSON.stringify({ event: 'export_cancel' }), '*');
+        window.parent.postMessage(JSON.stringify({ event: 'export_cancel', message: 'Không thể xuất ảnh cấu trúc hóa học.' }), '*');
       }
     }
 
@@ -140,6 +170,12 @@
         var msg = typeof evt.data === 'string' ? JSON.parse(evt.data) : evt.data;
         if (msg.action === 'export') {
           exportPNG();
+        } else if (msg.action === 'load' && typeof msg.jme === 'string' && msg.jme.trim()) {
+          if (jsmeApplet) {
+            loadJmeIntoApplet(msg.jme);
+          } else {
+            pendingJme = msg.jme;
+          }
         }
       } catch (e) {}
     });

@@ -2,9 +2,9 @@ import React, { useState, useEffect } from 'react';
 import { Search, X, Check } from 'lucide-react';
 import { UserProfile } from '../../types';
 import apiClient, { API_BASE } from '../../services/apiClient';
+import { runCommand } from '../../services/quantaCommandRegistry';
 import { UserAvatar } from '../common/UserAvatar';
 import { deduplicateDMsAndChannels, resolveChatDisplayInfo } from '../qgroup/chatUtils';
-import { normalizeAllowlistedAscii } from '../../utils/safeStorageValue';
 import {
   ForumPost,
   getCleanChatName,
@@ -62,10 +62,6 @@ export const ForumShareModal: React.FC<ForumShareModalProps> = ({
     }
 
     const qgroupsUrl = new URL(`${API_BASE}/documents/qgroups`, window.location.origin);
-    const safeMyEmail = normalizeAllowlistedAscii(myEmail || '', 160);
-    if (safeMyEmail) {
-      qgroupsUrl.searchParams.set('user_email', safeMyEmail);
-    }
 
     apiClient
       .fetch(qgroupsUrl.toString())
@@ -80,15 +76,8 @@ export const ForumShareModal: React.FC<ForumShareModalProps> = ({
             prev && deduped.some((g) => g.id === prev) ? prev : deduped[0]?.id || ''
           );
         } else if (available.length === 0) {
-          const fallback = [
-            { id: 'grp-os', name: 'Bộ Môn Mạng & Hệ Điều Hành', memberCount: 12, isDirect: false },
-            { id: 'grp-llct', name: 'Tổ Bộ Môn Lý Luận Chính Trị', memberCount: 8, isDirect: false },
-            { id: 'grp-ktvm', name: 'Tổ Chuyên Môn Kinh Tế Vi Mô', memberCount: 15, isDirect: false },
-            { id: 'dm-hanbich', name: 'ThS. Hân Bích', directPartnerName: 'ThS. Hân Bích', isDirect: true },
-            { id: 'dm-tan', name: 'ThS. Nguyễn Văn Tân', directPartnerName: 'ThS. Nguyễn Văn Tân', isDirect: true },
-          ];
-          setShareTargetGroups(fallback);
-          setSelectedShareGroupId(fallback[0].id);
+          setShareTargetGroups([]);
+          setSelectedShareGroupId('');
         }
       })
       .catch(() => {});
@@ -144,13 +133,28 @@ export const ForumShareModal: React.FC<ForumShareModalProps> = ({
       },
     };
 
+    let sharedOk = false;
+    let shareError = '';
     try {
-      await apiClient.fetch(`${API_BASE}/documents/qgroups/${encodeURIComponent(selectedShareGroupId)}/messages`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newMessage),
+      const cmdRes = await runCommand('qgroup.sendMessage', {
+        action: 'share_forum_post',
+        groupId: selectedShareGroupId,
+        targetId: selectedShareGroupId,
+        messagePayload: newMessage,
+        skipVisual: true,
+        skipNavigate: true,
       });
-    } catch {}
+      sharedOk = Boolean(cmdRes?.ok);
+      if (!sharedOk) shareError = cmdRes?.error || 'Không thể chia sẻ bài viết tới nhóm đã chọn.';
+    } catch (err: any) {
+      shareError = err?.message || 'Không thể kết nối máy chủ khi chia sẻ bài viết.';
+    }
+
+    if (!sharedOk) {
+      setIsSendingShare(false);
+      onShowToast('error', 'Chia sẻ thất bại', shareError);
+      return;
+    }
 
     // Lưu vào local storage để đồng bộ tức thì
     try {
@@ -181,7 +185,7 @@ export const ForumShareModal: React.FC<ForumShareModalProps> = ({
   return (
     <div
       data-testid="forum-share-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-fadeIn"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-fadeIn"
       onClick={onClose}
     >
       <div
@@ -304,7 +308,7 @@ export const ForumShareModal: React.FC<ForumShareModalProps> = ({
             data-testid="forum-share-submit-btn"
             disabled={!selectedShareGroupId || isSendingShare}
             onClick={handleSendShare}
-            className="px-4 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-semibold rounded-lg shadow-2xs"
+            className="px-4 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-semibold rounded-lg shadow-sm"
           >
             {isSendingShare ? 'Đang gửi...' : 'Gửi vào chat'}
           </button>

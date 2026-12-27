@@ -258,7 +258,7 @@ export const AdminAuthShowcaseCard: React.FC<{ currentUserEmail?: string }> = ({
   const previewImage = resolveShowcaseMediaUrl(activeSlide?.image);
 
   return (
-    <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
+    <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
       {/* Header + Primary Actions */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
@@ -299,7 +299,7 @@ export const AdminAuthShowcaseCard: React.FC<{ currentUserEmail?: string }> = ({
             disabled={saving}
             onClick={() => void handleSaveAll()}
             style={{ backgroundColor: currentTheme.colors.primary }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-white text-xs font-bold shadow-xs hover:opacity-95 transition-opacity cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-white text-xs font-bold shadow-sm hover:opacity-95 transition-opacity cursor-pointer disabled:opacity-50"
           >
             {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
             <span>Lưu &amp; Đồng bộ</span>
@@ -522,7 +522,7 @@ export const AdminAuthShowcaseCard: React.FC<{ currentUserEmail?: string }> = ({
               ) : (
                 <div className="text-xs text-slate-400">Chưa có ảnh/video minh họa</div>
               )}
-              <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-white/90 text-slate-800 text-[10px] font-bold shadow-xs">
+              <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-white/90 text-slate-800 text-[10px] font-bold shadow-sm">
                 {previewVideo ? 'Video Preview' : 'Image Preview'}
               </span>
             </div>

@@ -235,22 +235,22 @@ export const AdminQuarantineTab: React.FC<AdminQuarantineTabProps> = ({
     <div className="space-y-4">
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-white border border-purple-200/80 rounded-2xl p-4 shadow-2xs">
+        <div className="bg-white border border-purple-200/80 rounded-2xl p-4 shadow-sm">
           <p className="text-[11px] font-bold text-purple-700 uppercase tracking-wide">Khiếu nại chờ duyệt</p>
           <p className="text-2xl font-black text-purple-900 mt-1 tabular-nums">{summary.appealingCount}</p>
           <p className="text-[10.5px] text-slate-500 mt-0.5">Ưu tiên kiểm tra &amp; nạp lại ngay</p>
         </div>
-        <div className="bg-white border border-amber-200/80 rounded-2xl p-4 shadow-2xs">
+        <div className="bg-white border border-amber-200/80 rounded-2xl p-4 shadow-sm">
           <p className="text-[11px] font-bold text-amber-700 uppercase tracking-wide">Đang trong Khu cách ly</p>
           <p className="text-2xl font-black text-amber-900 mt-1 tabular-nums">{summary.quarantinedCount}</p>
           <p className="text-[10.5px] text-slate-500 mt-0.5">Chưa vào RAG • Tự dọn sau 30 ngày</p>
         </div>
-        <div className="bg-white border border-rose-200/80 rounded-2xl p-4 shadow-2xs">
+        <div className="bg-white border border-rose-200/80 rounded-2xl p-4 shadow-sm">
           <p className="text-[11px] font-bold text-rose-700 uppercase tracking-wide">Cảnh báo 18+ / Spam</p>
           <p className="text-2xl font-black text-rose-900 mt-1 tabular-nums">{summary.nsfwCount}</p>
           <p className="text-[10.5px] text-slate-500 mt-0.5">Điểm Strike cao / Nguy cơ phá hoại</p>
         </div>
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs">
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
           <p className="text-[11px] font-bold text-slate-600 uppercase tracking-wide">TK đang bị khóa bởi AI</p>
           <p className="text-2xl font-black text-slate-900 mt-1 tabular-nums">{summary.lockedUsersCount}</p>
           <p className="text-[10.5px] text-slate-500 mt-0.5">Tự khóa khi vượt ngưỡng Strike 24h</p>
@@ -258,7 +258,7 @@ export const AdminQuarantineTab: React.FC<AdminQuarantineTabProps> = ({
       </div>
 
       {/* Filter Bar */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs space-y-4">
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
           <div className="flex flex-wrap items-center gap-1.5">
             {(
@@ -523,7 +523,7 @@ export const AdminQuarantineTab: React.FC<AdminQuarantineTabProps> = ({
       {nsfwPreviewGuard && (
         <div
           data-testid="admin-quarantine-nsfw-modal"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4"
         >
           <div className="bg-white max-w-md w-full rounded-2xl border border-rose-200 shadow-2xl p-5 space-y-4">
             <div className="flex items-start gap-3">
@@ -568,7 +568,7 @@ export const AdminQuarantineTab: React.FC<AdminQuarantineTabProps> = ({
       {reviewModal && (
         <div
           data-testid="admin-quarantine-review-modal"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 backdrop-blur-sm p-4"
         >
           <div className="bg-white max-w-md w-full rounded-2xl border border-slate-200 shadow-2xl overflow-hidden">
             <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100 bg-rose-50/70">

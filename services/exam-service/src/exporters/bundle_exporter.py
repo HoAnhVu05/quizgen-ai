@@ -47,10 +47,17 @@ class ExamBundleExporter:
         shuffle_options: bool = True,
         include_answer_key: bool = True,
         include_explanation: bool = True,
-        include_omr_sheet: bool = True
+        include_omr_sheet: bool = True,
+        exam_standard: Optional[str] = None,
+        part_numbering_mode: str = "restart",
+        exam_language: Optional[str] = None,
+        paper_meta: Optional[Dict[str, Any]] = None,
+        omr_mode: str = "single_shared",
+        include_qti: bool = True,
     ) -> bytes:
         if not questions:
             raise ValueError("Danh sách câu hỏi không được rỗng.")
+        eff_omr_mode = "per_variant" if str(omr_mode or "").strip().lower() == "per_variant" else "single_shared"
 
         # 1. Sinh các biến thể đề thi theo thuật toán Fisher-Yates
         shuffled_result = ExamShuffler.generate_variants(
@@ -84,7 +91,11 @@ class ExamBundleExporter:
                     duration_minutes=duration_minutes,
                     include_answer_key=include_answer_key,
                     include_explanation=include_explanation,
-                    include_omr_sheet=include_omr_sheet
+                    include_omr_sheet=bool(include_omr_sheet and eff_omr_mode == "per_variant"),
+                    exam_standard=exam_standard,
+                    part_numbering_mode=part_numbering_mode,
+                    exam_language=exam_language,
+                    paper_meta=paper_meta,
                 )
                 zf.writestr(f"De_Thi_PDF/De_Thi_MaDe_{code}.pdf", pdf_bytes)
 
@@ -104,28 +115,42 @@ class ExamBundleExporter:
                     duration_minutes=duration_minutes,
                     include_answer_key=include_answer_key,
                     include_explanation=include_explanation,
-                    include_omr_sheet=include_omr_sheet
+                    include_omr_sheet=bool(include_omr_sheet and eff_omr_mode == "per_variant"),
+                    exam_standard=exam_standard,
+                    part_numbering_mode=part_numbering_mode,
+                    exam_language=exam_language,
+                    paper_meta=paper_meta,
+                    omr_mode=eff_omr_mode,
                 )
                 zf.writestr(f"De_Thi_Word/De_Thi_MaDe_{code}.docx", docx_bytes)
 
             # ---------------------------------------------------------
-            # 4. Sinh Phiếu trả lời trắc nghiệm OMR 50 câu chuẩn độc lập (cả PDF và DOCX)
+            # 4. Sinh Phiếu trả lời trắc nghiệm OMR động độc lập (cả PDF và DOCX)
             # ---------------------------------------------------------
+            shared_code = "" if len(variants) > 1 else (exam_codes[0] if exam_codes else "101")
             omr_pdf_bytes = PDFExamExporter.generate_omr_50_pdf(
                 university=university,
                 faculty=faculty,
                 subject=subject,
-                exam_code=exam_codes[0] if exam_codes else "101"
+                exam_code=shared_code,
+                questions=questions,
+                exam_standard=exam_standard,
+                part_numbering_mode=part_numbering_mode,
+                shared_blank_code=len(variants) > 1,
             )
-            zf.writestr("Phieu_Tra_Loi_OMR/Phieu_Tra_Loi_OMR_50_Cau_Chuan.pdf", omr_pdf_bytes)
+            zf.writestr("Phieu_Tra_Loi_OMR/Phieu_Tra_Loi_OMR_Chuan.pdf", omr_pdf_bytes)
 
             omr_docx_bytes = WordExamExporter.generate_omr_50_docx(
                 university=university,
                 faculty=faculty,
                 subject=subject,
-                exam_code=exam_codes[0] if exam_codes else "101"
+                exam_code=shared_code,
+                questions=questions,
+                exam_standard=exam_standard,
+                part_numbering_mode=part_numbering_mode,
+                shared_blank_code=len(variants) > 1,
             )
-            zf.writestr("Phieu_Tra_Loi_OMR/Phieu_Tra_Loi_OMR_50_Cau_Chuan.docx", omr_docx_bytes)
+            zf.writestr("Phieu_Tra_Loi_OMR/Phieu_Tra_Loi_OMR_Chuan.docx", omr_docx_bytes)
 
             # ---------------------------------------------------------
             # 5. Sinh Bảng Ma Trận Đáp Án So Sánh Chéo (.docx & .csv)
@@ -165,17 +190,18 @@ class ExamBundleExporter:
             # ---------------------------------------------------------
             # 6. Gói LMS Chuẩn IMS QTI 2.1 Content Package (.zip) & Moodle XML
             # ---------------------------------------------------------
-            qti_zip_bytes = QTIExporter.export_qti21_package_zip(
-                title=f"{subject} - {exam_title}",
-                questions=questions
-            )
-            zf.writestr("Goi_LMS_QTI_2.1/Goi_LMS_QTI_2.1_Canvas.zip", qti_zip_bytes)
+            if include_qti:
+                qti_zip_bytes = QTIExporter.export_qti21_package_zip(
+                    title=f"{subject} - {exam_title}",
+                    questions=questions
+                )
+                zf.writestr("Goi_LMS_QTI_2.1/Goi_LMS_QTI_2.1_Canvas.zip", qti_zip_bytes)
 
-            moodle_xml = QTIExporter.export_canvas_moodle_xml(
-                title=f"{subject} - {exam_title}",
-                questions=questions
-            )
-            zf.writestr("Goi_LMS_QTI_2.1/moodle_canvas_quiz.xml", moodle_xml.encode("utf-8"))
+                moodle_xml = QTIExporter.export_canvas_moodle_xml(
+                    title=f"{subject} - {exam_title}",
+                    questions=questions
+                )
+                zf.writestr("Goi_LMS_QTI_2.1/moodle_canvas_quiz.xml", moodle_xml.encode("utf-8"))
 
             # ---------------------------------------------------------
             # 7. File Hướng Dẫn Khảo Thí & Bàn Giao (README)

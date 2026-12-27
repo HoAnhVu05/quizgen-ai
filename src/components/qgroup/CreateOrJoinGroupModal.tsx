@@ -97,7 +97,7 @@ export const CreateOrJoinGroupModal: React.FC<CreateOrJoinGroupModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-fade-in"
       onClick={onClose}
     >
       <div
@@ -134,7 +134,7 @@ export const CreateOrJoinGroupModal: React.FC<CreateOrJoinGroupModalProps> = ({
               onClick={() => setGroupModalTab('create')}
               className={`flex-1 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                 groupModalTab === 'create'
-                  ? 'bg-white text-slate-900 shadow-2xs font-bold'
+                  ? 'bg-white text-slate-900 shadow-sm font-bold'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -147,7 +147,7 @@ export const CreateOrJoinGroupModal: React.FC<CreateOrJoinGroupModalProps> = ({
               onClick={() => setGroupModalTab('join')}
               className={`flex-1 py-1.5 rounded-md text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                 groupModalTab === 'join'
-                  ? 'bg-white text-slate-900 shadow-2xs font-bold'
+                  ? 'bg-white text-slate-900 shadow-sm font-bold'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -208,7 +208,7 @@ export const CreateOrJoinGroupModal: React.FC<CreateOrJoinGroupModalProps> = ({
                       <UserPlus className="w-3.5 h-3.5 text-[#008689]" />
                       <span>Thêm thành viên vào kênh:</span>
                     </span>
-                    <span className="text-[10px] text-slate-400 font-normal">Gõ @ để gợi ý tài khoản</span>
+                    <span className="text-[10px] text-slate-400 font-normal">Nhập email hoặc tên đồng nghiệp</span>
                   </label>
                   <p className="text-[11px] text-slate-500 mt-0.5">
                     Đồng nghiệp đã kết bạn sẽ vào thẳng nhóm. Đồng nghiệp chưa kết bạn sẽ nhận được lời mời tham gia (chờ đồng ý).
@@ -238,7 +238,7 @@ export const CreateOrJoinGroupModal: React.FC<CreateOrJoinGroupModalProps> = ({
                         return (
                           <span
                             key={m.email}
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border text-xs font-semibold shadow-2xs animate-scale-up ${
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border text-xs font-semibold shadow-sm animate-scale-up ${
                               isFriend
                                 ? 'text-[#008689] border-teal-300'
                                 : 'text-amber-800 border-amber-300'
@@ -253,7 +253,7 @@ export const CreateOrJoinGroupModal: React.FC<CreateOrJoinGroupModalProps> = ({
                             />
                             <span className="truncate max-w-[140px]">{m.fullName}</span>
                             <span
-                              className={`text-[9px] px-1 py-0.2 rounded font-medium shrink-0 ${
+                              className={`text-[9px] px-1 py-0.5 rounded font-medium shrink-0 ${
                                 isFriend
                                   ? 'bg-teal-50 text-[#008689]'
                                   : 'bg-amber-50 text-amber-700'
@@ -350,7 +350,7 @@ export const CreateOrJoinGroupModal: React.FC<CreateOrJoinGroupModalProps> = ({
                                   <div className="flex items-center gap-1.5">
                                     <span className="font-bold text-xs text-slate-800 truncate">{sug.name}</span>
                                     {sug.title && (
-                                      <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-white text-slate-600 border border-slate-200 shrink-0">
+                                      <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-white text-slate-600 border border-slate-200 shrink-0">
                                         {sug.title}
                                       </span>
                                     )}
@@ -391,13 +391,13 @@ export const CreateOrJoinGroupModal: React.FC<CreateOrJoinGroupModalProps> = ({
                         name={createGroupLookedUpUser.fullName}
                         size="md"
                         rounded="rounded-xl"
-                        className="shrink-0 shadow-2xs"
+                        className="shrink-0 shadow-sm"
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="font-bold text-xs text-slate-900 truncate">{createGroupLookedUpUser.fullName}</span>
                           {createGroupLookedUpUser.academicTitle && (
-                            <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-white text-slate-700 border border-slate-200 shrink-0">
+                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-white text-slate-700 border border-slate-200 shrink-0">
                               {createGroupLookedUpUser.academicTitle}
                             </span>
                           )}
@@ -405,7 +405,7 @@ export const CreateOrJoinGroupModal: React.FC<CreateOrJoinGroupModalProps> = ({
                             const isFriend = getFriendshipState(createGroupLookedUpUser.email).type === 'friend';
                             return (
                               <span
-                                className={`px-1.5 py-0.2 rounded text-[9px] font-semibold border shrink-0 ${
+                                className={`px-1.5 py-0.5 rounded text-[9px] font-semibold border shrink-0 ${
                                   isFriend
                                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                     : 'bg-amber-50 text-amber-700 border-amber-200'
@@ -439,7 +439,7 @@ export const CreateOrJoinGroupModal: React.FC<CreateOrJoinGroupModalProps> = ({
                                 prev.filter((x) => x.email.toLowerCase() !== createGroupLookedUpUser.email.toLowerCase())
                               )
                             }
-                            className="px-2.5 py-1.5 rounded-lg bg-[#008689] text-white font-semibold text-xs flex items-center gap-1 shadow-2xs cursor-pointer transition-colors"
+                            className="px-2.5 py-1.5 rounded-lg bg-[#008689] text-white font-semibold text-xs flex items-center gap-1 shadow-sm cursor-pointer transition-colors"
                             title="Đã chọn (Bấm để hủy chọn)"
                           >
                             <Check className="w-3.5 h-3.5" />
@@ -450,7 +450,7 @@ export const CreateOrJoinGroupModal: React.FC<CreateOrJoinGroupModalProps> = ({
                             data-testid="qgroup-create-lookedup-add-btn"
                             type="button"
                             onClick={() => onAddMemberToNewGroup(createGroupLookedUpUser)}
-                            className="px-3.5 py-1.5 rounded-lg bg-[#008689] hover:bg-[#007073] text-white font-semibold text-xs shadow-xs cursor-pointer transition-colors flex items-center gap-1.5"
+                            className="px-3.5 py-1.5 rounded-lg bg-[#008689] hover:bg-[#007073] text-white font-semibold text-xs shadow-sm cursor-pointer transition-colors flex items-center gap-1.5"
                           >
                             <Plus className="w-3.5 h-3.5" />
                             <span>Thêm vào kênh ({createGroupSelectedMembers.length + 1})</span>
@@ -512,7 +512,7 @@ export const CreateOrJoinGroupModal: React.FC<CreateOrJoinGroupModalProps> = ({
                                 <div className="flex items-center gap-1.5 flex-wrap">
                                   <span className="font-bold text-xs text-slate-800 truncate">{f.name}</span>
                                   {f.title && (
-                                    <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-white text-slate-600 border border-slate-200 shrink-0">
+                                    <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-white text-slate-600 border border-slate-200 shrink-0">
                                       {f.title}
                                     </span>
                                   )}
@@ -520,7 +520,7 @@ export const CreateOrJoinGroupModal: React.FC<CreateOrJoinGroupModalProps> = ({
                                     const isFriend = getFriendshipState(f.email).type === 'friend';
                                     return (
                                       <span
-                                        className={`px-1.5 py-0.2 rounded text-[9px] font-semibold border shrink-0 ${
+                                        className={`px-1.5 py-0.5 rounded text-[9px] font-semibold border shrink-0 ${
                                           isFriend
                                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                             : 'bg-amber-50 text-amber-700 border-amber-200'
@@ -539,7 +539,7 @@ export const CreateOrJoinGroupModal: React.FC<CreateOrJoinGroupModalProps> = ({
                                 data-testid={`qgroup-create-deselect-colleague-btn-${f.email}`}
                                 type="button"
                                 onClick={() => setCreateGroupSelectedMembers((prev) => prev.filter((x) => x.email.toLowerCase() !== f.email.toLowerCase()))}
-                                className="px-2.5 py-1.5 rounded-lg bg-[#008689] text-white font-semibold text-xs flex items-center gap-1 shadow-2xs cursor-pointer transition-colors shrink-0"
+                                className="px-2.5 py-1.5 rounded-lg bg-[#008689] text-white font-semibold text-xs flex items-center gap-1 shadow-sm cursor-pointer transition-colors shrink-0"
                                 title="Đã chọn (Bấm để hủy chọn)"
                               >
                                 <Check className="w-3.5 h-3.5" />
@@ -638,7 +638,7 @@ export const CreateOrJoinGroupModal: React.FC<CreateOrJoinGroupModalProps> = ({
                 type="button"
                 disabled={!newGroupName.trim() || isCreatingGroup}
                 onClick={() => void onCreateGroup()}
-                className="px-5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-semibold text-xs shadow-xs cursor-pointer transition-colors flex items-center gap-1.5"
+                className="px-5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-semibold text-xs shadow-sm cursor-pointer transition-colors flex items-center gap-1.5"
               >
                 <Check className="w-3.5 h-3.5" />
                 <span>
@@ -653,7 +653,7 @@ export const CreateOrJoinGroupModal: React.FC<CreateOrJoinGroupModalProps> = ({
                 type="button"
                 disabled={!joinCodeInput.trim() || isJoiningCode}
                 onClick={() => void onJoinByCode(joinCodeInput)}
-                className="px-5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-semibold text-xs shadow-xs cursor-pointer flex items-center gap-1.5 transition-colors"
+                className="px-5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-semibold text-xs shadow-sm cursor-pointer flex items-center gap-1.5 transition-colors"
               >
                 <Check className="w-3.5 h-3.5" />
                 <span>Tham gia kênh ngay</span>

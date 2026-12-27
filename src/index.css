@@ -29,17 +29,24 @@
       overflow: hidden;
       overscroll-behavior-y: none;
     }
+
+    #root {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
   }
 
   #root {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
+    min-height: 100dvh;
     width: 100%;
-    height: 100%;
-    overflow: hidden;
+  }
+
+  :focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px rgba(0, 134, 137, 0.4);
   }
 
   body {
@@ -186,6 +193,38 @@
 
 .animate-slideUp {
   animation: slideUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes uiFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes uiZoomIn95 {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-in.fade-in {
+  animation: uiFadeIn 0.16s ease-out both;
+}
+
+.animate-in.zoom-in-95 {
+  animation: uiZoomIn95 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-in.fade-in.zoom-in-95 {
+  animation: uiZoomIn95 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 /* Shadow glow utilities (supplement Tailwind extend) */
@@ -366,7 +405,7 @@
   animation: auroraGradientShift 7.5s ease-in-out infinite;
 }
 
-/* Print Stylesheet - Only print exam paper, hide all UI chrome */
+/* Unified Print Stylesheet - Only print exam paper, hide all UI chrome */
 @media print {
   @page {
     size: A4 portrait;
@@ -381,19 +420,16 @@
     width: 100% !important;
   }
 
-  /* Hide everything on the page by default */
-  body * {
+  body:not(.quizgen-printing-exam) * {
     visibility: hidden !important;
   }
 
-  /* Only show the exam paper container and its children */
-  #printable-exam-paper,
-  #printable-exam-paper * {
+  body:not(.quizgen-printing-exam) #printable-exam-paper,
+  body:not(.quizgen-printing-exam) #printable-exam-paper * {
     visibility: visible !important;
   }
 
-  /* Position printable paper at top-left */
-  #printable-exam-paper {
+  body:not(.quizgen-printing-exam) #printable-exam-paper {
     position: absolute !important;
     left: 0 !important;
     top: 0 !important;
@@ -428,7 +464,6 @@
     page-break-after: avoid !important;
   }
 }
-
 /* ====================================================================
  * KATEX HIGH-DEFINITION MATH & PHYSICS RENDERING STYLES
  * ==================================================================== */
@@ -622,6 +657,81 @@
     padding: 0.2em 0 !important;
   }
 }
+
+/* Đợt C4.5 — Hạng mục 8: Copilot Like/Dislike Micro-Interactions */
+@keyframes copilotThumbPop {
+  0% { transform: scale(1) rotate(0deg); }
+  40% { transform: scale(1.24) rotate(-10deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+@keyframes copilotConfettiBurst {
+  0% { opacity: 1; transform: translate(0, 0) scale(1); }
+  100% { opacity: 0; transform: translate(var(--tx, 16px), var(--ty, -16px)) scale(0.4); }
+}
+
+@keyframes copilotThumbSad {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  25% { transform: translate(-2px, 1.5px) rotate(8deg); }
+  55% { transform: translate(2px, 1.5px) rotate(5deg); }
+  80% { transform: translate(-1px, 1px) rotate(2deg); }
+  100% { transform: translate(0, 0) rotate(0deg); }
+}
+
+@keyframes copilotSadDrop {
+  0% { opacity: 0.9; transform: translateY(2px) scale(1); }
+  100% { opacity: 0; transform: translateY(12px) scale(0.5); }
+}
+
+@keyframes copilotNoticeFadeIn {
+  0% { opacity: 0; transform: translateX(-4px); }
+  100% { opacity: 1; transform: translateX(0); }
+}
+
+.copilot-thumb-pop {
+  animation: copilotThumbPop 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.copilot-confetti-dot {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 9999px;
+  animation: copilotConfettiBurst 0.65s ease-out forwards;
+}
+
+.copilot-thumb-sad {
+  animation: copilotThumbSad 0.56s ease-in-out;
+}
+
+.copilot-sad-drop {
+  position: absolute;
+  bottom: 0;
+  width: 3px;
+  height: 3px;
+  border-radius: 9999px;
+  background-color: #94a3b8;
+  animation: copilotSadDrop 0.6s ease-in forwards;
+}
+
+.copilot-sad-drop-delay {
+  animation-delay: 0.1s;
+}
+
+.copilot-feedback-notice {
+  animation: copilotNoticeFadeIn 0.2s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .copilot-thumb-pop,
+  .copilot-confetti-dot,
+  .copilot-thumb-sad,
+  .copilot-sad-drop,
+  .copilot-feedback-notice {
+    animation: none !important;
+  }
+}
+
 
 
 

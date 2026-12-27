@@ -622,9 +622,9 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
     setDeletingId(doc.id);
     try {
       await apiClient.delete(`/documents/${doc.id}`);
-      setDocuments((prev) => prev.filter((d) => d.id !== doc.id));
       setSelectedIds((prev) => prev.filter((id) => id !== doc.id));
       setConfirmDeleteDoc(null);
+      await fetchAllDocs();
       onShowToast?.('success', 'Đã xóa giáo trình', `Đã xóa "${doc.name}" cùng dữ liệu RAG liên quan.`);
     } catch (err: any) {
       onShowToast?.('error', 'Lỗi khi xóa tài liệu', err?.message || 'Máy chủ không thể xóa giáo trình này.');
@@ -717,7 +717,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-[#008689]/10 text-[#008689] flex items-center justify-center shrink-0">
-            <BookOpen className="w-4.5 h-4.5" />
+            <BookOpen className="w-[18px] h-[18px]" />
           </div>
           <div>
             <div className="flex items-center gap-2">
@@ -742,7 +742,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                 data-testid="admin-library-view-list-btn"
                 onClick={() => setSubView('library')}
                 className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                  subView === 'library' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                  subView === 'library' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
                 Kho giáo trình &amp; RAG
@@ -752,7 +752,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                 data-testid="admin-library-view-moderation-btn"
                 onClick={() => setSubView('moderation')}
                 className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                  subView === 'moderation' ? 'bg-white text-[#008689] shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                  subView === 'moderation' ? 'bg-white text-[#008689] shadow-sm' : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
                 <ShieldCheck className="w-3.5 h-3.5" />
@@ -763,7 +763,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                 data-testid="admin-library-view-quarantine-btn"
                 onClick={() => setSubView('quarantine')}
                 className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                  subView === 'quarantine' ? 'bg-white text-rose-700 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                  subView === 'quarantine' ? 'bg-white text-rose-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
                 <AlertCircle className="w-3.5 h-3.5" />
@@ -774,7 +774,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                 data-testid="admin-library-view-policy-btn"
                 onClick={() => setSubView('policy')}
                 className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                  subView === 'policy' ? 'bg-white text-[#008689] shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                  subView === 'policy' ? 'bg-white text-[#008689] shadow-sm' : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
                 <Sliders className="w-3.5 h-3.5" />
@@ -790,7 +790,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
               disabled={isStartingBatch || Boolean(batchStatus?.running)}
               onClick={() => void handleStartBatchReprocess()}
               title="Server sửa text/font & lập chỉ mục RAG; tài liệu scan hoặc ảnh/công thức phức tạp tự động xếp hàng sang Worker GPU/CPU"
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-colors shadow-2xs cursor-pointer disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-colors shadow-sm cursor-pointer disabled:opacity-60"
             >
               {isStartingBatch || batchStatus?.running ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -824,7 +824,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
               data-testid="admin-library-back-exams-btn"
               onClick={onBackToExams}
               title="Quay lại quản lý đề thi"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs rounded-xl border border-slate-200/90 transition-colors shadow-2xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs rounded-xl border border-slate-200/90 transition-colors shadow-sm cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Về Đề thi</span>
@@ -836,7 +836,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
             onClick={() => void fetchAllDocs()}
             disabled={loading}
             title="Làm mới danh sách giáo trình"
-            className="w-9 h-9 rounded-xl bg-white border border-slate-200/90 hover:border-[#008689]/40 hover:bg-teal-50/40 text-slate-500 hover:text-[#008689] inline-flex items-center justify-center transition-colors shadow-2xs cursor-pointer"
+            className="w-9 h-9 rounded-xl bg-white border border-slate-200/90 hover:border-[#008689]/40 hover:bg-teal-50/40 text-slate-500 hover:text-[#008689] inline-flex items-center justify-center transition-colors shadow-sm cursor-pointer"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-[#008689]' : ''}`} />
           </button>
@@ -846,7 +846,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
       {/* Batch Font Healing + RAG Re-index Live Progress Bar */}
       {showBatchBanner && batchStatus && batchStatus.status !== 'idle' && (
         <div
-          className={`rounded-2xl border p-4 shadow-2xs transition-all ${
+          className={`rounded-2xl border p-4 shadow-sm transition-all ${
             batchStatus.running
               ? 'bg-amber-50/70 border-amber-200 text-amber-950'
               : batchStatus.status === 'interrupted' || (batchStatus.failedCount > 0 && batchStatus.repairedCount === 0)
@@ -902,7 +902,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                   disabled={isCancellingBatch}
                   onClick={() => void handleCancelBatchReprocess()}
                   title="Dừng ngay tiến trình đang chạy và mở khóa hàng đợi"
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold transition-colors shadow-2xs cursor-pointer disabled:opacity-60"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold transition-colors shadow-sm cursor-pointer disabled:opacity-60"
                 >
                   <Square className="w-3 h-3 fill-current" />
                   <span>{isCancellingBatch ? 'Đang dừng...' : 'Dừng xử lý'}</span>
@@ -1061,7 +1061,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
       </div>
 
       {/* Unified Minimalist Documents Card */}
-      <div className="bg-white border border-slate-200/80 rounded-2xl overflow-hidden shadow-2xs">
+      <div className="bg-white border border-slate-200/80 rounded-2xl overflow-hidden shadow-sm">
         <div className="px-4 py-3 border-b border-slate-100 flex flex-col gap-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="relative w-full sm:w-80">
@@ -1099,7 +1099,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                   onClick={() => setScopeFilter(sc.id as any)}
                   className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
                     scopeFilter === sc.id
-                      ? 'bg-white text-slate-900 shadow-2xs'
+                      ? 'bg-white text-slate-900 shadow-sm'
                       : 'text-slate-500 hover:text-slate-800'
                   }`}
                 >
@@ -1272,6 +1272,10 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                             {doc.name}
                           </div>
                           <div className="flex flex-wrap items-center gap-1 mt-1">
+                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold font-mono">
+                              v{doc.versionNumber || 1}
+                              {(doc.versionCount || 1) > 1 ? ` · ${doc.versionCount} bản` : ''}
+                            </span>
                             {doc.major && (
                               <span className="px-1.5 py-0.5 rounded bg-teal-50 text-[#008689] border border-teal-200/80 text-[10px] font-semibold">
                                 {doc.major}
@@ -1418,6 +1422,15 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                             >
                               <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
                               <span>Lỗi xử lý RAG</span>
+                            </div>
+                          );
+                        }
+
+                        if (doc.status === 'awaiting_lineage_confirm') {
+                          return (
+                            <div className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700">
+                              <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                              <span>Chờ xác nhận trùng lặp</span>
                             </div>
                           );
                         }
@@ -1584,7 +1597,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
 
       {/* Edit Metadata Modal */}
       {editingDoc && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-150">
           <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden">
             <div className="bg-slate-50 px-6 py-4 border-b border-slate-200 flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -1704,7 +1717,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                   type="submit"
                   data-testid="admin-library-edit-submit-btn"
                   disabled={isSavingEdit}
-                  className="px-5 py-2 rounded-xl text-xs font-bold bg-[#008689] hover:bg-[#007376] text-white shadow-xs transition-all cursor-pointer disabled:opacity-50"
+                  className="px-5 py-2 rounded-xl text-xs font-bold bg-[#008689] hover:bg-[#007376] text-white shadow-sm transition-all cursor-pointer disabled:opacity-50"
                 >
                   {isSavingEdit ? 'Đang lưu...' : 'Lưu Thay Đổi'}
                 </button>
@@ -1716,7 +1729,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
 
       {/* Confirm Delete Document Modal */}
       {confirmDeleteDoc && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden">
             <div className="px-6 py-4 bg-rose-50 border-b border-rose-100 flex items-center justify-between">
               <div className="flex items-center gap-2 text-rose-800 font-bold text-sm">
@@ -1735,9 +1748,17 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
             </div>
             <div className="p-6 space-y-2 text-xs text-slate-600">
               <p>
-                Bạn có chắc chắn muốn xóa hoàn toàn giáo trình{' '}
+                Bạn có chắc chắn muốn xóa{' '}
+                {(confirmDeleteDoc.versionCount || 1) > 1
+                  ? `phiên bản v${confirmDeleteDoc.versionNumber || 1} của giáo trình `
+                  : 'hoàn toàn giáo trình '}
                 <strong className="text-slate-900">"{confirmDeleteDoc.name}"</strong>?
               </p>
+              {(confirmDeleteDoc.versionCount || 1) > 1 && (
+                <p className="text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                  Đời sách này có {confirmDeleteDoc.versionCount} phiên bản. Thao tác này chỉ xóa riêng bản đang chọn; các bản anh em còn lại sẽ được giữ nguyên (tự đôn bản khỏe mạnh làm mặc định nếu cần).
+                </p>
+              )}
               <p className="text-rose-600">
                 Thao tác này sẽ dọn sạch tệp vật lý, siêu dữ liệu và toàn bộ vector ChromaDB trong RAG và không thể hoàn tác.
               </p>
@@ -1757,7 +1778,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
                 data-testid="admin-library-delete-submit-btn"
                 onClick={() => void handleDelete(confirmDeleteDoc)}
                 disabled={deletingId === confirmDeleteDoc.id}
-                className="px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs disabled:opacity-50"
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-sm disabled:opacity-50"
               >
                 {deletingId === confirmDeleteDoc.id ? 'Đang xóa...' : 'Xóa vĩnh viễn'}
               </button>

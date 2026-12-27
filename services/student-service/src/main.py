@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import asynccontextmanager, suppress
 import os
 from datetime import datetime, timezone
 from fastapi import FastAPI
@@ -19,6 +20,7 @@ def _ensure_attempt_columns():
         ("out_count", "INTEGER NOT NULL DEFAULT 0"),
         ("last_out_at", "TIMESTAMP NULL"),
         ("violation_logs_json", "TEXT NOT NULL DEFAULT '[]'"),
+        ("review_json", "TEXT NOT NULL DEFAULT '[]'"),
         ("updated_at", "TIMESTAMP NULL"),
     ]
     try:
@@ -96,7 +98,6 @@ app.add_middleware(
 _background_tasks: set = set()
 
 
-@app.on_event("startup")
 async def _start_assignment_reminder_worker():
     async def _loop():
         while True:
@@ -109,6 +110,22 @@ async def _start_assignment_reminder_worker():
     task = asyncio.create_task(_loop())
     _background_tasks.add(task)
     task.add_done_callback(_background_tasks.discard)
+
+
+@asynccontextmanager
+async def _student_lifespan(_app: FastAPI):
+    await _start_assignment_reminder_worker()
+    try:
+        yield
+    finally:
+        for task in list(_background_tasks):
+            if not task.done():
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
+
+
+app.router.lifespan_context = _student_lifespan
 
 
 @app.get("/health")

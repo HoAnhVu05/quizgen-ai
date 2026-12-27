@@ -71,3 +71,35 @@ run_cloudflare.bat
 *.xlsx
 *wifi*
 
+# Heavy ML models, datasets & archives (>50MB / GitHub 100MB limit)
+services/rag-service/models/quanta_router/*.onnx
+services/rag-service/models/quanta_router/tokenizer.json
+services/ai-service/datasets/
+*.rar
+
+# Duplicate Vietnamese docs folder (keep canonical ASCII docs/01..05)
+docs/HỒ SƠ CÔNG TY VÀ SẢN PHẨM/
+
+# Root temporary reports, exports, scratch scripts & generated assets
+060205013608_HoAnhVu_BaoCao*.docx
+BAO_CAO_TONG_HOP_TUAN_*.md
+build_weekly_report_*.py
+doc_dump.*
+user_*_doc.docx
+user_*_edited.docx
+test_export.docx
+test_omr_output.docx
+run_public_temp.bat
+resolve_merge_conflicts.py
+votes_output.json
+evaluate_realism.py
+classify.py
+generate_votes.py
+gen_output.py
+doc_extracted*
+logo_candidates/
+video-studio/
+weekly_report_images/
+=
+
+

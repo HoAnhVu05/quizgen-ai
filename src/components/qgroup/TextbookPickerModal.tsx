@@ -22,6 +22,8 @@ export interface SelectedTextbookPayload {
   totalPages?: number;
   authorName?: string;
   fileUrl?: string;
+  versionNumber?: number;
+  lineageId?: string;
 }
 
 export interface TextbookPickerModalProps {
@@ -45,70 +47,11 @@ interface AcademicTextbookItem {
   uploadedAt?: string;
   fileUrl?: string;
   scope: 'shared' | 'my';
+  lineageId?: string;
+  versionNumber?: number;
+  versionCount?: number;
+  isActiveVersion?: boolean;
 }
-
-const DEFAULT_FALLBACK_TEXTBOOKS: AcademicTextbookItem[] = [
-  {
-    id: 'tb-fallback-01',
-    name: '2018-Operating System Concepts-10th.pdf',
-    size: '29.7 MB',
-    totalPages: 1278,
-    chaptersCount: 16,
-    authorName: 'TS. Hồ Anh Vũ',
-    isShared: true,
-    isApproved: true,
-    uploadedAt: 'Hôm nay',
-    scope: 'shared',
-  },
-  {
-    id: 'tb-fallback-02',
-    name: 'GiaoTrinh_KinhTeViMo_2025.pdf',
-    size: '22.1 MB',
-    totalPages: 412,
-    chaptersCount: 10,
-    authorName: 'Bộ Môn Kinh Tế - ĐH GTVT TP.HCM',
-    isShared: true,
-    isApproved: true,
-    uploadedAt: 'Hôm nay',
-    scope: 'shared',
-  },
-  {
-    id: 'tb-fallback-03',
-    name: 'BAI GIANG Tu tuong HCM - LLCT.pdf',
-    size: '15.2 MB',
-    totalPages: 182,
-    chaptersCount: 6,
-    authorName: 'ThS. Hân Bích',
-    isShared: true,
-    isApproved: true,
-    uploadedAt: 'Hôm nay',
-    scope: 'shared',
-  },
-  {
-    id: 'tb-fallback-04',
-    name: 'GiaoTrinh_ToanRoiRac_CoSoTinHoc_2026.pdf',
-    size: '18.6 MB',
-    totalPages: 320,
-    chaptersCount: 8,
-    authorName: 'Khoa Công nghệ Thông tin UTH',
-    isShared: true,
-    isApproved: true,
-    uploadedAt: 'Hôm nay',
-    scope: 'shared',
-  },
-  {
-    id: 'tb-fallback-05',
-    name: 'GiaoTrinh_LapTrinhMang_Socket_WebRTC.pdf',
-    size: '14.8 MB',
-    totalPages: 245,
-    chaptersCount: 7,
-    authorName: 'Bộ Môn Mạng & Hệ Điều Hành',
-    isShared: true,
-    isApproved: true,
-    uploadedAt: 'Hôm nay',
-    scope: 'shared',
-  },
-];
 
 export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
   isOpen,
@@ -122,44 +65,17 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
   const [activeTab, setActiveTab] = useState<'all' | 'shared' | 'my'>('all');
   const [textbooks, setTextbooks] = useState<AcademicTextbookItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [expandedVersionId, setExpandedVersionId] = useState<string | null>(null);
+  const [versionOptionsById, setVersionOptionsById] = useState<Record<string, AcademicTextbookItem[]>>({});
 
-  // Tải danh sách giáo trình từ Backend API & CSDL Thư Viện UTH
+  // Tải danh sách giáo trình từ Backend API & CSDL Thư Viện UTH (ưu tiên scope=my trước scope=shared)
   const loadTextbooks = useCallback(async () => {
     setIsLoading(true);
     try {
       const email = currentUser?.email || '';
       const loadedItems: AcademicTextbookItem[] = [];
 
-      // 1. Thư viện mở dùng chung toàn trường (scope=shared)
-      try {
-        const resShared = await apiClient.fetch(`${API_BASE}/documents/documents?scope=shared`);
-        if (resShared.ok) {
-          const list = await resShared.json();
-          if (Array.isArray(list)) {
-            list.forEach((item: any) => {
-              if (item && (item.status === 'ready' || !item.status)) {
-                loadedItems.push({
-                  id: String(item.id),
-                  name: String(item.name || item.title || 'Giáo trình UTH'),
-                  size: String(item.size || `${Math.round(Number(item.totalPages || 120) * 0.08 * 10) / 10} MB`),
-                  totalPages: Number(item.totalPages ?? item.total_pages ?? 120),
-                  chaptersCount: Number(item.chaptersCount ?? item.chapters_count ?? 5),
-                  authorName: item.authorName || 'Thư viện số UTH',
-                  isShared: true,
-                  isApproved: Boolean(item.isApproved),
-                  uploadedAt: item.uploadedAt || 'Mới cập nhật',
-                  fileUrl: item.fileUrl || `${API_BASE}/documents/documents/${item.id}/download?inline=true`,
-                  scope: 'shared',
-                });
-              }
-            });
-          }
-        }
-      } catch (err) {
-        console.warn('Could not fetch shared textbooks from API:', err);
-      }
-
-      // 2. Giáo trình cá nhân của giảng viên (scope=my)
+      // 1. Giáo trình cá nhân của giảng viên (scope=my) — ưu tiên trước để v1 public không ghi đè v2 private
       try {
         const myUrl = email
           ? `${API_BASE}/documents/documents?scope=my&email=${encodeURIComponent(email)}`
@@ -182,6 +98,10 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
                   uploadedAt: item.uploadedAt || 'Mới cập nhật',
                   fileUrl: item.fileUrl || `${API_BASE}/documents/documents/${item.id}/download?inline=true`,
                   scope: 'my',
+                  lineageId: item.lineageId || item.lineage_id || String(item.id),
+                  versionNumber: Number(item.versionNumber ?? item.version_number ?? 1),
+                  versionCount: Number(item.versionCount ?? item.version_count ?? 1),
+                  isActiveVersion: item.isActiveVersion ?? item.is_active_version ?? true,
                 });
               }
             });
@@ -189,6 +109,39 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
         }
       } catch (err) {
         console.warn('Could not fetch personal textbooks from API:', err);
+      }
+
+      // 2. Thư viện mở dùng chung toàn trường (scope=shared)
+      try {
+        const resShared = await apiClient.fetch(`${API_BASE}/documents/documents?scope=shared`);
+        if (resShared.ok) {
+          const list = await resShared.json();
+          if (Array.isArray(list)) {
+            list.forEach((item: any) => {
+              if (item && (item.status === 'ready' || !item.status)) {
+                loadedItems.push({
+                  id: String(item.id),
+                  name: String(item.name || item.title || 'Giáo trình UTH'),
+                  size: String(item.size || `${Math.round(Number(item.totalPages || 120) * 0.08 * 10) / 10} MB`),
+                  totalPages: Number(item.totalPages ?? item.total_pages ?? 120),
+                  chaptersCount: Number(item.chaptersCount ?? item.chapters_count ?? 5),
+                  authorName: item.authorName || 'Thư viện số UTH',
+                  isShared: true,
+                  isApproved: Boolean(item.isApproved),
+                  uploadedAt: item.uploadedAt || 'Mới cập nhật',
+                  fileUrl: item.fileUrl || `${API_BASE}/documents/documents/${item.id}/download?inline=true`,
+                  scope: 'shared',
+                  lineageId: item.lineageId || item.lineage_id || String(item.id),
+                  versionNumber: Number(item.versionNumber ?? item.version_number ?? 1),
+                  versionCount: Number(item.versionCount ?? item.version_count ?? 1),
+                  isActiveVersion: item.isActiveVersion ?? item.is_active_version ?? true,
+                });
+              }
+            });
+          }
+        }
+      } catch (err) {
+        console.warn('Could not fetch shared textbooks from API:', err);
       }
 
       // 3. Fallback từ LocalStorage nếu Backend trống hoặc Offline
@@ -209,6 +162,10 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
                   isShared: Boolean(item.isShared),
                   isApproved: Boolean(item.isApproved),
                   scope: item.isShared ? 'shared' : 'my',
+                  fileUrl: item.fileUrl || `${API_BASE}/documents/documents/${item.id}/download?inline=true`,
+                  lineageId: item.lineageId || String(item.id),
+                  versionNumber: Number(item.versionNumber || 1),
+                  versionCount: Number(item.versionCount || 1),
                 });
               });
             }
@@ -216,17 +173,15 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
         } catch {}
       }
 
-      // 4. Nếu API đã nạp thành công dữ liệu thật từ CSDL, TUYỆT ĐỐI không chèn thêm sách mock
-      let finalItems = loadedItems;
-      if (finalItems.length === 0) {
-        // Chỉ kích hoạt kho fallback khi hoàn toàn không có mạng hoặc CSDL trống
-        finalItems = [...DEFAULT_FALLBACK_TEXTBOOKS];
-      }
-
-      // Deduplicate theo ID và Name
-      const deduped = finalItems.filter(
+      // Deduplicate theo ID và Lineage (KHÔNG chèn sách giả fallback)
+      const deduped = loadedItems.filter(
         (tb, idx, self) =>
-          idx === self.findIndex((o) => o.id === tb.id || o.name.toLowerCase() === tb.name.toLowerCase())
+          idx ===
+          self.findIndex(
+            (o) =>
+              o.id === tb.id ||
+              (Boolean(o.lineageId) && Boolean(tb.lineageId) && o.lineageId === tb.lineageId)
+          )
       );
 
       setTextbooks(deduped);
@@ -234,6 +189,40 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
       setIsLoading(false);
     }
   }, [currentUser?.email, currentUser?.fullName]);
+
+  const handleTogglePickerVersions = (e: React.MouseEvent, tb: AcademicTextbookItem) => {
+    e.stopPropagation();
+    const nextId = expandedVersionId === tb.id ? null : tb.id;
+    setExpandedVersionId(nextId);
+    if (!nextId || versionOptionsById[tb.id]) return;
+    void apiClient
+      .fetch(`${API_BASE}/documents/documents/${tb.id}/versions`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const list = Array.isArray(data?.versions) ? data.versions : [];
+        const readyList: AcademicTextbookItem[] = list
+          .filter((v: any) => String(v?.status || '').toLowerCase() === 'ready')
+          .map((v: any) => ({
+            id: String(v.id),
+            name: String(v.name || tb.name),
+            size: String(v.size || tb.size),
+            totalPages: Number(v.totalPages ?? tb.totalPages ?? 0),
+            chaptersCount: Number(v.chaptersCount ?? tb.chaptersCount ?? 0),
+            authorName: v.authorName || tb.authorName,
+            isShared: Boolean(v.isShared),
+            isApproved: Boolean(tb.isApproved),
+            uploadedAt: v.uploadedAt || tb.uploadedAt,
+            fileUrl: `${API_BASE}/documents/documents/${v.id}/download?inline=true`,
+            scope: tb.scope,
+            lineageId: String(v.lineageId || tb.lineageId || tb.id),
+            versionNumber: Number(v.versionNumber ?? 1),
+            versionCount: list.length,
+            isActiveVersion: Boolean(v.isActiveVersion),
+          }));
+        setVersionOptionsById((prev) => ({ ...prev, [tb.id]: readyList }));
+      })
+      .catch(() => {});
+  };
 
   useEffect(() => {
     if (isOpen) {
@@ -272,7 +261,7 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in select-none"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in select-none"
       onClick={onClose}
     >
       <div
@@ -282,7 +271,7 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
         {/* Header Modal */}
         <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-teal-50/70 via-white to-cyan-50/40">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-[#008689] text-white flex items-center justify-center font-bold shadow-xs shrink-0">
+            <div className="w-10 h-10 rounded-2xl bg-[#008689] text-white flex items-center justify-center font-bold shadow-sm shrink-0">
               <BookOpen className="w-5 h-5 text-white" />
             </div>
             <div className="min-w-0">
@@ -318,7 +307,7 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Tìm kiếm theo tên giáo trình, tác giả, bộ môn..."
-              className="w-full pl-10 pr-9 py-2 rounded-xl border border-slate-200/90 bg-white text-xs sm:text-sm text-slate-900 placeholder-slate-400 outline-none focus:border-[#008689] focus:ring-2 focus:ring-[#008689]/20 transition-all shadow-2xs"
+              className="w-full pl-10 pr-9 py-2 rounded-xl border border-slate-200/90 bg-white text-xs sm:text-sm text-slate-900 placeholder-slate-400 outline-none focus:border-[#008689] focus:ring-2 focus:ring-[#008689]/20 transition-all shadow-sm"
               autoFocus
             />
             {searchQuery && (
@@ -349,7 +338,7 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
           >
             <span>Tất cả</span>
             <span
-              className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+              className={`px-1.5 py-0.5 rounded-full text-[10px] ${
                 activeTab === 'all' ? 'bg-[#008689] text-white' : 'bg-slate-200 text-slate-600'
               }`}
             >
@@ -370,7 +359,7 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
             <Library className="w-3.5 h-3.5" />
             <span>Thư viện mở UTH</span>
             <span
-              className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+              className={`px-1.5 py-0.5 rounded-full text-[10px] ${
                 activeTab === 'shared' ? 'bg-[#008689] text-white' : 'bg-slate-200 text-slate-600'
               }`}
             >
@@ -391,7 +380,7 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
             <User className="w-3.5 h-3.5" />
             <span>Giáo trình của tôi</span>
             <span
-              className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+              className={`px-1.5 py-0.5 rounded-full text-[10px] ${
                 activeTab === 'my' ? 'bg-[#008689] text-white' : 'bg-slate-200 text-slate-600'
               }`}
             >
@@ -443,7 +432,7 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
                     onClose();
                     onNavigateUpload();
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#008689] hover:bg-teal-700 text-white font-semibold text-xs transition-colors cursor-pointer shadow-xs"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#008689] hover:bg-teal-700 text-white font-semibold text-xs transition-colors cursor-pointer shadow-sm"
                 >
                   <UploadCloud className="w-3.5 h-3.5" />
                   <span>Tải lên giáo trình mới</span>
@@ -465,11 +454,33 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
                       totalPages: tb.totalPages,
                       authorName: tb.authorName,
                       fileUrl: tb.fileUrl,
+                      versionNumber: tb.versionNumber,
+                      lineageId: tb.lineageId,
                     });
                     onClose();
                     onShowToast('info', 'Đã đính kèm giáo trình', tb.name);
                   }}
-                  className="p-3 sm:p-3.5 rounded-2xl border border-slate-200/90 hover:border-[#008689] bg-white hover:bg-teal-50/20 cursor-pointer transition-all flex items-center justify-between gap-3 group shadow-2xs hover:shadow-xs"
+                  role="button"
+                  tabIndex={0}
+                  data-testid="qgroup-textbook-card-item"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelectTextbook({
+                        id: tb.id,
+                        name: tb.name,
+                        size: tb.size,
+                        totalPages: tb.totalPages,
+                        authorName: tb.authorName,
+                        fileUrl: tb.fileUrl,
+                        versionNumber: tb.versionNumber,
+                        lineageId: tb.lineageId,
+                      });
+                      onClose();
+                      onShowToast('info', 'Đã đính kèm giáo trình', tb.name);
+                    }
+                  }}
+                  className="p-3 sm:p-3.5 rounded-2xl border border-slate-200/90 hover:border-[#008689] bg-white hover:bg-teal-50/20 cursor-pointer transition-all flex items-center justify-between gap-3 group shadow-sm hover:shadow-sm"
                 >
                   <div className="flex items-center gap-3 min-w-0 flex-1">
                     <div
@@ -487,13 +498,16 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
                         <span className="font-bold text-xs sm:text-sm text-slate-900 group-hover:text-[#008689] transition-colors truncate">
                           {tb.name}
                         </span>
+                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-100 text-slate-700 border border-slate-200 font-mono">
+                          v{tb.versionNumber || 1}
+                        </span>
                         {tb.isApproved && (
-                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                             <CheckCircle2 className="w-2.5 h-2.5" /> Chuẩn HĐKH
                           </span>
                         )}
                         <span
-                          className={`px-1.5 py-0.2 rounded text-[9px] font-bold ${
+                          className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
                             tb.scope === 'shared'
                               ? 'bg-teal-50 text-teal-700 border border-teal-200'
                               : 'bg-indigo-50 text-indigo-700 border border-indigo-200'
@@ -515,15 +529,62 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
                     </div>
                   </div>
 
-                  {/* One-click attach button */}
-                  <div className="shrink-0 flex items-center gap-2">
-                    <button
-                      data-testid={`qgroup-textbook-attach-btn-${tb.id}`}
-                      type="button"
-                      className="px-2.5 py-1 rounded-xl bg-slate-100 group-hover:bg-[#008689] text-slate-600 group-hover:text-white font-bold text-xs flex items-center gap-1 transition-all cursor-pointer"
-                    >
-                      <span>Đính kèm</span>
-                    </button>
+                  {/* One-click attach button + optional version picker */}
+                  <div className="shrink-0 flex flex-col items-end gap-1.5">
+                    <div className="flex items-center gap-1.5">
+                      {(tb.versionCount || 1) > 1 && (
+                        <button
+                          data-testid={`qgroup-picker-version-btn-${tb.id}`}
+                          type="button"
+                          onClick={(e) => handleTogglePickerVersions(e, tb)}
+                          className="px-2 py-1 rounded-xl bg-teal-50 hover:bg-teal-100 text-[#008689] border border-teal-200 font-bold text-[11px] cursor-pointer"
+                        >
+                          {expandedVersionId === tb.id ? 'Ẩn đời' : `${tb.versionCount} bản ▾`}
+                        </button>
+                      )}
+                      <button
+                        data-testid={`qgroup-textbook-attach-btn-${tb.id}`}
+                        type="button"
+                        className="px-2.5 py-1 rounded-xl bg-slate-100 group-hover:bg-[#008689] text-slate-600 group-hover:text-white font-bold text-xs flex items-center gap-1 transition-all cursor-pointer"
+                      >
+                        <span>Đính kèm</span>
+                      </button>
+                    </div>
+                    {expandedVersionId === tb.id && (
+                      <div
+                        className="flex flex-wrap justify-end gap-1"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {(versionOptionsById[tb.id] || []).length === 0 ? (
+                          <span className="text-[10px] text-slate-400">Đang tải...</span>
+                        ) : (
+                          (versionOptionsById[tb.id] || []).map((ver) => (
+                            <button
+                              key={ver.id}
+                              data-testid={`qgroup-picker-version-option-${ver.id}`}
+                              type="button"
+                              onClick={() => {
+                                onSelectTextbook({
+                                  id: ver.id,
+                                  name: ver.name,
+                                  size: ver.size,
+                                  totalPages: ver.totalPages,
+                                  authorName: ver.authorName,
+                                  fileUrl: ver.fileUrl,
+                                  versionNumber: ver.versionNumber,
+                                  lineageId: ver.lineageId,
+                                });
+                                onClose();
+                                onShowToast('info', `Đã đính kèm v${ver.versionNumber}`, ver.name);
+                              }}
+                              className="px-2 py-0.5 rounded-lg bg-white border border-teal-200 hover:bg-[#008689] hover:text-white text-[10px] font-bold font-mono text-[#008689] cursor-pointer"
+                            >
+                              v{ver.versionNumber}
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               );

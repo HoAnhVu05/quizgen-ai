@@ -109,7 +109,6 @@ services:
       - SMTP_PORT=${SMTP_PORT:-587}
       - SMTP_USER=${SMTP_USER:-}
       - SMTP_PASS=${SMTP_PASS:-}
-      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - SMTP_FROM_NAME=${SMTP_FROM_NAME:-QuizGen AI}
       - APP_PUBLIC_URL=${APP_PUBLIC_URL:-https://quizgenai.hoanhvu.id.vn}
     volumes:
@@ -172,9 +171,15 @@ services:
       - RAG_SERVICE_URL=http://rag-service:8003
       - DOCUMENT_SERVICE_URL=http://document-service:8002
       - EXAM_SERVICE_URL=http://exam-service:8005
+      - AUTH_SERVICE_URL=http://auth-service:8001
+      - ADMIN_SERVICE_URL=http://admin-service:8006
+      - PAYMENT_SERVICE_URL=http://payment-service:8007
+      - SUPPORT_SERVICE_URL=http://support-service:8008
+      - STUDENT_SERVICE_URL=http://student-service:8009
+      - QUANTA_ALLOW_CROSS_DB_FALLBACK=${QUANTA_ALLOW_CROSS_DB_FALLBACK:-0}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - GEMINI_API_KEYS=${GEMINI_API_KEYS:-}
-      - AI_MODEL=${AI_MODEL:-gemini-2.5-flash}
+      - AI_MODEL=${AI_MODEL:-gemini-3-flash-preview}
     volumes:
       - ai_data:/app/data
     depends_on:
@@ -266,6 +271,9 @@ services:
     mem_limit: 384m
     environment:
       - ENVIRONMENT=${ENVIRONMENT:-production}
+      - ALLOW_MOCK_AUTH=${ALLOW_MOCK_AUTH:-false}
+      - SECRET_KEY=${SECRET_KEY:-quizgen-super-secret-academic-key-2026}
+      - INTERNAL_GATEWAY_SECRET=${INTERNAL_GATEWAY_SECRET:-}
       - CORS_ORIGINS=${CORS_ORIGINS:-https://quizgenai.hoanhvu.id.vn,http://localhost:3000,http://127.0.0.1:3000}
       - FRONTEND_URL=${FRONTEND_URL:-https://quizgenai.hoanhvu.id.vn}
       - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-quizgen}:${POSTGRES_PASSWORD:-quizgen_secure_pass_2026}@postgres:5432/${POSTGRES_DB:-quizgen_db}
@@ -394,6 +402,10 @@ services:
       - ./database/migrations/13_payment_service.sql:/docker-entrypoint-initdb.d/14_payment_service.sql
       - ./database/migrations/14_admin_service.sql:/docker-entrypoint-initdb.d/15_admin_service.sql
       - ./database/migrations/15_social_and_parity_columns.sql:/docker-entrypoint-initdb.d/16_social_parity.sql
+      - ./database/migrations/16_quanta_episodic_memories.sql:/docker-entrypoint-initdb.d/18_quanta_episodic_memories.sql
+      - ./database/migrations/17_student_attempt_review_json.sql:/docker-entrypoint-initdb.d/19_student_attempt_review_json.sql:ro
+      - ./database/migrations/18_document_similar_meta_json.sql:/docker-entrypoint-initdb.d/20_document_similar_meta_json.sql:ro
+      - ./database/migrations/19_ai_job_result_json.sql:/docker-entrypoint-initdb.d/21_ai_job_result_json.sql:ro
       - ./database/seeds/01_seed_academic_data.sql:/docker-entrypoint-initdb.d/17_seed_academic_data.sql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-quizgen} -d ${POSTGRES_DB:-quizgen_db}"]

@@ -5,12 +5,17 @@ Dùng để tính chính xác ngày Âm lịch hôm nay, Can Chi, ngày Mùng 1 
 và đếm ngược số ngày còn lại tới Tết Nguyên Đán.
 """
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 import math
-from typing import Dict, Tuple
+from typing import Any, Dict, Optional, Tuple
+try:
+    from zoneinfo import ZoneInfo
+except ImportError:
+    ZoneInfo = None  # type: ignore
 
 CAN = ["Giáp", "Ất", "Bính", "Đinh", "Mậu", "Kỷ", "Canh", "Tân", "Nhâm", "Quý"]
 CHI = ["Tý", "Sửu", "Dần", "Mão", "Thìn", "Tỵ", "Ngọ", "Mùi", "Thân", "Dậu", "Tuất", "Hợi"]
+WEEKDAYS_VI = ["Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ Nhật"]
 
 
 def jd_from_date(dd: int, mm: int, yy: int) -> int:
@@ -200,4 +205,36 @@ def get_vietnam_calendar_summary(now_dt: datetime) -> Dict[str, object]:
         "nextTetYearCanChi": tet_cc,
         "nextTetSolar": tet_str,
         "daysToNextTet": days_to_tet,
+    }
+
+
+def get_vietnam_now() -> datetime:
+    """Trả về datetime hiện tại theo múi giờ Việt Nam GMT+7."""
+    if ZoneInfo is not None:
+        try:
+            return datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
+        except Exception:
+            pass
+    return datetime.now(timezone(timedelta(hours=7)))
+
+
+def format_vietnam_time_context(now_dt: Optional[datetime] = None) -> Dict[str, Any]:
+    """Định dạng ngữ cảnh ngày dương, âm lịch và Tết Nguyên Đán GMT+7 để tiêm vào mọi prompt LLM."""
+    dt = now_dt or get_vietnam_now()
+    cal = get_vietnam_calendar_summary(dt)
+    weekday_vi = WEEKDAYS_VI[dt.weekday()]
+    solar_date = dt.strftime("%d/%m/%Y")
+    cur_time = dt.strftime("%H:%M")
+    prompt_line = (
+        f"THỜI GIAN THỰC (GMT+7): {weekday_vi}, ngày {solar_date}, {cur_time} | "
+        f"Âm lịch: {cal['lunarText']} | Tết {cal['nextTetYearCanChi']}: {cal['nextTetSolar']} (còn {cal['daysToNextTet']} ngày)"
+    )
+    return {
+        **cal,
+        "timezone": "Asia/Ho_Chi_Minh (GMT+7)",
+        "solarDate": solar_date,
+        "weekdayVi": weekday_vi,
+        "currentTime": cur_time,
+        "currentYear": dt.year,
+        "promptLine": prompt_line,
     }

@@ -181,7 +181,11 @@ def _resolve_quarantine_file(doc: DocumentDB) -> Optional[Path]:
     return None
 
 
-@router.get("/upload-guard-status")
+@router.get(
+    "/upload-guard-status",
+    tags=["quanta_tool"],
+    description="Xem trạng thái hạn mức và bộ lọc bảo vệ tải lên giáo trình của giảng viên.",
+)
 @router.get("/documents/upload-guard-status")
 def read_upload_guard_status(
     user_id: str = Depends(get_current_user_id),
@@ -571,6 +575,11 @@ def review_quarantined_document(
         doc.admin_review_note = note or "Quản trị viên xác nhận tài liệu không đạt quy chuẩn học liệu và đã xóa tệp."
         doc.error_message = doc.admin_review_note
         doc.updated_at = now_utc
+        try:
+            from .lineage_dedup import promote_healthy_sibling
+            promote_healthy_sibling(db, doc, now_utc)
+        except Exception as prom_err:
+            logger.warning("[Quarantine] Sibling promotion warning for %s: %s", doc.id, prom_err)
         if getattr(doc, "file_hash", None):
             try:
                 existing_bh = db.execute(select(BlockedDocumentHashDB).filter_by(file_hash=doc.file_hash)).scalar_one_or_none()

@@ -51,7 +51,7 @@ export const GenerationHistoryDrawer: React.FC<GenerationHistoryDrawerProps> = (
   return (
     <div data-testid="aigen-history-drawer" className="space-y-4">
       {/* Header & Filter Search for History */}
-      <div className="bg-white border border-slate-200 p-4 rounded-2xl flex flex-wrap items-center justify-between gap-3 shadow-xs">
+      <div className="bg-white border border-slate-200 p-4 rounded-2xl flex flex-wrap items-center justify-between gap-3 shadow-sm">
         <div className="flex items-center gap-2">
           <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">
             Lịch sử các đợt sinh câu hỏi AI ({filteredHistory.length})
@@ -121,13 +121,13 @@ export const GenerationHistoryDrawer: React.FC<GenerationHistoryDrawerProps> = (
                         <Clock className="w-3 h-3 text-slate-400" />
                         <span>{item.createdAt}</span>
                       </span>
-                      <span className="px-1.5 py-0.2 rounded bg-slate-100 text-slate-700 font-semibold text-[10px]">
+                      <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[10px]">
                         {item.isCustomBlueprint && item.blueprint
                           ? `Blueprint (${item.blueprint.sections?.length || 1} phần)`
                           : 'Trắc nghiệm đơn Bloom'}
                       </span>
                       {item.domain && item.domain !== 'auto' && (
-                        <span className="px-1.5 py-0.2 rounded bg-teal-50 text-[#008689] border border-teal-200 font-semibold text-[10px]">
+                        <span className="px-1.5 py-0.5 rounded bg-teal-50 text-[#008689] border border-teal-200 font-semibold text-[10px]">
                           Chuyên gia: {item.domain}
                         </span>
                       )}
@@ -218,7 +218,7 @@ export const GenerationHistoryDrawer: React.FC<GenerationHistoryDrawerProps> = (
                   <button
                     data-testid={`aigen-history-apply-${item.id}-btn`}
                     onClick={() => onApplyQuestions(item.questions)}
-                    className="px-3.5 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white text-xs font-bold transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                    className="px-3.5 py-1.5 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white text-xs font-bold transition-colors flex items-center gap-1.5 shadow-sm cursor-pointer"
                   >
                     <ArrowRight className="w-3.5 h-3.5" />
                     Nạp vào Bước 3 (Kiểm duyệt)

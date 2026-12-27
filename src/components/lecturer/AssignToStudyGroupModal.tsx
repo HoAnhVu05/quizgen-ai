@@ -391,7 +391,7 @@ export const AssignToStudyGroupModal: React.FC<AssignToStudyGroupModalProps> = (
               type="submit"
               data-testid="assign-study-submit-btn"
               disabled={submitting || groups.length === 0}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#007375] text-white font-bold shadow-xs cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#007375] text-white font-bold shadow-sm cursor-pointer disabled:opacity-50"
             >
               {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
               <span>Chuyển vào nhóm lớp</span>

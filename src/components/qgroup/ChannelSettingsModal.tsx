@@ -282,7 +282,7 @@ export const ChannelSettingsModal: React.FC<ChannelSettingsModalProps> = ({
               data-testid="qgroup-settings-save-btn"
               type="button"
               onClick={() => onSaveSettings(editName, editDept, editDesc, editJoinPolicy)}
-              className="px-4 py-2 rounded-lg bg-[#008689] hover:bg-[#007073] text-white font-semibold cursor-pointer transition-colors flex items-center gap-1.5 shadow-xs"
+              className="px-4 py-2 rounded-lg bg-[#008689] hover:bg-[#007073] text-white font-semibold cursor-pointer transition-colors flex items-center gap-1.5 shadow-sm"
             >
               <Check className="w-4 h-4" />
               <span>Lưu cài đặt kênh</span>

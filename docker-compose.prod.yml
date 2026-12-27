@@ -1,0 +1,89 @@
+# ====================================================================
+# QUIZGEN AI — PRODUCTION SECRET ENFORCEMENT OVERRIDE
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+# Fail-fast guard: prevents booting production with weak fallback secrets.
+# ====================================================================
+
+services:
+  api-gateway:
+    environment:
+      - ENVIRONMENT=production
+      - ALLOW_MOCK_AUTH=false
+      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set in production}
+      - INTERNAL_GATEWAY_SECRET=${INTERNAL_GATEWAY_SECRET:?INTERNAL_GATEWAY_SECRET must be set in production}
+      - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-quizgen}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in production}@postgres:5432/${POSTGRES_DB:-quizgen_db}
+
+  auth-service:
+    environment:
+      - ENVIRONMENT=production
+      - ALLOW_MOCK_AUTH=false
+      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set in production}
+      - INTERNAL_GATEWAY_SECRET=${INTERNAL_GATEWAY_SECRET:?INTERNAL_GATEWAY_SECRET must be set in production}
+      - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-quizgen}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in production}@postgres:5432/${POSTGRES_DB:-quizgen_db}
+
+  document-service:
+    environment:
+      - ENVIRONMENT=production
+      - ALLOW_MOCK_AUTH=false
+      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set in production}
+      - INTERNAL_GATEWAY_SECRET=${INTERNAL_GATEWAY_SECRET:?INTERNAL_GATEWAY_SECRET must be set in production}
+      - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-quizgen}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in production}@postgres:5432/${POSTGRES_DB:-quizgen_db}
+
+  rag-service:
+    environment:
+      - ENVIRONMENT=production
+      - ALLOW_MOCK_AUTH=false
+      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set in production}
+      - INTERNAL_GATEWAY_SECRET=${INTERNAL_GATEWAY_SECRET:?INTERNAL_GATEWAY_SECRET must be set in production}
+      - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-quizgen}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in production}@postgres:5432/${POSTGRES_DB:-quizgen_db}
+
+  ai-service:
+    environment:
+      - ENVIRONMENT=production
+      - ALLOW_MOCK_AUTH=false
+      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set in production}
+      - INTERNAL_GATEWAY_SECRET=${INTERNAL_GATEWAY_SECRET:?INTERNAL_GATEWAY_SECRET must be set in production}
+      - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-quizgen}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in production}@postgres:5432/${POSTGRES_DB:-quizgen_db}
+
+  exam-service:
+    environment:
+      - ENVIRONMENT=production
+      - ALLOW_MOCK_AUTH=false
+      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set in production}
+      - INTERNAL_GATEWAY_SECRET=${INTERNAL_GATEWAY_SECRET:?INTERNAL_GATEWAY_SECRET must be set in production}
+      - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-quizgen}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in production}@postgres:5432/${POSTGRES_DB:-quizgen_db}
+
+  admin-service:
+    environment:
+      - ENVIRONMENT=production
+      - ALLOW_MOCK_AUTH=false
+      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set in production}
+      - INTERNAL_GATEWAY_SECRET=${INTERNAL_GATEWAY_SECRET:?INTERNAL_GATEWAY_SECRET must be set in production}
+      - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-quizgen}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in production}@postgres:5432/${POSTGRES_DB:-quizgen_db}
+
+  payment-service:
+    environment:
+      - ENVIRONMENT=production
+      - ALLOW_MOCK_AUTH=false
+      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set in production}
+      - INTERNAL_GATEWAY_SECRET=${INTERNAL_GATEWAY_SECRET:?INTERNAL_GATEWAY_SECRET must be set in production}
+      - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-quizgen}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in production}@postgres:5432/${POSTGRES_DB:-quizgen_db}
+
+  support-service:
+    environment:
+      - ENVIRONMENT=production
+      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set in production}
+      - INTERNAL_GATEWAY_SECRET=${INTERNAL_GATEWAY_SECRET:?INTERNAL_GATEWAY_SECRET must be set in production}
+      - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-quizgen}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in production}@postgres:5432/${POSTGRES_DB:-quizgen_db}
+
+  student-service:
+    environment:
+      - ENVIRONMENT=production
+      - SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set in production}
+      - INTERNAL_GATEWAY_SECRET=${INTERNAL_GATEWAY_SECRET:?INTERNAL_GATEWAY_SECRET must be set in production}
+      - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-quizgen}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in production}@postgres:5432/${POSTGRES_DB:-quizgen_db}
+
+  postgres:
+    environment:
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in production}

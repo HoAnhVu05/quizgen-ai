@@ -260,10 +260,11 @@ class QTIExporter:
                         right_choices.append(f'<simpleAssociableChoice identifier="{rid}" matchMax="1">{html.escape(cls._clean_text(p.get("rightText") or ""))}</simpleAssociableChoice>')
                     resp_decl = f'<responseDeclaration identifier="RESPONSE" cardinality="multiple" baseType="directedPair"><correctResponse>{"".join(corr_vals)}</correctResponse></responseDeclaration>'
                     body_interaction = f'<matchInteraction responseIdentifier="RESPONSE" shuffle="true" maxAssociations="{max(len(pairs), 1)}"><simpleMatchSet>{"".join(left_choices)}</simpleMatchSet><simpleMatchSet>{"".join(right_choices)}</simpleMatchSet></matchInteraction>'
-                    rp_block = '<responseProcessing template="http://www.imsglobal.org/question/qti_v2p1/rptemplates/map_response"/>'
+                    rp_block = '<responseProcessing template="http://www.imsglobal.org/question/qti_v2p1/rptemplates/match_correct"/>'
                 elif q_type == "TRUE_FALSE_GROUP":
                     stmts = q.get("statements") or []
-                    stmt_list = "<br/>".join([f"{html.escape(str(s.get('label', '')))}) {html.escape(cls._clean_text(s.get('text', '')))} [{'Đúng' if s.get('isCorrect') else 'Sai'}]" for s in stmts])
+                    # Đợt C3: Tuyệt đối KHÔNG lộ nhãn [Đúng]/[Sai] trong đề thi học sinh (itemBody)
+                    stmt_list = "<br/>".join([f"{html.escape(str(s.get('label', '')))}) {html.escape(cls._clean_text(s.get('text', '')))}" for s in stmts])
                     resp_decl = '<responseDeclaration identifier="RESPONSE" cardinality="single" baseType="string"/>'
                     body_interaction = f'<div class="statements"><p>{stmt_list}</p></div><extendedTextInteraction responseIdentifier="RESPONSE" expectedLines="2"/>'
                     rp_block = ""
@@ -293,8 +294,10 @@ class QTIExporter:
                     body_interaction = f'<choiceInteraction responseIdentifier="RESPONSE" shuffle="true" maxChoices="{max_choices}">{" ".join(choices_xml)}</choiceInteraction>'
                     rp_block = '<responseProcessing template="http://www.imsglobal.org/question/qti_v2p1/rptemplates/match_correct"/>'
 
+                feedback_outcome = ""
                 feedback_block = ""
                 if include_answer_key and explanation:
+                    feedback_outcome = '\n    <outcomeDeclaration identifier="FEEDBACK" cardinality="single" baseType="identifier"/>'
                     feedback_block = f"""
     <modalFeedback outcomeIdentifier="FEEDBACK" identifier="general_feedback" showHide="show">
         <p>{explanation}</p>
@@ -312,7 +315,7 @@ class QTIExporter:
     {resp_decl}
     <outcomeDeclaration identifier="SCORE" cardinality="single" baseType="float">
         <defaultValue><value>0</value></defaultValue>
-    </outcomeDeclaration>
+    </outcomeDeclaration>{feedback_outcome}
     <itemBody>
         <div class="qtext">{q_html}</div>
         {body_interaction}

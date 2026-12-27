@@ -125,7 +125,7 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
 
   return (
         <div className="space-y-4">
-          <div className="bg-white border border-slate-200 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
+          <div className="bg-white border border-slate-200 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm">
             <div className="flex flex-wrap items-center gap-2.5">
               <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                 <Server className="w-4 h-4 text-[#008689]" />
@@ -158,7 +158,7 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
                 data-testid="admin-services-ping-all-btn"
                 onClick={handlePingServices}
                 disabled={isCheckingServices}
-                className="flex items-center gap-1.5 px-3.5 py-1.5 bg-[#008689] hover:bg-[#006f72] text-white font-bold text-xs rounded-xl transition-all shadow-xs shrink-0 cursor-pointer"
+                className="flex items-center gap-1.5 px-3.5 py-1.5 bg-[#008689] hover:bg-[#006f72] text-white font-bold text-xs rounded-xl transition-all shadow-sm shrink-0 cursor-pointer"
               >
                 <Zap className="w-3.5 h-3.5" />
                 <span>Ping Kiểm tra {servicesStatus.length} Cổng</span>
@@ -170,7 +170,7 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
             <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 gap-3">
               {/* CPU Card */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs space-y-2">
+              <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
                     <Cpu className="w-4 h-4 text-[#008689]" />
@@ -195,7 +195,7 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
               </div>
 
               {/* RAM Card */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs space-y-2">
+              <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
                     <MemoryStick className="w-4 h-4 text-indigo-600" />
@@ -226,7 +226,7 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
               </div>
 
               {/* Disk & Uptime Card */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs space-y-2">
+              <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
                     <HardDrive className="w-4 h-4 text-amber-600" />
@@ -256,7 +256,7 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
             </div>
 
             {/* Live Dual-Line SVG Time-Series Chart */}
-            <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between space-y-3">
+            <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col justify-between space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h4 className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
@@ -405,7 +405,7 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
           </div>
 
           {/* Tóm tắt các loại tiến trình đang chạy trực tiếp trên VM */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-2xs space-y-3">
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Workflow className="w-4 h-4 text-[#008689]" />
@@ -482,7 +482,7 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
               return (
               <div
                 key={svc.port}
-                className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3.5 flex flex-col justify-between shadow-xs hover:border-[#008689]/40 transition-all"
+                className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3.5 flex flex-col justify-between shadow-sm hover:border-[#008689]/40 transition-all"
               >
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">

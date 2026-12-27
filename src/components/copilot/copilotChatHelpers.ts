@@ -2,39 +2,33 @@ import React from 'react';
 import apiClient, { API_BASE } from '../../services/apiClient';
 import { ScreenId, UserProfile, Question } from '../../types';
 import { quantaUIDispatcher } from '../../services/quantaUIDispatcher';
-import { QuantaAction } from '../QuantaMarkdownRenderer';
+import { QuantaAction, SupportTicketActionData } from '../QuantaMarkdownRenderer';
 import { ChatAttachment, ChatMessage } from './types';
+import { collectVisibleTestIds } from './copilotDomCollector';
 
 export const buildCopilotRequestBody = (params: {
-  text: string;
-  messages: ChatMessage[];
-  attachments: ChatAttachment[];
-  currentScreen: ScreenId;
-  screenLabel: string;
-  userName: string;
-  currentUser: UserProfile | null;
-  activeBook: any;
-  uploadedBooks: any[];
-  effectiveActiveQuestion: Question | null;
-  questions?: Question[];
+  text: string; messages: ChatMessage[]; attachments: ChatAttachment[];
+  currentScreen: ScreenId; screenLabel: string; userName: string;
+  currentUser: UserProfile | null; activeBook: any; uploadedBooks: any[];
+  effectiveActiveQuestion: Question | null; questions?: Question[]; extraContext?: Record<string, any>;
 }): string => {
-  const {
-    text,
-    messages,
-    attachments,
-    currentScreen,
-    screenLabel,
-    userName,
-    currentUser,
-    activeBook,
-    uploadedBooks,
-    effectiveActiveQuestion,
-    questions = [],
-  } = params;
+  const { text, messages, attachments, currentScreen, screenLabel, userName, currentUser, activeBook, uploadedBooks, effectiveActiveQuestion, questions = [], extraContext } = params;
 
+  const { visibleTestIds, disabledTestIds } = collectVisibleTestIds();
   return JSON.stringify({
     message: text,
-    history: messages.slice(-12).map((m) => ({ role: m.role, content: m.content })),
+    history: messages.slice(-12).map((m) => ({
+      role: m.role,
+      content: m.content,
+      ...(Array.isArray(m.attachments) && m.attachments.length > 0
+        ? {
+            attachments: m.attachments.slice(0, 5).map((a) => ({
+              id: a.id, name: a.name, mimeType: a.mimeType, size: a.size,
+              ...(a.url ? { url: a.url } : {}),
+            })),
+          }
+        : {}),
+    })),
     context: {
       currentScreen,
       screenLabel,
@@ -45,6 +39,8 @@ export const buildCopilotRequestBody = (params: {
       documentName: activeBook?.name || null,
       documentPages: activeBook?.totalPages || null,
       uiSnapshot: quantaUIDispatcher.getSnapshot(),
+      visibleTestIds,
+      disabledTestIds,
       allDocuments: uploadedBooks.map((b: any) => ({
         id: b.id,
         name: b.name,
@@ -74,6 +70,7 @@ export const buildCopilotRequestBody = (params: {
             options: effectiveActiveQuestion.options,
           }
         : null,
+      ...(extraContext || {}),
     },
     attachments: attachments.map((a) => ({
       name: a.name,
@@ -100,48 +97,63 @@ export const readChatFiles = async (
     }
 
     const mime = file.type || '';
-    const isImage = mime.startsWith('image/');
-    const isPdf = mime === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    const lowerName = file.name.toLowerCase();
+    const isImage = mime.startsWith('image/') && !mime.includes('svg') && !lowerName.endsWith('.svg');
+    const isPdf = mime === 'application/pdf' || lowerName.endsWith('.pdf');
+    const isOfficeOrArchive = /\.(docx|doc|xlsx|xls|pptx|ppt|zip)$/i.test(lowerName);
     const isText =
       mime.startsWith('text/') ||
-      /\.(txt|md|csv|json|py|ts|tsx|js|jsx|html|css|xml|yaml|yml)$/i.test(file.name);
+      /\.(txt|md|csv|json|py|ts|tsx|js|jsx|html|css|xml|yaml|yml)$/i.test(lowerName);
 
-    if (!isImage && !isPdf && !isText) {
-      onShowToast?.('warning', 'Định dạng chưa hỗ trợ', `Tệp "${file.name}" không thuộc nhóm Ảnh, PDF hoặc Văn bản.`);
+    if (!isImage && !isPdf && !isOfficeOrArchive && !isText) {
+      onShowToast?.(
+        'warning',
+        'Định dạng chưa hỗ trợ',
+        `Tệp "${file.name}" không thuộc nhóm Ảnh, PDF, Office (DOCX/XLSX/PPTX), ZIP hoặc Văn bản.`
+      );
       continue;
     }
-
-    const maxBytes = isPdf ? 10 * 1024 * 1024 : 8 * 1024 * 1024;
+    const maxBytes = isPdf || isOfficeOrArchive ? 10 * 1024 * 1024 : 8 * 1024 * 1024;
     if (file.size > maxBytes) {
-      onShowToast?.('warning', 'Tệp quá lớn', `Tệp "${file.name}" vượt quá giới hạn ${isPdf ? '10MB' : '8MB'}.`);
+      onShowToast?.(
+        'warning',
+        'Tệp quá lớn',
+        `Tệp "${file.name}" vượt quá giới hạn ${isPdf || isOfficeOrArchive ? '10MB' : '8MB'}.`
+      );
       continue;
     }
-
-    if (isText) {
-      const textContent = await new Promise<string>((resolve) => {
+    const readAsDataUrl = () =>
+      new Promise<string>((resolve) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result || ''));
         reader.onerror = () => resolve('');
-        reader.readAsText(file);
+        reader.readAsDataURL(file);
       });
+
+    if (isText) {
+      const [textContent, dataUrl] = await Promise.all([
+        new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => resolve('');
+          reader.readAsText(file);
+        }),
+        readAsDataUrl(),
+      ]);
       nextAttachments.push({
         id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         name: file.name,
         mimeType: mime || 'text/plain',
         size: file.size,
         textContent,
+        ...(dataUrl ? { data: dataUrl } : {}),
       });
     } else {
-      const dataUrl = await new Promise<string>((resolve) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ''));
-        reader.onerror = () => resolve('');
-        reader.readAsDataURL(file);
-      });
+      const dataUrl = await readAsDataUrl();
       nextAttachments.push({
         id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         name: file.name,
-        mimeType: isPdf ? 'application/pdf' : mime,
+        mimeType: isPdf ? 'application/pdf' : mime || 'application/octet-stream',
         size: file.size,
         data: dataUrl,
       });
@@ -371,18 +383,24 @@ export const streamCopilotReply = async ({
 
 export const buildCopilotErrorMessage = (userText: string): ChatMessage => {
   const isSupportQuery = /thanh toán|nạp tiền|lỗi|support|hỗ trợ|liên hệ|hotline|zalo|gói|tiền/i.test(userText);
+  const supportTicketData: SupportTicketActionData = {
+    title: 'Yêu cầu hỗ trợ kỹ thuật & đối soát',
+    category: 'payment',
+    description: 'Người dùng gửi yêu cầu hỗ trợ sự cố từ khung chat Quanta Copilot.',
+    autoSubmit: false,
+  };
   const errorContent = isSupportQuery
     ? `Dạ Thầy/Cô đang gặp sự cố thanh toán hoặc cần hỗ trợ kỹ thuật? Quanta đã kích hoạt kênh tiếp nhận khẩn cấp:\n\n` +
       `• **Hotline / Zalo hỗ trợ kỹ thuật:** **0364591363**\n` +
       `• **Email đối soát:** quizgen.ai.team@gmail.com\n\n` +
-      `\`\`\`action:support_ticket\n{\n  "title": "Yêu cầu hỗ trợ kỹ thuật & đối soát",\n  "category": "payment",\n  "description": "Người dùng gửi yêu cầu hỗ trợ sự cố từ khung chat Quanta Copilot."\n}\n\`\`\`\n\n` +
-      `*Thầy/Cô có thể bấm 'Gửi Ticket' ở thẻ trên hoặc nhắn trực tiếp qua Zalo 0364591363 để được xử lý ngay trong 5-15 phút ạ!*`
+      `*Thầy/Cô có thể bấm 'Gửi Ticket' ở thẻ bên dưới hoặc nhắn trực tiếp qua Zalo 0364591363 để được xử lý ngay trong 5-15 phút ạ!*`
     : 'Không thể kết nối tới máy chủ AI Copilot. Vui lòng kiểm tra lại dịch vụ hoặc thử các tùy chọn bên dưới.';
 
   return {
     id: `bot-${Date.now()}`,
     role: 'assistant',
     content: errorContent,
+    actions: isSupportQuery ? [{ type: 'support_ticket', data: supportTicketData }] : [],
     timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
     suggestedActions: isSupportQuery
       ? ['📞 Zalo: 0364591363', '📧 quizgen.ai.team@gmail.com', '💳 Đối soát chuyển khoản']

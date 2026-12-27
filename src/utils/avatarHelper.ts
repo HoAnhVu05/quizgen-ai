@@ -304,12 +304,27 @@ export function clearUserAvatarSync(email?: string | null): void {
  * Nạp toàn bộ danh mục Avatar của tất cả người dùng trong hệ thống từ backend
  * Đảm bảo mọi tài khoản (dù mới đăng nhập trên trình duyệt khác) đều nhìn thấy đúng avatar của đồng nghiệp
  */
-export async function syncGlobalAvatarsFromBackend(): Promise<void> {
+export async function syncGlobalAvatarsFromBackend(emails?: string[]): Promise<void> {
   try {
+    const token =
+      localStorage.getItem('quizgen_auth_token') ||
+      sessionStorage.getItem('quizgen_auth_token') ||
+      '';
+    if (!token) return;
     const rawBase = ((import.meta as any).env?.VITE_API_BASE_URL || '/api/v1').trim();
     const baseNormalized = rawBase.replace(/\/+$/, '');
+    const qs =
+      Array.isArray(emails) && emails.length > 0
+        ? `?emails=${encodeURIComponent(
+            Array.from(new Set(emails.map((e) => String(e || '').trim().toLowerCase()).filter((e) => e.includes('@'))))
+              .slice(0, 200)
+              .join(',')
+          )}`
+        : '';
 
-    const res = await fetch(`${baseNormalized}/auth/users/avatars`).catch(() => null);
+    const res = await fetch(`${baseNormalized}/auth/users/avatars${qs}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    }).catch(() => null);
     if (!res || !res.ok) return;
 
     const data = await res.json().catch(() => null);

@@ -204,7 +204,7 @@ export const LatexFormulaToolbar: React.FC<LatexFormulaToolbarProps> = ({
               type="button"
               onClick={() => handleInsert(item.snippet)}
               title={item.description}
-              className="px-2 py-0.5 rounded bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 font-mono text-[11px] transition-colors shrink-0 cursor-pointer shadow-2xs active:scale-95 flex items-center justify-center min-w-[24px]"
+              className="px-2 py-0.5 rounded bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 font-mono text-[11px] transition-colors shrink-0 cursor-pointer shadow-sm active:scale-95 flex items-center justify-center min-w-[24px]"
             >
               <span>{item.label}</span>
             </button>

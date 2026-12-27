@@ -11,6 +11,16 @@ export default {
         mono: ['"JetBrains Mono"', 'monospace'],
         serif: ['"Noto Sans"', '"Plus Jakarta Sans"', 'Georgia', 'serif'],
       },
+      zIndex: {
+        sticky: '20',
+        drawer: '40',
+        modal: '60',
+        nestedModal: '70',
+        popover: '80',
+        copilot: '90',
+        toast: '100',
+        critical: '110',
+      },
       colors: {
         brand: {
           50: '#f0fdfa',

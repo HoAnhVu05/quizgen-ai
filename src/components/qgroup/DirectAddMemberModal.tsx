@@ -83,7 +83,7 @@ export const DirectAddMemberModal: React.FC<DirectAddMemberModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-fade-in"
       onClick={onClose}
     >
       <div
@@ -134,7 +134,7 @@ export const DirectAddMemberModal: React.FC<DirectAddMemberModalProps> = ({
                 {directAddSelectedMembers.map((m) => (
                   <span
                     key={m.email}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white text-[#008689] border border-teal-300 text-xs font-semibold shadow-2xs animate-scale-up"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white text-[#008689] border border-teal-300 text-xs font-semibold shadow-sm animate-scale-up"
                   >
                     <UserAvatar
                       name={m.fullName}
@@ -236,7 +236,7 @@ export const DirectAddMemberModal: React.FC<DirectAddMemberModalProps> = ({
                               <div className="flex items-center gap-1.5">
                                 <span className="font-bold text-xs text-slate-800 truncate">{sug.name}</span>
                                 {sug.title && (
-                                  <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-white text-slate-600 border border-slate-200 shrink-0">
+                                  <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-white text-slate-600 border border-slate-200 shrink-0">
                                     {sug.title}
                                   </span>
                                 )}
@@ -278,13 +278,13 @@ export const DirectAddMemberModal: React.FC<DirectAddMemberModalProps> = ({
                   email={lookedUpUser.email}
                   size="md"
                   rounded="rounded-xl"
-                  className="w-10 h-10 shrink-0 shadow-2xs"
+                  className="w-10 h-10 shrink-0 shadow-sm"
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
                     <span className="font-bold text-xs text-slate-900 truncate">{lookedUpUser.fullName}</span>
                     {lookedUpUser.academicTitle && (
-                      <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-white text-slate-700 border border-slate-200 shrink-0">
+                      <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-white text-slate-700 border border-slate-200 shrink-0">
                         {lookedUpUser.academicTitle}
                       </span>
                     )}
@@ -321,7 +321,7 @@ export const DirectAddMemberModal: React.FC<DirectAddMemberModalProps> = ({
                                 prev.filter((x) => x.email.toLowerCase() !== lookedUpUser.email.toLowerCase())
                               )
                             }
-                            className="px-2.5 py-1.5 rounded-lg bg-[#008689] text-white font-semibold text-xs flex items-center gap-1 shadow-2xs cursor-pointer transition-colors"
+                            className="px-2.5 py-1.5 rounded-lg bg-[#008689] text-white font-semibold text-xs flex items-center gap-1 shadow-sm cursor-pointer transition-colors"
                             title="Đã chọn (Bấm để hủy chọn)"
                           >
                             <Check className="w-3.5 h-3.5" />
@@ -345,7 +345,7 @@ export const DirectAddMemberModal: React.FC<DirectAddMemberModalProps> = ({
                           <span>Đã tham gia</span>
                         </span>
                       ) : hasSentInvite ? (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-50 border border-teal-200 text-[#008689] text-xs font-semibold select-none shadow-2xs">
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-50 border border-teal-200 text-[#008689] text-xs font-semibold select-none shadow-sm">
                           <Check className="w-3.5 h-3.5 text-[#008689]" />
                           <span>Đã mời</span>
                         </span>
@@ -366,7 +366,7 @@ export const DirectAddMemberModal: React.FC<DirectAddMemberModalProps> = ({
                           data-testid="qgroup-direct-add-lookedup-invite-btn"
                           type="button"
                           onClick={() => void onSendGroupInvitation(lookedUpUser.email, lookedUpUser.fullName)}
-                          className="px-3 py-1.5 rounded-lg bg-[#008689] hover:bg-[#007073] text-white font-semibold text-xs shadow-xs cursor-pointer transition-colors flex items-center gap-1.5"
+                          className="px-3 py-1.5 rounded-lg bg-[#008689] hover:bg-[#007073] text-white font-semibold text-xs shadow-sm cursor-pointer transition-colors flex items-center gap-1.5"
                           title="Gửi lời mời tham gia kênh"
                         >
                           <Send className="w-3.5 h-3.5" />
@@ -440,12 +440,12 @@ export const DirectAddMemberModal: React.FC<DirectAddMemberModalProps> = ({
                           <div className="flex items-center gap-1.5">
                             <span className="font-bold text-xs text-slate-800 truncate">{f.name}</span>
                             {f.title && (
-                              <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-white text-slate-600 border border-slate-200 shrink-0">
+                              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-white text-slate-600 border border-slate-200 shrink-0">
                                 {f.title}
                               </span>
                             )}
                             {isFriend && (
-                              <span className="px-1.5 py-0.2 rounded text-[9px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                              <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
                                 Bạn bè
                               </span>
                             )}
@@ -468,7 +468,7 @@ export const DirectAddMemberModal: React.FC<DirectAddMemberModalProps> = ({
                                   prev.filter((x) => x.email.toLowerCase() !== f.email.toLowerCase())
                                 )
                               }
-                              className="px-2.5 py-1.5 rounded-lg bg-[#008689] text-white font-semibold text-xs flex items-center gap-1 shadow-2xs cursor-pointer transition-colors"
+                              className="px-2.5 py-1.5 rounded-lg bg-[#008689] text-white font-semibold text-xs flex items-center gap-1 shadow-sm cursor-pointer transition-colors"
                               title="Đã chọn (Bấm để hủy chọn)"
                             >
                               <Check className="w-3.5 h-3.5" />
@@ -493,7 +493,7 @@ export const DirectAddMemberModal: React.FC<DirectAddMemberModalProps> = ({
                             <span>Đã tham gia</span>
                           </span>
                         ) : hasSentInvite ? (
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-50 border border-teal-200 text-[#008689] text-xs font-semibold select-none shadow-2xs">
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-50 border border-teal-200 text-[#008689] text-xs font-semibold select-none shadow-sm">
                             <Check className="w-3.5 h-3.5 text-[#008689]" />
                             <span>Đã mời</span>
                           </span>
@@ -514,7 +514,7 @@ export const DirectAddMemberModal: React.FC<DirectAddMemberModalProps> = ({
                             data-testid={`qgroup-direct-add-invite-friend-btn-${f.email}`}
                             type="button"
                             onClick={() => void onSendGroupInvitation(f.email, f.name)}
-                            className="px-3 py-1.5 rounded-lg bg-[#008689] hover:bg-[#007073] text-white font-semibold text-xs shadow-2xs flex items-center gap-1 cursor-pointer transition-colors"
+                            className="px-3 py-1.5 rounded-lg bg-[#008689] hover:bg-[#007073] text-white font-semibold text-xs shadow-sm flex items-center gap-1 cursor-pointer transition-colors"
                             title="Gửi lời mời: Đồng nghiệp nhận thông báo và bấm Chấp nhận để vào"
                           >
                             <Send className="w-3.5 h-3.5" />
@@ -557,7 +557,7 @@ export const DirectAddMemberModal: React.FC<DirectAddMemberModalProps> = ({
                   data-testid="qgroup-direct-add-batch-invite-btn"
                   type="button"
                   onClick={() => void onBatchSendGroupInvitations()}
-                  className="px-3.5 py-2 rounded-lg bg-white border border-teal-600 text-[#008689] hover:bg-teal-50 font-semibold text-xs cursor-pointer transition-colors flex items-center gap-1.5 shadow-2xs"
+                  className="px-3.5 py-2 rounded-lg bg-white border border-teal-600 text-[#008689] hover:bg-teal-50 font-semibold text-xs cursor-pointer transition-colors flex items-center gap-1.5 shadow-sm"
                   title="Gửi lời mời tham gia kênh cho tất cả người đã chọn"
                 >
                   <Send className="w-3.5 h-3.5" />
@@ -568,7 +568,7 @@ export const DirectAddMemberModal: React.FC<DirectAddMemberModalProps> = ({
                   type="button"
                   onClick={() => void onBatchAddUsersToActiveChannel()}
                   disabled={isAddingMember}
-                  className="px-4 py-2 rounded-lg bg-[#008689] hover:bg-[#007073] text-white font-semibold text-xs cursor-pointer transition-colors flex items-center gap-1.5 shadow-xs"
+                  className="px-4 py-2 rounded-lg bg-[#008689] hover:bg-[#007073] text-white font-semibold text-xs cursor-pointer transition-colors flex items-center gap-1.5 shadow-sm"
                   title="Thêm ngay tất cả người đã chọn vào kênh"
                 >
                   <UserPlus className="w-3.5 h-3.5" />

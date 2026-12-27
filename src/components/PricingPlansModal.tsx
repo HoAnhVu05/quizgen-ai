@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { SubscriptionPlan, UserSubscriptionInfo, OrderData, UserProfile } from '../types';
 import { apiClient, API_BASE } from '../services/apiClient';
+import { runCommand } from '../services/quantaCommandRegistry';
 import { normalizeAllowlistedAscii } from '../utils/safeStorageValue';
 import { ModuleMaintenanceNotice } from './common/ModuleMaintenanceNotice';
 
@@ -30,6 +31,8 @@ interface PricingPlansModalProps {
   isMaintenanceMode?: boolean;
   onSelectOrder: (order: OrderData) => void;
   onShowToast: (type: 'success' | 'info' | 'warning' | 'error', title: string, message: string) => void;
+  initialPlanCode?: string;
+  initialVoucherCode?: string;
 }
 
 export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
@@ -39,7 +42,9 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
   subscriptionInfo,
   isMaintenanceMode = false,
   onSelectOrder,
-  onShowToast
+  onShowToast,
+  initialPlanCode,
+  initialVoucherCode,
 }) => {
   const [plans, setPlans] = useState<Array<SubscriptionPlan & { max_upload_mb?: number; upload_burst_2m?: number; upload_hourly?: number }>>([]);
   const [isCreatingOrder, setIsCreatingOrder] = useState<boolean>(false);
@@ -58,9 +63,37 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setVoucherError(null);
+      if (initialPlanCode && initialPlanCode.trim()) setSelectedPlanCode(initialPlanCode.trim().toUpperCase());
+      if (initialVoucherCode && initialVoucherCode.trim()) setVoucherInput(initialVoucherCode.trim().toUpperCase());
       void loadPlans();
     }
-  }, [isOpen]);
+  }, [isOpen, initialPlanCode, initialVoucherCode]);
+
+  useEffect(() => {
+    const handleQuantaPricingEvent = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (!detail || typeof detail !== 'object') return;
+      if (typeof detail.planCode === 'string' && detail.planCode.trim()) {
+        setSelectedPlanCode(detail.planCode.trim().toUpperCase());
+      }
+      const vCode =
+        typeof detail.voucherCode === 'string' && detail.voucherCode.trim()
+          ? detail.voucherCode.trim()
+          : typeof detail.voucher?.code === 'string' && detail.voucher.code.trim()
+          ? detail.voucher.code.trim()
+          : '';
+      if (vCode) {
+        setVoucherInput(vCode.toUpperCase());
+        setVoucherError(null);
+      }
+    };
+    window.addEventListener('quanta:open-pricing', handleQuantaPricingEvent);
+    window.addEventListener('quanta:payment-sync', handleQuantaPricingEvent);
+    return () => {
+      window.removeEventListener('quanta:open-pricing', handleQuantaPricingEvent);
+      window.removeEventListener('quanta:payment-sync', handleQuantaPricingEvent);
+    };
+  }, []);
 
   const loadPlans = async () => {
     try {
@@ -111,9 +144,12 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
     return 1000;
   };
 
-  const currentPlanCode = String(subscriptionInfo?.plan_code || 'FREE').trim().toUpperCase();
+  const isSubExpired = String(subscriptionInfo?.status || '').trim().toLowerCase() === 'expired';
+  const currentPlanCode = isSubExpired
+    ? 'FREE'
+    : String(subscriptionInfo?.effective_plan_code || subscriptionInfo?.plan_code || 'FREE').trim().toUpperCase();
   const currentLevel = getPlanTierRank(currentPlanCode);
-  const isUserPro = Boolean(subscriptionInfo && !subscriptionInfo.is_free) || (currentPlanCode !== 'FREE' && currentPlanCode !== '');
+  const isUserPro = !isSubExpired && (Boolean(subscriptionInfo && !subscriptionInfo.is_free) || (currentPlanCode !== 'FREE' && currentPlanCode !== ''));
 
   const handleApplyVoucher = async () => {
     const cleanCode = voucherInput.trim().toUpperCase();
@@ -125,20 +161,21 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
     setIsValidatingVoucher(true);
     try {
       const targetPlan = plans.find((pl) => pl.code === selectedPlanCode) || plans.find((pl) => pl.price_vnd > 0);
-      const res = await apiClient.fetch(`${API_BASE}/payment/vouchers/validate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          code: cleanCode,
-          plan_id: targetPlan?.id,
-        }),
+      const cmdRes = await runCommand('payment.manage', {
+        action: 'validate_voucher',
+        voucherCode: cleanCode,
+        planId: targetPlan?.id,
+        planCode: targetPlan?.code,
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
+      if (!cmdRes.ok) {
         setAppliedVoucher(null);
-        setVoucherError(data.detail || 'Mã giảm giá không hợp lệ hoặc đã hết hạn.');
+        setVoucherError(cmdRes.data?.detail || cmdRes.error || 'Mã giảm giá không hợp lệ hoặc đã hết hạn.');
         return;
       }
+      const data = cmdRes.data?.voucher || {};
       setVoucherInput(data.code || cleanCode);
       setAppliedVoucher({
         code: data.code || cleanCode,
@@ -187,28 +224,30 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
     setVoucherError(null);
     try {
       const pendingVoucherCode = (appliedVoucher?.code || voucherInput.trim().toUpperCase()) || undefined;
-      const res = await apiClient.fetch(`${API_BASE}/payment/orders/create`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          plan_id: plan.id,
-          user_id: currentUser.id,
-          user_email: currentUser.email,
-          user_name: currentUser.fullName,
-          payment_method: 'VIETQR',
-          voucher_code: pendingVoucherCode,
-        })
+      const cmdRes = await runCommand('payment.manage', {
+        action: 'create_order',
+        confirmed: true,
+        planId: plan.id,
+        planCode: plan.code,
+        userId: currentUser.id,
+        userEmail: currentUser.email,
+        userName: currentUser.fullName,
+        paymentMethod: 'VIETQR',
+        voucherCode: pendingVoucherCode,
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
       });
 
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
+      if (!cmdRes.ok) {
+        const detailMsg = cmdRes.data?.detail || cmdRes.error || 'Không thể tạo đơn hàng thanh toán.';
         if (pendingVoucherCode) {
-          setVoucherError(err.detail || 'Mã giảm giá không hợp lệ.');
+          setVoucherError(cmdRes.data?.detail || 'Mã giảm giá không hợp lệ.');
         }
-        throw new Error(err.detail || 'Không thể tạo đơn hàng thanh toán.');
+        throw new Error(detailMsg);
       }
 
-      const orderData: OrderData = await res.json();
+      const orderData: OrderData = cmdRes.data?.order;
       if (orderData.status === 'COMPLETED' || orderData.instant_activated) {
         onShowToast(
           'success',
@@ -246,7 +285,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
           <div className="relative z-20 flex items-center justify-between gap-4">
             <div className="space-y-1.5">
               <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-white/20 text-amber-200 border border-white/30 shadow-xs backdrop-blur-xs">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider bg-white/20 text-amber-200 border border-white/30 shadow-sm backdrop-blur-sm">
                   <Crown className="w-3.5 h-3.5 text-amber-300" />
                   Nâng Cấp Bản Quyền Giảng Viên
                 </span>
@@ -272,7 +311,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
               type="button"
               data-testid="pricing-close-btn"
               onClick={onClose}
-              className="p-2.5 rounded-2xl text-white/80 hover:text-white bg-white/10 hover:bg-white/20 border border-white/20 transition-all shrink-0 cursor-pointer shadow-xs"
+              className="p-2.5 rounded-2xl text-white/80 hover:text-white bg-white/10 hover:bg-white/20 border border-white/20 transition-all shrink-0 cursor-pointer shadow-sm"
               title="Đóng (Esc)"
             >
               <X className="w-5 h-5" />
@@ -310,7 +349,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
         {/* ===== 2. Content Body ===== */}
         <div className="p-5 sm:p-7 overflow-y-auto space-y-6 flex-1 bg-[#f8fafc]">
           {isMaintenanceMode ? (
-            <div className="bg-white rounded-3xl border border-slate-200/80 shadow-2xs py-4">
+            <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm py-4">
               <ModuleMaintenanceNotice
                 moduleName="Thanh toán VietQR"
                 actionSlot={
@@ -318,7 +357,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
                     type="button"
                     data-testid="maintenance-payments-close-btn"
                     onClick={onClose}
-                    className="px-5 py-2.5 rounded-xl bg-[#008689] hover:bg-[#007073] text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                    className="px-5 py-2.5 rounded-xl bg-[#008689] hover:bg-[#007073] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
                   >
                     Đóng cửa sổ
                   </button>
@@ -329,7 +368,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
             <>
           {/* Current Quota Mini Status */}
           {subscriptionInfo && (
-            <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/90 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+            <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/90 shadow-sm flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs ${
                   isUserPro ? 'bg-amber-50 text-amber-600 border border-amber-200' : 'bg-teal-50 text-[#008689] border border-teal-200'
@@ -366,7 +405,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
           )}
 
           {/* Promo / Voucher Code Input Bar */}
-          <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/90 shadow-2xs space-y-2.5">
+          <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/90 shadow-sm space-y-2.5">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-xl bg-teal-50 border border-teal-200 text-[#008689] flex items-center justify-center shrink-0">
@@ -405,7 +444,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
                   data-testid="pricing-voucher-apply-btn"
                   onClick={() => void handleApplyVoucher()}
                   disabled={isValidatingVoucher || isCreatingOrder}
-                  className="px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#006e71] text-white text-xs font-bold shadow-2xs transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-[#008689] hover:bg-[#006e71] text-white text-xs font-bold shadow-sm transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer"
                 >
                   {isValidatingVoucher ? 'Đang kiểm tra...' : 'Áp dụng'}
                 </button>
@@ -482,7 +521,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
                       ? 'bg-gradient-to-b from-purple-500/[0.04] via-white to-indigo-500/[0.04] border-2 border-purple-400/80 shadow-lg shadow-purple-500/10 hover:border-purple-500'
                       : isProMonth
                       ? 'bg-white border-2 border-teal-500/60 shadow-md hover:shadow-lg hover:border-[#008689]'
-                      : 'bg-white border border-slate-200 shadow-2xs hover:border-slate-300'
+                      : 'bg-white border border-slate-200 shadow-sm hover:border-slate-300'
                   }`}
                 >
                   {/* Top Floating Badge */}
@@ -494,13 +533,13 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
                   )}
 
                   {isEnterprise && (
-                    <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 bg-gradient-to-r from-purple-600 to-indigo-600 text-white text-[10px] font-bold uppercase tracking-wider rounded-full shadow-xs whitespace-nowrap">
+                    <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 bg-gradient-to-r from-purple-600 to-indigo-600 text-white text-[10px] font-bold uppercase tracking-wider rounded-full shadow-sm whitespace-nowrap">
                       Khoa &amp; Bộ Môn
                     </div>
                   )}
 
                   {isProMonth && (
-                    <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 bg-[#008689] text-white text-[10px] font-bold uppercase tracking-wider rounded-full shadow-xs whitespace-nowrap">
+                    <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 bg-[#008689] text-white text-[10px] font-bold uppercase tracking-wider rounded-full shadow-sm whitespace-nowrap">
                       Linh Hoạt Từng Tháng
                     </div>
                   )}
@@ -689,7 +728,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
           </div>
 
           {/* ===== 3. Feature Highlights Comparison Strip ===== */}
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-2xs space-y-3">
+          <div className="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-sm space-y-3">
             <h4 className="text-xs font-black text-slate-800 uppercase tracking-wider">
               Tại sao nên nâng cấp Gói PRO Giảng Viên?
             </h4>
@@ -740,7 +779,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
           <div className="wave-panel-flow rounded-3xl p-5 text-white flex flex-col sm:flex-row items-center justify-between gap-4 text-xs shadow-lg border border-white/25 relative overflow-hidden">
             <div className="fluid-blob-animate absolute -right-10 -bottom-10 w-60 h-60 bg-white/10 blur-2xl pointer-events-none" />
             <div className="relative z-10 flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-white/20 text-white flex items-center justify-center border border-white/30 shrink-0 shadow-xs">
+              <div className="w-9 h-9 rounded-xl bg-white/20 text-white flex items-center justify-center border border-white/30 shrink-0 shadow-sm">
                 <ShieldCheck className="w-5 h-5 text-amber-200" />
               </div>
               <div>
@@ -789,7 +828,7 @@ export const PricingPlansModal: React.FC<PricingPlansModalProps> = ({
             return (
               <div
                 data-testid="pricing-personal-token-card"
-                className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-50 to-rose-50 border border-amber-200/80 text-amber-600 flex items-center justify-center shrink-0">

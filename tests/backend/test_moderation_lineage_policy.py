@@ -625,13 +625,13 @@ class TestSinglePassScreenerAndLineage(_IsolatedServiceTestCase):
             d1 = models.DocumentDB(
                 id="tb-001", user_id="owner-1", name="GiaiTich_v1.pdf",
                 file_path="/tmp/v1.pdf", file_size="1.0 MB", total_pages=100, chapters_count=5,
-                status="ready", progress=100, is_shared=1, lineage_id="tb-001",
+                status="ready", progress=100, is_shared=1, sharing_scope="department", lineage_id="tb-001",
                 version_number=1, is_active_version=1,
             )
             d2 = models.DocumentDB(
                 id="tb-002", user_id="owner-1", name="GiaiTich_v2.pdf",
                 file_path="/tmp/v2.pdf", file_size="1.2 MB", total_pages=110, chapters_count=6,
-                status="ready", progress=100, is_shared=1, lineage_id="tb-001",
+                status="ready", progress=100, is_shared=1, sharing_scope="department", lineage_id="tb-001",
                 version_number=2, is_active_version=0, version_note="Bổ sung bài tập",
             )
             db.add_all([d1, d2])
@@ -768,7 +768,7 @@ class TestLockedAccountSupportTicket(_IsolatedServiceTestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             auth_db = Path(tmpdir) / "auth.db"
             conn = sqlite3.connect(auth_db)
-            conn.execute("CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT, name TEXT, role TEXT, plan_tier TEXT, status TEXT, is_active INTEGER, lock_reason TEXT, locked_until TEXT)")
+            conn.execute("CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT, full_name TEXT, role TEXT, plan_tier TEXT, status TEXT, is_active INTEGER, lock_reason TEXT, locked_until TEXT)")
             conn.execute("INSERT INTO users VALUES ('u-locked', 'locked@uth.edu.vn', 'GV Locked', 'lecturer', 'PRO_MONTH', 'locked', 0, 'Vi phạm tải tài liệu', '2026-12-20 10:00:00')")
             conn.execute("INSERT INTO users VALUES ('u-active', 'active@uth.edu.vn', 'GV Active', 'lecturer', 'FREE', 'active', 1, NULL, NULL)")
             conn.commit()

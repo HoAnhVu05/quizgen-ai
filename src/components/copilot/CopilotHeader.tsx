@@ -2,10 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   Sparkles,
   Brain,
-  Columns2,
   RotateCcw,
-  Maximize2,
-  Minimize2,
   X,
   Trash2,
 } from 'lucide-react';
@@ -24,13 +21,10 @@ const RobotArmIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3
     className={className}
     aria-hidden="true"
   >
-    {/* Đế xoay & khớp vai */}
     <path d="M4 20h10" />
     <path d="M6.5 20v-2.5a2.5 2.5 0 0 1 5 0V20" />
-    {/* Cánh tay dưới -> khớp khuỷu -> cánh tay trên */}
     <path d="M9 15L5.5 9.5l5.5-5" />
     <circle cx="5.5" cy="9.5" r="1.5" />
-    {/* Cổ tay & kẹp gắp robot */}
     <circle cx="12.5" cy="4.5" r="1.5" />
     <path d="M14 4.5h3" />
     <path d="M17 4.5l2.5-2" />
@@ -40,34 +34,26 @@ const RobotArmIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3
 
 interface CopilotHeaderProps {
   screenLabel: string;
-  isMinimized: boolean;
-  isWide: boolean;
   showMemoryPanel: boolean;
   academicMemory: any;
   isDraggingFile: boolean;
   effectiveActiveQuestion: Question | null;
   onToggleMemoryPanel: () => void;
   onResetMemory: () => void;
-  onToggleWide: () => void;
   onClearHistory: () => void;
-  onToggleMinimize: () => void;
   onClose: () => void;
   onDismissQuestion: (id: string) => void;
 }
 
 export const CopilotHeader: React.FC<CopilotHeaderProps> = ({
   screenLabel,
-  isMinimized,
-  isWide,
   showMemoryPanel,
   academicMemory,
   isDraggingFile,
   effectiveActiveQuestion,
   onToggleMemoryPanel,
   onResetMemory,
-  onToggleWide,
   onClearHistory,
-  onToggleMinimize,
   onClose,
   onDismissQuestion,
 }) => {
@@ -115,7 +101,7 @@ export const CopilotHeader: React.FC<CopilotHeaderProps> = ({
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <h3 className="text-xs font-extrabold tracking-tight truncate">Quanta</h3>
-              <span className="inline-flex items-center px-1.5 py-0.2 text-[9px] font-bold rounded-full bg-emerald-400/20 text-emerald-200 border border-emerald-400/30">
+              <span className="inline-flex items-center px-1.5 py-0.5 text-[9px] font-bold rounded-full bg-emerald-400/20 text-emerald-200 border border-emerald-400/30">
                 AI Scholar
               </span>
             </div>
@@ -135,73 +121,54 @@ export const CopilotHeader: React.FC<CopilotHeaderProps> = ({
                 ? 'Bàn tay ảo: Đang hiển thị trực quan trên màn hình (Bấm để chuyển sang chạy ngầm tốc hành)'
                 : 'Bàn tay ảo: Đang chạy ngầm tốc hành (Bấm để bật chế độ quan sát trực tiếp trên màn hình)'
             }
-            className={`p-1.5 rounded-lg transition-all ${
+            aria-label={isVisualMode ? 'Tắt chế độ quan sát Bàn tay ảo' : 'Bật chế độ quan sát Bàn tay ảo'}
+            className={`p-1.5 rounded-lg transition-all cursor-pointer ${
               isVisualMode
                 ? 'bg-emerald-400/25 text-emerald-200 ring-1 ring-emerald-300/50 shadow-[0_0_8px_rgba(52,211,153,0.4)]'
                 : 'text-white/40 hover:text-white/80 hover:bg-white/10'
             }`}
           >
-            <RobotArmIcon
-              className={`w-3.5 h-3.5 transition-all ${
-                isVisualMode
-                  ? 'text-emerald-200 drop-shadow-[0_0_6px_rgba(110,231,183,0.8)]'
-                  : 'text-white/40'
-              }`}
-            />
+            <RobotArmIcon className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
             data-testid="copilot-header-memory-btn"
             onClick={onToggleMemoryPanel}
-            title="Trí nhớ học thuật động của Quanta"
-            className={`p-1.5 rounded-lg transition-colors ${
+            title="Trí nhớ học thuật động (xem hoặc đặt lại)"
+            aria-label="Trí nhớ học thuật động"
+            className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
               showMemoryPanel ? 'bg-white/25 text-white' : 'hover:bg-white/10 text-white/80 hover:text-white'
             }`}
           >
             <Brain className="w-3.5 h-3.5" />
           </button>
-          {!isMinimized && (
-            <button
-              type="button"
-              data-testid="copilot-header-wide-btn"
-              onClick={onToggleWide}
-              title={isWide ? 'Thu gọn chiều ngang' : 'Mở rộng chiều ngang'}
-              className="hidden sm:inline-flex p-1.5 rounded-lg hover:bg-white/10 text-white/80 hover:text-white transition-colors"
-            >
-              <Columns2 className="w-3.5 h-3.5" />
-            </button>
-          )}
           <button
             type="button"
             data-testid="copilot-header-clear-btn"
             onClick={onClearHistory}
-            title="Xóa lịch sử chat (Bắt đầu phiên mới)"
-            className="p-1.5 rounded-lg hover:bg-white/10 text-white/80 hover:text-white transition-colors"
+            title="Làm mới đoạn hội thoại"
+            aria-label="Làm mới đoạn hội thoại"
+            className="p-1.5 rounded-lg hover:bg-white/10 text-white/80 hover:text-white transition-colors cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
-            data-testid="copilot-header-minimize-btn"
-            onClick={onToggleMinimize}
-            title={isMinimized ? 'Mở rộng' : 'Thu nhỏ'}
-            className="p-1.5 rounded-lg hover:bg-white/10 text-white/80 hover:text-white transition-colors"
-          >
-            {isMinimized ? <Maximize2 className="w-3.5 h-3.5" /> : <Minimize2 className="w-3.5 h-3.5" />}
-          </button>
-          <button
-            type="button"
             data-testid="copilot-header-close-btn"
-            onClick={onClose}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onClose();
+            }}
             title="Đóng cửa sổ"
-            className="p-1.5 rounded-lg hover:bg-white/10 text-white/80 hover:text-white transition-colors"
+            aria-label="Đóng cửa sổ"
+            className="p-1.5 rounded-lg hover:bg-white/10 text-white/80 hover:text-white transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
       </div>
 
-      {!isMinimized && showMemoryPanel && (
+      {showMemoryPanel && (
         <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 text-[11px] text-slate-700 space-y-1.5">
           <div className="flex items-center justify-between">
             <span className="font-bold text-slate-800 flex items-center gap-1.5">
@@ -213,12 +180,18 @@ export const CopilotHeader: React.FC<CopilotHeaderProps> = ({
                 type="button"
                 data-testid="copilot-memory-reset-btn"
                 onClick={onResetMemory}
-                className="text-[10px] text-rose-600 hover:text-rose-700 font-semibold flex items-center gap-0.5"
+                className="text-[10px] text-rose-600 hover:text-rose-700 font-semibold flex items-center gap-0.5 cursor-pointer"
               >
                 <Trash2 className="w-3 h-3" />
                 Đặt lại
               </button>
-              <button type="button" data-testid="copilot-memory-close-btn" onClick={onToggleMemoryPanel} className="p-0.5 rounded hover:bg-slate-200 text-slate-500">
+              <button
+                type="button"
+                data-testid="copilot-memory-close-btn"
+                onClick={onToggleMemoryPanel}
+                className="p-0.5 rounded hover:bg-slate-200 text-slate-500 cursor-pointer"
+                aria-label="Đóng bảng trí nhớ"
+              >
                 <X className="w-3 h-3" />
               </button>
             </div>
@@ -230,12 +203,16 @@ export const CopilotHeader: React.FC<CopilotHeaderProps> = ({
                 ? academicMemory.subject_areas.join(', ')
                 : 'Chưa ghi nhận (sẽ tự học khi trò chuyện)'}
             </div>
-            {academicMemory?.preferred_bloom_ratio && (
-              <div>
-                <span className="font-semibold">Tỉ lệ Bloom ưa thích:</span>{' '}
-                {JSON.stringify(academicMemory.preferred_bloom_ratio)}
-              </div>
-            )}
+            {academicMemory?.preferred_bloom_ratio &&
+              typeof academicMemory.preferred_bloom_ratio === 'object' &&
+              Object.keys(academicMemory.preferred_bloom_ratio).length > 0 && (
+                <div>
+                  <span className="font-semibold">Tỉ lệ Bloom ưa thích:</span>{' '}
+                  {Object.entries(academicMemory.preferred_bloom_ratio)
+                    .map(([k, v]) => `${k}: ${v}`)
+                    .join(' · ')}
+                </div>
+              )}
             {academicMemory?.custom_notes?.length > 0 && (
               <div>
                 <span className="font-semibold">Ghi chú đã học:</span>{' '}
@@ -246,19 +223,19 @@ export const CopilotHeader: React.FC<CopilotHeaderProps> = ({
         </div>
       )}
 
-      {!isMinimized && isDraggingFile && (
+      {isDraggingFile && (
         <div className="px-3 py-2 bg-teal-50 border-b border-teal-200 text-[11px] font-semibold text-teal-800 text-center">
           Thả ảnh, PDF hoặc tệp văn bản vào đây để đính kèm cho Quanta...
         </div>
       )}
 
-      {!isMinimized && effectiveActiveQuestion && (
+      {effectiveActiveQuestion && (
         <div className="px-3 py-1 bg-teal-50/90 border-b border-teal-100 flex items-center justify-between text-[11px] text-slate-700 animate-fade-in">
           <div className="flex items-center gap-1.5 truncate">
             <span className="w-1.5 h-1.5 rounded-full bg-teal-600 shrink-0 animate-pulse" />
             <span className="truncate">
               Gắn câu hỏi: <strong className="text-teal-800 font-mono">{effectiveActiveQuestion.id}</strong>{' '}
-              <span className="text-[10px] text-teal-700 bg-teal-100/70 px-1.5 py-0.2 rounded-full font-semibold">
+              <span className="text-[10px] text-teal-700 bg-teal-100/70 px-1.5 py-0.5 rounded-full font-semibold">
                 {effectiveActiveQuestion.bloomLevel}
               </span>
             </span>

@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Optional, List, Dict, Any
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 # --- TICKET SCHEMAS ---
 
@@ -25,6 +25,13 @@ class TicketMessageCreateRequest(BaseModel):
     message: Optional[str] = Field(default=None, description="Bí danh bổ sung của message_body")
     is_internal_note: Optional[bool] = Field(default=False, description="Đánh dấu ghi chú nội bộ giữa các kỹ sư")
 
+    @model_validator(mode="after")
+    def _ensure_non_empty_body(self) -> "TicketMessageCreateRequest":
+        text = (self.message_body or self.content or self.message or "").strip()
+        if not text:
+            raise ValueError("Nội dung phản hồi (message_body / content / message) không được để trống.")
+        return self
+
 class TicketStatusUpdateRequest(BaseModel):
     status: str = Field(..., description="OPEN, IN_PROGRESS, WAITING_USER, RESOLVED, CLOSED, CANCELLED")
     assigned_admin_id: Optional[str] = None
@@ -46,8 +53,7 @@ class AttachmentResponse(BaseModel):
     file_url: Optional[str] = None
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class MessageResponse(BaseModel):
     id: str
@@ -61,8 +67,7 @@ class MessageResponse(BaseModel):
     created_at: datetime
     attachments: Optional[List[AttachmentResponse]] = []
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class FeedbackResponse(BaseModel):
     id: str
@@ -72,8 +77,7 @@ class FeedbackResponse(BaseModel):
     resolved_efficiently: bool
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class TicketResponse(BaseModel):
     id: str
@@ -100,8 +104,7 @@ class TicketResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class TicketDetailResponse(TicketResponse):
     messages: List[MessageResponse] = []
@@ -124,8 +127,7 @@ class FAQArticleResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class FAQCategoryResponse(BaseModel):
     id: str
@@ -138,8 +140,7 @@ class FAQCategoryResponse(BaseModel):
     created_at: datetime
     articles_count: Optional[int] = 0
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class FAQArticleCreateRequest(BaseModel):
     category_id: str
@@ -178,6 +179,7 @@ class SupportMetricsResponse(BaseModel):
     total_tickets: int
     open_tickets: int
     in_progress_tickets: int
+    waiting_user_tickets: int = 0
     resolved_tickets: int
     closed_tickets: int
     sla_breached_count: int

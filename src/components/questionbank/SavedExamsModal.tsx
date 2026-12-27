@@ -26,6 +26,7 @@ interface SavedExamsModalProps {
   onLoadExam: (exam: SavedExamItem) => void | Promise<void>;
   onDeleteExam: (id: string) => void;
   onQuickExportExam?: (exam: SavedExamItem, format: 'docx' | 'pdf') => void | Promise<void>;
+  onOpenAssignModal?: (target: { questions: Question[]; title: string }) => void;
   currentUser?: UserProfile | null;
   onShowToast?: (
     type: 'success' | 'info' | 'warning' | 'error',
@@ -41,6 +42,7 @@ export const SavedExamsModal: React.FC<SavedExamsModalProps> = ({
   onLoadExam,
   onDeleteExam,
   onQuickExportExam,
+  onOpenAssignModal,
   currentUser,
   onShowToast,
 }) => {
@@ -95,8 +97,12 @@ export const SavedExamsModal: React.FC<SavedExamsModalProps> = ({
   };
 
   const handleOpenAssignToGroup = async (exam: SavedExamItem) => {
+    const openTarget = (target: { questions: Question[]; title: string }) => {
+      if (onOpenAssignModal) onOpenAssignModal(target);
+      else setAssignTarget(target);
+    };
     if (exam.questions && exam.questions.length > 0) {
-      setAssignTarget({ questions: exam.questions, title: exam.title || 'Đề ôn tập / Thi thử' });
+      openTarget({ questions: exam.questions, title: exam.title || 'Đề ôn tập / Thi thử' });
       return;
     }
     setLoadingAssignId(exam.id);
@@ -105,7 +111,7 @@ export const SavedExamsModal: React.FC<SavedExamsModalProps> = ({
       if (res.ok) {
         const detail = await res.json();
         if (Array.isArray(detail?.questions) && detail.questions.length > 0) {
-          setAssignTarget({ questions: detail.questions, title: exam.title || 'Đề ôn tập / Thi thử' });
+          openTarget({ questions: detail.questions, title: exam.title || 'Đề ôn tập / Thi thử' });
           return;
         }
       }
@@ -263,7 +269,7 @@ export const SavedExamsModal: React.FC<SavedExamsModalProps> = ({
                 <div
                   key={exam.id}
                   data-exam-id={exam.id}
-                  className="p-4 rounded-2xl border border-slate-200 hover:border-[#008689] bg-white transition-all space-y-2.5 shadow-2xs"
+                  className="p-4 rounded-2xl border border-slate-200 hover:border-[#008689] bg-white transition-all space-y-2.5 shadow-sm"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
@@ -349,7 +355,7 @@ export const SavedExamsModal: React.FC<SavedExamsModalProps> = ({
                         data-testid={`qbank-saved-load-${exam.id}-btn`}
                         type="button"
                         onClick={() => void onLoadExam(exam)}
-                        className="w-8 h-8 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
+                        className="w-8 h-8 rounded-xl bg-[#008689] hover:bg-[#006f72] text-white flex items-center justify-center shadow-sm transition-colors cursor-pointer"
                         title="Mở trên bản in A4"
                         aria-label="Mở trên bản in A4"
                       >
@@ -404,14 +410,16 @@ export const SavedExamsModal: React.FC<SavedExamsModalProps> = ({
         </div>
       </div>
 
-      <AssignToStudyGroupModal
-        isOpen={!!assignTarget}
-        onClose={() => setAssignTarget(null)}
-        currentUser={currentUser || null}
-        questions={assignTarget?.questions || []}
-        defaultTitle={assignTarget?.title || 'Đề ôn tập / Thi thử'}
-        onShowToast={onShowToast}
-      />
+      {!onOpenAssignModal && (
+        <AssignToStudyGroupModal
+          isOpen={!!assignTarget}
+          onClose={() => setAssignTarget(null)}
+          currentUser={currentUser || null}
+          questions={assignTarget?.questions || []}
+          defaultTitle={assignTarget?.title || 'Đề ôn tập / Thi thử'}
+          onShowToast={onShowToast}
+        />
+      )}
     </div>
   );
 };

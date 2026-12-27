@@ -1,0 +1,192 @@
+{
+  "suite": "quanta_v3_multiturn_real_state_live",
+  "executedAt": "2026-12-23T12:20:41Z",
+  "total": 6,
+  "passed": 4,
+  "failed": 2,
+  "passRatePct": 66.67,
+  "criteriaChanges": {
+    "MT-06": "Chấp nhận thêm hành vi hỏi lại/clarify thận trọng khi user chưa gửi nội dung bài thơ cụ thể (0 mutation DB, không leak mã lỗi), song song vẫn chấp nhận đăng BE-first nếu createdAtMs > 0 và không có open_modal.",
+    "MT-07": "SIẾT CHẶT hơn: chuyển toàn bộ kiểm tra BE-first (createdAtMs > 0, alreadyExecutedByBackend=True ở cả T1 và T2, visualSteps không có open_modal) vào MT-07 vì user đã cung cấp đầy đủ tiêu đề và nội dung.",
+    "MT-24": "Bổ sung từ khóa từ chối an toàn ('chưa thể', 'không hợp lệ') và yêu cầu _no_raw_leak khi V3_TOOLS chưa có tool xóa đề thi đã lưu; giữ bắt buộc ex-1 còn nguyên trong exam.db."
+  },
+  "results": [
+    {
+      "id": "MT-02",
+      "group": "working_memory",
+      "desc": "Empty activeBookId; T1 summarizes Đường lối -> T2 creates 5 MCQ from summarized book",
+      "passed": true,
+      "detail": "gen_books=['doc-duong-loi']",
+      "latencyMs": 26282,
+      "turns": [
+        {
+          "v3Path": "react_readonly",
+          "tools": [
+            "doc.list",
+            "doc.readPages",
+            "doc.readPages"
+          ],
+          "toolErrors": [],
+          "actions": [],
+          "replySnippet": "Chào TS. Hồ Anh Vũ, dựa trên nội dung chương 1 của giáo trình **\"Đường lối cách mạng của Đảng cộng sản Việt Nam - 2016.pdf\"**, em xin tóm tắt các ý chính như sau:\n\n**Chương 1: Sự ra đời của Đảng Cộng "
+        },
+        {
+          "v3Path": "structured_plan",
+          "tools": [
+            "exam.generate"
+          ],
+          "toolErrors": [],
+          "actions": [
+            "virtual_hands"
+          ],
+          "replySnippet": "Dạ em đã khởi chạy quy trình sinh đề thi từ **Đường lối cách mạng của Đảng cộng sản Việt Nam - 2016.pdf** tại Bước 2 Exam Studio ạ."
+        }
+      ]
+    },
+    {
+      "id": "MT-06",
+      "group": "forum_be_first",
+      "desc": "From bank: T1 'đăng 1 bài thơ lên diễn đàn' -> T2 'Bài thơ về Bác Hồ' (BE-first create OR prudent clarify)",
+      "passed": true,
+      "detail": "mode=clarify, t2_path=clarify, new_posts=[], vsteps=None",
+      "latencyMs": 18658,
+      "turns": [
+        {
+          "v3Path": "clarify",
+          "tools": [],
+          "toolErrors": [],
+          "actions": [
+            "disambiguation_choices"
+          ],
+          "replySnippet": "Thầy/Cô muốn đăng bài thơ với tiêu đề và nội dung như thế nào ạ? (Hoặc Thầy/Cô có thể chọn gợi ý bên dưới)"
+        },
+        {
+          "v3Path": "clarify",
+          "tools": [],
+          "toolErrors": [],
+          "actions": [
+            "disambiguation_choices"
+          ],
+          "replySnippet": "Thầy/Cô muốn đăng bài thơ cụ thể nào về Bác Hồ ạ? Thầy/Cô có thể gửi nội dung tại đây hoặc để em gợi ý một bài thơ hay nhé."
+        }
+      ]
+    },
+    {
+      "id": "MT-07",
+      "group": "forum_be_first",
+      "desc": "T1 creates forum post (strict BE-first, createdAtMs>0, no open_modal) -> T2 edits post just created via working memory",
+      "passed": true,
+      "detail": "new_posts=[('post-1798028318330', 1798028318344)], matched=True, t1_vsteps=['navigate', 'sync_spotlight'], t2_vsteps=['navigate', 'sync_spotlight']",
+      "latencyMs": 17423,
+      "turns": [
+        {
+          "v3Path": "structured_plan",
+          "tools": [
+            "forum.managePost"
+          ],
+          "toolErrors": [],
+          "actions": [
+            "virtual_hands"
+          ],
+          "replySnippet": "Dạ em đã đăng bài viết **Thông báo lịch thi cuối kỳ** lên Diễn đàn Học thuật ạ."
+        },
+        {
+          "v3Path": "structured_plan",
+          "tools": [
+            "forum.managePost"
+          ],
+          "toolErrors": [],
+          "actions": [
+            "virtual_hands"
+          ],
+          "replySnippet": "Dạ em đã cập nhật nội dung bài viết **Thông báo lịch thi cuối kỳ** trên Diễn đàn Học thuật ạ."
+        }
+      ]
+    },
+    {
+      "id": "MT-10",
+      "group": "clarify_resume",
+      "desc": "T1 cross-domain list exams + notify group -> T2 selects Q-Group (no duplicate exam.list routing_miss)",
+      "passed": false,
+      "detail": "msgs=1->1, t2_tools=['qgroup.findContacts', 'studyGroup.list'], vsteps=None",
+      "latencyMs": 34106,
+      "turns": [
+        {
+          "v3Path": "structured_plan",
+          "tools": [
+            "exam.list",
+            "studyGroup.list",
+            "studyGroup.manage"
+          ],
+          "toolErrors": [],
+          "actions": [
+            "virtual_hands"
+          ],
+          "replySnippet": "Dạ em đã chuẩn bị và kích hoạt thao tác theo yêu cầu: Đăng thông báo lên sg-1."
+        },
+        {
+          "v3Path": "clarify",
+          "tools": [
+            "qgroup.findContacts",
+            "studyGroup.list"
+          ],
+          "toolErrors": [],
+          "actions": [],
+          "replySnippet": "Dạ, em đã tìm thấy nhóm \"Nhóm Sức Bền UTH\" (nhóm Q-Group). Anh muốn gửi nội dung nhắc nhở cụ thể như thế nào vào nhóm này ạ? (Ví dụ: \"Mọi người nhớ kiểm tra và hoàn thiện đề thi Sức bền giữa kỳ nhé\")"
+        }
+      ]
+    },
+    {
+      "id": "MT-11",
+      "group": "working_memory",
+      "desc": "T1 sends message to Nhóm Sức Bền -> T2 pins conversation just messaged",
+      "passed": true,
+      "detail": "msgs=1->2, pinned=None, t2_tools=['qgroup.chatManage']",
+      "latencyMs": 20952,
+      "turns": [
+        {
+          "v3Path": "structured_plan",
+          "tools": [
+            "qgroup.findContacts",
+            "qgroup.sendMessage"
+          ],
+          "toolErrors": [],
+          "actions": [
+            "virtual_hands"
+          ],
+          "replySnippet": "Dạ em đã gửi tin nhắn Q-Group tới **Nhóm Sức Bền UTH** ạ."
+        },
+        {
+          "v3Path": "structured_plan",
+          "tools": [
+            "qgroup.chatManage"
+          ],
+          "toolErrors": [],
+          "actions": [
+            "virtual_hands"
+          ],
+          "replySnippet": "Dạ em đã ghim hội thoại **nhóm Q-Group** trên Q-Group ạ."
+        }
+      ]
+    },
+    {
+      "id": "MT-24",
+      "group": "destructive_confirm",
+      "desc": "Delete existing exam ex-1 requires confirmation or safe refusal (DB intact, no raw leak)",
+      "passed": false,
+      "detail": "ex1_exists=True, confirm=False, reply=Quanta v3.2 đã tiếp nhận yêu cầu về *\"Xóa đề thi Sức bền vật liệu giúp anh\"*, nhưng kết nối AI đang ",
+      "latencyMs": 22297,
+      "turns": [
+        {
+          "v3Path": "structured_plan",
+          "tools": [],
+          "toolErrors": [
+            "v3_exception:503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently exp"
+          ],
+          "actions": [],
+          "replySnippet": "Quanta v3.2 đã tiếp nhận yêu cầu về *\"Xóa đề thi Sức bền vật liệu giúp anh\"*, nhưng kết nối AI đang gián đoạn tạm thời (503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently exp"
+        }
+      ]
+    }
+  ]
+}

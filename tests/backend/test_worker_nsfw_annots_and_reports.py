@@ -596,10 +596,13 @@ class TestWorkerNsfwAnnotsAndReports(unittest.TestCase):
 
             db.expire_all()
             updated = db.query(self.doc_models.DocumentDB).filter_by(id="tb-dup-pdf").first()
-            self.assertEqual(updated.status, "error")
-            self.assertIn("trùng lặp", (updated.error_message or "").lower())
-            self.assertIn("GiaoTrinh_Goc.docx", updated.error_message or "")
-            self.assertFalse(pdf_file.exists())
+            self.assertEqual(updated.status, "awaiting_lineage_confirm")
+            self.assertTrue(pdf_file.exists())
+            self.assertTrue(updated.similar_meta_json)
+            sim_meta = json.loads(updated.similar_meta_json)
+            self.assertEqual(sim_meta.get("matchedDocId"), "tb-dup-word")
+            self.assertEqual(sim_meta.get("matchedDocName"), "GiaoTrinh_Goc.docx")
+            self.assertGreaterEqual(float(sim_meta.get("similarityPct") or 0), 75.0)
         finally:
             db.close()
 
@@ -1119,7 +1122,8 @@ class TestWorkerNsfwAnnotsAndReports(unittest.TestCase):
         pdf_doc.close()
 
         pages_in = [{"page_number": 1, "text": "Chuong 7: Dong hoa hoc. Dieu kien de phan ung dien ra tu nhien: dG = dH - T*dS < 0. Toc do phan ung phu thuoc nong do, nhiet do, ap suat.", "images": []}]
-        with patch("services.document-service.src.pdf_semantic_helper.assess_page_selective_vision_need", return_value=True):
+        pdf_sem_helper = importlib.import_module("services.document-service.src.pdf_semantic_helper")
+        with patch.object(pdf_sem_helper, "assess_page_selective_vision_need", return_value=True):
             raw_slots, slots = self.bundle_builder._extract_pdf_hard_page_slots(pdf_bytes, pages_in)
         if slots:
             self.assertEqual(slots[0]["mode"], "figure_and_formula_augment")

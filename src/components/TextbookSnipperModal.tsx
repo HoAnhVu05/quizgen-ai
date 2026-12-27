@@ -14,6 +14,7 @@ import {
   Search,
 } from 'lucide-react';
 import apiClient, { API_BASE } from '../services/apiClient';
+import { runCommand } from '../services/quantaCommandRegistry';
 
 export interface TextbookSnipperModalProps {
   isOpen: boolean;
@@ -269,31 +270,20 @@ export const TextbookSnipperModal: React.FC<TextbookSnipperModalProps> = ({
   const uploadAndApply = async (dataUrl: string) => {
     setIsProcessing(true);
     try {
-      const byteString = atob(dataUrl.split(',')[1] || '');
-      const mimeString = dataUrl.split(',')[0].split(':')[1].split(';')[0];
-      const ab = new ArrayBuffer(byteString.length);
-      const ia = new Uint8Array(ab);
-      for (let i = 0; i < byteString.length; i++) {
-        ia[i] = byteString.charCodeAt(i);
-      }
-      const blob = new Blob([ab], { type: mimeString });
-
-      const formData = new FormData();
-      formData.append('file', blob, `snip-${Date.now()}.png`);
-
-      const res = await apiClient.fetch(`${API_BASE}/documents/questions/upload-image`, {
-        method: 'POST',
-        body: formData,
+      const res = await runCommand('exam.review', {
+        action: 'snip_question',
+        dataUrl,
+        filename: `snip-${Date.now()}.png`,
+        skipVisual: true,
+        skipNavigate: true,
+        silentSync: true,
       });
 
-      if (res.ok) {
-        const data = await res.json();
-        if (data.imageUrl) {
-          onApplyImage(data.imageUrl, caption || 'Hình trích xuất từ giáo trình');
-          setIsProcessing(false);
-          onClose();
-          return;
-        }
+      if (res.ok && res.data?.imageUrl) {
+        onApplyImage(res.data.imageUrl, caption || 'Hình trích xuất từ giáo trình');
+        setIsProcessing(false);
+        onClose();
+        return;
       }
     } catch (err) {
       console.warn('Lỗi upload ảnh:', err);
@@ -354,7 +344,7 @@ export const TextbookSnipperModal: React.FC<TextbookSnipperModalProps> = ({
   const currentDoc = documents.find((d) => d.id === selectedDocId);
 
   return (
-    <div data-testid="snipper-modal" className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/75 backdrop-blur-xs select-none animate-in fade-in duration-100">
+    <div data-testid="snipper-modal" className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/75 backdrop-blur-sm select-none animate-in fade-in duration-100">
       <div className="relative w-full max-w-5xl h-[92vh] bg-slate-900 rounded-2xl shadow-2xl border border-slate-800 flex flex-col overflow-hidden text-slate-100">
         {/* Top Header */}
         <div className="h-12 px-4 bg-slate-900 border-b border-slate-800 flex items-center justify-between shrink-0">
@@ -515,7 +505,7 @@ export const TextbookSnipperModal: React.FC<TextbookSnipperModalProps> = ({
                       height: cropRect.height,
                     }}
                   >
-                    <span className="absolute -top-5 left-0 px-1 py-0.2 rounded bg-teal-600 text-white text-[10px] font-mono">
+                    <span className="absolute -top-5 left-0 px-1 py-0.5 rounded bg-teal-600 text-white text-[10px] font-mono">
                       {Math.round(cropRect.width)} x {Math.round(cropRect.height)}
                     </span>
                   </div>
@@ -594,7 +584,7 @@ export const TextbookSnipperModal: React.FC<TextbookSnipperModalProps> = ({
               type="button"
               onClick={handleApplyCrop}
               disabled={isProcessing || !imageSrc}
-              className="px-4 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold shadow-xs flex items-center gap-1.5 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              className="px-4 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold shadow-sm flex items-center gap-1.5 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             >
               {isProcessing ? (
                 <>
