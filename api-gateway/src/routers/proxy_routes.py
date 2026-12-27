@@ -25,7 +25,7 @@ async def proxy_sse_request(service_url: str, path: str, request: Request, timeo
     body = await request.body()
     headers = {
         k: v for k, v in request.headers.items()
-        if k.lower() not in _main()._REQ_main()._HOP_BY_HOP_HEADERS
+        if k.lower() not in _main()._REQ_HOP_BY_HOP_HEADERS
     }
     fwd_host = request.headers.get("x-forwarded-host") or request.headers.get("host")
     fwd_proto = request.headers.get("x-forwarded-proto") or request.url.scheme
