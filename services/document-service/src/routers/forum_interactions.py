@@ -30,8 +30,11 @@ from ..storage_helpers import (
 logger = logging.getLogger("document-service")
 
 
+_FACADE_MODULE: Any = None
+
+
 def _fm():
-    return sys.modules[f"{__package__}.forum"]
+    return _FACADE_MODULE or sys.modules.get(f"{__package__}.forum")
 from .forum_events import (
     ForumCommentCreateRequest,
     ForumCommentUpdateRequest,
@@ -247,7 +250,7 @@ async def upload_forum_attachment(
         )
 
     clean_name = f"{int(time.time()*1000)}_{uuid.uuid4().hex[:12]}{ext}"
-    base_dir = FORUM_ATTACHMENTS_DIR.resolve()
+    base_dir = _fm().FORUM_ATTACHMENTS_DIR.resolve()
     target_path = (base_dir / clean_name).resolve()
     if os.path.commonpath([str(target_path), str(base_dir)]) != str(base_dir):
         raise HTTPException(status_code=400, detail="Đường dẫn tệp không hợp lệ.")
@@ -258,14 +261,14 @@ async def upload_forum_attachment(
     total_bytes = 0
     fh = None
     try:
-        FORUM_ATTACHMENTS_DIR.mkdir(parents=True, exist_ok=True)
+        _fm().FORUM_ATTACHMENTS_DIR.mkdir(parents=True, exist_ok=True)
         fh = await asyncio.to_thread(target_path.open, "wb")
         while True:
             chunk = await file.read(65536)
             if not chunk:
                 break
             total_bytes += len(chunk)
-            if total_bytes > MAX_FORUM_UPLOAD_BYTES:
+            if total_bytes > _fm().MAX_FORUM_UPLOAD_BYTES:
                 raise HTTPException(
                     status_code=413,
                     detail="Dung lượng tệp vượt quá giới hạn 15MB cho Diễn đàn.",
@@ -312,7 +315,7 @@ async def upload_forum_attachment(
 def download_forum_attachment(file_name: str):
     import urllib.parse
     unquoted = urllib.parse.unquote(file_name)
-    target_path = _resolve_safe_attachment([FORUM_ATTACHMENTS_DIR, QGROUP_ATTACHMENTS_DIR], file_name)
+    target_path = _resolve_safe_attachment([_fm().FORUM_ATTACHMENTS_DIR, QGROUP_ATTACHMENTS_DIR], file_name)
 
     orig_name = unquoted.split("_", 1)[1] if "_" in unquoted else unquoted
     import mimetypes

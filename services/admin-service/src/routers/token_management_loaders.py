@@ -39,7 +39,10 @@ TIER_LABELS: Dict[str, str] = {
 
 
 def _get_admin_sqlite():
-    conn = open_db_connection(ADMIN_DB_PATH, search_path="admin,public")
+    import sys as _sys
+    _facade = _sys.modules.get(f"{__package__}.token_management")
+    _db_path = getattr(_facade, "ADMIN_DB_PATH", ADMIN_DB_PATH) if _facade is not None else ADMIN_DB_PATH
+    conn = open_db_connection(_db_path, search_path="admin,public")
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS user_token_overrides (

@@ -32,7 +32,7 @@ from .social_helpers import (
     _utc_now,
 )
 
-router = APIRouter()
+router = APIRouter(prefix="/student/social", tags=["StudentSocial"])
 
 
 

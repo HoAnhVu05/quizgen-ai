@@ -33,6 +33,10 @@ def _sh():
     return sys.modules[f"{__package__}.storage_helpers"]
 
 
+_CACHED_INVITATIONS = None
+_CACHED_FRIEND_REQUESTS = None
+
+
 def load_server_qgroups() -> list:
     with _sh().QGROUP_LOCK:
         is_pg, read_social, _ = _ensure_social_helpers()

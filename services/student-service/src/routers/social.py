@@ -22,7 +22,8 @@ from ..models import (
     StudyGroupMemberDB,
 )
 
-router = APIRouter(prefix="/student/social", tags=["StudentSocial"])
+router = APIRouter(tags=["StudentSocial"])
+_friends_router = APIRouter(prefix="/student/social", tags=["StudentSocial"])
 
 
 from .social_helpers import (
@@ -59,7 +60,7 @@ from .social_dm import (
 
 
 
-@router.get("/directory")
+@_friends_router.get("/directory")
 def get_student_peer_directory(
     actor: Dict[str, str] = Depends(require_actor),
     db: Session = Depends(get_db),
@@ -110,7 +111,7 @@ def get_student_peer_directory(
     return {"status": "success", "peers": peers}
 
 
-@router.get("/overview")
+@_friends_router.get("/overview")
 def get_student_social_overview(
     actor: Dict[str, str] = Depends(require_actor),
     db: Session = Depends(get_db),
@@ -192,7 +193,7 @@ def get_student_social_overview(
     }
 
 
-@router.post("/friends/request")
+@_friends_router.post("/friends/request")
 def send_student_friend_request(
     req: FriendRequestPayload,
     actor: Dict[str, str] = Depends(require_actor),
@@ -256,7 +257,7 @@ def send_student_friend_request(
     return {"status": "success", "contactId": new_row.id, "pairKey": pair_key}
 
 
-@router.post("/friends/respond")
+@_friends_router.post("/friends/respond")
 def respond_student_friend_request(
     req: FriendRespondPayload,
     actor: Dict[str, str] = Depends(require_actor),
@@ -283,7 +284,7 @@ def respond_student_friend_request(
     return {"status": "rejected"}
 
 
-@router.delete("/friends/request/{request_id}")
+@_friends_router.delete("/friends/request/{request_id}")
 def cancel_sent_student_friend_request(
     request_id: str,
     actor: Dict[str, str] = Depends(require_actor),
@@ -302,7 +303,7 @@ def cancel_sent_student_friend_request(
     return {"status": "cancelled"}
 
 
-@router.delete("/friends/{partner_email}")
+@_friends_router.delete("/friends/{partner_email}")
 def remove_student_friend(
     partner_email: str,
     actor: Dict[str, str] = Depends(require_actor),
@@ -320,4 +321,5 @@ def remove_student_friend(
         _emit_dm_realtime([my_email, clean_partner], actor_email=my_email)
     return {"status": "removed", "isUnfriended": True}
 
+router.include_router(_friends_router)
 router.include_router(_dm_router)

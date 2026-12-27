@@ -34,7 +34,7 @@ _EXCLUDED_BATCH_STATUSES = {
 def get_document_reprocess_lock(doc_id: str) -> threading.RLock:
     """Trả về RLock riêng theo từng document_id để chống xung đột giữa batch và thao tác đơn lẻ."""
     key = str(doc_id or "").strip()
-    with _br()._br()._DOC_LOCKS_GUARD:
+    with _br()._DOC_LOCKS_GUARD:
         lock = _br()._DOC_LOCKS.get(key)
         if lock is None:
             lock = threading.RLock()

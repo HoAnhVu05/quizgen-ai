@@ -77,6 +77,9 @@ from .forum_interactions import (
     update_forum_comment,
     upload_forum_attachment,
 )
+import sys as _sys
+from . import forum_interactions as _fi_mod
+_fi_mod._FACADE_MODULE = _sys.modules[__name__]
 
 
 
