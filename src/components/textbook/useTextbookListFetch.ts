@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { TextbookFile, UserProfile } from '../../types';
 import apiClient from '../../services/apiClient';
+import { canDownloadTextbookDoc } from '../../utils/docDownloadPolicy';
 import { normalizeVietnameseLegacyFont } from '../../utils/vietnameseFontUtils';
 import {
   API_BASE,
@@ -122,6 +123,7 @@ export function useTextbookListFetch({
                   name: docName,
                   size: targetBook.size || (targetBook.totalPages ? `${targetBook.totalPages} trang` : undefined),
                   type: lower.endsWith('.pdf') ? 'pdf' : lower.endsWith('.docx') || lower.endsWith('.doc') ? 'docx' : 'file',
+                  allowDownload: canDownloadTextbookDoc(targetBook, currentUser),
                 });
                 onShowToastRef.current('info', 'Đã mở giáo trình được chia sẻ', `Đang hiển thị tài liệu "${docName}".`);
               } else {
@@ -139,7 +141,7 @@ export function useTextbookListFetch({
       fetchDocumentsPromiseRef.current = run;
       return run;
     },
-    [currentUser?.id, currentUser?.email, userStorageKey, setPreviewDocumentFile]
+    [currentUser?.id, currentUser?.email, currentUser?.role, userStorageKey, setPreviewDocumentFile]
   );
 
   useEffect(() => {

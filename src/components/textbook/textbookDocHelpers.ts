@@ -38,6 +38,7 @@ export interface PreviewDocumentState {
   size?: string;
   type?: string;
   initialPage?: number;
+  allowDownload?: boolean;
 }
 
 export function computeBatchUploadProgress(
@@ -127,7 +128,8 @@ export function normalizeTextbook(item: any): TextbookFile {
     appealReason: item.appealReason || item.appeal_reason || undefined,
     adminReviewNote: item.adminReviewNote || item.admin_review_note || undefined,
     uploadedAt: formatUploadedAt(item.uploadedAt),
-    userId: item.userId,
+    userId: item.userId || item.user_id,
+    isOwner: typeof (item.isOwner ?? item.is_owner) === 'boolean' ? Boolean(item.isOwner ?? item.is_owner) : undefined,
     authorName: item.authorName || 'Giảng viên',
     subject: item.subject || '',
     major: item.major || '',

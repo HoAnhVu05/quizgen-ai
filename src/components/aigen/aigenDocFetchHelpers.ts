@@ -12,6 +12,8 @@ const mapDoc = (item: any, isShared: boolean): DocumentItem => ({
   totalPages: Number(item.totalPages ?? item.total_pages ?? 120),
   chaptersCount: Number(item.chaptersCount ?? item.chapters_count ?? 4),
   isShared,
+  isOwner: typeof (item.isOwner ?? item.is_owner) === 'boolean' ? Boolean(item.isOwner ?? item.is_owner) : undefined,
+  userId: item.userId || item.user_id || undefined,
   lineageId: item.lineageId || item.lineage_id || String(item.id),
   versionNumber: Number(item.versionNumber ?? item.version_number ?? 1),
   versionCount: Number(item.versionCount ?? item.version_count ?? 1),

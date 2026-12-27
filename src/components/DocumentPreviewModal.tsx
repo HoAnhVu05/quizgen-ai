@@ -76,6 +76,7 @@ interface DocumentPreviewModalProps {
   fileType?: string;
   initialOpenLive?: boolean;
   initialPage?: number;
+  allowDownload?: boolean;
   onClose: () => void;
   onDownload: () => void;
 }
@@ -95,9 +96,10 @@ const getColumnLetter = (colIndex: number): string => {
 const ImageLightboxView: React.FC<{
   fileUrl: string;
   fileName: string;
+  allowDownload?: boolean;
   handleSafeClose: () => void;
   onDownload: () => void;
-}> = ({ fileUrl, fileName, handleSafeClose, onDownload }) => {
+}> = ({ fileUrl, fileName, allowDownload = true, handleSafeClose, onDownload }) => {
   const {
     scale,
     containerRef,
@@ -220,15 +222,17 @@ const ImageLightboxView: React.FC<{
       >
         <span className="font-medium truncate max-w-[120px] sm:max-w-sm">{fileName}</span>
         <div className="h-3 w-[1px] bg-white/20 mx-1" />
-        <button
-          data-testid="docpreview-image-download-btn"
-          type="button"
-          onClick={onDownload}
-          className="flex items-center gap-1.5 text-teal-400 hover:text-teal-300 font-bold cursor-pointer hover:underline"
-        >
-          <Download className="w-4 h-4" />
-          <span>Tải về</span>
-        </button>
+        {allowDownload && (
+          <button
+            data-testid="docpreview-image-download-btn"
+            type="button"
+            onClick={onDownload}
+            className="flex items-center gap-1.5 text-teal-400 hover:text-teal-300 font-bold cursor-pointer hover:underline"
+          >
+            <Download className="w-4 h-4" />
+            <span>Tải về</span>
+          </button>
+        )}
         <button
           data-testid="docpreview-image-footer-close-btn"
           type="button"
@@ -252,6 +256,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
   fileType,
   initialOpenLive = false,
   initialPage,
+  allowDownload = true,
   onClose,
   onDownload,
 }) => {
@@ -499,6 +504,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
       <ImageLightboxView
         fileUrl={resolvedFileUrl}
         fileName={fileName}
+        allowDownload={allowDownload}
         handleSafeClose={handleSafeClose}
         onDownload={onDownload}
       />
@@ -573,16 +579,18 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
 
             {/* Actions */}
             <div className="flex items-center gap-2 shrink-0">
-              <button
-                data-testid="docpreview-excel-download-btn"
-                type="button"
-                onClick={onDownload}
-                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
-                title="Tải tệp Excel về máy"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Tải về</span>
-              </button>
+              {allowDownload && (
+                <button
+                  data-testid="docpreview-excel-download-btn"
+                  type="button"
+                  onClick={onDownload}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
+                  title="Tải tệp Excel về máy"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Tải về</span>
+                </button>
+              )}
               <button
                 data-testid="docpreview-excel-close-btn"
                 type="button"
@@ -646,15 +654,17 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                   {excelError}
                 </p>
                 <div className="mt-4 flex items-center gap-2">
-                  <button
-                    data-testid="docpreview-excel-error-download-btn"
-                    type="button"
-                    onClick={onDownload}
-                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>Tải tệp về mở trên Excel</span>
-                  </button>
+                  {allowDownload && (
+                    <button
+                      data-testid="docpreview-excel-error-download-btn"
+                      type="button"
+                      onClick={onDownload}
+                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>Tải tệp về mở trên Excel</span>
+                    </button>
+                  )}
                 </div>
               </div>
             ) : rawSheetRows.length === 0 ? (
@@ -793,26 +803,30 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              <a
-                data-testid="docpreview-pdf-open-newtab-link"
-                href={pdfBlobUrl || resolvedFileUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
-                title="Mở tab mới"
-              >
-                <ExternalLink className="w-4 h-4" />
-              </a>
-              <button
-                data-testid="docpreview-pdf-download-btn"
-                type="button"
-                onClick={onDownload}
-                className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
-                title="Tải tệp về máy"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Tải về</span>
-              </button>
+              {allowDownload && (
+                <a
+                  data-testid="docpreview-pdf-open-newtab-link"
+                  href={pdfBlobUrl || resolvedFileUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+                  title="Mở tab mới"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+              )}
+              {allowDownload && (
+                <button
+                  data-testid="docpreview-pdf-download-btn"
+                  type="button"
+                  onClick={onDownload}
+                  className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
+                  title="Tải tệp về máy"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Tải về</span>
+                </button>
+              )}
               <button
                 data-testid="docpreview-pdf-close-btn"
                 type="button"
@@ -846,15 +860,17 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                   {pdfError}
                 </p>
                 <div className="flex items-center gap-2 pt-2">
-                  <button
-                    data-testid="docpreview-pdf-error-download-btn"
-                    type="button"
-                    onClick={onDownload}
-                    className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>Tải tệp về máy</span>
-                  </button>
+                  {allowDownload && (
+                    <button
+                      data-testid="docpreview-pdf-error-download-btn"
+                      type="button"
+                      onClick={onDownload}
+                      className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>Tải tệp về máy</span>
+                    </button>
+                  )}
                   <button
                     data-testid="docpreview-pdf-error-close-btn"
                     type="button"
@@ -915,26 +931,30 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              <a
-                data-testid="docpreview-office-open-newtab-link"
-                href={googleViewerUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
-                title="Mở toàn màn hình trong tab mới"
-              >
-                <ExternalLink className="w-4 h-4" />
-              </a>
-              <button
-                data-testid="docpreview-office-download-btn"
-                type="button"
-                onClick={onDownload}
-                className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
-                title="Tải tệp về máy"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Tải về</span>
-              </button>
+              {allowDownload && (
+                <a
+                  data-testid="docpreview-office-open-newtab-link"
+                  href={googleViewerUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+                  title="Mở toàn màn hình trong tab mới"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+              )}
+              {allowDownload && (
+                <button
+                  data-testid="docpreview-office-download-btn"
+                  type="button"
+                  onClick={onDownload}
+                  className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
+                  title="Tải tệp về máy"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Tải về</span>
+                </button>
+              )}
               <button
                 data-testid="docpreview-office-close-btn"
                 type="button"
@@ -1031,7 +1051,9 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
         <div className="mt-5 p-3 rounded-xl bg-slate-50 border border-slate-100 text-left text-[11px] text-slate-600 space-y-1">
           <p className="font-semibold text-slate-700">Tùy chọn xem &amp; tải tệp:</p>
           <p className="text-slate-500 leading-relaxed">
-            Tệp được bảo toàn cấu trúc chuẩn. Bạn có thể mở xem trực tuyến bằng Google Docs hoặc tải về máy để chỉnh sửa.
+            {allowDownload
+              ? 'Tệp được bảo toàn cấu trúc chuẩn. Bạn có thể mở xem trực tuyến bằng Google Docs hoặc tải về máy để chỉnh sửa.'
+              : 'Tệp được chia sẻ ở chế độ chỉ xem trực tuyến.'}
           </p>
         </div>
 
@@ -1049,29 +1071,33 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
             <span>Xem trực tuyến</span>
           </button>
 
-          {/* Tải về */}
-          <button
-            data-testid="docpreview-quicklook-download-btn"
-            type="button"
-            onClick={onDownload}
-            className="flex-1 py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 text-white font-semibold text-xs flex items-center justify-center gap-1.5 shadow-sm transition-all cursor-pointer"
-            title="Tải tệp về máy"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Tải về máy</span>
-          </button>
+          {allowDownload && (
+            <>
+              {/* Tải về */}
+              <button
+                data-testid="docpreview-quicklook-download-btn"
+                type="button"
+                onClick={onDownload}
+                className="flex-1 py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 text-white font-semibold text-xs flex items-center justify-center gap-1.5 shadow-sm transition-all cursor-pointer"
+                title="Tải tệp về máy"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Tải về máy</span>
+              </button>
 
-          {/* Mở tab mới */}
-          <a
-            data-testid="docpreview-quicklook-open-newtab-link"
-            href={resolvedFileUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
-            title="Mở tab mới"
-          >
-            <ExternalLink className="w-4 h-4" />
-          </a>
+              {/* Mở tab mới */}
+              <a
+                data-testid="docpreview-quicklook-open-newtab-link"
+                href={resolvedFileUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
+                title="Mở tab mới"
+              >
+                <ExternalLink className="w-4 h-4" />
+              </a>
+            </>
+          )}
         </div>
       </div>
     </div>

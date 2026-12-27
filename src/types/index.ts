@@ -330,6 +330,7 @@ export interface TextbookFile {
   uploadedAt: string;
   chunksPreview?: string[];
   userId?: string;
+  isOwner?: boolean;
   authorName?: string;
   subject?: string;
   major?: string;
