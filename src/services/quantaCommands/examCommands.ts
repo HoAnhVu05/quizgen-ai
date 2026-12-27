@@ -198,9 +198,9 @@ export function registerExamCommands(register: RegisterFn): void {
             'Content-Type': 'application/json',
             ...(params?.headers || {}),
           };
-          if (!headers['Authorization'] && typeof localStorage !== 'undefined') {
+          if (!headers['Authorization']) {
             const token =
-              localStorage.getItem('quizgen_auth_token') ||
+              apiClient.getAccessToken() ||
               (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('quizgen_token') : null);
             if (token) headers['Authorization'] = `Bearer ${token}`;
           }

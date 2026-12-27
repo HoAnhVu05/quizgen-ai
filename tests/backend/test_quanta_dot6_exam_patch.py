@@ -129,7 +129,8 @@ try:
         sectionTitle="Phần II. Tự luận",
         lecturerId="lec-001",
     )
-    emain.update_question("q-dot6-1", payload, req, x_user_id="lec-001", db=db)
+    lec_user = {"id": "lec-001", "user_id": "lec-001", "role": "lecturer", "email": "lec-001@vnu.edu.vn"}
+    emain.update_question("q-dot6-1", payload, req, current_user=lec_user, x_user_id="lec-001", db=db)
     f1 = emain.get_question("q-dot6-1", req, db=db)
     payload2 = emodels.QuestionUpdateSchema(
         questionType="SINGLE_CHOICE",
@@ -142,7 +143,7 @@ try:
         answerLines=0,
         lecturerId="lec-001",
     )
-    emain.update_question("q-dot6-1", payload2, req, x_user_id="lec-001", db=db)
+    emain.update_question("q-dot6-1", payload2, req, current_user=lec_user, x_user_id="lec-001", db=db)
     f2 = emain.get_question("q-dot6-1", req, db=db)
     print(json.dumps({"f1": f1, "f2": f2}, ensure_ascii=False))
 finally:

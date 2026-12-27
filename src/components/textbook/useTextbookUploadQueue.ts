@@ -10,7 +10,7 @@ import {
   SystemOperationalConfig,
   UploadPolicyConfig,
 } from '../../utils/systemConfig';
-import { uploadFileSmart } from './chunkedUploadClient';
+import { formatUploadProgressStage, uploadFileSmart } from './chunkedUploadClient';
 import {
   API_BASE,
   clearAiGenDocsCache,
@@ -164,19 +164,20 @@ export function useTextbookUploadQueue({
           onRegisterAbort: (abortFn) => {
             activeXhrRef.current = { abort: abortFn };
           },
-          onProgress: ({ loadedBytes, percent, speedMBs, phase, parallelStreams }) => {
-            const loadedMB = (loadedBytes / (1024 * 1024)).toFixed(1);
-            const overallPercent = computeBatchUploadProgress(idx, totalFiles, percent, batchMaxPct);
+          refreshAuthHeaders: async () => {
+            const refreshedToken = (await apiClient.refreshAccessToken()) || apiClient.getAccessToken();
+            if (!refreshedToken) return null;
+            headers.Authorization = `Bearer ${refreshedToken}`;
+            return { ...headers };
+          },
+          onProgress: (progressInfo) => {
+            const overallPercent = computeBatchUploadProgress(idx, totalFiles, progressInfo.percent, batchMaxPct);
             batchMaxPct = overallPercent;
-            const streamPrefix = parallelStreams > 1 ? `[Song song ${parallelStreams} luồng] ` : '';
             setUploadProgressState({
               fileName: totalFiles > 1 ? `[${idx + 1}/${totalFiles}] ${file.name}` : file.name,
               fileSize: `${totalMB} MB`,
               progress: overallPercent,
-              stage:
-                phase === 'uploading' && percent < 100
-                  ? `${streamPrefix}Đang truyền tệp: ${loadedMB}/${totalMB} MB (${speedMBs} MB/s)`
-                  : 'Đã truyền xong 100%! Đang ghép & kiểm tra tệp...',
+              stage: formatUploadProgressStage(progressInfo),
             });
           },
         }).catch((err: any) => {
