@@ -541,7 +541,7 @@ class TestDotC1SupportAdminDoc(unittest.TestCase):
 
     def test_18_document_service_blocks_delete_and_private_share_email(self):
         # Kiểm tra trực tiếp trên AST/code source của document-service tránh nặng import PyMuPDF/OCR
-        src_txt = (SERVICES_DIR / "document-service" / "src" / "main.py").read_text(encoding="utf-8")
+        src_txt = (SERVICES_DIR / "document-service" / "src" / "routers" / "doc_manage_share.py").read_text(encoding="utf-8")
         del_slice = src_txt[src_txt.index("def delete_document("):src_txt.index("safe_doc_id = str(doc.id")]
         self.assertIn("_assert_doc_write_permission(doc, user_info", del_slice)
         self.assertNotIn("is_dev_sample", del_slice)

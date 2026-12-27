@@ -87,16 +87,28 @@ class TestFontHealingAndShareEmail(unittest.TestCase):
         self.assertIn("https://quizgenai.hoanhvu.id.vn/?openDoc=doc-abc-123", body_html)
 
     def test_reprocess_symbol_and_admin_guard(self):
-        main_py = (DOC_ROOT / "src" / "main.py").read_text(encoding="utf-8")
+        doc_src = DOC_ROOT / "src"
+        main_py = "\n".join(
+            (doc_src / rel).read_text(encoding="utf-8")
+            for rel in (
+                "main.py",
+                "doc_reprocess_sync.py",
+                "routers/doc_upload_progress.py",
+                "routers/doc_metadata.py",
+                "routers/doc_batch_reprocess.py",
+                "routers/doc_ocr_control.py",
+                "routers/doc_reprocess_routes.py",
+            )
+        )
         self.assertNotIn("process_document_background", main_py)
         self.assertIn("process_document_pipeline(", main_py)
         self.assertIn('doc.user_id or "system"', main_py)
-        self.assertIn('@app.post("/{document_id}/analyze-metadata")', main_py)
-        self.assertIn('@app.get("/{document_id}/progress")', main_py)
+        self.assertIn('@router.post("/{document_id}/analyze-metadata")', main_py)
+        self.assertIn('@router.get("/{document_id}/progress")', main_py)
         self.assertIn('if actor_role != "admin":', main_py)
         self.assertLess(
-            main_py.index('@app.post("/documents/reprocess-corrupted/cancel")'),
-            main_py.index('@app.post("/documents/{document_id}/cancel")'),
+            main_py.index('@router.post("/documents/reprocess-corrupted/cancel")'),
+            main_py.index('@router.post("/documents/{document_id}/cancel")'),
         )
 
         for mod in ("fastapi", "sqlalchemy", "pypdf", "docx"):
