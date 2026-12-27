@@ -190,7 +190,8 @@ def get_document_chapters(
 @router.get("/{document_id}/stream")
 @router.get("/documents/{document_id}/stream")
 def download_document_file(
-    document_id: str, 
+    document_id: str,
+    request: Request,
     inline: Optional[bool] = Query(False),
     user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
     db: Session = Depends(get_db)
@@ -201,6 +202,15 @@ def download_document_file(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy bản ghi tài liệu.")
 
     _assert_doc_read_permission(doc, user_info, require_auth_for_private_in_prod=True)
+
+    is_stream_route = request.url.path.rstrip("/").endswith("/stream")
+    if not inline and not is_stream_route:
+        _uid, is_staff, is_owner = _is_doc_owner_or_staff(doc, user_info)
+        if not (is_owner or is_staff):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Tài liệu chia sẻ chỉ hỗ trợ xem trực tuyến, không cho phép tải tệp gốc.",
+            )
 
     if doc.status in ("quarantined", "appealing", "rejected_final", "cancelled", "awaiting_ocr_confirm", "awaiting_lineage_confirm"):
         raise HTTPException(
@@ -214,7 +224,7 @@ def download_document_file(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tệp tài liệu gốc không tồn tại trên hệ thống lưu trữ.")
 
     media_type = "application/pdf" if (doc.name or "").lower().endswith(".pdf") else "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-    disp_type = "inline" if inline else "attachment"
+    disp_type = "inline" if (inline or is_stream_route) else "attachment"
     return FileResponse(
         path=target_path,
         filename=doc.name,

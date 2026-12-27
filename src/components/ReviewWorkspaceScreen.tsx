@@ -252,6 +252,7 @@ export const ReviewWorkspaceScreen: React.FC<ReviewWorkspaceScreenProps> = ({
       <DocumentPreviewModal
         isOpen={ws.docPreviewModal.isOpen} fileUrl={ws.docPreviewModal.fileUrl}
         fileName={ws.docPreviewModal.fileName} initialOpenLive={true} initialPage={ws.docPreviewModal.initialPage}
+        allowDownload={ws.docPreviewModal.allowDownload ?? true}
         onClose={() => ws.setDocPreviewModal({ isOpen: false, fileUrl: '', fileName: '' })}
         onDownload={async () => {
           if (!ws.docPreviewModal.fileUrl) return;

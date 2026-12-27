@@ -295,6 +295,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
           fileName={docs.previewDocumentFile.name}
           fileSize={docs.previewDocumentFile.size}
           fileType={docs.previewDocumentFile.type}
+          allowDownload={docs.previewDocumentFile.allowDownload ?? true}
           onClose={() => docs.setPreviewDocumentFile(null)}
           onDownload={() => void downloadFileSafely(docs.previewDocumentFile!.name, docs.previewDocumentFile!.url, onShowToast)}
         />
