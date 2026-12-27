@@ -60,20 +60,7 @@ class TestQuantaV3RealHttpIntegration(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(r_prof["v3_command"]["params"].get("faculty"), "Khoa Cơ Khí")
 
         # 3. exam.export sends config.examStandard & config.exportPartScope to real /exams/export
-        captured_configs = []
-        exam_mod = self.h.modules["exam"]
-        for route in exam_mod.app.routes:
-            if getattr(route, "path", None) == "/exams/export" and "POST" in (getattr(route, "methods", None) or set()):
-                orig_ep = route.endpoint
-                def _spy_export(*args, _orig=orig_ep, **kwargs):
-                    req_obj = kwargs.get("req")
-                    if req_obj is not None:
-                        captured_configs.append(dict(req_obj.config or {}))
-                    return _orig(*args, **kwargs)
-                import functools
-                functools.update_wrapper(_spy_export, orig_ep)
-                route.endpoint = _spy_export
-                route.dependant.call = _spy_export
+        before_count = len(self.h.transport.recorded_requests)
         r_exp = await execute_v3_tool(
             "exam.export",
             {"examId": "ex-1", "format": "docx", "examStandard": "THPT_2025", "partScope": "separate_sheets"},
@@ -82,9 +69,17 @@ class TestQuantaV3RealHttpIntegration(unittest.IsolatedAsyncioTestCase):
         )
         self.assertTrue(r_exp["ok"], r_exp)
         self.assertTrue(r_exp.get("url", "").startswith("/api/v1/ai/chat/exports/"), r_exp)
-        self.assertTrue(captured_configs, "Real /exams/export endpoint was not invoked")
-        self.assertEqual(captured_configs[0].get("examStandard"), "THPT_2025")
-        self.assertEqual(captured_configs[0].get("exportPartScope"), "separate_sheets")
+        export_reqs = [
+            r
+            for r in self.h.transport.recorded_requests[before_count:]
+            if r["port"] == 8005 and r["method"] == "POST" and r["path"] == "/exams/export"
+        ]
+        self.assertTrue(export_reqs, "Real /exams/export endpoint was not invoked")
+        self.assertEqual(export_reqs[0]["status_code"], 200)
+        export_payload = json.loads(export_reqs[0]["body"].decode("utf-8"))
+        export_cfg = export_payload.get("config") or {}
+        self.assertEqual(export_cfg.get("examStandard"), "THPT_2025")
+        self.assertEqual(export_cfg.get("exportPartScope"), "separate_sheets")
 
         # 4. doc.manage(share) with sharingScope='public'/'private' updates is_shared in real docs.db
         r_sh_pub = await execute_v3_tool("doc.manage", {"action": "share", "documentId": "doc-ready", "sharingScope": "public"}, self.lec_ctx, "Chia sẻ công khai")
