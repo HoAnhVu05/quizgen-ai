@@ -135,6 +135,8 @@ async def reprocess_document_font_and_rag(
             doc.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
         db.commit()
 
+    cache_ref = _main().cache
+
     def _run_with_own_session() -> Dict[str, Any]:
         own_db = SessionLocal()
         try:
@@ -144,14 +146,14 @@ async def reprocess_document_font_and_rag(
                 clean_mode,
                 force_ai_vision=force_ai_vision,
                 force_reparse=force_reparse,
-                cancel_check=lambda d_id=document_id, r_id=new_run_id: _main().cache.is_run_stale_or_cancelled(d_id, r_id),
+                cancel_check=lambda d_id=document_id, r_id=new_run_id, _c=cache_ref: _c.is_run_stale_or_cancelled(d_id, r_id),
                 run_id=new_run_id,
             )
         finally:
             own_db.close()
 
     if background:
-        _main().cache.set_upload_progress(document_id, progress=15, status="extracting", stage=f"reprocess_{clean_mode}", run_id=new_run_id)
+        cache_ref.set_upload_progress(document_id, progress=15, status="extracting", stage=f"reprocess_{clean_mode}", run_id=new_run_id)
 
         def _bg_job() -> None:
             try:
@@ -160,7 +162,10 @@ async def reprocess_document_font_and_rag(
                 logger.info(f"[Reprocess BG] {document_id} ({clean_mode}) cancelled cleanly.")
             except Exception as bg_err:
                 logger.error(f"[Reprocess BG] {document_id} ({clean_mode}) failed: {bg_err}")
-                _mark_doc_error(document_id, str(bg_err), stage=f"reprocess_{clean_mode}_error", run_id=new_run_id)
+                try:
+                    _mark_doc_error(document_id, str(bg_err), stage=f"reprocess_{clean_mode}_error", run_id=new_run_id)
+                except KeyError:
+                    logger.debug(f"[Reprocess BG] Skip error write after module teardown for {document_id}")
 
         threading.Thread(target=_bg_job, daemon=True, name=f"reprocess-{clean_mode}-{document_id}").start()
         return {"status": "started", "document_id": document_id, "mode": clean_mode, "progress": 15, "run_id": new_run_id}
