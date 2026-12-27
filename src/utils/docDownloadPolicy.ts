@@ -32,3 +32,37 @@ export function canDownloadTextbookDoc(
   }
   return false;
 }
+
+const LIBRARY_DOC_PATH_RE = /\/documents\/documents\/[^/]+\/(download|stream)\/?$/i;
+
+export function isLibraryDocumentUrl(url?: string | null): boolean {
+  const raw = String(url || '').trim();
+  if (!raw || raw.startsWith('blob:') || raw.startsWith('data:')) {
+    return false;
+  }
+  let pathname = raw;
+  try {
+    pathname = new URL(raw, 'http://localhost').pathname;
+  } catch {
+    pathname = raw.replace(/[?#].*$/, '');
+  }
+  return LIBRARY_DOC_PATH_RE.test(pathname);
+}
+
+export function canDownloadSharedAttachment(
+  opts: {
+    url?: string | null;
+    isTextbook?: boolean;
+    ownerUserId?: string | null;
+    isOwner?: boolean;
+  },
+  currentUser?: { id?: string; role?: string | null } | null
+): boolean {
+  if (!opts.isTextbook && !isLibraryDocumentUrl(opts.url)) {
+    return true;
+  }
+  return canDownloadTextbookDoc(
+    { isOwner: opts.isOwner, userId: opts.ownerUserId ?? undefined },
+    currentUser
+  );
+}

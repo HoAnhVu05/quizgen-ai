@@ -15,6 +15,9 @@ export interface SelectedAttachmentItem {
   totalPages?: number;
   authorName?: string;
   duration?: number;
+  userId?: string;
+  versionNumber?: number;
+  lineageId?: string;
 }
 
 interface UseQGroupAttachmentsParams {
