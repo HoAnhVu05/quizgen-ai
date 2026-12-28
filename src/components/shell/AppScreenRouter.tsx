@@ -98,7 +98,7 @@ export const AppScreenRouter: React.FC<AppScreenRouterProps> = ({
   onLoadBankQuestions,
 }) => {
   return (
-    <Suspense fallback={<ScreenFallbackSkeleton />}>
+    <Suspense fallback={<ScreenFallbackSkeleton screen={currentUser?.role === 'student' ? 'student' : currentScreen} />}>
       {currentUser?.role === 'student' ? (
         <StudentPortalScreen
           currentUser={currentUser}
