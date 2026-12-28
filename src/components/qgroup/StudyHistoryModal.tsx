@@ -258,7 +258,7 @@ export const StudyHistoryModal: React.FC<StudyHistoryModalProps> = ({
         onClick={(e) => e.stopPropagation()}
         className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden"
       >
-        <div className="px-5 py-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between gap-3">
+        <div className="px-3.5 py-3 sm:px-5 sm:py-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between gap-2.5 sm:gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             {(reviewData || analyticsData || isQuickAssignOpen) && (
               <button
@@ -326,7 +326,7 @@ export const StudyHistoryModal: React.FC<StudyHistoryModalProps> = ({
           </div>
         </div>
 
-        <div className="p-5 overflow-y-auto space-y-4 text-xs">
+        <div className="p-3.5 sm:p-5 overflow-y-auto space-y-3.5 sm:space-y-4 text-xs">
           {isQuickAssignOpen && !isStudent ? (
             <StudyHistoryQuickAssignPanel
               groupId={groupId}

@@ -311,12 +311,18 @@ class TestUILedgerCoverage(unittest.TestCase):
         elif not m_billing.group(1).strip() or "detail" not in m_billing.group(0):
             errors.append("Sidebar.tsx: handleOpenBilling ignores CustomEvent detail (tab/orderFilterTab dropped)")
 
-        doc_cmd_txt = (ROOT / "src/services/quantaCommands/docAndSupportCommands.ts").read_text(encoding="utf-8")
+        doc_cmd_txt = "\n".join(
+            p.read_text(encoding="utf-8")
+            for p in sorted((ROOT / "src/services/quantaCommands").glob("docAndSupportCommands*.ts"))
+        )
         m_reproc = re.search(r"if \(action === 'reprocess'\)[\s\S]*?status:\s*'reprocessing'", doc_cmd_txt)
         if not m_reproc or "quanta:textbook-sync" not in m_reproc.group(0):
             errors.append("docAndSupportCommands.ts: doc.manage action='reprocess' does not emit quanta:textbook-sync")
 
-        exam_cmd_txt = (ROOT / "src/services/quantaCommands/examCommands.ts").read_text(encoding="utf-8")
+        exam_cmd_txt = "\n".join(
+            p.read_text(encoding="utf-8")
+            for p in sorted((ROOT / "src/services/quantaCommands").glob("examCommands*.ts"))
+        )
         m_rev = re.search(
             r"await navigateToScreen\(reviewTargetScreen\);[\s\S]{0,2000}?SELECT_QUESTION",
             exam_cmd_txt,

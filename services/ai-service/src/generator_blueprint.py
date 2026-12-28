@@ -163,7 +163,7 @@ class _GeneratorBlueprintMixin:
                         batch_slices.append(take)
                         rem -= take
 
-                    sem_bp = asyncio.Semaphore(3)
+                    sem_bp = asyncio.Semaphore(5)
                     batch_ctx_slices = build_batch_context_slices(
                         chunks, len(batch_slices), max_chars_per_batch=14000
                     )

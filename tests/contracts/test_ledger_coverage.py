@@ -194,6 +194,7 @@ _EXEMPT_SPEC: Dict[str, Dict[str, Tuple[Tuple[str, str], ...]]] = {
             ("DELETE", "/student/social/dm/{partner_email}/clear"), ("POST", "/student/social/upload"),
             ("GET", "/student/social/uploads/{stored_name}"), ("GET", "/student/ai/history"), ("DELETE", "/student/ai/history"), ("POST", "/student/ai/chat"),
         ),
+        "binary_or_stream": (("POST", "/student/assignments/parse-uploaded-exam"),),
     },
     "ai": {
         "chat_runtime": (
