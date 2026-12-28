@@ -3,6 +3,7 @@ import { RefreshCw, Search } from 'lucide-react';
 import { TextbookFile } from '../../types';
 import { normalizeValidUniversity } from './universityUtils';
 import { TextbookAppealModal } from './TextbookAppealModal';
+import { ModerationViolationModal } from '../common/ModerationViolationModal';
 import { UploadGuardStatus, UploadProgressState } from './textbookDocHelpers';
 import { TextbookUploadBanner } from './TextbookUploadBanner';
 import { TextbookTableRow } from './TextbookTableRow';
@@ -91,6 +92,7 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
   const [majorFilter, setMajorFilter] = useState<string>('all');
   const [universityFilter, setUniversityFilter] = useState<string>('all');
   const [appealingBook, setAppealingBook] = useState<TextbookFile | null>(null);
+  const [inspectViolationDoc, setInspectViolationDoc] = useState<{ id: string; name?: string } | null>(null);
 
   const distinctMajors = useMemo(
     () => Array.from(new Set(filteredMyBooks.map((b) => (b.major || '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b)),
@@ -225,6 +227,7 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
                     onCancelProcessing={onCancelProcessing}
                     onRetryScan={onRetryScan}
                     onOpenAppeal={onSubmitAppeal ? (b) => setAppealingBook(b) : undefined}
+                    onInspectViolation={(doc) => setInspectViolationDoc(doc)}
                     onRequestDelete={onRequestDelete}
                     onDeleteFallback={handleDelete}
                     onOpenSimilarConfirm={onOpenSimilarConfirm}
@@ -237,8 +240,19 @@ export const MyTextbooksTab: React.FC<MyTextbooksTabProps> = ({
       </div>
 
       {onSubmitAppeal && (
-        <TextbookAppealModal book={appealingBook} onClose={() => setAppealingBook(null)} onSubmit={onSubmitAppeal} />
+        <TextbookAppealModal
+          book={appealingBook}
+          onClose={() => setAppealingBook(null)}
+          onSubmit={onSubmitAppeal}
+          onInspectViolation={(doc) => setInspectViolationDoc(doc)}
+        />
       )}
+      <ModerationViolationModal
+        documentId={inspectViolationDoc?.id || null}
+        documentName={inspectViolationDoc?.name}
+        onClose={() => setInspectViolationDoc(null)}
+        onShowToast={onShowToast}
+      />
     </div>
   );
 };

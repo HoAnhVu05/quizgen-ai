@@ -1,12 +1,14 @@
 import React from 'react';
 import {
-  AlertCircle, AlertTriangle, CheckCircle2, Clock, Cpu, FileScan,
+  AlertCircle, AlertTriangle, CheckCircle2, Clock, Cpu, Eye, FileScan,
   MessageSquareWarning, ShieldAlert, UploadCloud, XCircle,
 } from 'lucide-react';
 import { OcrPreflightMeta, SimilarMatchMeta, TextbookFile } from '../../types';
 import { WorkerStatusBadge } from './WorkerStatusBadge';
 
 export interface TextbookStatusCellItem {
+  id?: string;
+  name?: string;
   status: TextbookFile['status'];
   progress?: number;
   stage?: string;
@@ -24,13 +26,14 @@ export interface TextbookStatusCellItem {
 
 interface TextbookStatusCellProps {
   item: TextbookStatusCellItem;
+  onInspectViolation?: (doc: { id: string; name?: string }) => void;
 }
 
 /**
  * Single Source of Truth cho cột Trạng thái & Thanh tiến độ của giáo trình.
  * Dùng chung cho cả bảng MyTextbooksTab lẫn bảng Đời sách (BookLineageModal).
  */
-export const TextbookStatusCell: React.FC<TextbookStatusCellProps> = ({ item }) => {
+export const TextbookStatusCell: React.FC<TextbookStatusCellProps> = ({ item, onInspectViolation }) => {
   const { status } = item;
 
   if (status === 'uploading' || status === 'embedding' || status === 'extracting') {
@@ -188,6 +191,18 @@ export const TextbookStatusCell: React.FC<TextbookStatusCellProps> = ({ item }) 
         >
           {status === 'rejected_final' && item.adminReviewNote ? `Admin: ${item.adminReviewNote}` : note}
         </p>
+      )}
+      {onInspectViolation && item.id && (status === 'quarantined' || status === 'appealing' || status === 'rejected_final') && (
+        <button
+          type="button"
+          data-testid={`textbook-status-inspect-violation-btn-${item.id}`}
+          data-doc-id={item.id}
+          onClick={() => onInspectViolation({ id: item.id!, name: item.name })}
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-white hover:bg-teal-50 text-slate-700 hover:text-[#008689] border border-slate-200 hover:border-teal-200 cursor-pointer"
+        >
+          <Eye className="w-3 h-3" />
+          <span>Xem vị trí vi phạm</span>
+        </button>
       )}
     </div>
   );

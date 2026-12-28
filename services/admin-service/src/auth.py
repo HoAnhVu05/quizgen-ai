@@ -147,3 +147,51 @@ def get_current_admin(
         )
 
     return user_info
+
+
+def get_current_user(
+    credentials: Optional[HTTPAuthorizationCredentials] = Security(security),
+    authorization: Optional[str] = Header(None, alias="Authorization"),
+    x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
+    x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+    x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
+) -> Dict[str, Any]:
+    """Authenticate any logged-in user (lecturer, student, HOD, or admin)."""
+    trusted_gw = _is_trusted_gateway(x_internal_gateway_secret)
+    user_info = {
+        "id": x_user_id.strip() if (trusted_gw and x_user_id) else None,
+        "role": x_user_role.strip().lower() if (trusted_gw and x_user_role) else None,
+        "email": x_user_email.strip().lower() if (trusted_gw and x_user_email) else None,
+    }
+    token = None
+    if credentials and credentials.credentials:
+        token = credentials.credentials.strip()
+    elif authorization:
+        auth_str = authorization.strip()
+        token = auth_str[7:].strip() if auth_str.lower().startswith("bearer ") else auth_str
+    if token:
+        try:
+            payload = decode_jwt_token(token)
+            uid = payload.get("id") or payload.get("user_id") or payload.get("sub")
+            if uid:
+                user_info["id"] = str(uid)
+            if payload.get("role"):
+                user_info["role"] = str(payload.get("role")).lower()
+            if payload.get("email"):
+                user_info["email"] = str(payload.get("email")).lower()
+            elif payload.get("sub") and "@" in str(payload.get("sub")):
+                user_info["email"] = str(payload.get("sub")).lower()
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Phiên đăng nhập không hợp lệ hoặc đã hết hạn.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+    if not user_info.get("id"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Vui lòng đăng nhập để thực hiện thao tác này.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return user_info

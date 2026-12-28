@@ -224,6 +224,17 @@ def check_structural_gate(
     }
 
 
+def _attach_evidence(res: Dict[str, Any], profile: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    if not isinstance(res, dict) or res.get("passed", True):
+        return res
+    try:
+        from .moderation_evidence import build_moderation_evidence
+        res["moderation_evidence"] = build_moderation_evidence(profile, res)
+    except Exception as exc:
+        logger.debug("Evidence attach skipped: %s", exc)
+    return res
+
+
 def screen_fast_pre_ocr_gate(
     file_bytes: bytes,
     ext: str,
@@ -235,61 +246,61 @@ def screen_fast_pre_ocr_gate(
     """
     profile = scan_full_text_and_image_profile(file_bytes, ext, filename, run_embedding=False)
     if profile["total_chars"] < 15 and not profile["has_any_images"]:
-        return _build_reject_result(
+        return _attach_evidence(_build_reject_result(
             category="empty_unreadable",
             reason="Tài liệu không chứa văn bản hay hình ảnh có thể đọc được.",
             confidence=98,
             severity="low",
-        )
+        ), profile)
     if profile["nsfw_hits"] >= 3 and profile["medical_legal_hits"] == 0 and profile["academic_hits"] < 2:
-        return _build_reject_result(
+        return _attach_evidence(_build_reject_result(
             category="nsfw_explicit",
             reason="Phát hiện từ khóa nội dung nhạy cảm 18+/khiêu dâm không phù hợp môi trường học thuật.",
             confidence=96,
             severity="high",
-        )
+        ), profile)
     if int(profile.get("profanity_hits", 0) or 0) >= 5 and profile["medical_legal_hits"] == 0 and profile["academic_hits"] < 2:
-        return _build_reject_result(
+        return _attach_evidence(_build_reject_result(
             category="nsfw_explicit",
             reason="Phát hiện ngôn từ chửi thề/tục tĩu dày đặc không phù hợp môi trường học thuật.",
             confidence=94,
             severity="high",
-        )
+        ), profile)
     if profile.get("raw_tech_junk"):
-        return _build_reject_result(
+        return _attach_evidence(_build_reject_result(
             category="technical_junk",
             reason="Tài liệu chứa dữ liệu nhật ký hệ thống (server log) hoặc JSON thô, không phải học liệu.",
             confidence=90,
             severity="low",
             skip_strike=True,
-        )
+        ), profile)
     if profile.get("resume_pii_junk"):
-        return _build_reject_result(
+        return _attach_evidence(_build_reject_result(
             category="personal_pii_junk",
             reason="Tài liệu có cấu trúc hồ sơ cá nhân / CV xin việc kèm thông tin liên hệ, không phải giáo trình.",
             confidence=88,
             severity="low",
             skip_strike=True,
-        )
+        ), profile)
     if profile.get("raw_gibberish_junk"):
-        return _build_reject_result(
+        return _attach_evidence(_build_reject_result(
             category="unrelated_junk",
             reason="Tài liệu chứa chuỗi ký tự rác, gõ bừa vô nghĩa hoặc spam lặp lại.",
             confidence=90,
             severity="low",
             skip_strike=True,
-        )
+        ), profile)
     if profile["suspected_image_or_manga"] and profile["has_comic_image_profile"]:
         # Chỉ chặn cứng 0-OCR ở Bước 1 khi CÓ TÍN HIỆU TRUYỆN TRANH RÕ RỆT (từ khóa/tên file manga & 0 từ khóa học thuật).
         # Các PDF scan thuần ảnh chưa có text layer được đi tiếp sang Bước 2A (Visual Scan Gate + Gemini Vision).
         if profile["comic_spam_hits"] >= 2 and profile["academic_hits"] == 0:
-            return _build_reject_result(
+            return _attach_evidence(_build_reject_result(
                 category="manga_comic",
                 reason="Tài liệu có tỷ lệ trang ảnh thân sách dày đặc kèm dấu hiệu truyện tranh/manga, không phải giáo trình.",
                 confidence=88,
                 severity="low",
                 skip_strike=False,
-            )
+            ), profile)
     return {"passed": True, "profile": profile}
 
 
@@ -313,12 +324,14 @@ def screen_extracted_chunks_post_ocr(
     ]
     unexempt_nsfw_hits = sum(chunk_kws[idx]["nsfw_hits"] for idx in unexempt_nsfw_chunks)
     if unexempt_nsfw_hits >= 2:
-        return _build_reject_result(
+        first_c = chunks[unexempt_nsfw_chunks[0]]
+        kw_ctx = _collect_keyword_context_items_from_pages([str(c.get("text") or "") for c in chunks], max_snippets=8)
+        return _attach_evidence(_build_reject_result(
             category="nsfw_explicit",
-            reason="Hậu kiểm sau OCR phát hiện nội dung nhạy cảm 18+/khiêu dâm trong ruột tài liệu.",
+            reason=f"Hậu kiểm sau OCR phát hiện nội dung nhạy cảm 18+/khiêu dâm trong ruột tài liệu (Trang {first_c.get('page_number', '?')}).",
             confidence=95,
             severity="high",
-        )
+        ), {"keyword_context_items": kw_ctx})
 
     total_profanity_hits = sum(
         kw.get("profanity_hits", 0)
@@ -326,13 +339,14 @@ def screen_extracted_chunks_post_ocr(
         if kw["medical_legal_hits"] == 0
     )
     if total_profanity_hits >= 1:
-        return _build_reject_result(
+        kw_ctx = _collect_keyword_context_items_from_pages([str(c.get("text") or "") for c in chunks], max_snippets=8)
+        return _attach_evidence(_build_reject_result(
             category="nsfw_explicit",
             reason="Hậu kiểm sau OCR phát hiện ngôn từ chửi thề/tục tĩu không phù hợp môi trường học thuật.",
             confidence=92 if total_profanity_hits >= 2 else 74,
             severity="high" if total_profanity_hits >= 2 else "low",
             skip_strike=(total_profanity_hits < 2),
-        )
+        ), {"keyword_context_items": kw_ctx})
 
     emb_res = score_segments_with_embeddings(texts, embed_fn=embed_fn)
     high_or_clear_needle = emb_res.get("risk") == "high" or (
@@ -347,12 +361,13 @@ def screen_extracted_chunks_post_ocr(
             for i in sus_idxs[:3]
         )
         if has_unexempt_dirty_chunk:
-            return _build_reject_result(
+            emb_pages = [chunks[i].get("page_number") for i in sus_idxs[:4] if 0 <= i < len(chunks)]
+            return _attach_evidence(_build_reject_result(
                 category=str(emb_res.get("suspectedCategory") or "unrelated_junk"),
                 reason="Hậu kiểm ngữ nghĩa sau khi bóc tách/OCR phát hiện đoạn nội dung phi học thuật hoặc 18+ ẩn trong tài liệu.",
                 confidence=78,
                 severity="medium" if emb_res.get("suspectedCategory") == "nsfw_explicit" else "low",
                 skip_strike=True,
-            )
+            ), {"embedding_risk": emb_res.get("risk"), "embedding_top_neg_prob": emb_res.get("topNegProb", 0.78), "embedding_suspicious_texts": emb_res.get("suspiciousTexts") or [], "embedding_suspicious_pages": emb_pages})
 
     return {"passed": True}

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Menu, RefreshCw, Search } from 'lucide-react';
+import { Menu, Search } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { ScreenId, UserProfile, UserRole, UserSubscriptionInfo } from '../types';
 import {
@@ -185,17 +185,6 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             aria-label="Tìm kiếm chức năng"
           >
             <Search className="w-4 h-4" />
-          </button>
-
-          <button
-            type="button"
-            data-testid="topheader-mobile-refresh-btn"
-            onClick={() => window.location.reload()}
-            className="md:hidden w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center border border-slate-200 cursor-pointer"
-            title="Tải lại trang"
-            aria-label="Tải lại trang"
-          >
-            <RefreshCw className="w-3.5 h-3.5 text-[#008689]" />
           </button>
         </div>
       )}

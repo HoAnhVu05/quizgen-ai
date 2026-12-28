@@ -195,8 +195,13 @@ class TestMoodleDomainAuth(unittest.TestCase):
 
     def test_public_endpoint_excludes_service_internals(self) -> None:
         raw_cfg = '[{"domain":"hutech.edu.vn","name":"HUTECH LMS","moodleUrl":"https://lms.hutech.edu.vn/","service":"secret_svc"}]'
-        with patch.dict(os.environ, {"MOODLE_INSTITUTION_DOMAINS_JSON": raw_cfg, "UTH_MOODLE_BASE_URL": ""}, clear=False):
+        auth_mod.clear_moodle_institutions_cache()
+        with (
+            patch.object(auth_mod, "_read_institutions_from_admin_db", return_value=None),
+            patch.dict(os.environ, {"MOODLE_INSTITUTION_DOMAINS_JSON": raw_cfg, "UTH_MOODLE_BASE_URL": ""}, clear=False),
+        ):
             payload = auth_mod.get_moodle_institutions()
+        auth_mod.clear_moodle_institutions_cache()
         self.assertEqual(
             payload,
             {"institutions": [{"domain": "hutech.edu.vn", "name": "HUTECH LMS", "moodleUrl": "https://lms.hutech.edu.vn"}]},

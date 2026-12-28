@@ -149,22 +149,35 @@ const AppContent: React.FC = () => {
   }, [currentScreen, auth.currentUser?.id, auth.fetchSubscription]);
   useEffect(() => { try { sessionStorage.setItem('quizgen_admin_tab', adminTab); } catch {} }, [adminTab]);
 
-  const luckyMoneyStorageKey = `quizgen_lucky_money_seen_${themeLastUpdated || '2027'}`;
-  const [isLuckyMoneyOpen, setIsLuckyMoneyOpen] = useState(() => {
-    try { return localStorage.getItem(luckyMoneyStorageKey) !== 'true'; } catch { return false; }
-  });
-  const prevThemeForLuckyRef = useRef(activeThemeId);
+  const [isLuckyMoneyOpen, setIsLuckyMoneyOpen] = useState(false);
+  const [springGiftConfig, setSpringGiftConfig] = useState<{ campaignId?: string; title?: string; message?: string; bonusTokens?: number; voucherCode?: string; isClaiming?: boolean } | null>(null);
   useEffect(() => {
-    const prev = prevThemeForLuckyRef.current;
-    prevThemeForLuckyRef.current = activeThemeId;
-    if (activeThemeId !== 'spring') return;
-    if (prev !== 'spring') {
-      try { localStorage.removeItem('quizgen_lucky_money_seen_2027'); localStorage.removeItem(luckyMoneyStorageKey); } catch {}
-      setIsLuckyMoneyOpen(true);
-      return;
-    }
-    try { setIsLuckyMoneyOpen(localStorage.getItem(luckyMoneyStorageKey) !== 'true'); } catch {}
-  }, [activeThemeId, luckyMoneyStorageKey]);
+    if (!auth.isAuthenticated || activeThemeId !== 'spring') { setIsLuckyMoneyOpen(false); return; }
+    let cancelled = false;
+    apiClient.get<{ enabled?: boolean; activeTheme?: string; alreadyClaimed?: boolean; campaignId?: string; title?: string; message?: string; bonusTokens?: number; voucherCode?: string }>('/theme/spring-gift/status')
+      .then((res) => {
+        if (cancelled || !res) return;
+        setSpringGiftConfig({ campaignId: res.campaignId, title: res.title, message: res.message, bonusTokens: res.bonusTokens, voucherCode: res.voucherCode });
+        setIsLuckyMoneyOpen(Boolean(res.enabled && res.activeTheme === 'spring' && !res.alreadyClaimed));
+      })
+      .catch(() => { if (!cancelled) setIsLuckyMoneyOpen(false); });
+    return () => { cancelled = true; };
+  }, [auth.isAuthenticated, auth.currentUser?.id, activeThemeId, themeLastUpdated]);
+  const handleClaimSpringGift = async () => {
+    setSpringGiftConfig((prev) => ({ ...(prev || {}), isClaiming: true }));
+    try {
+      const res = await apiClient.post<{ claimed?: boolean; alreadyClaimed?: boolean; bonusTokens?: number; voucherCode?: string; message?: string }>('/theme/spring-gift/claim', {});
+      setIsLuckyMoneyOpen(false);
+      if (res?.claimed) {
+        handleShowToast('success', 'Nhận Lộc Đầu Xuân thành công', res.message || `Đã cộng +${Number(res.bonusTokens || 0).toLocaleString('vi-VN')} Token AI!`);
+        if (auth.currentUser?.id) void auth.fetchSubscription(auth.currentUser.id);
+      } else {
+        handleShowToast('info', 'Lì Xì Khai Xuân', res?.message || 'Bạn đã nhận Lộc Đầu Xuân của đợt này rồi.');
+      }
+    } catch (err: any) {
+      handleShowToast('error', 'Không thể nhận Lộc', err?.message || 'Vui lòng thử lại sau ít phút.');
+    } finally { setSpringGiftConfig((prev) => (prev ? { ...prev, isClaiming: false } : null)); }
+  };
 
   const pendingCount = ws.questions.filter((q) => q.status === 'pending' || q.status === 'submitted_to_hod').length;
   const approvedCount = ws.questions.filter((q) => q.status === 'approved' || q.status === 'locked_for_exam').length;
@@ -307,8 +320,9 @@ const AppContent: React.FC = () => {
         {activeThemeId === 'spring' && (
           <ThemeLuckyMoneyModal
             isOpen={isLuckyMoneyOpen}
-            onClose={() => { setIsLuckyMoneyOpen(false); try { localStorage.setItem(luckyMoneyStorageKey, 'true'); } catch {} }}
-            onClaim={() => handleShowToast('success', 'Khai Xuân Đinh Mùi 2027', '🌸 Quý Thầy/Cô đã nhận Lộc Đầu Xuân!')}
+            giftConfig={springGiftConfig}
+            onClose={() => setIsLuckyMoneyOpen(false)}
+            onClaim={handleClaimSpringGift}
           />
         )}
         {Boolean(profile.inspectedProfileUser?.email || profile.inspectedProfileUser?.name) && (

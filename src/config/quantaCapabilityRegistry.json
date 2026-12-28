@@ -2614,7 +2614,6 @@
         "theme-luckymoney-close-btn",
         "topheader-logout-btn",
         "topheader-mobile-menu-btn",
-        "topheader-mobile-refresh-btn",
         "topheader-particle-toggle-btn",
         "topheader-pricing-active-btn",
         "topheader-pricing-free-btn",
@@ -3305,6 +3304,54 @@
       "elementId": "study-history-upload-remove-img-btn",
       "group": "qgroup",
       "reason": "Chỉ hiển thị sau khi tải tệp đề thi có hình và gọi Gemini Vision cắt sơ đồ (tuân thủ nguyên tắc 0 quota Gemini của runner Đợt 5B).",
+      "approvedByUser": true
+    },
+    {
+      "elementId": "moderation-violation-close-btn",
+      "group": "docs_generate",
+      "reason": "Modal xem vị trí vi phạm chỉ hiển thị khi người dùng mở một giáo trình bị cách ly/khiếu nại/từ chối.",
+      "approvedByUser": true
+    },
+    {
+      "elementId": "moderation-violation-done-btn",
+      "group": "docs_generate",
+      "reason": "Modal xem vị trí vi phạm chỉ hiển thị khi người dùng mở một giáo trình bị cách ly/khiếu nại/từ chối.",
+      "approvedByUser": true
+    },
+    {
+      "elementId": "moderation-violation-page-chip-btn",
+      "group": "docs_generate",
+      "reason": "Chip nhảy trang chỉ xuất hiện động khi tài liệu có chứng cứ vi phạm theo số trang.",
+      "approvedByUser": true
+    },
+    {
+      "elementId": "moderation-violation-toggle-blur-btn",
+      "group": "docs_generate",
+      "reason": "Nút hiện/ẩn nội dung làm mờ chỉ hiển thị với tài liệu bị gắn cờ nhạy cảm 18+ hoặc có ảnh vi phạm.",
+      "approvedByUser": true
+    },
+    {
+      "elementId": "moderation-violation-open-pdf-btn",
+      "group": "docs_generate",
+      "reason": "Chỉ hiển thị với tệp PDF cách ly còn tồn tại trên đĩa để mở đúng #page.",
+      "approvedByUser": true
+    },
+    {
+      "elementId": "moderation-violation-download-btn",
+      "group": "docs_generate",
+      "reason": "Chỉ hiển thị khi tệp cách ly vật lý còn tồn tại để tải thủ công.",
+      "approvedByUser": true
+    },
+    {
+      "elementId": "textbook-status-inspect-violation-item-btn",
+      "group": "docs_generate",
+      "reason": "Chỉ xuất hiện trên giáo trình bị cách ly/khiếu nại/từ chối (ngoài phạm vi runner offline Đợt 5B).",
+      "approvedByUser": true
+    },
+    {
+      "elementId": "textbook-appeal-inspect-violation-btn",
+      "group": "docs_generate",
+      "reason": "Chỉ hiển thị trong modal khiếu nại giáo trình bị chặn (ngoài phạm vi runner offline Đợt 5B).",
       "approvedByUser": true
     }
   ]

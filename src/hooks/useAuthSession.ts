@@ -334,11 +334,11 @@ export function useAuthSession({
   };
 
   const handleLogout = async () => {
-    await sendOfflinePresence();
+    void sendOfflinePresence();
     const token = apiClient.getAccessToken() || localStorage.getItem('quizgen_token') || localStorage.getItem('quizgen_auth_token');
     const refreshToken = apiClient.getRefreshToken();
     if (token || refreshToken) {
-      try { await apiClient.fetch(`${API_BASE}/auth/logout`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ refresh_token: refreshToken }) }); } catch {}
+      try { await apiClient.fetch(`${API_BASE}/auth/logout`, { method: 'POST', signal: AbortSignal.timeout?.(2500), headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ refresh_token: refreshToken }) }); } catch {}
     }
     apiClient.clearAuth();
     const uid = currentUser?.id;
