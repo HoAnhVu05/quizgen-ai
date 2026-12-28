@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, BookOpen, Check, CheckCircle2, GripVertical, Volume2, ZoomIn, X } from 'lucide-react';
 import MathRenderer from '../MathRenderer';
+import { resolveExamMediaSrc } from '../qgroup/StudyExamQuestionImagePicker';
 
 export interface SebQuestionItem {
   id: string;
@@ -135,20 +136,12 @@ export const SebQuestionBody: React.FC<SebQuestionBodyProps> = ({
   };
 
   const renderFigure = (url?: string, caption?: string, widthPct?: number) => {
-    if (!url) return null;
+    const resolvedSrc = resolveExamMediaSrc(url);
+    if (!resolvedSrc) return null;
     return (
       <figure className="my-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-3 flex flex-col items-center gap-2">
-        <div
-          className="relative group cursor-zoom-in max-w-full flex justify-center"
-          style={widthPct ? { width: `${Math.min(100, Math.max(25, widthPct))}%` } : undefined}
-          onClick={() => setZoomedImageUrl(url)}
-          title="Nhấn để phóng to hình ảnh"
-        >
-          <img
-            src={url}
-            alt={caption || 'Hình minh họa câu hỏi'}
-            className="max-h-72 w-auto rounded-xl object-contain border border-slate-200 bg-white shadow-sm"
-          />
+        <div className="relative group cursor-zoom-in max-w-full flex justify-center" style={widthPct ? { width: `${Math.min(100, Math.max(25, widthPct))}%` } : undefined} onClick={() => setZoomedImageUrl(resolvedSrc)} title="Nhấn để phóng to hình ảnh">
+          <img src={resolvedSrc} alt={caption || 'Hình minh họa câu hỏi'} className="max-h-72 w-auto rounded-xl object-contain border border-slate-200 bg-white shadow-sm" />
           <span className="absolute bottom-2 right-2 px-2 py-1 rounded-lg bg-slate-900/75 text-white text-[10px] font-bold inline-flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
             <ZoomIn className="w-3 h-3" />
             <span>Phóng to</span>

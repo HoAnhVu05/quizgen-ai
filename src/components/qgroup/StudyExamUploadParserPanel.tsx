@@ -1,6 +1,11 @@
 import React, { useState } from 'react';
 import { AlertTriangle, Check, CheckCircle2, FileUp, Loader2, Sparkles, Trash2 } from 'lucide-react';
 import { apiClient, API_BASE } from '../../services/apiClient';
+import {
+  ParsedExamImagePoolItem,
+  StudyExamMathPreview,
+  StudyExamQuestionImagePicker,
+} from './StudyExamQuestionImagePicker';
 
 const QUESTION_TYPE_LABELS: Record<string, string> = {
   SINGLE_CHOICE: 'Trắc nghiệm 1 đáp án',
@@ -29,6 +34,7 @@ export const StudyExamUploadParserPanel: React.FC<StudyExamUploadParserPanelProp
   const [parsing, setParsing] = useState(false);
   const [typeSummary, setTypeSummary] = useState<Record<string, number>>({});
   const [fileNameLabel, setFileNameLabel] = useState('');
+  const [imagePool, setImagePool] = useState<ParsedExamImagePoolItem[]>([]);
 
   const recomputeSummary = (list: any[]) => {
     const next: Record<string, number> = {};
@@ -60,6 +66,7 @@ export const StudyExamUploadParserPanel: React.FC<StudyExamUploadParserPanelProp
       const parsedList = Array.isArray(data?.questions) ? data.questions : [];
       setTypeSummary(data?.typeSummary || {});
       setFileNameLabel(data?.fileName || selectedFile.name);
+      setImagePool(Array.isArray(data?.imagePool) ? data.imagePool : []);
       onParsedChange(parsedList, data?.detectedTitle || '', data?.draftId || null);
       onShowToast?.(
         'success',
@@ -77,6 +84,40 @@ export const StudyExamUploadParserPanel: React.FC<StudyExamUploadParserPanelProp
     const updated = questions.map((q, i) => (i === idx ? { ...q, ...patch } : q));
     if ('questionType' in patch) recomputeSummary(updated);
     onParsedChange(updated);
+  };
+
+  const handleQuestionTypeChange = (idx: number, nextType: string) => {
+    const q = questions[idx];
+    if (!q) return;
+    const patch: Record<string, any> = { questionType: nextType };
+    const hasOpts = Array.isArray(q.options) && q.options.length > 0;
+    if ((nextType === 'SINGLE_CHOICE' || nextType === 'MULTI_CHOICE') && !hasOpts) {
+      patch.options = [
+        { id: 'opt-a', label: 'A', text: 'Đáp án A' },
+        { id: 'opt-b', label: 'B', text: 'Đáp án B' },
+        { id: 'opt-c', label: 'C', text: 'Đáp án C' },
+        { id: 'opt-d', label: 'D', text: 'Đáp án D' },
+      ];
+      patch.correctAnswerId = 'opt-a';
+      patch.correctAnswerIds = ['opt-a'];
+      patch.needsAnswerReview = true;
+    } else if (nextType === 'TRUE_FALSE' && !hasOpts) {
+      patch.options = [
+        { id: 'opt-a', label: 'A', text: 'Đúng' },
+        { id: 'opt-b', label: 'B', text: 'Sai' },
+      ];
+      patch.correctAnswerId = 'opt-a';
+      patch.correctAnswerIds = ['opt-a'];
+      patch.needsAnswerReview = true;
+    } else if (nextType === 'MATCHING' && (!Array.isArray(q.matchingPairs) || q.matchingPairs.length === 0)) {
+      patch.matchingPairs = [
+        { id: 'pair-1', leftText: 'Ý trái 1', rightText: 'Ý phải 1' },
+        { id: 'pair-2', leftText: 'Ý trái 2', rightText: 'Ý phải 2' },
+      ];
+    } else if (nextType === 'ORDERING' && (!Array.isArray(q.orderingItems) || q.orderingItems.length === 0)) {
+      patch.orderingItems = ['Bước 1', 'Bước 2', 'Bước 3'];
+    }
+    updateQuestion(idx, patch);
   };
 
   const handleToggleOptionCorrect = (qIdx: number, optId: string) => {
@@ -188,7 +229,7 @@ export const StudyExamUploadParserPanel: React.FC<StudyExamUploadParserPanelProp
                       <select
                         data-testid="study-history-upload-qtype-select"
                         value={qType}
-                        onChange={(e) => updateQuestion(idx, { questionType: e.target.value })}
+                        onChange={(e) => handleQuestionTypeChange(idx, e.target.value)}
                         className="px-2 py-1.5 sm:py-1 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-700 outline-none focus:border-[#008689] max-w-full min-w-0"
                       >
                         {Object.entries(QUESTION_TYPE_LABELS).map(([k, lbl]) => (
@@ -216,12 +257,16 @@ export const StudyExamUploadParserPanel: React.FC<StudyExamUploadParserPanelProp
                     </button>
                   </div>
 
-                  <textarea
-                    data-testid="study-history-upload-qtext-textarea"
-                    rows={2}
-                    value={q.question || ''}
-                    onChange={(e) => updateQuestion(idx, { question: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50/50 text-xs font-semibold text-slate-800 outline-none focus:border-[#008689] focus:bg-white resize-y"
+                  <StudyExamMathPreview
+                    content={q.question}
+                    testId="study-history-upload-qtext-textarea"
+                    onChange={(val) => updateQuestion(idx, { question: val })}
+                  />
+
+                  <StudyExamQuestionImagePicker
+                    imageUrl={q.imageUrl}
+                    imagePool={imagePool}
+                    onChangeImage={(nextUrl) => updateQuestion(idx, { imageUrl: nextUrl, hasImage: Boolean(nextUrl) })}
                   />
 
                   {Array.isArray(q.options) && q.options.length > 0 && (
@@ -251,17 +296,15 @@ export const StudyExamUploadParserPanel: React.FC<StudyExamUploadParserPanelProp
                               {isCorrect && <Check className="w-3 h-3" />}
                               <span>{opt.label || String.fromCharCode(65 + oi)}</span>
                             </button>
-                            <input
-                              type="text"
-                              data-testid="study-history-upload-option-input"
-                              value={opt.text || ''}
-                              onChange={(e) => handleOptionTextChange(idx, oi, e.target.value)}
-                              className={`flex-1 min-w-0 px-2 py-1.5 sm:py-1 rounded-md border text-xs outline-none ${
-                                isCorrect
-                                  ? 'bg-white border-emerald-300 font-bold text-emerald-950 focus:border-emerald-600'
-                                  : 'bg-white border-slate-200 text-slate-800 focus:border-[#008689]'
-                              }`}
-                            />
+                            <div className="flex-1 min-w-0">
+                              <StudyExamMathPreview
+                                content={opt.text}
+                                compact
+                                testId="study-history-upload-option-input"
+                                onChange={(val) => handleOptionTextChange(idx, oi, val)}
+                                className={isCorrect ? 'border-emerald-300 font-bold text-emerald-950' : ''}
+                              />
+                            </div>
                             {isCorrect && (
                               <span className="text-[10px] font-extrabold text-emerald-700 px-1.5 shrink-0 hidden sm:inline">
                                 Đáp án đúng
