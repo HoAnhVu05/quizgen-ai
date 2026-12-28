@@ -157,6 +157,7 @@ export const AdminPortalTabContent: React.FC<AdminPortalTabContentProps> = ({
   const adminCount = overviewKpis?.adminsCount ?? activeDirectoryUsers.filter((u) => u.role === 'admin').length;
   const hodCount = overviewKpis?.hodCount ?? activeDirectoryUsers.filter((u) => u.role === 'head_of_department').length;
   const lecCount = overviewKpis?.lecturerCount ?? activeDirectoryUsers.filter((u) => u.role === 'lecturer').length;
+  const studentCount = activeDirectoryUsers.filter((u) => u.role === 'student').length;
   const totalDocs = overviewKpis?.totalDocuments ?? 0;
   const totalQuestions = overviewKpis?.totalQuestionBank ?? 0;
   const totalExams = overviewKpis?.totalApprovedExams ?? 0;
@@ -269,6 +270,7 @@ export const AdminPortalTabContent: React.FC<AdminPortalTabContentProps> = ({
             <AdminRbacTab
               lecCount={lecCount}
               hodCount={hodCount}
+              studentCount={studentCount}
               adminCount={adminCount}
               actorEmail={currentUser?.email}
               onShowToast={onShowToast}

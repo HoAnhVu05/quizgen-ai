@@ -94,9 +94,7 @@ export const AdminSystemTokenSection: React.FC<AdminSystemTokenSectionProps> = (
             Quản Lý Token Đã Sử Dụng Toàn Hệ Thống
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Tổng hợp trực tiếp 100% dữ liệu thực từ <code className="font-mono text-[11px]">rag.db</code>,{' '}
-            <code className="font-mono text-[11px]">ai.db</code>, <code className="font-mono text-[11px]">payment.db</code> và{' '}
-            <code className="font-mono text-[11px]">auth.db</code>.
+            Tổng hợp trực tiếp 100% dữ liệu thực từ hệ thống PostgreSQL (RAG, AI, Thanh toán và Tài khoản).
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">

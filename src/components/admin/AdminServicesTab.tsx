@@ -19,7 +19,7 @@ export interface AdminServicesTabProps {
 }
 
 function normalizeTechLabel(tech: string): string {
-  if (/chromadb|minilm/i.test(tech)) {
+  if (/minilm|legacy\s*vector/i.test(tech)) {
     return 'E5 Đa ngữ INT8 · PostgreSQL';
   }
   return tech.replace(/\bSQLite(?:\s+WAL)?\b/gi, 'PostgreSQL');

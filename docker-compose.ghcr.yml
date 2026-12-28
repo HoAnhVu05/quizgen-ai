@@ -23,6 +23,8 @@ services:
 
   admin-service:
     image: ghcr.io/${IMAGE_OWNER:-hoanhvu05}/quizgen-admin-service:${IMAGE_TAG:-latest}
+    volumes:
+      - /opt/quizgen-backups:/opt/quizgen-backups:ro
 
   payment-service:
     image: ghcr.io/${IMAGE_OWNER:-hoanhvu05}/quizgen-payment-service:${IMAGE_TAG:-latest}

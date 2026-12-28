@@ -46,7 +46,7 @@ export const AdminAddUserModal: React.FC<AdminAddUserModalProps> = ({
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
           <div className="flex items-center gap-2 text-[#da1c2d] font-bold text-sm">
             <UserPlus className="w-4 h-4" />
-            <span>Thêm Tài Khoản Học Thuật Mới (auth.db)</span>
+            <span>Thêm Tài Khoản Học Thuật Mới (PostgreSQL)</span>
           </div>
           <button
             type="button"

@@ -1222,6 +1222,20 @@
       "selector": "[data-testid=\"admin-add-user-title-select\"]",
       "file": "src/components/admin/portal/AdminAddUserModal.tsx"
     },
+    "admin-audit-action-select": {
+      "zone": "admin.audit",
+      "label": "Ô chọn lọc nhật ký kiểm toán an ninh theo loại hành vi quản trị",
+      "type": "select",
+      "selector": "[data-testid=\"admin-audit-action-select\"]",
+      "file": "src/components/admin/AdminAuditTab.tsx"
+    },
+    "admin-audit-export-csv-btn": {
+      "zone": "admin.audit",
+      "label": "Nút xuất danh sách nhật ký an ninh kiểm toán hiện tại ra file CSV",
+      "type": "button",
+      "selector": "[data-testid=\"admin-audit-export-csv-btn\"]",
+      "file": "src/components/admin/AdminAuditTab.tsx"
+    },
     "admin-audit-next-page-btn": {
       "zone": "admin.audit",
       "label": "Nút chuyển sang trang tiếp theo trong danh sách nhật ký an ninh",
@@ -1249,6 +1263,14 @@
       "type": "button",
       "selector": "[data-testid=\"admin-audit-reload-btn\"]",
       "file": "src/components/admin/AdminAuditTab.tsx"
+    },
+    "admin-audit-search-input": {
+      "zone": "admin.audit",
+      "label": "Ô tìm kiếm nhật ký kiểm toán an ninh theo email người thực hiện, hành vi hoặc chi tiết",
+      "type": "input",
+      "selector": "[data-testid=\"admin-audit-search-input\"]",
+      "file": "src/components/admin/AdminAuditTab.tsx",
+      "inputMode": "replace"
     },
     "admin-audit-severity-all-btn": {
       "zone": "admin.audit",
@@ -3264,6 +3286,27 @@
       "selector": "[data-testid=\"admin-payments-table-add-plan-btn\"]",
       "file": "src/components/admin/payments/AdminPaymentsPlansTable.tsx"
     },
+    "admin-payments-view-orders-btn": {
+      "zone": "admin.payments",
+      "label": "Nút chuyển sang khung xem đơn hàng VietQR và biểu đồ doanh thu",
+      "type": "button",
+      "selector": "[data-testid=\"admin-payments-view-orders-btn\"]",
+      "file": "src/components/admin/AdminPaymentsTab.tsx"
+    },
+    "admin-payments-view-plans-btn": {
+      "zone": "admin.payments",
+      "label": "Nút chuyển sang khung quản lý gói cước dịch vụ và mã giảm giá Voucher",
+      "type": "button",
+      "selector": "[data-testid=\"admin-payments-view-plans-btn\"]",
+      "file": "src/components/admin/AdminPaymentsTab.tsx"
+    },
+    "admin-payments-view-vat-btn": {
+      "zone": "admin.payments",
+      "label": "Nút chuyển sang khung xem báo cáo doanh thu và khấu trừ thuế VAT 12 tháng",
+      "type": "button",
+      "selector": "[data-testid=\"admin-payments-view-vat-btn\"]",
+      "file": "src/components/admin/AdminPaymentsTab.tsx"
+    },
     "admin-permanent-delete-cancel-btn": {
       "zone": "admin.users",
       "label": "Nút hủy bỏ xóa vĩnh viễn tài khoản khỏi cơ sở dữ liệu",
@@ -4647,6 +4690,13 @@
       "selector": "[data-testid=\"admin-rbac-back-users-btn\"]",
       "file": "src/components/admin/AdminRbacTab.tsx"
     },
+    "admin-rbac-category-select": {
+      "zone": "admin.rbac",
+      "label": "Ô chọn lọc quyền theo phân hệ chức năng trong ma trận RBAC",
+      "type": "select",
+      "selector": "[data-testid=\"admin-rbac-category-select\"]",
+      "file": "src/components/admin/AdminRbacTab.tsx"
+    },
     "admin-rbac-hod-toggle-btn": {
       "zone": "admin.rbac",
       "label": "Nút bật hoặc tắt một quyền cụ thể cho vai trò Trưởng bộ môn trong bảng RBAC",
@@ -4669,6 +4719,14 @@
       "type": "button",
       "selector": "[data-testid=\"admin-rbac-save-matrix-btn\"]",
       "file": "src/components/admin/AdminRbacTab.tsx"
+    },
+    "admin-rbac-search-input": {
+      "zone": "admin.rbac",
+      "label": "Ô tìm kiếm quyền hạn chức năng hoặc mã quyền trong ma trận phân quyền RBAC",
+      "type": "input",
+      "selector": "[data-testid=\"admin-rbac-search-input\"]",
+      "file": "src/components/admin/AdminRbacTab.tsx",
+      "inputMode": "replace"
     },
     "admin-reject-order-cancel-btn": {
       "zone": "admin.reject_order_modal",
@@ -4783,7 +4841,7 @@
       "label": "Nút xuất báo cáo phân tích doanh thu và đơn hàng ra Excel",
       "type": "button",
       "selector": "[data-testid=\"admin-revenue-export-excel-btn\"]",
-      "file": "src/components/admin/AdminRevenueBreakdown.tsx"
+      "file": "src/components/admin/AdminPaymentsTab.tsx"
     },
     "admin-seb-lock-attempt-btn": {
       "zone": "admin.qgroup",
@@ -5575,7 +5633,7 @@
       "label": "Nút chèn nhanh mẫu câu trả lời chuẩn vào ô phản hồi phiếu hỗ trợ",
       "type": "button",
       "selector": "[data-testid^=\"admin-support-canned-reply-\"]",
-      "file": "src/components/admin/AdminSupportTab.tsx",
+      "file": "src/components/admin/support/AdminSupportConversationPane.tsx",
       "isDynamic": true
     },
     "admin-support-close-detail-btn": {
@@ -5583,56 +5641,56 @@
       "label": "Nút đóng khung chi tiết phiếu hỗ trợ",
       "type": "button",
       "selector": "[data-testid=\"admin-support-close-detail-btn\"]",
-      "file": "src/components/admin/AdminSupportTab.tsx"
+      "file": "src/components/admin/support/AdminSupportConversationPane.tsx"
     },
     "admin-support-filter-all-btn": {
       "zone": "admin.support",
       "label": "Nút lọc danh sách phiếu hỗ trợ theo trạng thái Tất cả phiếu",
       "type": "button",
       "selector": "[data-testid=\"admin-support-filter-all-btn\"]",
-      "file": "src/components/admin/AdminSupportTab.tsx"
+      "file": "src/components/admin/support/AdminSupportQueuePane.tsx"
     },
     "admin-support-filter-closed-btn": {
       "zone": "admin.support",
       "label": "Nút lọc danh sách phiếu hỗ trợ theo trạng thái Đã đóng",
       "type": "button",
       "selector": "[data-testid=\"admin-support-filter-closed-btn\"]",
-      "file": "src/components/admin/AdminSupportTab.tsx"
+      "file": "src/components/admin/support/AdminSupportQueuePane.tsx"
     },
     "admin-support-filter-in_progress-btn": {
       "zone": "admin.support",
       "label": "Nút lọc danh sách phiếu hỗ trợ theo trạng thái Đang xử lý",
       "type": "button",
       "selector": "[data-testid=\"admin-support-filter-in_progress-btn\"]",
-      "file": "src/components/admin/AdminSupportTab.tsx"
+      "file": "src/components/admin/support/AdminSupportQueuePane.tsx"
     },
     "admin-support-filter-open-btn": {
       "zone": "admin.support",
       "label": "Nút lọc danh sách phiếu hỗ trợ theo trạng thái Phiếu mới mở",
       "type": "button",
       "selector": "[data-testid=\"admin-support-filter-open-btn\"]",
-      "file": "src/components/admin/AdminSupportTab.tsx"
+      "file": "src/components/admin/support/AdminSupportQueuePane.tsx"
     },
     "admin-support-filter-resolved-btn": {
       "zone": "admin.support",
       "label": "Nút lọc danh sách phiếu hỗ trợ theo trạng thái Đã giải quyết",
       "type": "button",
       "selector": "[data-testid=\"admin-support-filter-resolved-btn\"]",
-      "file": "src/components/admin/AdminSupportTab.tsx"
+      "file": "src/components/admin/support/AdminSupportQueuePane.tsx"
     },
     "admin-support-filter-waiting-user-btn": {
       "zone": "admin.support",
       "label": "Nút lọc danh sách phiếu hỗ trợ theo trạng thái Chờ người dùng phản hồi",
       "type": "button",
       "selector": "[data-testid=\"admin-support-filter-waiting-user-btn\"]",
-      "file": "src/components/admin/AdminSupportTab.tsx"
+      "file": "src/components/admin/support/AdminSupportQueuePane.tsx"
     },
     "admin-support-priority-select": {
       "zone": "admin.support",
       "label": "Ô lọc danh sách phiếu hỗ trợ theo mức độ ưu tiên",
       "type": "select",
       "selector": "[data-testid=\"admin-support-priority-select\"]",
-      "file": "src/components/admin/AdminSupportTab.tsx"
+      "file": "src/components/admin/support/AdminSupportQueuePane.tsx"
     },
     "admin-support-refresh-btn": {
       "zone": "admin.support",
@@ -5646,7 +5704,7 @@
       "label": "Ô nhập nội dung phản hồi gửi giảng viên trong phiếu hỗ trợ",
       "type": "textarea",
       "selector": "[data-testid=\"admin-support-reply-input\"]",
-      "file": "src/components/admin/AdminSupportTab.tsx",
+      "file": "src/components/admin/support/AdminSupportConversationPane.tsx",
       "inputMode": "replace"
     },
     "admin-support-reply-send-btn": {
@@ -5654,28 +5712,28 @@
       "label": "Nút gửi phản hồi phiếu hỗ trợ tới giảng viên",
       "type": "button",
       "selector": "[data-testid=\"admin-support-reply-send-btn\"]",
-      "file": "src/components/admin/AdminSupportTab.tsx"
+      "file": "src/components/admin/support/AdminSupportConversationPane.tsx"
     },
     "admin-support-save-status-btn": {
       "zone": "admin.support",
       "label": "Nút lưu trạng thái mới cho phiếu hỗ trợ",
       "type": "button",
       "selector": "[data-testid=\"admin-support-save-status-btn\"]",
-      "file": "src/components/admin/AdminSupportTab.tsx"
+      "file": "src/components/admin/support/AdminSupportConversationPane.tsx"
     },
     "admin-support-search-clear-btn": {
       "zone": "admin.support",
       "label": "Nút xóa từ khóa tìm kiếm phiếu hỗ trợ",
       "type": "button",
       "selector": "[data-testid=\"admin-support-search-clear-btn\"]",
-      "file": "src/components/admin/AdminSupportTab.tsx"
+      "file": "src/components/admin/support/AdminSupportQueuePane.tsx"
     },
     "admin-support-search-input": {
       "zone": "admin.support",
       "label": "Ô tìm kiếm phiếu hỗ trợ theo mã, tiêu đề hoặc email giảng viên",
       "type": "input",
       "selector": "[data-testid=\"admin-support-search-input\"]",
-      "file": "src/components/admin/AdminSupportTab.tsx",
+      "file": "src/components/admin/support/AdminSupportQueuePane.tsx",
       "inputMode": "replace"
     },
     "admin-support-status-select": {
@@ -5683,13 +5741,20 @@
       "label": "Ô chọn trạng thái xử lý của phiếu hỗ trợ đang mở",
       "type": "select",
       "selector": "[data-testid=\"admin-support-status-select\"]",
-      "file": "src/components/admin/AdminSupportTab.tsx"
+      "file": "src/components/admin/support/AdminSupportConversationPane.tsx"
     },
     "admin-support-ticket-item-btn": {
       "zone": "admin.support",
       "label": "Thẻ chọn phiếu hỗ trợ kỹ thuật trong hộp thư đến",
       "type": "button",
       "selector": "[data-testid=\"admin-support-ticket-item-btn\"]",
+      "file": "src/components/admin/support/AdminSupportQueuePane.tsx"
+    },
+    "admin-support-toggle-analytics-btn": {
+      "zone": "admin.support",
+      "label": "Nút thu gọn hoặc mở rộng hàng biểu đồ thống kê hỗ trợ",
+      "type": "button",
+      "selector": "[data-testid=\"admin-support-toggle-analytics-btn\"]",
       "file": "src/components/admin/AdminSupportTab.tsx"
     },
     "admin-themes-activate-card-btn": {
@@ -6228,13 +6293,6 @@
       "file": "src/components/admin/users/AdminUsersTable.tsx",
       "isDynamic": true
     },
-    "admin-users-rbac-btn": {
-      "zone": "admin.users",
-      "label": "Nút mở nhanh Ma trận phân quyền vai trò RBAC từ danh bạ người dùng",
-      "type": "button",
-      "selector": "[data-testid=\"admin-users-rbac-btn\"]",
-      "file": "src/components/admin/AdminUsersTab.tsx"
-    },
     "admin-users-restore-row-btn": {
       "zone": "admin.users",
       "label": "Nút khôi phục tài khoản và toàn bộ dữ liệu từ Thùng rác",
@@ -6356,28 +6414,28 @@
       "label": "Xuất bảng kê thuế VAT 12 tháng ra Excel",
       "type": "button",
       "selector": "[data-testid=\"admin-vat-export-btn\"]",
-      "file": "src/components/admin/AdminFinancePowerPanel.tsx"
+      "file": "src/components/admin/payments/AdminVatReportPanel.tsx"
     },
     "admin-vat-rate-select": {
       "zone": "admin.payments",
       "label": "Chọn mức thuế suất VAT (0%, 8%, 10%)",
       "type": "select",
       "selector": "[data-testid=\"admin-vat-rate-select\"]",
-      "file": "src/components/admin/AdminFinancePowerPanel.tsx"
+      "file": "src/components/admin/payments/AdminVatReportPanel.tsx"
     },
     "admin-vat-year-select": {
       "zone": "admin.payments",
       "label": "Chọn năm thống kê báo cáo VAT 12 tháng",
       "type": "select",
       "selector": "[data-testid=\"admin-vat-year-select\"]",
-      "file": "src/components/admin/AdminFinancePowerPanel.tsx"
+      "file": "src/components/admin/payments/AdminVatReportPanel.tsx"
     },
     "admin-voucher-code-input": {
       "zone": "admin.payments",
       "label": "Nhập mã giảm giá Voucher mới",
       "type": "input",
       "selector": "[data-testid=\"admin-voucher-code-input\"]",
-      "file": "src/components/admin/AdminFinancePowerPanel.tsx",
+      "file": "src/components/admin/payments/AdminVouchersPanel.tsx",
       "inputMode": "replace"
     },
     "admin-voucher-create-btn": {
@@ -6385,14 +6443,14 @@
       "label": "Phát hành mã ưu đãi Voucher mới",
       "type": "button",
       "selector": "[data-testid=\"admin-voucher-create-btn\"]",
-      "file": "src/components/admin/AdminFinancePowerPanel.tsx"
+      "file": "src/components/admin/payments/AdminVouchersPanel.tsx"
     },
     "admin-voucher-delete-btn": {
       "zone": "admin.payments",
       "label": "Nút xóa mã ưu đãi giảm giá khỏi danh sách voucher",
       "type": "button",
       "selector": "[data-testid^=\"admin-voucher-delete-\"]",
-      "file": "src/components/admin/AdminFinancePowerPanel.tsx",
+      "file": "src/components/admin/payments/AdminVouchersPanel.tsx",
       "isDynamic": true
     },
     "admin-voucher-desc-input": {
@@ -6400,7 +6458,7 @@
       "label": "Nhập mô tả chương trình ưu đãi Voucher",
       "type": "input",
       "selector": "[data-testid=\"admin-voucher-desc-input\"]",
-      "file": "src/components/admin/AdminFinancePowerPanel.tsx",
+      "file": "src/components/admin/payments/AdminVouchersPanel.tsx",
       "inputMode": "replace"
     },
     "admin-voucher-discount-input": {
@@ -6408,7 +6466,7 @@
       "label": "Nhập phần trăm giảm giá Voucher",
       "type": "input",
       "selector": "[data-testid=\"admin-voucher-discount-input\"]",
-      "file": "src/components/admin/AdminFinancePowerPanel.tsx",
+      "file": "src/components/admin/payments/AdminVouchersPanel.tsx",
       "inputMode": "replace"
     },
     "admin-voucher-max-uses-input": {
@@ -6416,7 +6474,7 @@
       "label": "Nhập số lượt sử dụng tối đa của Voucher",
       "type": "input",
       "selector": "[data-testid=\"admin-voucher-max-uses-input\"]",
-      "file": "src/components/admin/AdminFinancePowerPanel.tsx",
+      "file": "src/components/admin/payments/AdminVouchersPanel.tsx",
       "inputMode": "replace"
     },
     "admin-worker-auto-retry-checkbox": {

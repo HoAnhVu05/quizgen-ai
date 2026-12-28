@@ -279,7 +279,7 @@ export const AdminLibraryTable: React.FC<AdminLibraryTableProps> = ({
                       data-testid={`admin-library-delete-${doc.id}-btn`}
                       onClick={() => onRequestDelete(doc)}
                       disabled={deletingId === doc.id}
-                      title="Xóa vĩnh viễn khỏi CSDL & RAG ChromaDB"
+                      title="Xóa vĩnh viễn khỏi CSDL & chỉ mục vector RAG"
                       className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors disabled:opacity-40 cursor-pointer"
                     ><Trash2 className="w-3.5 h-3.5" /></button>
                   </div>

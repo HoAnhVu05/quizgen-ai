@@ -29,7 +29,7 @@ export const AdminPaymentsCreatePlanModal: React.FC<AdminPaymentsCreatePlanModal
             <Plus className="w-5 h-5 text-teal-400" />
             <div>
               <h3 className="font-bold text-sm">Thêm Gói Cước Mới</h3>
-              <p className="text-[11px] text-slate-300">Tạo gói mới đồng bộ trực tiếp vào payment.db</p>
+              <p className="text-[11px] text-slate-300">Tạo gói mới đồng bộ trực tiếp vào hệ thống PostgreSQL</p>
             </div>
           </div>
           <button

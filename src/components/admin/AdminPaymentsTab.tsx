@@ -1,15 +1,16 @@
 import React, { useState } from 'react';
-import { CreditCard, Plus, RefreshCw } from 'lucide-react';
+import { CreditCard, Download, Plus, Receipt, RefreshCw, Ticket } from 'lucide-react';
 import { PaymentOverviewData, PlanItem, OrderItem, RevenueBreakdownData } from './adminTypes';
+import { exportPaymentsToExcel } from '../../utils/paymentExcelHelper';
 import { AdminRejectOrderModal } from './AdminRejectOrderModal';
-import { AdminRevenueBreakdown } from './AdminRevenueBreakdown';
-import { AdminFinancePowerPanel } from './AdminFinancePowerPanel';
 import { useAdminPaymentsPlans } from './payments/useAdminPaymentsPlans';
-import { AdminPaymentsAnalyticsRow } from './payments/AdminPaymentsAnalyticsRow';
+import { AdminPaymentsOverviewSection } from './payments/AdminPaymentsOverviewSection';
 import { AdminPaymentsPlansTable } from './payments/AdminPaymentsPlansTable';
 import { AdminPaymentsOrdersTable } from './payments/AdminPaymentsOrdersTable';
 import { AdminPaymentsCreatePlanModal } from './payments/AdminPaymentsCreatePlanModal';
 import { AdminPaymentsDeletePlanModal } from './payments/AdminPaymentsDeletePlanModal';
+import { AdminVouchersPanel } from './payments/AdminVouchersPanel';
+import { AdminVatReportPanel } from './payments/AdminVatReportPanel';
 
 export interface AdminPaymentsTabProps {
   paymentData: PaymentOverviewData | null;
@@ -25,6 +26,8 @@ export interface AdminPaymentsTabProps {
   onShowToast?: (type: 'success' | 'error' | 'warning' | 'info', title: string, message: string) => void;
 }
 
+type PaymentsSubView = 'orders' | 'plans' | 'vat';
+
 export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
   paymentData,
   isLoading,
@@ -38,6 +41,7 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
   actorEmail,
   onShowToast,
 }) => {
+  const [activeView, setActiveView] = useState<PaymentsSubView>('orders');
   const [rejectModalOrder, setRejectModalOrder] = useState<OrderItem | null>(null);
   const [isSubmittingReject, setIsSubmittingReject] = useState(false);
 
@@ -54,9 +58,12 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
     handleConfirmDeletePlan,
   } = useAdminPaymentsPlans({ loadAllRealData, onShowToast });
 
+  const orders = paymentData?.orders || [];
+  const plans = paymentData?.plans || [];
+
   return (
     <div className="space-y-5">
-      {/* Minimalist Header Bar */}
+      {/* Header Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0">
@@ -68,16 +75,26 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
                 Gói cước &amp; Doanh thu
               </h3>
               <span className="text-xs font-semibold text-slate-400">
-                • {paymentData?.plans?.length || 0} gói
+                • {plans.length} gói • {orders.length} đơn
               </span>
             </div>
             <p className="text-[11px] text-slate-500">
-              Quản lý danh mục gói dịch vụ, đơn giá VietQR và lịch sử giao dịch hệ thống
+              Quản lý doanh thu VietQR, gói dịch vụ, mã ưu đãi Voucher và báo cáo VAT 12 tháng
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-auto">
+          <button
+            type="button"
+            data-testid="admin-revenue-export-excel-btn"
+            onClick={() => exportPaymentsToExcel(orders)}
+            disabled={orders.length === 0}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Xuất Excel</span>
+          </button>
           <button
             type="button"
             data-testid="admin-payments-refresh-btn"
@@ -101,67 +118,119 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
         </div>
       </div>
 
-      {/* Diverse Real-Data Payment & Subscription Analytics Charts */}
-      <AdminPaymentsAnalyticsRow paymentData={paymentData} />
-
-      {/* Compact Settlement Bank Strip */}
-      <div className="px-4 py-2.5 bg-white border border-slate-200/80 rounded-2xl flex flex-wrap items-center justify-between gap-3 text-xs shadow-sm">
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <span className="w-7 h-7 rounded-lg bg-teal-600 text-white font-black text-[11px] flex items-center justify-center shrink-0">
-            {(paymentData?.settlement_bank?.bank_code || 'QR').slice(0, 2).toUpperCase()}
-          </span>
-          {paymentData?.settlement_bank?.account_number ? (
-            <>
-              <span className="font-bold text-slate-900">{paymentData.settlement_bank.bank_name || 'Ngân hàng nhận'}</span>
-              <span className="text-slate-300">•</span>
-              <span className="font-mono font-bold text-slate-800">{paymentData.settlement_bank.account_number}</span>
-              {paymentData.settlement_bank.account_name && (
-                <>
-                  <span className="text-slate-300">•</span>
-                  <span className="font-semibold text-slate-700">{paymentData.settlement_bank.account_name}</span>
-                </>
-              )}
-            </>
-          ) : (
-            <span className="font-semibold text-slate-700">
-              Cổng thanh toán PayOS VietQR (cấu hình qua biến môi trường hệ thống)
-            </span>
-          )}
-        </div>
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-          PayOS VietQR Auto-Detect 24/7
-        </span>
+      {/* 3 Internal Sub-Views */}
+      <div className="inline-flex flex-wrap items-center gap-1 bg-slate-100/90 p-1 rounded-2xl border border-slate-200/70">
+        {[
+          {
+            id: 'orders' as const,
+            label: 'Đơn hàng & Doanh thu',
+            testId: 'admin-payments-view-orders-btn',
+            Icon: CreditCard,
+          },
+          {
+            id: 'plans' as const,
+            label: 'Gói cước & Voucher',
+            testId: 'admin-payments-view-plans-btn',
+            Icon: Ticket,
+          },
+          {
+            id: 'vat' as const,
+            label: 'Báo cáo VAT 12 tháng',
+            testId: 'admin-payments-view-vat-btn',
+            Icon: Receipt,
+          },
+        ].map(({ id, label, testId, Icon }) => {
+          const isActive = activeView === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              data-testid={testId}
+              onClick={() => setActiveView(id)}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                isActive
+                  ? 'bg-white text-[#008689] shadow-sm border border-slate-200/70'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              <span>{label}</span>
+            </button>
+          );
+        })}
       </div>
 
-      {/* Revenue Breakdown & Financial Trends */}
-      <AdminRevenueBreakdown
-        data={revenueBreakdown || null}
-        orders={paymentData?.orders || []}
-        isLoading={isLoading}
-      />
+      {/* View 1: Đơn hàng & Doanh thu (Zero Chart Duplication) */}
+      {activeView === 'orders' && (
+        <div className="space-y-4">
+          <AdminPaymentsOverviewSection
+            paymentData={paymentData}
+            revenueBreakdown={revenueBreakdown || null}
+            orders={orders}
+          />
 
-      {/* Section 1: Minimalist Subscription Plans Table */}
-      <AdminPaymentsPlansTable
-        plans={paymentData?.plans || []}
-        onOpenCreatePlan={() => setIsCreatePlanOpen(true)}
-        setEditingPlan={setEditingPlan}
-        onRequestDeletePlan={(plan) => setDeletingPlan(plan)}
-      />
+          <div className="px-4 py-2.5 bg-white border border-slate-200/80 rounded-2xl flex flex-wrap items-center justify-between gap-3 text-xs shadow-sm">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <span className="w-7 h-7 rounded-lg bg-teal-600 text-white font-black text-[11px] flex items-center justify-center shrink-0">
+                {(paymentData?.settlement_bank?.bank_code || 'QR').slice(0, 2).toUpperCase()}
+              </span>
+              {paymentData?.settlement_bank?.account_number ? (
+                <>
+                  <span className="font-bold text-slate-900">
+                    {paymentData.settlement_bank.bank_name || 'Ngân hàng nhận'}
+                  </span>
+                  <span className="text-slate-300">•</span>
+                  <span className="font-mono font-bold text-slate-800">
+                    {paymentData.settlement_bank.account_number}
+                  </span>
+                  {paymentData.settlement_bank.account_name && (
+                    <>
+                      <span className="text-slate-300">•</span>
+                      <span className="font-semibold text-slate-700">
+                        {paymentData.settlement_bank.account_name}
+                      </span>
+                    </>
+                  )}
+                </>
+              ) : (
+                <span className="font-semibold text-slate-700">
+                  Cổng thanh toán PayOS VietQR (cấu hình qua biến môi trường hệ thống)
+                </span>
+              )}
+            </div>
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              PayOS VietQR Auto-Detect 24/7
+            </span>
+          </div>
 
-      {/* Section 2: Minimalist Orders & Transactions Table */}
-      <AdminPaymentsOrdersTable
-        orders={paymentData?.orders || []}
-        handleApproveOrder={handleApproveOrder}
-        approvingOrderId={approvingOrderId}
-        rejectingOrderId={rejectingOrderId}
-        onRequestRejectOrder={(order) => setRejectModalOrder(order)}
-      />
+          <AdminPaymentsOrdersTable
+            orders={orders}
+            handleApproveOrder={handleApproveOrder}
+            approvingOrderId={approvingOrderId}
+            rejectingOrderId={rejectingOrderId}
+            onRequestRejectOrder={(order) => setRejectModalOrder(order)}
+          />
+        </div>
+      )}
 
-      {/* 12-Month VAT Report & Academic Vouchers */}
-      <AdminFinancePowerPanel actorEmail={actorEmail} onShowToast={onShowToast} />
+      {/* View 2: Gói cước & Voucher */}
+      {activeView === 'plans' && (
+        <div className="space-y-4">
+          <AdminPaymentsPlansTable
+            plans={plans}
+            onOpenCreatePlan={() => setIsCreatePlanOpen(true)}
+            setEditingPlan={setEditingPlan}
+            onRequestDeletePlan={(plan) => setDeletingPlan(plan)}
+          />
+          <AdminVouchersPanel actorEmail={actorEmail} onShowToast={onShowToast} />
+        </div>
+      )}
 
-      {/* Reject Order Modal */}
+      {/* View 3: Báo cáo VAT 12 tháng */}
+      {activeView === 'vat' && <AdminVatReportPanel onShowToast={onShowToast} />}
+
+      {/* Modals */}
       <AdminRejectOrderModal
         isOpen={!!rejectModalOrder}
         order={rejectModalOrder}
@@ -180,7 +249,6 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
         isSubmitting={isSubmittingReject}
       />
 
-      {/* Create Plan Modal */}
       <AdminPaymentsCreatePlanModal
         isOpen={isCreatePlanOpen}
         isCreatingPlan={isCreatingPlan}
@@ -190,7 +258,6 @@ export const AdminPaymentsTab: React.FC<AdminPaymentsTabProps> = ({
         onSubmit={handleCreatePlan}
       />
 
-      {/* Delete Plan Confirmation Modal */}
       <AdminPaymentsDeletePlanModal
         deletingPlan={deletingPlan}
         isDeletingPlan={isDeletingPlan}

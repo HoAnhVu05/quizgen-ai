@@ -151,7 +151,7 @@ export const AdminUserDetailSections: React.FC<AdminUserDetailSectionsProps> = (
       <div className="space-y-3">
         {details.loginHistory.length === 0 ? (
           <div className="py-12 text-center text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">
-            Chưa ghi nhận phiên đăng nhập nào trong CSDL auth.db.
+            Chưa ghi nhận phiên đăng nhập nào trong hệ thống PostgreSQL.
           </div>
         ) : (
           <div className="border border-slate-200 rounded-xl overflow-x-auto bg-white">
@@ -207,7 +207,7 @@ export const AdminUserDetailSections: React.FC<AdminUserDetailSectionsProps> = (
       <div className="space-y-3">
         {details.auditLogs.length === 0 ? (
           <div className="py-12 text-center text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">
-            Không có sự kiện kiểm toán nào liên quan đến tài khoản này trong CSDL admin.db.
+            Không có sự kiện kiểm toán nào liên quan đến tài khoản này trong hệ thống PostgreSQL.
           </div>
         ) : (
           <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden bg-white">

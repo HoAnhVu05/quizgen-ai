@@ -354,7 +354,7 @@ export const AdminThemesTab: React.FC<AdminThemesTabProps> = ({
               </p>
             </div>
             <div className="text-[11px] font-mono text-slate-400 shrink-0">
-              CSDL: admin.db • Table: admin_configs
+              CSDL: PostgreSQL • Bảng: admin_configs
             </div>
           </div>
             </>

@@ -157,7 +157,7 @@ export const AdminImportUsersModal: React.FC<AdminImportUsersModalProps> = ({
                 <span>Hoàn Tất Quá Trình Nạp Dữ Liệu!</span>
               </div>
               <p className="text-xs text-emerald-800">
-                Đã nạp thành công <strong>{importResult.importedCount}</strong> tài khoản vào CSDL thực tế auth.db.
+                Đã nạp thành công <strong>{importResult.importedCount}</strong> tài khoản vào CSDL PostgreSQL.
                 {importResult.skippedCount > 0 && (
                   <span> Đã bỏ qua <strong>{importResult.skippedCount}</strong> tài khoản do trùng lặp email.</span>
                 )}

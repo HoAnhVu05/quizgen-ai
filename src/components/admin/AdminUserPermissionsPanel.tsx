@@ -89,7 +89,7 @@ export const AdminUserPermissionsPanel: React.FC<AdminUserPermissionsPanelProps>
     return (
       <div className="py-12 flex items-center justify-center text-slate-500 gap-2 text-xs">
         <Loader2 className="w-4 h-4 animate-spin text-[#008689]" />
-        <span>Đang tải ma trận quyền riêng từ auth.db...</span>
+        <span>Đang tải ma trận quyền riêng từ hệ thống PostgreSQL...</span>
       </div>
     );
   }

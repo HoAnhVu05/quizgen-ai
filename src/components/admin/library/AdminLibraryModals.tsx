@@ -224,7 +224,7 @@ export const AdminLibraryDeleteModal: React.FC<AdminLibraryDeleteModalProps> = (
             </p>
           )}
           <p className="text-rose-600">
-            Thao tác này sẽ dọn sạch tệp vật lý, siêu dữ liệu và toàn bộ vector ChromaDB trong RAG và không thể hoàn tác.
+            Thao tác này sẽ dọn sạch tệp vật lý, siêu dữ liệu và toàn bộ chỉ mục vector RAG và không thể hoàn tác.
           </p>
         </div>
         <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
