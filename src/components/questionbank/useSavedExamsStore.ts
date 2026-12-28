@@ -78,6 +78,7 @@ export function useSavedExamsStore({
             data.forEach((e: any) => {
               const eid = e.id;
               if (!map.has(eid)) {
+                const parsedTs = e.createdAt ? Date.parse(e.createdAt) : NaN;
                 map.set(eid, {
                   id: eid,
                   title: e.title || 'Đề kiểm tra',
@@ -89,11 +90,15 @@ export function useSavedExamsStore({
                   examCodes: Array.isArray(e.examCodes) ? e.examCodes : ['101', '102', '103', '104'],
                   questionCount: e.questionCount || (Array.isArray(e.selectedQuestionIds) ? e.selectedQuestionIds.length : 0),
                   createdAt: e.createdAt ? new Date(e.createdAt).toLocaleString('vi-VN') : 'Gần đây',
+                  createdAtTs: Number.isFinite(parsedTs) ? parsedTs : 0,
                   format: e.format || 'docx',
                 });
               }
             });
-            return Array.from(map.values()).sort((a, b) => (b.id > a.id ? 1 : -1));
+            return Array.from(map.values()).sort((a, b) => {
+              const tsDiff = (b.createdAtTs || 0) - (a.createdAtTs || 0);
+              return tsDiff !== 0 ? tsDiff : b.id.localeCompare(a.id);
+            });
           });
         }
       }
@@ -129,6 +134,7 @@ export function useSavedExamsStore({
       questionCount: targetExamQuestions.length,
       questions: targetExamQuestions,
       createdAt: new Date().toLocaleString('vi-VN'),
+      createdAtTs: Date.now(),
       format: exportFormat,
     };
 

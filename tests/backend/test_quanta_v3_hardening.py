@@ -1651,7 +1651,10 @@ class TestQuantaV3Hardening(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(calls[-1][2].get("X-User-Id"), "u-1")
 
         # 5) document-service forum.py bookmark broadcasts post_updated SSE
-        forum_src = (REPO_ROOT / "services" / "document-service" / "src" / "routers" / "forum.py").read_text(encoding="utf-8")
+        forum_src = "\n".join(
+            p.read_text(encoding="utf-8")
+            for p in sorted((REPO_ROOT / "services" / "document-service" / "src" / "routers").glob("forum*.py"))
+        )
         bm_block = forum_src.split("def toggle_forum_post_bookmark", 1)[1].split("@router.post", 1)[0]
         self.assertIn('_broadcast_forum_event("post_updated"', bm_block)
 

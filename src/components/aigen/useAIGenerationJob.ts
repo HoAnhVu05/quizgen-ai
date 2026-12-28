@@ -217,8 +217,7 @@ export function useAIGenerationJob(p: UseAIGenerationJobParams) {
 
     try {
       const effDomain = String(overrideObj?.domain || pendingCfg?.domain || p.selectedDomain || 'auto').trim();
-      const token = localStorage.getItem('quizgen_auth_token');
-      const headers: Record<string, string> = { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       const genCmdRes = await runCommand('exam.generate', {
         mode: 'api',
         action: 'generate_api',

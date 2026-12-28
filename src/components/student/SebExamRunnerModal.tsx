@@ -1,20 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import {
-  AlertTriangle,
-  CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-  Clock,
-  Flag,
-  Lock,
-  LogOut,
-  Maximize2,
-  Menu,
-  Send,
-  ShieldAlert,
-  X,
-} from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Clock, Flag, Lock, LogOut, Maximize2, Menu, Send, ShieldAlert, X } from 'lucide-react';
 import { apiClient, API_BASE } from '../../services/apiClient';
 import { SebQuestionBody, SebQuestionItem } from './SebQuestionBody';
 
@@ -867,9 +853,5 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
       )}
     </div>
   );
-
-  if (typeof document !== 'undefined') {
-    return createPortal(modalContent, document.body);
-  }
-  return modalContent;
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 };

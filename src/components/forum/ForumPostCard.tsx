@@ -1,22 +1,8 @@
 import React from 'react';
-import {
-  FileText,
-  ThumbsUp,
-  Share2,
-  MoreVertical,
-  Pencil,
-  Trash2,
-  ChevronDown,
-  ChevronUp,
-  Download,
-  Link as LinkIcon,
-  ExternalLink,
-  Clock,
-  Sparkles,
-  MessageSquare,
-} from 'lucide-react';
+import { FileText, ThumbsUp, Share2, MoreVertical, Pencil, Trash2, ChevronDown, ChevronUp, Download, Link as LinkIcon, ExternalLink, Clock, Sparkles, MessageSquare } from 'lucide-react';
 import { UserProfile } from '../../types';
 import { resolveApiUrl } from '../../services/apiClient';
+import { canDownloadSharedAttachment } from '../../utils/docDownloadPolicy';
 import { UserAvatar } from '../common/UserAvatar';
 import { openUserProfile } from '../../utils/userProfileModalHelper';
 import { ForumPost, getFormattedAuthorName, formatTimeAgo } from './forumTypesAndData';
@@ -78,6 +64,13 @@ export const ForumPostCard: React.FC<ForumPostCardProps> = ({
 
   const rawUrl = (post.linkUrl || post.videoUrl || '').trim();
   const safeUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : '#';
+  const canDownloadPostAttachment = canDownloadSharedAttachment(
+    {
+      url: post.attachmentUrl,
+      ownerUserId: (post as any).ownerUserId || (post as any).userId,
+    },
+    currentUser
+  );
 
   return (
     <article
@@ -296,20 +289,22 @@ export const ForumPostCard: React.FC<ForumPostCardProps> = ({
                 )}
               </div>
               <div className="text-[10px] text-slate-400 font-mono">
-                {post.attachmentFileSize || 'Tài liệu'} • Sẵn sàng tải về máy
+                {post.attachmentFileSize || 'Tài liệu'} • {canDownloadPostAttachment ? 'Sẵn sàng tải về máy' : 'Chỉ xem trực tuyến trên Thư viện'}
               </div>
             </div>
           </div>
 
-          <button
-            data-testid="forum-post-download-btn"
-            type="button"
-            onClick={() => onDownloadFile(post.attachmentFileName!, post.attachmentUrl)}
-            className="px-3 py-1 bg-white hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-md border border-slate-200 shadow-sm shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5 text-slate-600" />
-            <span>Tải về</span>
-          </button>
+          {canDownloadPostAttachment && (
+            <button
+              data-testid="forum-post-download-btn"
+              type="button"
+              onClick={() => onDownloadFile(post.attachmentFileName!, post.attachmentUrl)}
+              className="px-3 py-1 bg-white hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-md border border-slate-200 shadow-sm shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5 text-slate-600" />
+              <span>Tải về</span>
+            </button>
+          )}
         </div>
       )}
 

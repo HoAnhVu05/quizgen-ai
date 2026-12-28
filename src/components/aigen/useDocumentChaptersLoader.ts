@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { UserProfile } from '../../types';
+import { canDownloadTextbookDoc } from '../../utils/docDownloadPolicy';
 import { normalizeVietnameseLegacyFont } from '../../utils/vietnameseFontUtils';
 import { BloomDistribution, DocumentItem } from './aigenTypes';
 import { PreflightStats } from './PromptGuidanceSection';
@@ -73,7 +74,13 @@ export function useDocumentChaptersLoader({
   });
   const [chapterSearchQuery, setChapterSearchQuery] = useState('');
   const [preflightStats, setPreflightStats] = useState<PreflightStats | null>(null);
-  const [previewDocumentFile, setPreviewDocumentFile] = useState<{ url: string; name: string; size?: string; type?: string } | null>(null);
+  const [previewDocumentFile, setPreviewDocumentFile] = useState<{
+    url: string;
+    name: string;
+    size?: string;
+    type?: string;
+    allowDownload?: boolean;
+  } | null>(null);
 
   const selectedBook = selectedBooks[0] || '';
   const setSelectedBook = useCallback((id: string) => {
@@ -331,11 +338,15 @@ export function useDocumentChaptersLoader({
     const docName = targetDoc?.name || targetId;
     const isWord = docName.toLowerCase().endsWith('.docx') || docName.toLowerCase().endsWith('.doc');
     const isPdf = docName.toLowerCase().endsWith('.pdf');
+    const isOwned = typeof targetDoc?.isOwner === 'boolean'
+      ? targetDoc.isOwner
+      : myDocuments.some((d) => d.id === targetId);
     setPreviewDocumentFile({
       url: `${apiBase}/documents/documents/${targetId}/download?inline=true`,
       name: docName,
       size: targetDoc?.totalPages ? `${targetDoc.totalPages} trang` : undefined,
       type: isPdf ? 'pdf' : isWord ? 'docx' : 'file',
+      allowDownload: canDownloadTextbookDoc({ ...targetDoc, isOwner: isOwned }, currentUser),
     });
   };
 

@@ -261,18 +261,27 @@ def clear_all_model_cooldowns() -> int:
 
 
 def record_gemini_error_cooldown(model: str, key_fp: str, exc: Exception) -> str:
-    """Phân loại lỗi Gemini & đặt cooldown chuẩn; trả về `'rate_limit'|'not_found'|'server_error'|'other'`."""
+    """Phân loại lỗi Gemini & đặt cooldown chuẩn; trả về `'rate_limit'|'auth_key_error'|'not_found'|'server_error'|'other'`."""
     err_l = str(exc).lower()
+    exc_type_name = type(exc).__name__
     if any(x in err_l for x in ("429", "quota", "resource_exhausted")):
         is_per_min = any(x in err_l for x in ("perminute", "per_minute"))
         is_daily = (not is_per_min) and any(x in err_l for x in ("perday", "daily", "per_day", "limit: 20"))
         set_model_cooldown(model, key_fp, 600.0 if is_daily else 45.0, reason="rate_limit")
         return "rate_limit"
+    if any(x in err_l for x in ("403", "api_key_invalid", "api key not valid", "permission_denied", "unauthenticated", "401")):
+        scoped_fp = key_fp if (key_fp and key_fp != "*") else "*"
+        set_model_cooldown(model, scoped_fp, 600.0, reason="auth_key_error")
+        return "auth_key_error"
     if "not found" in err_l or "404" in err_l:
         scoped_fp = key_fp if (key_fp and key_fp != "*") else "*"
         set_model_cooldown(model, scoped_fp, 3600.0, reason="not_found")
         return "not_found"
-    if any(x in err_l for x in ("500", "502", "503", "504", "timeout", "deadline", "unavailable")):
+    if (
+        isinstance(exc, (TimeoutError, ConnectionError, OSError))
+        or any(tok in exc_type_name for tok in ("Timeout", "RemoteProtocolError", "ConnectError", "ReadError", "NetworkError", "TransportError"))
+        or any(x in err_l for x in ("500", "502", "503", "504", "timeout", "timed out", "deadline", "unavailable", "disconnected", "reset by peer"))
+    ):
         set_model_cooldown(model, "*", 10.0, reason="server_error")
         return "server_error"
     return "other"

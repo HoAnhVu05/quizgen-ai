@@ -192,6 +192,83 @@ class TestProdAuthAndComposeParity(unittest.TestCase):
             env_patch.stop()
             shutil.rmtree(tmp_dir, ignore_errors=True)
 
+    def test_no_undeclared_global_statements_in_backend_services(self) -> None:
+        import ast
+
+        roots = [REPO_ROOT / "api-gateway" / "src"] + sorted((REPO_ROOT / "services").glob("*/src"))
+        missing = []
+        for sdir in roots:
+            if not sdir.is_dir():
+                continue
+            for py_path in sorted(sdir.rglob("*.py")):
+                if "worker_kit" in py_path.parts:
+                    continue
+                tree = ast.parse(py_path.read_text(encoding="utf-8", errors="ignore"), str(py_path))
+                mod_defs = set()
+                for stmt in tree.body:
+                    if isinstance(stmt, ast.Import):
+                        for a in stmt.names:
+                            mod_defs.add((a.asname or a.name).split(".")[0])
+                    elif isinstance(stmt, ast.ImportFrom):
+                        for a in stmt.names:
+                            if a.name != "*":
+                                mod_defs.add(a.asname or a.name)
+                    elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                        mod_defs.add(stmt.name)
+                    elif isinstance(stmt, ast.Assign):
+                        for t in stmt.targets:
+                            for x in ast.walk(t):
+                                if isinstance(x, ast.Name):
+                                    mod_defs.add(x.id)
+                    elif isinstance(stmt, ast.AnnAssign):
+                        for x in ast.walk(stmt.target):
+                            if isinstance(x, ast.Name):
+                                mod_defs.add(x.id)
+                    elif isinstance(stmt, (ast.If, ast.Try)):
+                        for sub in ast.walk(stmt):
+                            if isinstance(sub, ast.Assign):
+                                for t in sub.targets:
+                                    for x in ast.walk(t):
+                                        if isinstance(x, ast.Name):
+                                            mod_defs.add(x.id)
+                            elif isinstance(sub, ast.AnnAssign):
+                                for x in ast.walk(sub.target):
+                                    if isinstance(x, ast.Name):
+                                        mod_defs.add(x.id)
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.Global):
+                        for nm in node.names:
+                            if nm not in mod_defs:
+                                missing.append(f"{py_path.relative_to(REPO_ROOT)}:{node.lineno}:{nm}")
+        self.assertEqual(missing, [], f"Undeclared module globals found: {missing}")
+
+    def test_api_gateway_lifespan_starts_and_serves_health(self) -> None:
+        try:
+            from fastapi.testclient import TestClient
+        except Exception:
+            self.skipTest("fastapi TestClient not installed")
+
+        pkg = "gw_lifespan_smoke_pkg"
+        env_patch = mock.patch.dict(
+            os.environ,
+            {
+                "ENVIRONMENT": "development",
+                "SECRET_KEY": TEST_SECRET,
+                "INTERNAL_GATEWAY_SECRET": "gw-smoke-internal",
+            },
+            clear=False,
+        )
+        env_patch.start()
+        try:
+            gw_main = _load_pkg(pkg, REPO_ROOT / "api-gateway", "main")
+            with TestClient(gw_main.app) as client:
+                r = client.get("/health")
+                self.assertEqual(r.status_code, 200, r.text)
+                self.assertEqual(r.json().get("status"), "healthy")
+        finally:
+            _cleanup_pkg(pkg)
+            env_patch.stop()
+
 
 if __name__ == "__main__":
     unittest.main()

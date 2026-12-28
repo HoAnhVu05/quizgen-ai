@@ -23,7 +23,7 @@ export interface SelectedTextbookPayload {
   authorName?: string;
   fileUrl?: string;
   versionNumber?: number;
-  lineageId?: string;
+  lineageId?: string; userId?: string;
 }
 
 export interface TextbookPickerModalProps {
@@ -50,7 +50,7 @@ interface AcademicTextbookItem {
   lineageId?: string;
   versionNumber?: number;
   versionCount?: number;
-  isActiveVersion?: boolean;
+  isActiveVersion?: boolean; userId?: string;
 }
 
 export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
@@ -101,7 +101,7 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
                   lineageId: item.lineageId || item.lineage_id || String(item.id),
                   versionNumber: Number(item.versionNumber ?? item.version_number ?? 1),
                   versionCount: Number(item.versionCount ?? item.version_count ?? 1),
-                  isActiveVersion: item.isActiveVersion ?? item.is_active_version ?? true,
+                  isActiveVersion: item.isActiveVersion ?? item.is_active_version ?? true, userId: item.userId || item.user_id || currentUser?.id,
                 });
               }
             });
@@ -134,7 +134,7 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
                   lineageId: item.lineageId || item.lineage_id || String(item.id),
                   versionNumber: Number(item.versionNumber ?? item.version_number ?? 1),
                   versionCount: Number(item.versionCount ?? item.version_count ?? 1),
-                  isActiveVersion: item.isActiveVersion ?? item.is_active_version ?? true,
+                  isActiveVersion: item.isActiveVersion ?? item.is_active_version ?? true, userId: item.userId || item.user_id || undefined,
                 });
               }
             });
@@ -165,7 +165,7 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
                   fileUrl: item.fileUrl || `${API_BASE}/documents/documents/${item.id}/download?inline=true`,
                   lineageId: item.lineageId || String(item.id),
                   versionNumber: Number(item.versionNumber || 1),
-                  versionCount: Number(item.versionCount || 1),
+                  versionCount: Number(item.versionCount || 1), userId: item.userId || item.user_id || undefined,
                 });
               });
             }
@@ -217,7 +217,7 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
             lineageId: String(v.lineageId || tb.lineageId || tb.id),
             versionNumber: Number(v.versionNumber ?? 1),
             versionCount: list.length,
-            isActiveVersion: Boolean(v.isActiveVersion),
+            isActiveVersion: Boolean(v.isActiveVersion), userId: v.userId || v.user_id || tb.userId,
           }));
         setVersionOptionsById((prev) => ({ ...prev, [tb.id]: readyList }));
       })
@@ -455,7 +455,7 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
                       authorName: tb.authorName,
                       fileUrl: tb.fileUrl,
                       versionNumber: tb.versionNumber,
-                      lineageId: tb.lineageId,
+                      lineageId: tb.lineageId, userId: tb.userId,
                     });
                     onClose();
                     onShowToast('info', 'Đã đính kèm giáo trình', tb.name);
@@ -474,7 +474,7 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
                         authorName: tb.authorName,
                         fileUrl: tb.fileUrl,
                         versionNumber: tb.versionNumber,
-                        lineageId: tb.lineageId,
+                        lineageId: tb.lineageId, userId: tb.userId,
                       });
                       onClose();
                       onShowToast('info', 'Đã đính kèm giáo trình', tb.name);
@@ -572,7 +572,7 @@ export const TextbookPickerModal: React.FC<TextbookPickerModalProps> = ({
                                   authorName: ver.authorName,
                                   fileUrl: ver.fileUrl,
                                   versionNumber: ver.versionNumber,
-                                  lineageId: ver.lineageId,
+                                  lineageId: ver.lineageId, userId: ver.userId,
                                 });
                                 onClose();
                                 onShowToast('info', `Đã đính kèm v${ver.versionNumber}`, ver.name);

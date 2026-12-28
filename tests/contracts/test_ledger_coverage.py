@@ -194,6 +194,7 @@ _EXEMPT_SPEC: Dict[str, Dict[str, Tuple[Tuple[str, str], ...]]] = {
             ("DELETE", "/student/social/dm/{partner_email}/clear"), ("POST", "/student/social/upload"),
             ("GET", "/student/social/uploads/{stored_name}"), ("GET", "/student/ai/history"), ("DELETE", "/student/ai/history"), ("POST", "/student/ai/chat"),
         ),
+        "binary_or_stream": (("POST", "/student/assignments/parse-uploaded-exam"),),
     },
     "ai": {
         "chat_runtime": (
@@ -352,11 +353,13 @@ class TestLedgerCoverage(unittest.TestCase):
         self.assertEqual(len(DOMAINS), 7)
         self.assertEqual(_PURE_WRITE_TOOLS, WRITE_TOOL_NAMES | {"qgroup.setMute"})
         mismatches: List[str] = []
-        acc_txt = (AI_ROOT / "src/quanta_v3/executors/account_exec.py").read_text(encoding="utf-8")
-        doc_txt = (AI_ROOT / "src/quanta_v3/executors/docs_exec.py").read_text(encoding="utf-8")
-        soc_txt = (AI_ROOT / "src/quanta_v3/executors/social_exec.py").read_text(encoding="utf-8")
-        sg_txt = (AI_ROOT / "src/quanta_v3/executors/study_group_exec.py").read_text(encoding="utf-8")
-        if "email" in (V3_TOOLS["account.manage"]["schema"].properties or {}) and '"email":' not in acc_txt.split("_PROFILE_FIELD_ALIASES")[1].split("}")[0]:
+        exec_dir = AI_ROOT / "src/quanta_v3/executors"
+        acc_txt = "\n".join(p.read_text(encoding="utf-8") for p in sorted(exec_dir.glob("account_exec*.py")))
+        doc_txt = "\n".join(p.read_text(encoding="utf-8") for p in sorted(exec_dir.glob("docs_exec*.py")))
+        soc_txt = "\n".join(p.read_text(encoding="utf-8") for p in sorted(exec_dir.glob("social_exec*.py")))
+        sg_txt = (exec_dir / "study_group_exec.py").read_text(encoding="utf-8")
+        alias_match = re.search(r"_PROFILE_FIELD_ALIASES\b[^=]*=\s*\{([^}]+)\}", acc_txt)
+        if "email" in (V3_TOOLS["account.manage"]["schema"].properties or {}) and (not alias_match or '"email":' not in alias_match.group(1)):
             mismatches.append("account.manage: schema has 'email' missing in _PROFILE_FIELD_ALIASES")
         if "shareWith" in (V3_TOOLS["doc.manage"]["schema"].properties or {}) and "shareWith" not in doc_txt:
             mismatches.append("doc.manage: schema has 'shareWith' unread in docs_exec.py")
@@ -374,7 +377,7 @@ class TestLedgerCoverage(unittest.TestCase):
         if "keyword" not in fc_props or "extract_search_query" not in soc_txt:
             mismatches.append("qgroup.findContacts: schema 'keyword' alias or extract_search_query missing")
         ex_gen_props = set((V3_TOOLS["exam.generate"]["schema"].properties or {}).keys())
-        exam_exec_txt = (AI_ROOT / "src/quanta_v3/executors/exam_exec.py").read_text(encoding="utf-8")
+        exam_exec_txt = "\n".join(p.read_text(encoding="utf-8") for p in sorted(exec_dir.glob("exam_exec*.py")))
         for req_ex in ("questionCount", "mcqCount", "essayCount", "matchingCount", "sections", "know", "understand", "apply", "analyze"):
             if req_ex not in ex_gen_props or req_ex not in exam_exec_txt:
                 mismatches.append(f"exam.generate: '{req_ex}' schema/executor parity missing")
