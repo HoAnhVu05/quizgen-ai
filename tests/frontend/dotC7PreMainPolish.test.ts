@@ -15,6 +15,19 @@ function readRepoFile(relPath: string): string {
   return fs.readFileSync(path.join(ROOT, relPath), 'utf8');
 }
 
+function readFileAndSubdir(mainRelPath: string, subdirRelPath: string): string {
+  const parts = [readRepoFile(mainRelPath)];
+  const dir = path.join(ROOT, subdirRelPath);
+  if (fs.existsSync(dir)) {
+    for (const entry of fs.readdirSync(dir).sort()) {
+      if (entry.endsWith('.ts') || entry.endsWith('.tsx')) {
+        parts.push(fs.readFileSync(path.join(dir, entry), 'utf8'));
+      }
+    }
+  }
+  return parts.join('\n');
+}
+
 describe('Dot C7 — Pre-main polish & Diagram Studio re-edit', () => {
   beforeEach(() => {
     clearDiagramSourceCacheForTests();
@@ -94,11 +107,11 @@ describe('Dot C7 — Pre-main polish & Diagram Studio re-edit', () => {
     const forum = readRepoFile('src/components/ForumScreen.tsx');
     expect(forum).toMatch(/catch\s*\(err\)\s*\{[\s\S]*?savePosts\(previousPosts\);[\s\S]*?onShowToast\('error'/);
 
-    const login = readRepoFile('src/components/LoginScreen.tsx');
+    const login = readFileAndSubdir('src/components/LoginScreen.tsx', 'src/components/auth');
     expect(login).not.toContain('{!isLocked && errors.general && failedAttempts < 3 && (');
     expect(login).toContain('data-testid="login-locked-support-btn"');
 
-    const reg = readRepoFile('src/components/RegisterScreen.tsx');
+    const reg = readFileAndSubdir('src/components/RegisterScreen.tsx', 'src/components/auth');
     expect(reg).not.toContain("[&_input:not([type='checkbox'])]:border-[var(--auth-input-border)]");
 
     const support = readRepoFile('src/components/SupportCenterScreen.tsx');

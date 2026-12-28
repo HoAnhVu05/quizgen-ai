@@ -8654,35 +8654,35 @@
       "label": "Hủy xác thực OTP 2FA",
       "type": "button",
       "selector": "[data-testid=\"login-2fa-cancel-btn\"]",
-      "file": "src/components/LoginScreen.tsx"
+      "file": "src/components/auth/LoginAdmin2FAModal.tsx"
     },
     "login-2fa-change-email-btn": {
       "zone": "auth.login",
       "label": "Đổi email cá nhân nhận OTP 2FA",
       "type": "button",
       "selector": "[data-testid=\"login-2fa-change-email-btn\"]",
-      "file": "src/components/LoginScreen.tsx"
+      "file": "src/components/auth/LoginAdmin2FAModal.tsx"
     },
     "login-2fa-close-btn": {
       "zone": "auth.login",
       "label": "Hủy đăng nhập Admin",
       "type": "button",
       "selector": "[data-testid=\"login-2fa-close-btn\"]",
-      "file": "src/components/LoginScreen.tsx"
+      "file": "src/components/auth/LoginAdmin2FAModal.tsx"
     },
     "login-2fa-email-cancel-btn": {
       "zone": "auth.login",
       "label": "Hủy bước nhập email cá nhân 2FA",
       "type": "button",
       "selector": "[data-testid=\"login-2fa-email-cancel-btn\"]",
-      "file": "src/components/LoginScreen.tsx"
+      "file": "src/components/auth/LoginAdmin2FAModal.tsx"
     },
     "login-2fa-personal-email-input": {
       "zone": "auth.login",
       "label": "Ô nhập email cá nhân của Admin để nhận OTP 2FA",
       "type": "input",
       "selector": "[data-testid=\"login-2fa-personal-email-input\"]",
-      "file": "src/components/LoginScreen.tsx",
+      "file": "src/components/auth/LoginAdmin2FAModal.tsx",
       "inputMode": "replace"
     },
     "login-2fa-pin-input": {
@@ -8690,7 +8690,7 @@
       "label": "Ô nhập: • • • • • •",
       "type": "input",
       "selector": "[data-testid=\"login-2fa-pin-input\"]",
-      "file": "src/components/LoginScreen.tsx",
+      "file": "src/components/auth/LoginAdmin2FAModal.tsx",
       "inputMode": "replace"
     },
     "login-2fa-resend-otp-btn": {
@@ -8698,21 +8698,21 @@
       "label": "Gửi lại mã OTP 2FA về email cá nhân",
       "type": "button",
       "selector": "[data-testid=\"login-2fa-resend-otp-btn\"]",
-      "file": "src/components/LoginScreen.tsx"
+      "file": "src/components/auth/LoginAdmin2FAModal.tsx"
     },
     "login-2fa-send-otp-btn": {
       "zone": "auth.login",
       "label": "Gửi mã OTP 2FA về email cá nhân",
       "type": "button",
       "selector": "[data-testid=\"login-2fa-send-otp-btn\"]",
-      "file": "src/components/LoginScreen.tsx"
+      "file": "src/components/auth/LoginAdmin2FAModal.tsx"
     },
     "login-2fa-submit-btn": {
       "zone": "auth.login",
       "label": "Xác thực OTP và vào Admin Portal",
       "type": "button",
       "selector": "[data-testid=\"login-2fa-submit-btn\"]",
-      "file": "src/components/LoginScreen.tsx"
+      "file": "src/components/auth/LoginAdmin2FAModal.tsx"
     },
     "login-email-input": {
       "zone": "auth.login",
@@ -8720,35 +8720,35 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"login-email-input\"]",
-      "file": "src/components/LoginScreen.tsx"
+      "file": "src/components/auth/LoginFormPanel.tsx"
     },
     "login-forgot-back-btn": {
       "zone": "auth.login",
       "label": "Nút quay lại bước trước trong khôi phục mật khẩu",
       "type": "button",
       "selector": "[data-testid=\"login-forgot-back-btn\"]",
-      "file": "src/components/LoginScreen.tsx"
+      "file": "src/components/auth/LoginForgotPasswordModal.tsx"
     },
     "login-forgot-close-btn": {
       "zone": "auth.login",
       "label": "Nút đóng hộp thoại khôi phục mật khẩu",
       "type": "button",
       "selector": "[data-testid=\"login-forgot-close-btn\"]",
-      "file": "src/components/LoginScreen.tsx"
+      "file": "src/components/auth/LoginForgotPasswordModal.tsx"
     },
     "login-forgot-confirm-btn": {
       "zone": "auth.login",
       "label": "Nút xác nhận đổi mật khẩu mới",
       "type": "button",
       "selector": "[data-testid=\"login-forgot-confirm-btn\"]",
-      "file": "src/components/LoginScreen.tsx"
+      "file": "src/components/auth/LoginForgotPasswordModal.tsx"
     },
     "login-forgot-confirmpass-input": {
       "zone": "auth.login",
       "label": "Ô nhập: Nhập lại mật khẩu mới",
       "type": "input",
       "selector": "[data-testid=\"login-forgot-confirmpass-input\"]",
-      "file": "src/components/LoginScreen.tsx",
+      "file": "src/components/auth/LoginForgotPasswordModal.tsx",
       "inputMode": "replace"
     },
     "login-forgot-done-btn": {
@@ -8756,14 +8756,14 @@
       "label": "Nút hoàn tất khôi phục mật khẩu và quay lại đăng nhập",
       "type": "button",
       "selector": "[data-testid=\"login-forgot-done-btn\"]",
-      "file": "src/components/LoginScreen.tsx"
+      "file": "src/components/auth/LoginForgotPasswordModal.tsx"
     },
     "login-forgot-email-input": {
       "zone": "auth.login",
       "label": "Ô nhập: giangvien@truong.edu.vn",
       "type": "input",
       "selector": "[data-testid=\"login-forgot-email-input\"]",
-      "file": "src/components/LoginScreen.tsx",
+      "file": "src/components/auth/LoginForgotPasswordModal.tsx",
       "inputMode": "replace"
     },
     "login-forgot-newpass-input": {
@@ -8771,7 +8771,7 @@
       "label": "Ô nhập: Nhập mật khẩu mới",
       "type": "input",
       "selector": "[data-testid=\"login-forgot-newpass-input\"]",
-      "file": "src/components/LoginScreen.tsx",
+      "file": "src/components/auth/LoginForgotPasswordModal.tsx",
       "inputMode": "replace"
     },
     "login-forgot-otp-input": {
@@ -8779,7 +8779,7 @@
       "label": "Ô nhập: ••••••",
       "type": "input",
       "selector": "[data-testid=\"login-forgot-otp-input\"]",
-      "file": "src/components/LoginScreen.tsx",
+      "file": "src/components/auth/LoginForgotPasswordModal.tsx",
       "inputMode": "replace"
     },
     "login-forgot-password-btn": {
@@ -8787,63 +8787,63 @@
       "label": "Nút mở hộp thoại quên mật khẩu",
       "type": "button",
       "selector": "[data-testid=\"login-forgot-password-btn\"]",
-      "file": "src/components/LoginScreen.tsx"
+      "file": "src/components/auth/LoginFormPanel.tsx"
     },
     "login-forgot-resend-otp-btn": {
       "zone": "auth.login",
       "label": "Nút gửi lại mã OTP xác thực email",
       "type": "button",
       "selector": "[data-testid=\"login-forgot-resend-otp-btn\"]",
-      "file": "src/components/LoginScreen.tsx"
+      "file": "src/components/auth/LoginForgotPasswordModal.tsx"
     },
     "login-forgot-send-otp-btn": {
       "zone": "auth.login",
       "label": "Nút gửi mã OTP khôi phục mật khẩu qua email",
       "type": "button",
       "selector": "[data-testid=\"login-forgot-send-otp-btn\"]",
-      "file": "src/components/LoginScreen.tsx"
+      "file": "src/components/auth/LoginForgotPasswordModal.tsx"
     },
     "login-forgot-toggle-pass-btn": {
       "zone": "auth.login",
       "label": "Nút ẩn hoặc hiện mật khẩu mới khi đặt lại",
       "type": "button",
       "selector": "[data-testid=\"login-forgot-toggle-pass-btn\"]",
-      "file": "src/components/LoginScreen.tsx"
+      "file": "src/components/auth/LoginForgotPasswordModal.tsx"
     },
     "login-go-register-btn": {
       "zone": "auth.login",
       "label": "Nút chuyển sang trang đăng ký tài khoản mới",
       "type": "button",
       "selector": "[data-testid=\"login-go-register-btn\"]",
-      "file": "src/components/LoginScreen.tsx"
+      "file": "src/components/auth/LoginFormPanel.tsx"
     },
     "login-google-oauth-btn": {
       "zone": "auth.login",
       "label": "Nút đăng nhập bằng tài khoản Google",
       "type": "button",
       "selector": "[data-testid=\"login-google-oauth-btn\"]",
-      "file": "src/components/LoginScreen.tsx"
+      "file": "src/components/auth/LoginFormPanel.tsx"
     },
     "login-google-redirect-btn": {
       "zone": "auth.login",
       "label": "Nút chuyển hướng xác thực Google OAuth",
       "type": "button",
       "selector": "[data-testid=\"login-google-redirect-btn\"]",
-      "file": "src/components/LoginScreen.tsx"
+      "file": "src/components/auth/LoginFormPanel.tsx"
     },
     "login-locked-support-btn": {
       "zone": "auth.login",
       "label": "Nút mở hộp thoại gửi phiếu hỗ trợ mở khóa tài khoản đang bị khóa",
       "type": "modal_trigger",
       "selector": "[data-testid=\"login-locked-support-btn\"]",
-      "file": "src/components/LoginScreen.tsx"
+      "file": "src/components/auth/LoginFormPanel.tsx"
     },
     "login-onboarding-department-input": {
       "zone": "auth.login",
       "label": "Ô nhập: Khoa Công nghệ Thông tin",
       "type": "input",
       "selector": "[data-testid=\"login-onboarding-department-input\"]",
-      "file": "src/components/LoginScreen.tsx",
+      "file": "src/components/auth/LoginGoogleOnboardingModal.tsx",
       "inputMode": "replace"
     },
     "login-onboarding-fullname-input": {
@@ -8851,7 +8851,7 @@
       "label": "Ô nhập: Ví dụ: Đàng Bảo Bích Hân",
       "type": "input",
       "selector": "[data-testid=\"login-onboarding-fullname-input\"]",
-      "file": "src/components/LoginScreen.tsx",
+      "file": "src/components/auth/LoginGoogleOnboardingModal.tsx",
       "inputMode": "replace"
     },
     "login-onboarding-proof-file-input": {
@@ -8859,14 +8859,14 @@
       "label": "Ô chọn tệp ảnh hoặc PDF minh chứng Giảng viên khi đăng nhập Google",
       "type": "input",
       "selector": "[data-testid=\"login-onboarding-proof-file-input\"]",
-      "file": "src/components/LoginScreen.tsx"
+      "file": "src/components/auth/LoginGoogleOnboardingModal.tsx"
     },
     "login-onboarding-proof-note-textarea": {
       "zone": "auth.login",
       "label": "Ô nhập ghi chú xác minh Giảng viên khi đăng nhập Google lần đầu",
       "type": "textarea",
       "selector": "[data-testid=\"login-onboarding-proof-note-textarea\"]",
-      "file": "src/components/LoginScreen.tsx",
+      "file": "src/components/auth/LoginGoogleOnboardingModal.tsx",
       "inputMode": "replace"
     },
     "login-onboarding-proof-upload-btn": {
@@ -8874,42 +8874,42 @@
       "label": "Nút tải lên ảnh hoặc PDF minh chứng Giảng viên khi đăng nhập Google",
       "type": "button",
       "selector": "[data-testid=\"login-onboarding-proof-upload-btn\"]",
-      "file": "src/components/LoginScreen.tsx"
+      "file": "src/components/auth/LoginGoogleOnboardingModal.tsx"
     },
     "login-onboarding-reverse-name-btn": {
       "zone": "auth.login",
       "label": "Nút đảo thứ tự họ và tên trong hồ sơ khởi tạo",
       "type": "button",
       "selector": "[data-testid=\"login-onboarding-reverse-name-btn\"]",
-      "file": "src/components/LoginScreen.tsx"
+      "file": "src/components/auth/LoginGoogleOnboardingModal.tsx"
     },
     "login-onboarding-role-lecturer-btn": {
       "zone": "auth.login",
       "label": "Nút chọn vai trò Giảng viên khi đăng nhập Google lần đầu",
       "type": "button",
       "selector": "[data-testid=\"login-onboarding-role-lecturer-btn\"]",
-      "file": "src/components/LoginScreen.tsx"
+      "file": "src/components/auth/LoginGoogleOnboardingModal.tsx"
     },
     "login-onboarding-role-student-btn": {
       "zone": "auth.login",
       "label": "Nút chọn vai trò Học sinh Sinh viên khi đăng nhập Google lần đầu",
       "type": "button",
       "selector": "[data-testid=\"login-onboarding-role-student-btn\"]",
-      "file": "src/components/LoginScreen.tsx"
+      "file": "src/components/auth/LoginGoogleOnboardingModal.tsx"
     },
     "login-onboarding-skip-btn": {
       "zone": "auth.login",
       "label": "Nút bỏ qua bước thiết lập hồ sơ ban đầu",
       "type": "button",
       "selector": "[data-testid=\"login-onboarding-skip-btn\"]",
-      "file": "src/components/LoginScreen.tsx"
+      "file": "src/components/auth/LoginGoogleOnboardingModal.tsx"
     },
     "login-onboarding-student-code-input": {
       "zone": "auth.login",
       "label": "Ô nhập mã học sinh hoặc sinh viên khi đăng nhập Google lần đầu",
       "type": "input",
       "selector": "[data-testid=\"login-onboarding-student-code-input\"]",
-      "file": "src/components/LoginScreen.tsx",
+      "file": "src/components/auth/LoginGoogleOnboardingModal.tsx",
       "inputMode": "replace"
     },
     "login-onboarding-submit-btn": {
@@ -8917,21 +8917,21 @@
       "label": "Nút lưu thông tin hồ sơ giảng viên lần đầu",
       "type": "button",
       "selector": "[data-testid=\"login-onboarding-submit-btn\"]",
-      "file": "src/components/LoginScreen.tsx"
+      "file": "src/components/auth/LoginGoogleOnboardingModal.tsx"
     },
     "login-onboarding-title-item-btn": {
       "zone": "auth.login",
       "label": "Nút chọn học hàm học vị trong hộp thoại hoàn thiện hồ sơ Google",
       "type": "dynamic_item",
       "selector": "[data-testid^=\"login-onboarding-title-btn-\"]",
-      "file": "src/components/LoginScreen.tsx"
+      "file": "src/components/auth/LoginGoogleOnboardingModal.tsx"
     },
     "login-onboarding-university-input": {
       "zone": "auth.login",
       "label": "Ô nhập tên trường công tác của Giảng viên đăng nhập Google",
       "type": "input",
       "selector": "[data-testid=\"login-onboarding-university-input\"]",
-      "file": "src/components/LoginScreen.tsx",
+      "file": "src/components/auth/LoginGoogleOnboardingModal.tsx",
       "inputMode": "replace"
     },
     "login-password-input": {
@@ -8940,14 +8940,14 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"login-password-input\"]",
-      "file": "src/components/LoginScreen.tsx"
+      "file": "src/components/auth/LoginFormPanel.tsx"
     },
     "login-remember-checkbox": {
       "zone": "auth.login",
       "label": "Ô đánh dấu ghi nhớ đăng nhập",
       "type": "input",
       "selector": "[data-testid=\"login-remember-checkbox\"]",
-      "file": "src/components/LoginScreen.tsx",
+      "file": "src/components/auth/LoginFormPanel.tsx",
       "inputMode": "replace"
     },
     "login-submit-btn": {
@@ -8955,14 +8955,14 @@
       "label": "Nút đăng nhập vào hệ thống",
       "type": "button",
       "selector": "[data-testid=\"login-submit-btn\"]",
-      "file": "src/components/LoginScreen.tsx"
+      "file": "src/components/auth/LoginFormPanel.tsx"
     },
     "login-toggle-password-btn": {
       "zone": "auth.login",
       "label": "Nút ẩn hoặc hiện mật khẩu đăng nhập",
       "type": "button",
       "selector": "[data-testid=\"login-toggle-password-btn\"]",
-      "file": "src/components/LoginScreen.tsx"
+      "file": "src/components/auth/LoginFormPanel.tsx"
     },
     "login-unlock-cancel-btn": {
       "zone": "auth.unlock_support_modal",
@@ -13017,21 +13017,21 @@
       "label": "Ô chọn học hàm học vị khi đăng ký",
       "type": "select",
       "selector": "[data-testid=\"register-academic-title-select\"]",
-      "file": "src/components/RegisterScreen.tsx"
+      "file": "src/components/auth/RegisterInstitutionFields.tsx"
     },
     "register-back-step-btn": {
       "zone": "auth.register",
       "label": "Quay lại sửa thông tin đăng ký",
       "type": "button",
       "selector": "[data-testid=\"register-back-step-btn\"]",
-      "file": "src/components/RegisterScreen.tsx"
+      "file": "src/components/auth/RegisterOtpAndProfileStep.tsx"
     },
     "register-confirm-password-input": {
       "zone": "auth.register",
       "label": "Ô nhập: Nhập lại mật khẩu",
       "type": "input",
       "selector": "[data-testid=\"register-confirm-password-input\"]",
-      "file": "src/components/RegisterScreen.tsx",
+      "file": "src/components/auth/RegisterStep1Form.tsx",
       "inputMode": "replace"
     },
     "register-custom-faculty-input": {
@@ -13039,7 +13039,7 @@
       "label": "Ô nhập: Nhập tên Khoa / Viện / Bộ môn...",
       "type": "input",
       "selector": "[data-testid=\"register-custom-faculty-input\"]",
-      "file": "src/components/RegisterScreen.tsx",
+      "file": "src/components/auth/RegisterInstitutionFields.tsx",
       "inputMode": "replace"
     },
     "register-custom-faculty-toggle-btn": {
@@ -13047,14 +13047,14 @@
       "label": "Nút chuyển sang nhập tên khoa bộ môn thủ công",
       "type": "button",
       "selector": "[data-testid=\"register-custom-faculty-toggle-btn\"]",
-      "file": "src/components/RegisterScreen.tsx"
+      "file": "src/components/auth/RegisterInstitutionFields.tsx"
     },
     "register-email-input": {
       "zone": "auth.register",
       "label": "Ô nhập: giangvien@ut.edu.vn",
       "type": "input",
       "selector": "[data-testid=\"register-email-input\"]",
-      "file": "src/components/RegisterScreen.tsx",
+      "file": "src/components/auth/RegisterStep1Form.tsx",
       "inputMode": "replace"
     },
     "register-faculty-select": {
@@ -13062,21 +13062,21 @@
       "label": "Ô chọn khoa hoặc bộ môn giảng dạy khi đăng ký",
       "type": "select",
       "selector": "[data-testid=\"register-faculty-select\"]",
-      "file": "src/components/RegisterScreen.tsx"
+      "file": "src/components/auth/RegisterInstitutionFields.tsx"
     },
     "register-final-submit-btn": {
       "zone": "auth.register",
       "label": "Nút hoàn tất đăng ký tài khoản hoặc gửi minh chứng Giảng viên",
       "type": "button",
       "selector": "[data-testid=\"register-final-submit-btn\"]",
-      "file": "src/components/RegisterScreen.tsx"
+      "file": "src/components/auth/RegisterOtpAndProfileStep.tsx"
     },
     "register-fullname-input": {
       "zone": "auth.register",
       "label": "Ô nhập: Nguyễn Văn An",
       "type": "input",
       "selector": "[data-testid=\"register-fullname-input\"]",
-      "file": "src/components/RegisterScreen.tsx",
+      "file": "src/components/auth/RegisterStep1Form.tsx",
       "inputMode": "replace"
     },
     "register-go-login-btn": {
@@ -13091,7 +13091,7 @@
       "label": "Ô nhập mã OTP 6 chữ số xác nhận đăng ký",
       "type": "input",
       "selector": "[data-testid=\"register-otp-input\"]",
-      "file": "src/components/RegisterScreen.tsx",
+      "file": "src/components/auth/RegisterOtpAndProfileStep.tsx",
       "inputMode": "replace"
     },
     "register-password-input": {
@@ -13099,7 +13099,7 @@
       "label": "Ô nhập: Tối thiểu 8 ký tự",
       "type": "input",
       "selector": "[data-testid=\"register-password-input\"]",
-      "file": "src/components/RegisterScreen.tsx",
+      "file": "src/components/auth/RegisterStep1Form.tsx",
       "inputMode": "replace"
     },
     "register-pending-login-btn": {
@@ -13107,21 +13107,21 @@
       "label": "Nút quay về trang đăng nhập sau khi gửi minh chứng Giảng viên",
       "type": "button",
       "selector": "[data-testid=\"register-pending-login-btn\"]",
-      "file": "src/components/RegisterScreen.tsx"
+      "file": "src/components/auth/RegisterOtpAndProfileStep.tsx"
     },
     "register-proof-file-input": {
       "zone": "auth.register",
       "label": "Ô chọn tệp ảnh hoặc PDF minh chứng Giảng viên",
       "type": "input",
       "selector": "[data-testid=\"register-proof-file-input\"]",
-      "file": "src/components/RegisterScreen.tsx"
+      "file": "src/components/auth/RegisterInstitutionFields.tsx"
     },
     "register-proof-note-textarea": {
       "zone": "auth.register",
       "label": "Ô nhập ghi chú xác minh công tác dành cho Giảng viên đăng ký",
       "type": "textarea",
       "selector": "[data-testid=\"register-proof-note-textarea\"]",
-      "file": "src/components/RegisterScreen.tsx",
+      "file": "src/components/auth/RegisterInstitutionFields.tsx",
       "inputMode": "replace"
     },
     "register-proof-upload-btn": {
@@ -13129,35 +13129,35 @@
       "label": "Nút tải lên ảnh hoặc PDF minh chứng công tác Giảng viên",
       "type": "button",
       "selector": "[data-testid=\"register-proof-upload-btn\"]",
-      "file": "src/components/RegisterScreen.tsx"
+      "file": "src/components/auth/RegisterInstitutionFields.tsx"
     },
     "register-resend-otp-btn": {
       "zone": "auth.register",
       "label": "Gửi lại mã OTP xác nhận đăng ký",
       "type": "button",
       "selector": "[data-testid=\"register-resend-otp-btn\"]",
-      "file": "src/components/RegisterScreen.tsx"
+      "file": "src/components/auth/RegisterOtpAndProfileStep.tsx"
     },
     "register-role-lecturer-btn": {
       "zone": "auth.register",
       "label": "Nút chọn đăng ký tài khoản vai trò Giảng viên kèm nộp minh chứng",
       "type": "button",
       "selector": "[data-testid=\"register-role-lecturer-btn\"]",
-      "file": "src/components/RegisterScreen.tsx"
+      "file": "src/components/auth/RegisterOtpAndProfileStep.tsx"
     },
     "register-role-student-btn": {
       "zone": "auth.register",
       "label": "Nút chọn đăng ký tài khoản vai trò Học sinh Sinh viên miễn phí",
       "type": "button",
       "selector": "[data-testid=\"register-role-student-btn\"]",
-      "file": "src/components/RegisterScreen.tsx"
+      "file": "src/components/auth/RegisterOtpAndProfileStep.tsx"
     },
     "register-student-code-input": {
       "zone": "auth.register",
       "label": "Ô nhập mã học sinh hoặc mã sinh viên khi đăng ký",
       "type": "input",
       "selector": "[data-testid=\"register-student-code-input\"]",
-      "file": "src/components/RegisterScreen.tsx",
+      "file": "src/components/auth/RegisterOtpAndProfileStep.tsx",
       "inputMode": "replace"
     },
     "register-submit-btn": {
@@ -13165,14 +13165,14 @@
       "label": "Gửi mã OTP xác nhận và tiếp tục đăng ký",
       "type": "button",
       "selector": "[data-testid=\"register-submit-btn\"]",
-      "file": "src/components/RegisterScreen.tsx"
+      "file": "src/components/auth/RegisterStep1Form.tsx"
     },
     "register-terms-checkbox": {
       "zone": "auth.register",
       "label": "Ô đồng ý điều khoản sử dụng khi đăng ký",
       "type": "input",
       "selector": "[data-testid=\"register-terms-checkbox\"]",
-      "file": "src/components/RegisterScreen.tsx",
+      "file": "src/components/auth/RegisterStep1Form.tsx",
       "inputMode": "replace"
     },
     "register-toggle-confirm-password-btn": {
@@ -13180,28 +13180,28 @@
       "label": "Nút ẩn hoặc hiện mật khẩu xác nhận khi đăng ký",
       "type": "button",
       "selector": "[data-testid=\"register-toggle-confirm-password-btn\"]",
-      "file": "src/components/RegisterScreen.tsx"
+      "file": "src/components/auth/RegisterStep1Form.tsx"
     },
     "register-toggle-password-btn": {
       "zone": "auth.register",
       "label": "Nút ẩn hoặc hiện mật khẩu khi đăng ký",
       "type": "button",
       "selector": "[data-testid=\"register-toggle-password-btn\"]",
-      "file": "src/components/RegisterScreen.tsx"
+      "file": "src/components/auth/RegisterStep1Form.tsx"
     },
     "register-univ-dropdown-btn": {
       "zone": "auth.register",
       "label": "Nút mở danh sách chọn trường đại học khi đăng ký",
       "type": "button",
       "selector": "[data-testid=\"register-univ-dropdown-btn\"]",
-      "file": "src/components/RegisterScreen.tsx"
+      "file": "src/components/auth/RegisterInstitutionFields.tsx"
     },
     "register-university-input": {
       "zone": "auth.register",
       "label": "Ô nhập: Nhập hoặc tìm tên trường...",
       "type": "input",
       "selector": "[data-testid=\"register-university-input\"]",
-      "file": "src/components/RegisterScreen.tsx",
+      "file": "src/components/auth/RegisterInstitutionFields.tsx",
       "inputMode": "replace"
     },
     "register-verify-submit-btn": {
@@ -13209,7 +13209,7 @@
       "label": "Xác nhận OTP và hoàn tất tạo tài khoản mới",
       "type": "button",
       "selector": "[data-testid=\"register-verify-submit-btn\"]",
-      "file": "src/components/RegisterScreen.tsx"
+      "file": "src/components/auth/RegisterOtpAndProfileStep.tsx"
     },
     "review-approve-all-cancel-btn": {
       "zone": "review.approve_all_modal",
