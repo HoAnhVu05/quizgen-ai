@@ -132,8 +132,8 @@
     "type": "PASS",
     "set_value": "PASS"
   },
-  "verifiedElementsCount": 1235,
-  "pipelineVerifiedCount": 1234,
+  "verifiedElementsCount": 1245,
+  "pipelineVerifiedCount": 1245,
   "pipelineBeFeCount": 0,
   "pipelineGuardedCount": 0,
   "observeCount": 0,
@@ -10016,6 +10016,86 @@
       "observed": "pipeline:be_guard_ok+clicked|locked_modal_closed",
       "suite": "kt15_locked_account_modal",
       "via": "pipeline:be_guard+fe_treerunner",
+      "domReadOnly": false
+    },
+    "study-history-quick-tab-upload-btn": {
+      "status": "PASS",
+      "action": "click",
+      "observed": "pipeline:clicked|upload_tab_opened",
+      "suite": "scrum277_study_upload_parser",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
+    "study-history-upload-file-input": {
+      "status": "PASS",
+      "action": "set_value",
+      "observed": "pipeline:file_selected|de_ktpm.docx",
+      "suite": "scrum277_study_upload_parser",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
+    "study-history-upload-scan-btn": {
+      "status": "PASS",
+      "action": "click",
+      "observed": "pipeline:clicked|parsed_3_questions",
+      "suite": "scrum277_study_upload_parser",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
+    "study-history-upload-qtype-select": {
+      "status": "PASS",
+      "action": "select",
+      "observed": "pipeline:selected|TRUE_FALSE",
+      "suite": "scrum277_study_upload_parser",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
+    "study-history-upload-remove-q-btn": {
+      "status": "PASS",
+      "action": "click",
+      "observed": "pipeline:clicked|removed_question_remaining_2",
+      "suite": "scrum277_study_upload_parser",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
+    "study-history-upload-qtext-textarea": {
+      "status": "PASS",
+      "action": "type",
+      "observed": "pipeline:typed|question_text_updated",
+      "suite": "scrum277_study_upload_parser",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
+    "study-history-upload-toggle-correct-btn": {
+      "status": "PASS",
+      "action": "click",
+      "observed": "pipeline:clicked|correct_option_toggled_opt_b",
+      "suite": "scrum277_study_upload_parser",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
+    "study-history-upload-option-input": {
+      "status": "PASS",
+      "action": "type",
+      "observed": "pipeline:typed|option_text_updated",
+      "suite": "scrum277_study_upload_parser",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
+    "study-history-upload-fillblank-input": {
+      "status": "PASS",
+      "action": "type",
+      "observed": "pipeline:typed|fillblank_answers_updated",
+      "suite": "scrum277_study_upload_parser",
+      "via": "pipeline:ui.interact",
+      "domReadOnly": false
+    },
+    "study-history-upload-sample-textarea": {
+      "status": "PASS",
+      "action": "type",
+      "observed": "pipeline:typed|essay_sample_updated",
+      "suite": "scrum277_study_upload_parser",
+      "via": "pipeline:ui.interact",
       "domReadOnly": false
     }
   },

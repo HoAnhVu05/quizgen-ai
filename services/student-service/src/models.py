@@ -180,3 +180,22 @@ class StudentDirectMessageDB(Base):
     is_read = Column(Boolean, default=False)
     created_at = Column(DateTime, default=_utc_now)
     updated_at = Column(DateTime, default=_utc_now, onupdate=_utc_now)
+
+
+class StudyUploadedExamDraftDB(Base):
+    """Bảng lưu bản nháp đề thi có sẵn do Giảng viên tải lên riêng trong Kênh học tập."""
+    __tablename__ = "study_uploaded_exam_drafts"
+
+    id = Column(String(64), primary_key=True, index=True)
+    group_id = Column(String(64), ForeignKey("study_groups.id", ondelete="CASCADE"), nullable=False, index=True)
+    lecturer_email = Column(String(120), nullable=False, index=True)
+    file_name = Column(String(255), nullable=False, default="")
+    file_ext = Column(String(16), nullable=False, default="")
+    file_size = Column(Integer, nullable=False, default=0)
+    detected_title = Column(String(255), nullable=False, default="")
+    questions_json = Column(Text, nullable=False, default="[]")
+    type_summary_json = Column(Text, nullable=False, default="{}")
+    question_count = Column(Integer, nullable=False, default=0)
+    status = Column(String(24), nullable=False, default="parsed")  # parsed | assigned
+    created_at = Column(DateTime, default=_utc_now)
+    updated_at = Column(DateTime, default=_utc_now, onupdate=_utc_now)
