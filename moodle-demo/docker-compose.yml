@@ -3,6 +3,7 @@ services:
     image: mariadb:10.11.11
     container_name: quizgen-moodle-db
     restart: unless-stopped
+    mem_limit: 512m
     environment:
       MARIADB_USER: ${MOODLE_DB_USER:-bn_moodle}
       MARIADB_PASSWORD: ${MOODLE_DB_PASS:?Set MOODLE_DB_PASS in .env}
@@ -26,6 +27,7 @@ services:
       dockerfile: Dockerfile
     container_name: quizgen-moodle-app
     restart: unless-stopped
+    mem_limit: 512m
     ports:
       - "${MOODLE_PORT:-8088}:8080"
     environment:
@@ -59,4 +61,4 @@ networks:
     driver: bridge
   quizgen-network:
     external: true
-    name: quizgenai_quizgen-network
+    name: ${QUIZGEN_NETWORK_NAME:-quizgenai_quizgen-network}

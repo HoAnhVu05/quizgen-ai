@@ -1,10 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React from 'react';
 import { ToastMessage, UserProfile } from '../../types';
 import { ParticleType, SystemThemeId } from '../../types/theme';
 import { LockedAccountModal } from '../shell/LockedAccountModal';
 import { ThemeParticleOverlay } from '../ThemeParticleOverlay';
 import { ToastContainer } from '../ToastContainer';
-import { AuthIntroWaterOverlay, shouldShowAuthIntro } from './AuthIntroWaterOverlay';
 import { AuthSplashFallback } from './AuthSplashFallback';
 
 const LoginScreen = React.lazy(() =>
@@ -13,13 +12,6 @@ const LoginScreen = React.lazy(() =>
 const RegisterScreen = React.lazy(() =>
   import('../RegisterScreen').then((m) => ({ default: m.RegisterScreen }))
 );
-
-const AuthReadyBeacon: React.FC<{ onReady: () => void }> = ({ onReady }) => {
-  useEffect(() => {
-    onReady();
-  }, [onReady]);
-  return null;
-};
 
 interface AuthGateViewProps {
   authScreen: 'login' | 'register';
@@ -50,12 +42,6 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
   showParticles,
   onToggleParticles,
 }) => {
-  const [showIntro, setShowIntro] = useState<boolean>(() => shouldShowAuthIntro());
-  const [isAuthViewReady, setIsAuthViewReady] = useState(false);
-
-  const handleReady = useCallback(() => setIsAuthViewReady(true), []);
-  const handleIntroFinish = useCallback(() => setShowIntro(false), []);
-
   return (
     <div className="fixed inset-0 h-full w-full overflow-y-auto overflow-x-hidden bg-[#f3f7f8] text-slate-800 font-sans">
       <ThemeParticleOverlay
@@ -67,19 +53,12 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
       <ToastContainer toasts={toasts} onDismiss={onDismissToast} />
       <LockedAccountModal lockedAlert={lockedAlert} onDismiss={onDismissLockedAlert} />
       <React.Suspense fallback={<AuthSplashFallback />}>
-        <AuthReadyBeacon onReady={handleReady} />
         {authScreen === 'login' ? (
           <LoginScreen onLogin={onLogin} onNavigateRegister={() => onNavigateAuth('register')} />
         ) : (
           <RegisterScreen onRegister={onRegister} onNavigateLogin={() => onNavigateAuth('login')} />
         )}
       </React.Suspense>
-      {showIntro && (
-        <AuthIntroWaterOverlay
-          isTargetReady={isAuthViewReady}
-          onFinish={handleIntroFinish}
-        />
-      )}
     </div>
   );
 };
