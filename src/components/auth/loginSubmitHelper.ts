@@ -1,5 +1,6 @@
 import { UserProfile, UserRole } from '../../types';
 import { formatAuthNetworkErrorMessage, isMockAuthAllowedClient } from '../../services/apiClient';
+import { serializeSafeStorageObject } from '../../utils/safeStorageValue';
 import {
   appendSecurityAuditLog,
   LOCKOUT_DURATION_SECONDS,
@@ -53,6 +54,7 @@ export async function performCredentialLogin(ctx: LoginSubmitContext): Promise<v
     let backendFailed = false;
     let backendAccessToken = '';
     let backendRefreshToken = '';
+    let backendMoodleSession: Record<string, string> | null = null;
 
     // ─── 1. Gửi xác thực tới Backend Auth Service ─────────────────────────
     try {
@@ -71,6 +73,14 @@ export async function performCredentialLogin(ctx: LoginSubmitContext): Promise<v
         if (data.access_token) {
           backendAccessToken = data.access_token;
           backendRefreshToken = data.refresh_token || '';
+          if (data.moodle_session?.wsToken && data.moodle_session?.moodleUrl) {
+            backendMoodleSession = {
+              moodleUrl: String(data.moodle_session.moodleUrl),
+              institutionName: String(data.moodle_session.institutionName || 'Moodle / Courses'),
+              wsToken: String(data.moodle_session.wsToken),
+              username: String(data.moodle_session.username || ''),
+            };
+          }
           if (data.user) {
             const emailPrefix = (data.user.email || normalizedEmail).split('@')[0];
             authenticatedUser = {
@@ -287,6 +297,15 @@ export async function performCredentialLogin(ctx: LoginSubmitContext): Promise<v
             : 'Giảng viên'),
       };
       saveUserSession(finalUser, tokenToSave, rememberMe, backendRefreshToken);
+      try {
+        if (backendMoodleSession) {
+          sessionStorage.setItem('quizgen_moodle_session_token', serializeSafeStorageObject(backendMoodleSession));
+        } else {
+          sessionStorage.removeItem('quizgen_moodle_session_token');
+        }
+      } catch {
+        // Ignore storage errors
+      }
       appendSecurityAuditLog(
         finalUser.email,
         'USER_LOGIN_SUCCESS',

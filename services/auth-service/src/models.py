@@ -299,6 +299,7 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
     expires_in: int
     user: LecturerResponse
+    moodle_session: Optional[dict] = None
 
 
 class RefreshTokenRequest(BaseModel):

@@ -17,34 +17,27 @@ from ..database import get_db, SessionLocal
 from ..models import DocumentDB
 from ..auth import require_authenticated_user
 from ..storage_helpers import (
-    QGROUP_LOCK,
-    STORAGE_DIR,
-    QGROUP_ATTACHMENTS_DIR,
-    FORUM_ATTACHMENTS_DIR,
-    _format_file_size,
-    _resolve_safe_attachment,
-    get_system_avatar_map,
-    collect_group_target_emails,
-    load_server_qgroups,
-    save_server_qgroups,
-    load_server_invitations,
-    save_server_invitations,
-    load_friend_requests,
-    save_friend_requests,
-    load_server_forum_posts,
-    save_server_forum_posts,
+    QGROUP_LOCK, STORAGE_DIR, QGROUP_ATTACHMENTS_DIR, FORUM_ATTACHMENTS_DIR,
+    _format_file_size, _resolve_safe_attachment, get_system_avatar_map,
+    collect_group_target_emails, load_server_qgroups, save_server_qgroups,
+    load_server_invitations, save_server_invitations, load_friend_requests,
+    save_friend_requests, load_server_forum_posts, save_server_forum_posts,
     coerce_router_payload,
 )
 
+from .friends_dm_helper import open_or_recreate_dm
 logger = logging.getLogger("document-service")
 router = APIRouter()
 
 
 class UnfriendRequest(BaseModel):
     model_config = ConfigDict(extra="allow")
-
     myEmail: Optional[str] = None
     targetEmail: Optional[str] = None
+
+class OpenDmRequest(BaseModel):
+    targetEmail: str
+    targetName: Optional[str] = None
 
 
 class FriendRequestCreateRequest(BaseModel):
@@ -420,5 +413,12 @@ async def respond_friend_request(
                 )
 
     return {"status": "success", "request": target_req}
+
+@router.post("/friends/open-dm")
+@router.post("/documents/friends/open-dm")
+def open_friend_dm(req: OpenDmRequest, user: Dict[str, Any] = Depends(require_authenticated_user)):
+    caller_email = str(user.get("email") or "").strip().lower()
+    caller_name = str(user.get("full_name") or user.get("name") or caller_email.split("@", 1)[0]).strip()
+    return open_or_recreate_dm(caller_email, caller_name, req.targetEmail, req.targetName or "")
 
 

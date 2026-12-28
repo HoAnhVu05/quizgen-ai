@@ -52,7 +52,7 @@ export function useAuthSession({
 
   const forceLockOut = useCallback((lockMsg: string) => {
     apiClient.clearAuth();
-    ['quizgen_token', 'quizgen_auth_token', 'quizgen_refresh_token', 'quizgen_user'].forEach((k) => {
+    ['quizgen_token', 'quizgen_auth_token', 'quizgen_refresh_token', 'quizgen_user', 'quizgen_moodle_session_token'].forEach((k) => {
       localStorage.removeItem(k);
       sessionStorage.removeItem(k);
     });
@@ -343,7 +343,7 @@ export function useAuthSession({
     apiClient.clearAuth();
     const uid = currentUser?.id;
     if (uid) { localStorage.removeItem(`quizgen_pending_review_questions_${uid}`); sessionStorage.removeItem(`quizgen_pending_review_questions_${uid}`); localStorage.removeItem(`quizgen_active_exam_meta_${uid}`); }
-    ['quizgen_active_exam_meta_guest', 'quizgen_token', 'quizgen_auth_token', 'quizgen_user', 'quizgen_remember_me', 'quizgen_active_screen', 'qgroup_selected_group_id', 'quizgen_pending_review_questions', 'quizgen_selected_book_id', 'quizgen_selected_book_name', 'quizgen_selected_book_pages', 'quizgen_pending_exam_blueprint', 'quizgen_questions'].forEach((k) => { localStorage.removeItem(k); sessionStorage.removeItem(k); });
+    ['quizgen_active_exam_meta_guest', 'quizgen_token', 'quizgen_auth_token', 'quizgen_user', 'quizgen_moodle_session_token', 'quizgen_remember_me', 'quizgen_active_screen', 'qgroup_selected_group_id', 'quizgen_pending_review_questions', 'quizgen_selected_book_id', 'quizgen_selected_book_name', 'quizgen_selected_book_pages', 'quizgen_pending_exam_blueprint', 'quizgen_questions'].forEach((k) => { localStorage.removeItem(k); sessionStorage.removeItem(k); });
     setCurrentUser(null); onClearQuestions(); setIsAuthenticated(false); setAuthScreen('login'); setCurrentScreen('dashboard');
     onShowToast('info', 'Đã đăng xuất', 'Bạn đã đăng xuất an toàn khỏi hệ thống QuizGen AI.');
   };

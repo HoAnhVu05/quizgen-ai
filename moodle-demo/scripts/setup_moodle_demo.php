@@ -78,7 +78,8 @@ $service->enabled = 1;
 $service->restrictedusers = 0;
 $DB->update_record('external_services', $service);
 
-$ensureToken = function (int $userid) use ($DB, $service, $sysctx, $admin): string {
+$tokCols = $DB->get_columns('external_tokens');
+$ensureToken = function (int $userid) use ($DB, $service, $sysctx, $tokCols): string {
     $tok = $DB->get_record('external_tokens', [
         'userid'            => $userid,
         'externalserviceid' => $service->id,
@@ -87,15 +88,19 @@ $ensureToken = function (int $userid) use ($DB, $service, $sysctx, $admin): stri
         return (string)$tok->token;
     }
     $value = bin2hex(random_bytes(16));
-    $DB->insert_record('external_tokens', (object)[
+    $rec = (object)[
         'token'             => $value,
         'tokentype'         => EXTERNAL_TOKEN_PERMANENT,
         'userid'            => $userid,
         'externalserviceid' => $service->id,
         'contextid'         => $sysctx->id,
-        'creatorid'         => $admin->id,
+        'creatorid'         => $userid,
         'timecreated'       => time(),
-    ]);
+    ];
+    if (isset($tokCols['name'])) {
+        $rec->name = 'QuizGen AI Bridge';
+    }
+    $DB->insert_record('external_tokens', $rec);
     return $value;
 };
 
@@ -134,15 +139,27 @@ if (!is_dir($viLangDir)) {
 }
 if (is_dir($viLangDir)) {
     set_config('lang', 'vi');
+    $lecturer->lang = 'vi';
+    $DB->update_record('user', $lecturer);
     $activeLang = 'vi';
+    echo "[lang] Activated Vietnamese language pack (vi).\n";
 } else {
     set_config('lang', 'en');
     $lecturer->lang = 'en';
     $DB->update_record('user', $lecturer);
+    echo "[lang] Vietnamese language pack unavailable; falling back to English (en).\n";
 }
 
+set_config(
+    'additionalhtmlhead',
+    '<link rel="preconnect" href="https://fonts.googleapis.com">'
+    . '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
+    . '<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">'
+);
+
+$scssPre = "\$primary: #018486;\n\$link-color: #018486;\n";
+
 $customScss = <<<'SCSS'
-@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap');
 :root { --primary: #018486; }
 body { font-family: 'Nunito', system-ui, -apple-system, sans-serif; color: #3B2A56; }
 body::before {
@@ -191,6 +208,7 @@ body#page-login-index .login-heading { font-size: 0; }
 SCSS;
 
 set_config('brandcolor', '#018486', 'theme_boost');
+set_config('scsspre', $scssPre, 'theme_boost');
 set_config('scss', $customScss, 'theme_boost');
 purge_all_caches();
 

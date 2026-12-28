@@ -13087,6 +13087,13 @@
       "selector": "[data-testid=\"register-go-login-btn\"]",
       "file": "src/components/RegisterScreen.tsx"
     },
+    "register-moodle-hint-banner": {
+      "zone": "auth.register",
+      "label": "Thông báo trường đã liên kết cho phép đăng nhập trực tiếp bằng tài khoản Moodle",
+      "type": "heading",
+      "selector": "[data-testid=\"register-moodle-hint-banner\"]",
+      "file": "src/components/auth/RegisterStep1Form.tsx"
+    },
     "register-otp-input": {
       "zone": "auth.register",
       "label": "Ô nhập mã OTP 6 chữ số xác nhận đăng ký",
@@ -16207,13 +16214,64 @@
       "file": "src/components/questionbank/MoodlePushModal.tsx",
       "aiCallable": false
     },
+    "qbank-moodle-switch-account-btn": {
+      "zone": "qbank.moodle_push_modal",
+      "label": "Nút đổi trường hoặc tài khoản Moodle khác đã liên kết",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-moodle-switch-account-btn\"]",
+      "file": "src/components/questionbank/MoodleConnectionForm.tsx"
+    },
+    "qbank-moodle-institution-select": {
+      "zone": "qbank.moodle_push_modal",
+      "label": "Ô chọn trường đại học Moodle đã liên kết hoặc nhập đường dẫn khác",
+      "type": "select",
+      "selector": "[data-testid=\"qbank-moodle-institution-select\"]",
+      "file": "src/components/questionbank/MoodleConnectionForm.tsx"
+    },
     "qbank-moodle-url-input": {
       "zone": "qbank.moodle_push_modal",
       "label": "Ô nhập đường dẫn Moodle URL của UTH Courses hoặc máy chủ Moodle thử nghiệm",
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"qbank-moodle-url-input\"]",
-      "file": "src/components/questionbank/MoodlePushModal.tsx"
+      "file": "src/components/questionbank/MoodleConnectionForm.tsx"
+    },
+    "qbank-moodle-mode-credentials-btn": {
+      "zone": "qbank.moodle_push_modal",
+      "label": "Nút chuyển sang chế độ đăng nhập bằng tài khoản Moodle hoặc Courses",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-moodle-mode-credentials-btn\"]",
+      "file": "src/components/questionbank/MoodleConnectionForm.tsx"
+    },
+    "qbank-moodle-mode-token-btn": {
+      "zone": "qbank.moodle_push_modal",
+      "label": "Nút chuyển sang chế độ dán mã Web Service Token Moodle thủ công",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-moodle-mode-token-btn\"]",
+      "file": "src/components/questionbank/MoodleConnectionForm.tsx"
+    },
+    "qbank-moodle-username-input": {
+      "zone": "qbank.moodle_push_modal",
+      "label": "Ô nhập tên đăng nhập tài khoản Moodle hoặc Courses",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"qbank-moodle-username-input\"]",
+      "file": "src/components/questionbank/MoodleConnectionForm.tsx"
+    },
+    "qbank-moodle-password-input": {
+      "zone": "qbank.moodle_push_modal",
+      "label": "Ô nhập mật khẩu tài khoản Moodle hoặc Courses để lấy mã kết nối tạm thời",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"qbank-moodle-password-input\"]",
+      "file": "src/components/questionbank/MoodleConnectionForm.tsx"
+    },
+    "qbank-moodle-connect-creds-btn": {
+      "zone": "qbank.moodle_push_modal",
+      "label": "Nút đăng nhập tài khoản Moodle và tải danh sách khóa học giảng dạy",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-moodle-connect-creds-btn\"]",
+      "file": "src/components/questionbank/MoodleConnectionForm.tsx"
     },
     "qbank-moodle-token-input": {
       "zone": "qbank.moodle_push_modal",
@@ -16221,14 +16279,14 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"qbank-moodle-token-input\"]",
-      "file": "src/components/questionbank/MoodlePushModal.tsx"
+      "file": "src/components/questionbank/MoodleConnectionForm.tsx"
     },
     "qbank-moodle-fetch-courses-btn": {
       "zone": "qbank.moodle_push_modal",
       "label": "Nút kiểm tra kết nối và tải danh sách khóa học từ Moodle",
       "type": "button",
       "selector": "[data-testid=\"qbank-moodle-fetch-courses-btn\"]",
-      "file": "src/components/questionbank/MoodlePushModal.tsx"
+      "file": "src/components/questionbank/MoodleConnectionForm.tsx"
     },
     "qbank-moodle-course-select": {
       "zone": "qbank.moodle_push_modal",

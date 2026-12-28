@@ -66,6 +66,8 @@ services:
       - SMTP_USER=${SMTP_USER:-}
       - SMTP_PASS=${SMTP_PASS:-}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - MOODLE_INSTITUTION_DOMAINS_JSON=${MOODLE_INSTITUTION_DOMAINS_JSON:-}
+      - UTH_MOODLE_BASE_URL=${UTH_MOODLE_BASE_URL:-}
     depends_on:
       postgres:
         condition: service_healthy

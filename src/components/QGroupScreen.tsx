@@ -307,6 +307,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
         onUnfriendStudent={studentSocial.unfriendStudent} onUnfriend={management.handleUnfriend}
         onLeaveGroup={management.handleLeaveGroup} onTransferOwner={management.handleOpenTransferOwnership}
         onDisbandGroup={management.handleDisbandGroup} onShowToast={onShowToast}
+        refreshGroups={fetchQGroups}
       />
       <QGroupChatPane
         showMobileChat={showMobileChat} activeGroup={activeGroup} effectiveActiveGroup={study.effectiveActiveGroup}

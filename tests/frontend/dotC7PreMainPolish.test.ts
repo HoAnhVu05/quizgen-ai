@@ -153,7 +153,8 @@ describe('Dot C7 — Pre-main polish & Diagram Studio re-edit', () => {
     const app = readRepoFile('src/App.tsx');
     expect(app).not.toContain('window.confirm(`Bạn có chắc chắn muốn hủy kết bạn');
     expect(app).toContain('data-testid="public-profile-unfriend-confirm-modal"');
-    expect(app).toContain('ErrorBoundary key={`${currentScreen}-${studentTab}-${adminTab}`}');
+    // KT-4C ([SCRUM-321]): keep ErrorBoundary keyed only by currentScreen to avoid remount storms when switching adminTab/studentTab
+    expect(app).not.toContain('ErrorBoundary key={`${currentScreen}-${studentTab}-${adminTab}`}');
     expect(app).toContain('ErrorBoundary key={currentScreen}');
   });
 
