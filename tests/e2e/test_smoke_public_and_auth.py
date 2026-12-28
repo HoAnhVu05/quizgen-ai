@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Playwright E2E smoke test: public unauthenticated auth screens."""
+"""Playwright E2E smoke test: public unauthenticated auth screens & Bloom Intro."""
 
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ class TestSmokePublicAndAuth(unittest.TestCase):
     def tearDownClass(cls) -> None:
         cls.server.stop()
 
-    def test_login_no_webgl_intro_and_switch_to_register(self) -> None:
+    def test_login_bloom_intro_once_and_switch_to_register(self) -> None:
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
             context = browser.new_context(viewport={"width": 1440, "height": 900})
@@ -47,10 +47,16 @@ class TestSmokePublicAndAuth(unittest.TestCase):
                 console_errors, page_errors = attach_error_collectors(page)
 
                 page.goto(self.base_url, wait_until="domcontentloaded")
-                submit_btn = page.locator('[data-testid="login-submit-btn"]')
-                submit_btn.wait_for(state="visible", timeout=15000)
+                # Confirm zero WebGL canvas and zero gray skeleton pulse
+                self.assertEqual(page.locator("canvas").count(), 0)
+                self.assertEqual(page.locator(".animate-pulse").count(), 0)
 
-                # Confirm WebGL intro overlay canvas and gray skeleton are completely gone
+                # Wait ~2.45s for Bloom & Dissolve intro to complete and unmount
+                intro = page.locator('[data-auth-bloom-intro="active"]')
+                intro.wait_for(state="hidden", timeout=5000)
+
+                submit_btn = page.locator('[data-testid="login-submit-btn"]')
+                submit_btn.wait_for(state="visible", timeout=10000)
                 self.assertEqual(page.locator("canvas").count(), 0)
                 self.assertEqual(page.locator(".animate-pulse").count(), 0)
 
@@ -63,6 +69,11 @@ class TestSmokePublicAndAuth(unittest.TestCase):
                 ]:
                     loc = page.locator(f'[data-testid="{testid}"]')
                     self.assertTrue(loc.is_visible(), f"Missing visible {testid}")
+
+                # Reload same tab: intro must NOT replay
+                page.reload(wait_until="domcontentloaded")
+                submit_btn.wait_for(state="visible", timeout=10000)
+                self.assertEqual(intro.count(), 0, "AuthBloomIntro must not replay after reload in same tab")
 
                 # Navigate Login -> Register -> Login
                 page.locator('[data-testid="login-go-register-btn"]').click()
