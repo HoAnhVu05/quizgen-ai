@@ -325,7 +325,7 @@ services:
     restart: always
     expose:
       - "8009"
-    mem_limit: 384m
+    mem_limit: 640m
     environment:
       - ENVIRONMENT=${ENVIRONMENT:-production}
       - SECRET_KEY=${SECRET_KEY:-quizgen-super-secret-academic-key-2026}
