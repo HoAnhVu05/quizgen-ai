@@ -179,10 +179,17 @@ class TestVisualScanAndOcrConfirm(unittest.TestCase):
         if str(DOC_SVC_DIR) not in sys.path:
             sys.path.insert(0, str(DOC_SVC_DIR))
         if doc_main is not None:
+            if getattr(doc_main.engine.url, "database", None):
+                os.makedirs(os.path.dirname(doc_main.engine.url.database), exist_ok=True)
             doc_main.Base.metadata.create_all(bind=doc_main.engine)
 
     @classmethod
     def tearDownClass(cls) -> None:
+        if doc_main is not None:
+            try:
+                doc_main.engine.dispose()
+            except Exception:
+                pass
         for k in list(sys.modules.keys()):
             if k == "src" or k.startswith("src."):
                 sys.modules.pop(k, None)
