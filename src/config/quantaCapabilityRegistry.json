@@ -3157,6 +3157,108 @@
       "elementId": "error-boundary-reload-btn",
       "reason": "Chỉ hiển thị khi xảy ra ngoại lệ render React chưa bắt được bên trong `ErrorBoundary.tsx` (không thể kích hoạt trong luồng nghiệp vụ bình thường không gây crash app).",
       "approvedByUser": true
+    },
+    {
+      "elementId": "qbank-export-modal-moodle-tf-cloze-btn",
+      "group": "exam_4step",
+      "reason": "Tính năng xuất Moodle XML và đẩy trực tiếp UTH Courses (Moodle) yêu cầu máy chủ Moodle ngoài & Web Service Token cá nhân (ngoài phạm vi runner offline Đợt 5B).",
+      "approvedByUser": true
+    },
+    {
+      "elementId": "qbank-export-modal-moodle-tf-split-btn",
+      "group": "exam_4step",
+      "reason": "Tính năng xuất Moodle XML và đẩy trực tiếp UTH Courses (Moodle) yêu cầu máy chủ Moodle ngoài & Web Service Token cá nhân (ngoài phạm vi runner offline Đợt 5B).",
+      "approvedByUser": true
+    },
+    {
+      "elementId": "qbank-header-export-moodle-xml-btn",
+      "group": "exam_4step",
+      "reason": "Tính năng xuất Moodle XML và đẩy trực tiếp UTH Courses (Moodle) yêu cầu máy chủ Moodle ngoài & Web Service Token cá nhân (ngoài phạm vi runner offline Đợt 5B).",
+      "approvedByUser": true
+    },
+    {
+      "elementId": "qbank-header-push-moodle-btn",
+      "group": "exam_4step",
+      "reason": "Tính năng xuất Moodle XML và đẩy trực tiếp UTH Courses (Moodle) yêu cầu máy chủ Moodle ngoài & Web Service Token cá nhân (ngoài phạm vi runner offline Đợt 5B).",
+      "approvedByUser": true
+    },
+    {
+      "elementId": "qbank-moodle-category-select",
+      "group": "exam_4step",
+      "reason": "Tính năng xuất Moodle XML và đẩy trực tiếp UTH Courses (Moodle) yêu cầu máy chủ Moodle ngoài & Web Service Token cá nhân (ngoài phạm vi runner offline Đợt 5B).",
+      "approvedByUser": true
+    },
+    {
+      "elementId": "qbank-moodle-course-select",
+      "group": "exam_4step",
+      "reason": "Tính năng xuất Moodle XML và đẩy trực tiếp UTH Courses (Moodle) yêu cầu máy chủ Moodle ngoài & Web Service Token cá nhân (ngoài phạm vi runner offline Đợt 5B).",
+      "approvedByUser": true
+    },
+    {
+      "elementId": "qbank-moodle-explanation-checkbox",
+      "group": "exam_4step",
+      "reason": "Tính năng xuất Moodle XML và đẩy trực tiếp UTH Courses (Moodle) yêu cầu máy chủ Moodle ngoài & Web Service Token cá nhân (ngoài phạm vi runner offline Đợt 5B).",
+      "approvedByUser": true
+    },
+    {
+      "elementId": "qbank-moodle-fetch-courses-btn",
+      "group": "exam_4step",
+      "reason": "Tính năng xuất Moodle XML và đẩy trực tiếp UTH Courses (Moodle) yêu cầu máy chủ Moodle ngoài & Web Service Token cá nhân (ngoài phạm vi runner offline Đợt 5B).",
+      "approvedByUser": true
+    },
+    {
+      "elementId": "qbank-moodle-push-cancel-btn",
+      "group": "exam_4step",
+      "reason": "Tính năng xuất Moodle XML và đẩy trực tiếp UTH Courses (Moodle) yêu cầu máy chủ Moodle ngoài & Web Service Token cá nhân (ngoài phạm vi runner offline Đợt 5B).",
+      "approvedByUser": true
+    },
+    {
+      "elementId": "qbank-moodle-push-close-btn",
+      "group": "exam_4step",
+      "reason": "Tính năng xuất Moodle XML và đẩy trực tiếp UTH Courses (Moodle) yêu cầu máy chủ Moodle ngoài & Web Service Token cá nhân (ngoài phạm vi runner offline Đợt 5B).",
+      "approvedByUser": true
+    },
+    {
+      "elementId": "qbank-moodle-push-modal",
+      "group": "exam_4step",
+      "reason": "Tính năng xuất Moodle XML và đẩy trực tiếp UTH Courses (Moodle) yêu cầu máy chủ Moodle ngoài & Web Service Token cá nhân (ngoài phạm vi runner offline Đợt 5B).",
+      "approvedByUser": true
+    },
+    {
+      "elementId": "qbank-moodle-push-submit-btn",
+      "group": "exam_4step",
+      "reason": "Tính năng xuất Moodle XML và đẩy trực tiếp UTH Courses (Moodle) yêu cầu máy chủ Moodle ngoài & Web Service Token cá nhân (ngoài phạm vi runner offline Đợt 5B).",
+      "approvedByUser": true
+    },
+    {
+      "elementId": "qbank-moodle-tf-mode-select",
+      "group": "exam_4step",
+      "reason": "Tính năng xuất Moodle XML và đẩy trực tiếp UTH Courses (Moodle) yêu cầu máy chủ Moodle ngoài & Web Service Token cá nhân (ngoài phạm vi runner offline Đợt 5B).",
+      "approvedByUser": true
+    },
+    {
+      "elementId": "qbank-moodle-token-input",
+      "group": "exam_4step",
+      "reason": "Tính năng xuất Moodle XML và đẩy trực tiếp UTH Courses (Moodle) yêu cầu máy chủ Moodle ngoài & Web Service Token cá nhân (ngoài phạm vi runner offline Đợt 5B).",
+      "approvedByUser": true
+    },
+    {
+      "elementId": "qbank-moodle-url-input",
+      "group": "exam_4step",
+      "reason": "Tính năng xuất Moodle XML và đẩy trực tiếp UTH Courses (Moodle) yêu cầu máy chủ Moodle ngoài & Web Service Token cá nhân (ngoài phạm vi runner offline Đợt 5B).",
+      "approvedByUser": true
+    },
+    {
+      "elementId": "study-history-upload-img-select",
+      "group": "qgroup",
+      "reason": "Chỉ hiển thị sau khi tải tệp đề thi có hình và gọi Gemini Vision cắt sơ đồ (tuân thủ nguyên tắc 0 quota Gemini của runner Đợt 5B).",
+      "approvedByUser": true
+    },
+    {
+      "elementId": "study-history-upload-remove-img-btn",
+      "group": "qgroup",
+      "reason": "Chỉ hiển thị sau khi tải tệp đề thi có hình và gọi Gemini Vision cắt sơ đồ (tuân thủ nguyên tắc 0 quota Gemini của runner Đợt 5B).",
+      "approvedByUser": true
     }
   ]
 }

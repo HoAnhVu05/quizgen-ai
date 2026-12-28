@@ -205,7 +205,7 @@ export function useExamExportController(p: UseExamExportControllerParams) {
     }
   };
 
-  const handleExport = (format: 'docx' | 'pdf' | 'qti') => {
+  const handleExport = (format: 'docx' | 'pdf' | 'qti' | 'moodle_xml') => {
     if (format === 'qti' && !getCachedSystemConfig().feature_flags.qti_export_enabled && p.currentUser?.role !== 'admin') {
       setShowQtiMaintenanceModal(true);
       return;
@@ -244,6 +244,8 @@ export function useExamExportController(p: UseExamExportControllerParams) {
         ? `QuizGen_AI_${isMultiZip ? 'BoDe_PDF' : 'DeThi_OMR'}${scopeSuffix}_${codeTag}_${Date.now()}.${isMultiZip ? 'zip' : 'pdf'}`
         : format === 'qti'
         ? `QuizGen_AI_Moodle_QTI_${codeTag}_${Date.now()}.zip`
+        : format === 'moodle_xml'
+        ? `UTH_Courses_Moodle_${codeTag}_${Date.now()}.${isMultiZip ? 'zip' : 'xml'}`
         : `QuizGen_AI_${isMultiZip ? 'BoDe_Word' : 'DeThi_Word'}${scopeSuffix}_${codeTag}_${Date.now()}.${isMultiZip ? 'zip' : 'docx'}`;
 
     setIsExporting(format);
@@ -327,6 +329,7 @@ export function useExamExportController(p: UseExamExportControllerParams) {
             includeExplanation: cfg.includeExplanation,
             includeOmrSheet: shouldIncludeOmr,
             omrMode: resolvedOmrMode,
+            trueFalseMode: cfg.trueFalseMode || 'cloze',
             baseExamCode: Number(cfg.selectedCodes[0] || p.activeExamCode) || 101,
             format,
           },
@@ -352,6 +355,7 @@ export function useExamExportController(p: UseExamExportControllerParams) {
         docx: 'Đề thi Microsoft Word (.docx)',
         pdf: 'Đề thi PDF Vector & OMR',
         qti: 'Gói câu hỏi LMS Moodle/QTI (.zip)',
+        moodle_xml: 'File Moodle XML (.xml) cho UTH Courses',
       };
       p.onShowToast(
         'success',

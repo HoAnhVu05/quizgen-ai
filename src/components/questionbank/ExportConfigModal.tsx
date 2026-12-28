@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Archive, Check, CheckSquare, Download, FileSpreadsheet, FileText, KeyRound, Layers, Printer, Square, X } from 'lucide-react';
+import { Archive, Check, CheckSquare, Download, FileCode2, FileSpreadsheet, FileText, KeyRound, Layers, Printer, Square, X } from 'lucide-react';
 import { AccessibleModal } from '../common/AccessibleModal';
+import { MoodleXmlExportOptions } from './MoodleXmlExportOptions';
 
-export type ExportActionType = 'docx' | 'pdf' | 'qti' | 'print';
+export type ExportActionType = 'docx' | 'pdf' | 'qti' | 'moodle_xml' | 'print';
 export type ExportPartScope = 'all' | 'separate_sheets' | 'omr' | 'written';
 
 export interface ExportConfirmConfig {
@@ -13,6 +14,7 @@ export interface ExportConfirmConfig {
   includeExplanation: boolean;
   includeOmrSheet: boolean;
   omrMode?: 'single_shared' | 'per_variant';
+  trueFalseMode?: 'cloze' | 'split';
   partScope: ExportPartScope;
 }
 
@@ -55,6 +57,13 @@ const ACTION_META: Record<ExportActionType, { title: string; subtitle: string; c
     accent: 'bg-purple-600 hover:bg-purple-700',
     icon: <Archive className="w-4 h-4" />,
   },
+  moodle_xml: {
+    title: 'Xuất Moodle XML (.xml) cho UTH Courses',
+    subtitle: 'Chuẩn Moodle Question XML tương thích trực tiếp Question Bank trên courses.ut.edu.vn (hỗ trợ đủ 7 dạng câu hỏi, LaTeX & ảnh).',
+    confirmLabel: 'Tải Moodle XML',
+    accent: 'bg-[#008689] hover:bg-[#007073]',
+    icon: <FileCode2 className="w-4 h-4" />,
+  },
   print: {
     title: 'In Trực Tiếp Tờ Đề A4',
     subtitle: 'Chọn 1 hoặc nhiều mã đề để in cùng lúc, tùy chọn in kèm bảng đáp án & lời giải.',
@@ -76,6 +85,7 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
   const [includeExplanation, setIncludeExplanation] = useState<boolean>(false);
   const [includeOmrSheet, setIncludeOmrSheet] = useState<boolean>(defaultIncludeOmr);
   const [omrMode, setOmrMode] = useState<'single_shared' | 'per_variant'>('single_shared');
+  const [trueFalseMode, setTrueFalseMode] = useState<'cloze' | 'split'>('cloze');
   const [partScope, setPartScope] = useState<ExportPartScope>(defaultPartScope);
 
   useEffect(() => {
@@ -85,7 +95,7 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
       setSelectedCodes([activeExamCode || codes[0]]);
       setIncludeAnswerKey(false);
       setIncludeExplanation(false);
-    } else if (action === 'qti') {
+    } else if (action === 'qti' || action === 'moodle_xml') {
       setSelectedCodes([activeExamCode || codes[0]]);
       setIncludeAnswerKey(defaultIncludeAnswerKey ?? true);
       setIncludeExplanation(defaultIncludeExplanation ?? true);
@@ -96,6 +106,7 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
     }
     setMergeMode('single');
     setOmrMode('single_shared');
+    setTrueFalseMode('cloze');
     setPartScope(defaultPartScope);
     setIncludeOmrSheet(defaultIncludeOmr && hasOmrQuestions && defaultPartScope !== 'written');
   }, [isOpen, action, availableCodes, activeExamCode, defaultIncludeOmr, defaultIncludeAnswerKey, defaultIncludeExplanation, hasOmrQuestions, defaultPartScope]);
@@ -346,6 +357,9 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
               )}
             </div>
           )}
+          {action === 'moodle_xml' && (
+            <MoodleXmlExportOptions trueFalseMode={trueFalseMode} onChange={setTrueFalseMode} />
+          )}
         </div>
       </div>
 
@@ -371,6 +385,7 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
               includeExplanation,
               includeOmrSheet: partScope === 'written' ? false : includeOmrSheet,
               omrMode,
+              trueFalseMode,
               partScope,
             })
           }
