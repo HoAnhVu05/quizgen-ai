@@ -114,7 +114,7 @@ describe('Dot C7 — Pre-main polish & Diagram Studio re-edit', () => {
     const reg = readFileAndSubdir('src/components/RegisterScreen.tsx', 'src/components/auth');
     expect(reg).not.toContain("[&_input:not([type='checkbox'])]:border-[var(--auth-input-border)]");
 
-    const support = readRepoFile('src/components/SupportCenterScreen.tsx');
+    const support = readFileAndSubdir('src/components/SupportCenterScreen.tsx', 'src/components/support');
     expect(support).not.toContain('alert(');
     expect(support).toContain('/support/faq/articles/${encodeURIComponent(artId)}/vote');
     expect(support).not.toContain('selectedArticle.helpful_count + 1})');

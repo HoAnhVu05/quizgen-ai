@@ -9520,21 +9520,21 @@
       "label": "Nút Mặc định khôi phục ảnh đại diện mặc định theo chữ cái tên",
       "type": "button",
       "selector": "[data-testid=\"profile-avatar-reset-btn\"]",
-      "file": "src/components/UserProfileModal.tsx"
+      "file": "src/components/profile/ProfileInfoTab.tsx"
     },
     "profile-avatar-upload-btn": {
       "zone": "profile.modal",
       "label": "Nút tải lên / thay đổi ảnh đại diện trong Hồ sơ cá nhân",
       "type": "button",
       "selector": "[data-testid=\"profile-avatar-upload-btn\"]",
-      "file": "src/components/UserProfileModal.tsx"
+      "file": "src/components/profile/ProfileInfoTab.tsx"
     },
     "profile-bio-input": {
       "zone": "profile.modal",
       "label": "Ô nhập: Ví dụ: Giảng viên có kinh nghiệm nghiên cứu và giảng dạy chuyên sâu...",
       "type": "textarea",
       "selector": "[data-testid=\"profile-bio-input\"]",
-      "file": "src/components/UserProfileModal.tsx",
+      "file": "src/components/profile/ProfileInfoTab.tsx",
       "inputMode": "replace"
     },
     "profile-cancel-btn": {
@@ -9549,7 +9549,7 @@
       "label": "Ô nhập: Ví dụ: Bộ môn Kỹ thuật Phần mềm",
       "type": "input",
       "selector": "[data-testid=\"profile-dept-input\"]",
-      "file": "src/components/UserProfileModal.tsx",
+      "file": "src/components/profile/ProfileAcademicTab.tsx",
       "inputMode": "replace"
     },
     "profile-email-input": {
@@ -9557,7 +9557,7 @@
       "label": "Ô email trong hộp thoại chỉnh sửa hồ sơ",
       "type": "input",
       "selector": "[data-testid=\"profile-email-input\"]",
-      "file": "src/components/UserProfileModal.tsx",
+      "file": "src/components/profile/ProfileInfoTab.tsx",
       "inputMode": "replace"
     },
     "profile-faculty-input": {
@@ -9565,7 +9565,7 @@
       "label": "Ô nhập: Ví dụ: Khoa Công nghệ thông tin",
       "type": "input",
       "selector": "[data-testid=\"profile-faculty-input\"]",
-      "file": "src/components/UserProfileModal.tsx",
+      "file": "src/components/profile/ProfileAcademicTab.tsx",
       "inputMode": "replace"
     },
     "profile-modal": {
@@ -9587,7 +9587,7 @@
       "label": "Ô nhập: Ví dụ: Nguyễn Văn An",
       "type": "input",
       "selector": "[data-testid=\"profile-name-input\"]",
-      "file": "src/components/UserProfileModal.tsx",
+      "file": "src/components/profile/ProfileInfoTab.tsx",
       "inputMode": "replace"
     },
     "profile-office-input": {
@@ -9595,7 +9595,7 @@
       "label": "Ô nhập: Ví dụ: P. A2-304, Lab AI",
       "type": "input",
       "selector": "[data-testid=\"profile-office-input\"]",
-      "file": "src/components/UserProfileModal.tsx",
+      "file": "src/components/profile/ProfileAcademicTab.tsx",
       "inputMode": "replace"
     },
     "profile-phone-input": {
@@ -9603,7 +9603,7 @@
       "label": "Ô nhập: Ví dụ: 0912 345 678",
       "type": "input",
       "selector": "[data-testid=\"profile-phone-input\"]",
-      "file": "src/components/UserProfileModal.tsx",
+      "file": "src/components/profile/ProfileInfoTab.tsx",
       "inputMode": "replace"
     },
     "profile-position-input": {
@@ -9611,7 +9611,7 @@
       "label": "Ô nhập: Ví dụ: Giảng viên chính, Trưởng Bộ môn...",
       "type": "input",
       "selector": "[data-testid=\"profile-position-input\"]",
-      "file": "src/components/UserProfileModal.tsx",
+      "file": "src/components/profile/ProfileInfoTab.tsx",
       "inputMode": "replace"
     },
     "profile-research-input": {
@@ -9619,7 +9619,7 @@
       "label": "Ô nhập: Ví dụ: Large Language Models, Natural Language Processing, AI trong giáo dục...",
       "type": "input",
       "selector": "[data-testid=\"profile-research-input\"]",
-      "file": "src/components/UserProfileModal.tsx",
+      "file": "src/components/profile/ProfileAcademicTab.tsx",
       "inputMode": "replace"
     },
     "profile-reverse-name-btn": {
@@ -9627,7 +9627,7 @@
       "label": "Hoán đổi Tên - Họ (chuẩn Google OAuth)",
       "type": "button",
       "selector": "[data-testid=\"profile-reverse-name-btn\"]",
-      "file": "src/components/UserProfileModal.tsx"
+      "file": "src/components/profile/ProfileInfoTab.tsx"
     },
     "profile-revoke-cancel-btn": {
       "zone": "profile.revoke_confirm_modal",
@@ -9656,7 +9656,7 @@
       "label": "Nút thu hồi toàn bộ phiên đăng nhập trên thiết bị khác",
       "type": "button",
       "selector": "[data-testid=\"profile-revoke-sessions-btn\"]",
-      "file": "src/components/UserProfileModal.tsx"
+      "file": "src/components/profile/ProfileSecurityTab.tsx"
     },
     "profile-save-btn": {
       "zone": "profile.modal",
@@ -9727,7 +9727,7 @@
       "label": "Ô nhập: Ví dụ: GV2024-001",
       "type": "input",
       "selector": "[data-testid=\"profile-staffid-input\"]",
-      "file": "src/components/UserProfileModal.tsx",
+      "file": "src/components/profile/ProfileInfoTab.tsx",
       "inputMode": "replace"
     },
     "profile-subjects-input": {
@@ -9735,7 +9735,7 @@
       "label": "Ô nhập: Ví dụ: Trí tuệ Nhân tạo, Học máy, Cấu trúc Dữ liệu...",
       "type": "input",
       "selector": "[data-testid=\"profile-subjects-input\"]",
-      "file": "src/components/UserProfileModal.tsx",
+      "file": "src/components/profile/ProfileAcademicTab.tsx",
       "inputMode": "replace"
     },
     "profile-tab-academic-btn": {
@@ -9764,14 +9764,14 @@
       "label": "Nút chọn học hàm học vị trong hộp thoại Hồ sơ cá nhân",
       "type": "dynamic_item",
       "selector": "[data-testid^=\"profile-title-opt-btn-\"]",
-      "file": "src/components/UserProfileModal.tsx"
+      "file": "src/components/profile/ProfileInfoTab.tsx"
     },
     "profile-univ-input": {
       "zone": "profile.modal",
       "label": "Ô nhập: Ví dụ: ĐH Giao thông Vận tải TP.HCM",
       "type": "input",
       "selector": "[data-testid=\"profile-univ-input\"]",
-      "file": "src/components/UserProfileModal.tsx",
+      "file": "src/components/profile/ProfileAcademicTab.tsx",
       "inputMode": "replace"
     },
     "public-profile-add-friend-btn": {
@@ -14901,21 +14901,21 @@
       "label": "Nút gỡ tệp đính kèm khỏi biểu mẫu tạo phiếu hỗ trợ mới",
       "type": "dynamic_item",
       "selector": "[data-testid^=\"support-create-att-remove-btn-\"]",
-      "file": "src/components/SupportCenterScreen.tsx"
+      "file": "src/components/support/SupportCreateTicketForm.tsx"
     },
     "support-create-file-dropzone": {
       "zone": "support.create_ticket_tab",
       "label": "Vùng chọn hoặc kéo thả tệp minh chứng khi tạo phiếu hỗ trợ",
       "type": "button",
       "selector": "[data-testid=\"support-create-file-dropzone\"]",
-      "file": "src/components/SupportCenterScreen.tsx"
+      "file": "src/components/support/SupportCreateTicketForm.tsx"
     },
     "support-create-file-input": {
       "zone": "support.create_ticket_tab",
       "label": "Ô chọn tệp ảnh đính kèm khi tạo phiếu hỗ trợ mới",
       "type": "input",
       "selector": "[data-testid=\"support-create-file-input\"]",
-      "file": "src/components/SupportCenterScreen.tsx",
+      "file": "src/components/support/SupportCreateTicketForm.tsx",
       "inputMode": "replace"
     },
     "support-csat-comment-input": {
@@ -14923,7 +14923,7 @@
       "label": "Ô nhập: Nhập cảm nhận của Thầy/Cô về tốc độ hỗ trợ, độ chính xác của giải pháp...",
       "type": "textarea",
       "selector": "[data-testid=\"support-csat-comment-input\"]",
-      "file": "src/components/SupportCenterScreen.tsx",
+      "file": "src/components/support/SupportCsatCard.tsx",
       "inputMode": "replace"
     },
     "support-csat-star-item-btn": {
@@ -14931,14 +14931,14 @@
       "label": "Nút chọn số sao đánh giá chất lượng xử lý phiếu hỗ trợ",
       "type": "dynamic_item",
       "selector": "[data-testid^=\"support-csat-star-\"]",
-      "file": "src/components/SupportCenterScreen.tsx"
+      "file": "src/components/support/SupportCsatCard.tsx"
     },
     "support-csat-submit-btn": {
       "zone": "support.my_tickets_tab",
       "label": "Nút gửi đánh giá mức độ hài lòng hỗ trợ kỹ thuật",
       "type": "button",
       "selector": "[data-testid=\"support-csat-submit-btn\"]",
-      "file": "src/components/SupportCenterScreen.tsx",
+      "file": "src/components/support/SupportCsatCard.tsx",
       "aiCallable": false
     },
     "support-empty-create-ticket-btn": {
@@ -14946,42 +14946,42 @@
       "label": "Nút tạo phiếu hỗ trợ đầu tiên khi danh sách trống",
       "type": "button",
       "selector": "[data-testid=\"support-empty-create-ticket-btn\"]",
-      "file": "src/components/SupportCenterScreen.tsx"
+      "file": "src/components/support/SupportTicketListView.tsx"
     },
     "support-faq-art-item-btn": {
       "zone": "support.faq_tab",
       "label": "Nút mở xem chi tiết bài viết hướng dẫn FAQ trong Trung tâm Hỗ trợ",
       "type": "dynamic_item",
       "selector": "[data-testid^=\"support-faq-art-\"]",
-      "file": "src/components/SupportCenterScreen.tsx"
+      "file": "src/components/support/SupportFaqSection.tsx"
     },
     "support-faq-back-btn": {
       "zone": "support.faq_tab",
       "label": "Nút Quay lại danh sách bài Cẩm nang FAQ",
       "type": "button",
       "selector": "[data-testid=\"support-faq-back-btn\"]",
-      "file": "src/components/SupportCenterScreen.tsx"
+      "file": "src/components/support/SupportFaqSection.tsx"
     },
     "support-faq-cat-item-btn": {
       "zone": "support.faq_tab",
       "label": "Nút lọc bài viết hướng dẫn theo danh mục trong Trung tâm Hỗ trợ",
       "type": "dynamic_item",
       "selector": "[data-testid^=\"support-faq-cat-\"]",
-      "file": "src/components/SupportCenterScreen.tsx"
+      "file": "src/components/support/SupportFaqSection.tsx"
     },
     "support-faq-clear-cat-btn": {
       "zone": "support.faq_tab",
       "label": "Nút Xóa bộ lọc danh mục để xem tất cả bài viết Cẩm nang FAQ",
       "type": "button",
       "selector": "[data-testid=\"support-faq-clear-cat-btn\"]",
-      "file": "src/components/SupportCenterScreen.tsx"
+      "file": "src/components/support/SupportFaqSection.tsx"
     },
     "support-faq-helpful-btn": {
       "zone": "support.faq_tab",
       "label": "Nút đánh dấu câu hỏi thường gặp hữu ích",
       "type": "button",
       "selector": "[data-testid=\"support-faq-helpful-btn\"]",
-      "file": "src/components/SupportCenterScreen.tsx"
+      "file": "src/components/support/SupportFaqSection.tsx"
     },
     "support-faq-search-input": {
       "zone": "support.faq_tab",
@@ -14989,7 +14989,7 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"support-faq-search-input\"]",
-      "file": "src/components/SupportCenterScreen.tsx"
+      "file": "src/components/support/SupportFaqSection.tsx"
     },
     "support-main-screen": {
       "zone": "support.main",
@@ -15003,35 +15003,35 @@
       "label": "Nút xem hồ sơ kỹ thuật viên trong chi tiết phiếu hỗ trợ",
       "type": "dynamic_item",
       "selector": "[data-testid^=\"support-msg-agent-profile-btn-\"]",
-      "file": "src/components/SupportCenterScreen.tsx"
+      "file": "src/components/support/SupportTicketDetailView.tsx"
     },
     "support-msg-me-profile-item-btn": {
       "zone": "support.my_tickets_tab",
       "label": "Nút xem hồ sơ cá nhân trong tin nhắn phiếu hỗ trợ",
       "type": "dynamic_item",
       "selector": "[data-testid^=\"support-msg-me-profile-btn-\"]",
-      "file": "src/components/SupportCenterScreen.tsx"
+      "file": "src/components/support/SupportTicketDetailView.tsx"
     },
     "support-reply-att-remove-item-btn": {
       "zone": "support.my_tickets_tab",
       "label": "Nút gỡ tệp đính kèm khỏi ô phản hồi phiếu hỗ trợ",
       "type": "dynamic_item",
       "selector": "[data-testid^=\"support-reply-att-remove-btn-\"]",
-      "file": "src/components/SupportCenterScreen.tsx"
+      "file": "src/components/support/SupportTicketDetailView.tsx"
     },
     "support-reply-attach-btn": {
       "zone": "support.my_tickets_tab",
       "label": "Đính kèm ảnh chụp lỗi hoặc tệp minh chứng (Hỗ trợ Ctrl+V)",
       "type": "button",
       "selector": "[data-testid=\"support-reply-attach-btn\"]",
-      "file": "src/components/SupportCenterScreen.tsx"
+      "file": "src/components/support/SupportTicketDetailView.tsx"
     },
     "support-reply-file-input": {
       "zone": "support.my_tickets_tab",
       "label": "Ô chọn tệp đính kèm khi phản hồi phiếu hỗ trợ",
       "type": "input",
       "selector": "[data-testid=\"support-reply-file-input\"]",
-      "file": "src/components/SupportCenterScreen.tsx",
+      "file": "src/components/support/SupportTicketDetailView.tsx",
       "inputMode": "replace"
     },
     "support-reply-input": {
@@ -15039,7 +15039,7 @@
       "label": "Ô nhập: Gửi phản hồi tới kỹ sư... (Bấm Win+Shift+S rồi Ctrl+V để dán ảnh chụp lỗi)",
       "type": "input",
       "selector": "[data-testid=\"support-reply-input\"]",
-      "file": "src/components/SupportCenterScreen.tsx",
+      "file": "src/components/support/SupportTicketDetailView.tsx",
       "inputMode": "replace"
     },
     "support-reply-send-btn": {
@@ -15047,7 +15047,7 @@
       "label": "Nút gửi tin nhắn phản hồi trong phiếu hỗ trợ",
       "type": "button",
       "selector": "[data-testid=\"support-reply-send-btn\"]",
-      "file": "src/components/SupportCenterScreen.tsx",
+      "file": "src/components/support/SupportTicketDetailView.tsx",
       "aiCallable": false
     },
     "support-tab-create-ticket-btn": {
@@ -15076,28 +15076,28 @@
       "label": "Nút quay lại danh sách phiếu hỗ trợ của tôi",
       "type": "button",
       "selector": "[data-testid=\"support-ticket-back-list-btn\"]",
-      "file": "src/components/SupportCenterScreen.tsx"
+      "file": "src/components/support/SupportTicketDetailView.tsx"
     },
     "support-ticket-cancel-btn": {
       "zone": "support.create_ticket_tab",
       "label": "Nút Hủy bỏ soạn phiếu hỗ trợ mới",
       "type": "button",
       "selector": "[data-testid=\"support-ticket-cancel-btn\"]",
-      "file": "src/components/SupportCenterScreen.tsx"
+      "file": "src/components/support/SupportCreateTicketForm.tsx"
     },
     "support-ticket-category-select": {
       "zone": "support.create_ticket_tab",
       "label": "Ô chọn Phân hệ phát sinh sự cố khi tạo phiếu hỗ trợ",
       "type": "select",
       "selector": "[data-testid=\"support-ticket-category-select\"]",
-      "file": "src/components/SupportCenterScreen.tsx"
+      "file": "src/components/support/SupportCreateTicketForm.tsx"
     },
     "support-ticket-close-btn": {
       "zone": "support.my_tickets_tab",
       "label": "Nút xác nhận đóng phiếu hỗ trợ hiện tại của người dùng",
       "type": "button",
       "selector": "[data-testid=\"support-ticket-close-btn\"]",
-      "file": "src/components/SupportCenterScreen.tsx"
+      "file": "src/components/support/SupportTicketDetailView.tsx"
     },
     "support-ticket-description-input": {
       "zone": "support.create_ticket_tab",
@@ -15105,21 +15105,21 @@
       "type": "textarea",
       "inputMode": "replace",
       "selector": "[data-testid=\"support-ticket-description-input\"]",
-      "file": "src/components/SupportCenterScreen.tsx"
+      "file": "src/components/support/SupportCreateTicketForm.tsx"
     },
     "support-ticket-priority-select": {
       "zone": "support.create_ticket_tab",
       "label": "Ô chọn Mức độ ưu tiên khi tạo phiếu hỗ trợ",
       "type": "select",
       "selector": "[data-testid=\"support-ticket-priority-select\"]",
-      "file": "src/components/SupportCenterScreen.tsx"
+      "file": "src/components/support/SupportCreateTicketForm.tsx"
     },
     "support-ticket-reopen-btn": {
       "zone": "support.my_tickets_tab",
       "label": "Nút mở lại phiếu hỗ trợ đã đóng hoặc đã giải quyết để trao đổi tiếp",
       "type": "button",
       "selector": "[data-testid=\"support-ticket-reopen-btn\"]",
-      "file": "src/components/SupportCenterScreen.tsx"
+      "file": "src/components/support/SupportTicketDetailView.tsx"
     },
     "support-ticket-subject-input": {
       "zone": "support.create_ticket_tab",
@@ -15127,14 +15127,14 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"support-ticket-subject-input\"]",
-      "file": "src/components/SupportCenterScreen.tsx"
+      "file": "src/components/support/SupportCreateTicketForm.tsx"
     },
     "support-ticket-submit-btn": {
       "zone": "support.create_ticket_tab",
       "label": "Nút Gửi phiếu hỗ trợ tới Ban Quản Trị",
       "type": "button",
       "selector": "[data-testid=\"support-ticket-submit-btn\"]",
-      "file": "src/components/SupportCenterScreen.tsx",
+      "file": "src/components/support/SupportCreateTicketForm.tsx",
       "aiCallable": false
     },
     "support-tickets-new-btn": {
@@ -15142,14 +15142,14 @@
       "label": "Nút tạo phiếu hỗ trợ mới từ danh sách phiếu",
       "type": "button",
       "selector": "[data-testid=\"support-tickets-new-btn\"]",
-      "file": "src/components/SupportCenterScreen.tsx"
+      "file": "src/components/support/SupportTicketListView.tsx"
     },
     "support-tickets-refresh-btn": {
       "zone": "support.my_tickets_tab",
       "label": "Làm mới danh sách",
       "type": "button",
       "selector": "[data-testid=\"support-tickets-refresh-btn\"]",
-      "file": "src/components/SupportCenterScreen.tsx"
+      "file": "src/components/support/SupportTicketListView.tsx"
     },
     "textbook-appeal-cancel-btn": {
       "zone": "textbook.appeal_modal",
