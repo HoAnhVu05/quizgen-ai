@@ -24,6 +24,7 @@ from ..models import ExamDB
 from ..models_moodle_schemas import (
     ExportMoodleXmlRequest,
     MoodleCoursesRequest,
+    MoodleCredentialsConnectRequest,
     MoodlePushRequest,
 )
 from ..moodle_client import MoodleBridgeError, MoodleClient
@@ -183,6 +184,27 @@ def export_moodle_xml(
         media_type="application/xml; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@router.post("/exams/moodle/connect-credentials")
+@router.post("/api/v1/exams/moodle/connect-credentials")
+async def moodle_connect_credentials(
+    req: MoodleCredentialsConnectRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    _assert_exam_staff_access(current_user, "kết nối Moodle / UTH Courses")
+    try:
+        tok = await MoodleClient.exchange_credentials_for_token(
+            req.moodleUrl, req.username, req.password, req.service or "quizgen_bridge"
+        )
+        courses_res = await MoodleClient.fetch_courses(tok["moodleUrl"], tok["wsToken"])
+        return {
+            "moodleUrl": tok["moodleUrl"],
+            "wsToken": tok["wsToken"],
+            "courses": courses_res.get("courses", []),
+        }
+    except MoodleBridgeError as err:
+        raise HTTPException(status_code=err.status_code, detail=err.message)
 
 
 @router.post("/exams/moodle/courses")

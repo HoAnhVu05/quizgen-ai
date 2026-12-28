@@ -132,38 +132,37 @@ export function useAdminPortalData({
   const loadAllRealData = async () => {
     setIsLoading(true);
     try {
-      const [overviewRes, usersRes, logsRes, examsRes, paymentRes, revenueRes, healthRes] = await Promise.all([
-        apiClient.fetch(`${API_BASE}/admin/overview`).catch(() => null),
-        apiClient.fetch(`${API_BASE}/admin/users`).catch(() => null),
-        apiClient.fetch(`${API_BASE}/admin/audit/logs`).catch(() => null),
-        apiClient.fetch(`${API_BASE}/admin/exams/compliance`).catch(() => null),
-        apiClient.fetch(`${API_BASE}/payment/admin/overview`).catch(() => null),
-        apiClient.fetch(`${API_BASE}/payment/admin/revenue-breakdown`).catch(() => null),
-        apiClient.fetch(`${API_BASE}/admin/services/health`).catch(() => null),
-      ]);
-
-      if (overviewRes && overviewRes.ok) {
-        const oData = await overviewRes.json();
-        if (oData && oData.kpis) setOverviewKpis(oData.kpis);
-      }
-      if (usersRes && usersRes.ok) {
-        const uData = await usersRes.json();
-        if (Array.isArray(uData)) setUsersList(uData);
-      }
-      if (logsRes && logsRes.ok) {
-        const lData = await logsRes.json();
-        if (Array.isArray(lData)) setAuditLogs(lData);
-      }
-      if (examsRes && examsRes.ok) setComplianceData(await examsRes.json());
-      if (paymentRes && paymentRes.ok) setPaymentData(await paymentRes.json());
-      if (revenueRes && revenueRes.ok) setRevenueBreakdown(await revenueRes.json());
-      if (healthRes && healthRes.ok) {
-        const hData = await healthRes.json();
-        if (Array.isArray(hData.services) && hData.services.length > 0) {
-          health.setServicesStatus(hData.services);
-          health.setServicesLastUpdated(new Date().toLocaleTimeString('vi-VN', { hour12: false }));
-        }
-      }
+      const tasks = [
+        apiClient.fetch(`${API_BASE}/admin/overview`).then(async (res) => {
+          if (res.ok) {
+            const oData = await res.json();
+            if (oData?.kpis) setOverviewKpis(oData.kpis);
+          }
+        }).catch(() => null),
+        apiClient.fetch(`${API_BASE}/admin/users`).then(async (res) => {
+          if (res.ok) {
+            const uData = await res.json();
+            if (Array.isArray(uData)) setUsersList(uData);
+          }
+        }).catch(() => null),
+        apiClient.fetch(`${API_BASE}/admin/audit/logs`).then(async (res) => {
+          if (res.ok) {
+            const lData = await res.json();
+            if (Array.isArray(lData)) setAuditLogs(lData);
+          }
+        }).catch(() => null),
+        apiClient.fetch(`${API_BASE}/admin/exams/compliance`).then(async (res) => {
+          if (res.ok) setComplianceData(await res.json());
+        }).catch(() => null),
+        apiClient.fetch(`${API_BASE}/payment/admin/overview`).then(async (res) => {
+          if (res.ok) setPaymentData(await res.json());
+        }).catch(() => null),
+        apiClient.fetch(`${API_BASE}/payment/admin/revenue-breakdown`).then(async (res) => {
+          if (res.ok) setRevenueBreakdown(await res.json());
+        }).catch(() => null),
+        health.refreshServicesHealth(true).catch(() => null),
+      ];
+      await Promise.allSettled(tasks);
     } catch (err) {
       console.error('[ADMIN PORTAL] Lỗi tải dữ liệu thực tế:', err);
     } finally {

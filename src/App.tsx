@@ -275,7 +275,7 @@ const AppContent: React.FC = () => {
         )}
 
         <div className="flex-1 flex flex-col overflow-hidden relative">
-          <ErrorBoundary key={`${currentScreen}-${studentTab}-${adminTab}`}>
+          <ErrorBoundary key={currentScreen}>
             <AppScreenRouter
               currentScreen={currentScreen} currentUser={auth.currentUser} studentTab={studentTab}
               onStudentTabChange={(tab) => { setStudentTab(tab); setCurrentScreen(tab === 'support' ? 'support' : 'dashboard'); }}

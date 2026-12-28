@@ -32,6 +32,7 @@ from ..auth_security import (
 )
 from ..database import get_db
 from ..models import RefreshTokenRequest, TokenResponse, UserDB, UserTokenDB, get_portal_scope_for_role
+from .moodle_domain_auth import try_authenticate_moodle_domain
 
 logger = logging.getLogger("auth-service")
 router = APIRouter()
@@ -70,47 +71,25 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
         )
 
     user = db.execute(select(UserDB).filter_by(email=normalized_email)).scalar_one_or_none()
-    if not user:
+    moodle_session = None
+    if user:
+        check_user_lock_or_raise(user, db)
+    local_ok = bool(user and verify_password(form_data.password, user.password_hash))
+    mdl_res = try_authenticate_moodle_domain(
+        normalized_email, form_data.password, user, db, local_password_verified=local_ok
+    )
+    if mdl_res:
+        user, moodle_session = mdl_res.get("user") or user, mdl_res.get("moodle_session")
+        local_ok = bool(user)
+    if not user or not local_ok:
         attempts, lock_sec = _main().cache.record_login_failure(normalized_email)
         if lock_sec > 0:
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail={
-                    "code": "LOGIN_TEMP_LOCKED",
-                    "message": f"Tài khoản tạm thời bị khóa {lock_sec} giây do đăng nhập sai 5 lần liên tiếp.",
-                    "retry_after_seconds": lock_sec,
-                    "failed_attempts": attempts,
-                    "max_attempts": 5,
-                },
+                detail={"code": "LOGIN_TEMP_LOCKED", "message": f"Tài khoản tạm thời bị khóa {lock_sec} giây do đăng nhập sai 5 lần liên tiếp.", "retry_after_seconds": lock_sec, "failed_attempts": attempts, "max_attempts": 5},
                 headers={"Retry-After": str(lock_sec)},
             )
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Email hoặc mật khẩu không chính xác.",
-            headers={"X-Login-Remaining-Attempts": str(max(0, 5 - attempts))},
-        )
-
-    check_user_lock_or_raise(user, db)
-
-    if not verify_password(form_data.password, user.password_hash):
-        attempts, lock_sec = _main().cache.record_login_failure(normalized_email)
-        if lock_sec > 0:
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail={
-                    "code": "LOGIN_TEMP_LOCKED",
-                    "message": f"Tài khoản tạm thời bị khóa {lock_sec} giây do đăng nhập sai 5 lần liên tiếp.",
-                    "retry_after_seconds": lock_sec,
-                    "failed_attempts": attempts,
-                    "max_attempts": 5,
-                },
-                headers={"Retry-After": str(lock_sec)},
-            )
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Email hoặc mật khẩu không chính xác.",
-            headers={"X-Login-Remaining-Attempts": str(max(0, 5 - attempts))},
-        )
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Email hoặc mật khẩu không chính xác.", headers={"X-Login-Remaining-Attempts": str(max(0, 5 - attempts))})
 
     _main().cache.clear_login_failures(normalized_email)
     active_prof = _ensure_role_profile(db, user, get_portal_scope_for_role(user.role), commit=True)
@@ -138,7 +117,8 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
         "refresh_token": refresh_token,
         "token_type": "bearer",
         "expires_in": _main().ACCESS_TOKEN_EXPIRE_MINUTES * 60,
-        "user": serialize_user(user, db=db)
+        "user": serialize_user(user, db=db),
+        "moodle_session": moodle_session,
     }
 
 @router.post("/change-password")

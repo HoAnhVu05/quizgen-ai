@@ -76,6 +76,7 @@ from .routers import auth_core as auth_core_router  # noqa: E402
 from .routers import auth_sessions as auth_sessions_router  # noqa: E402
 from .routers import google_oauth as google_oauth_router  # noqa: E402
 from .routers import internal as internal_router  # noqa: E402
+from .routers import moodle_domain_auth as moodle_domain_auth_router  # noqa: E402
 from .routers import preferences as preferences_router  # noqa: E402
 from .routers import recovery_admin as recovery_admin_router  # noqa: E402
 from .routers import register as register_router  # noqa: E402
@@ -281,6 +282,7 @@ app.include_router(recovery_admin_router.router)
 app.include_router(users_router.router)
 app.include_router(internal_router.router)
 app.include_router(preferences_router.router)
+app.include_router(moodle_domain_auth_router.router)
 
 # Backward-compatible re-exports
 register_send_otp = register_router.register_send_otp

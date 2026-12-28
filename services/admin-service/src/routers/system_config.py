@@ -1,21 +1,22 @@
 import json
 import os
 import re
+import time
 from datetime import datetime, timezone
 from typing import Optional, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from sqlalchemy import select
-
 from ..database import get_db
 from ..models import AdminAuditLogDB, AdminConfigDB
 from ..auth import get_current_admin
 from ..shared import clear_analytics_cache
 
 router = APIRouter()
-
 SYSTEM_CONFIG_KEY = "system_master_config"
+_SYS_CFG_CACHE: Dict[str, Any] = {"ts": 0.0, "data": None}
+_SYS_CFG_TTL = 15.0
 
 DEFAULT_UPLOAD_POLICY: Dict[str, Any] = {
     "tiers": {
@@ -262,12 +263,13 @@ def load_system_config(db: Session) -> Dict[str, Any]:
 @router.get("/system-config")
 @router.get("/admin/system-config")
 def get_system_config(db: Session = Depends(get_db)):
-    """Đọc cấu hình vận hành hệ thống thực tế từ admin.db (đồng bộ đa dịch vụ & frontend)."""
+    """Đọc cấu hình vận hành hệ thống thực tế từ admin.db (TTL cache 15s)."""
+    now = time.monotonic()
+    if _SYS_CFG_CACHE["data"] is not None and (now - _SYS_CFG_CACHE["ts"]) < _SYS_CFG_TTL:
+        return {"status": "success", "config": _SYS_CFG_CACHE["data"]}
     cfg = load_system_config(db)
-    return {
-        "status": "success",
-        "config": cfg,
-    }
+    _SYS_CFG_CACHE["ts"], _SYS_CFG_CACHE["data"] = now, cfg
+    return {"status": "success", "config": cfg}
 
 
 @router.put("/system-config", dependencies=[Depends(get_current_admin)])
@@ -372,11 +374,8 @@ def update_system_config(req: SystemConfigUpdateRequest, db: Session = Depends(g
 
     db.commit()
     clear_analytics_cache()
-    return {
-        "status": "success",
-        "config": current,
-        "changed": changed_parts,
-    }
+    _SYS_CFG_CACHE["data"] = None
+    return {"status": "success", "config": current, "changed": changed_parts}
 
 
 @router.post("/system-config/clear-cache", dependencies=[Depends(get_current_admin)])
@@ -384,6 +383,7 @@ def update_system_config(req: SystemConfigUpdateRequest, db: Session = Depends(g
 def clear_system_cache(req: Optional[ClearCacheRequest] = None, db: Session = Depends(get_db)):
     """Dọn sạch bộ nhớ đệm phân tích trên admin-service và ghi log kiểm toán."""
     cleared = clear_analytics_cache()
+    _SYS_CFG_CACHE["data"] = None
     actor = (req.actor_email if req and req.actor_email else "quizgen.ai.team@gmail.com").strip()
     db.add(AdminAuditLogDB(
         actor_email=actor,
@@ -392,8 +392,4 @@ def clear_system_cache(req: Optional[ClearCacheRequest] = None, db: Session = De
         severity="info",
     ))
     db.commit()
-    return {
-        "status": "success",
-        "cleared_entries": cleared,
-        "message": f"Đã dọn sạch {cleared} mục bộ nhớ đệm trên máy chủ và đồng bộ lại CSDL.",
-    }
+    return {"status": "success", "cleared_entries": cleared, "message": f"Đã dọn sạch {cleared} mục bộ nhớ đệm trên máy chủ và đồng bộ lại CSDL."}

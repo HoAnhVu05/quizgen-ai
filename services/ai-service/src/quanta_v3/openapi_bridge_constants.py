@@ -129,6 +129,8 @@ ATOMIC_HANDLED_ROUTES: Dict[str, Set[Tuple[str, str]]] = {
         ("POST", "/documents/friend-requests/{req_id}/respond"),
         ("POST", "/friends/unfriend"),
         ("POST", "/documents/friends/unfriend"),
+        ("POST", "/friends/open-dm"),
+        ("POST", "/documents/friends/open-dm"),
         ("GET", "/qgroups"),
         ("GET", "/documents/qgroups"),
         ("POST", "/qgroups"),

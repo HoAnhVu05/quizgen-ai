@@ -24,6 +24,13 @@ class MoodleCoursesRequest(BaseModel):
     wsToken: str
 
 
+class MoodleCredentialsConnectRequest(BaseModel):
+    moodleUrl: str
+    username: str
+    password: str
+    service: Optional[str] = "quizgen_bridge"
+
+
 class MoodlePushRequest(BaseModel):
     moodleUrl: str
     wsToken: str

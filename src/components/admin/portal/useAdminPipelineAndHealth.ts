@@ -10,9 +10,10 @@ export const INITIAL_SERVICES_STATUS: MicroserviceStatus[] = [
   { name: 'RAG Service', port: 8003, role: 'Vector Search, MMR Diversity Re-rank & SLA Window', technology: 'ChromaDB, all-MiniLM-L6-v2', status: 'checking', latencyMs: 0, details: 'Đang kiểm tra...' },
   { name: 'AI Service', port: 8004, role: 'Sinh câu hỏi ma trận Bloom, Prompt Engineering', technology: 'Google Gemini API', status: 'checking', latencyMs: 0, details: 'Đang kiểm tra...' },
   { name: 'Exam Service', port: 8005, role: 'Trộn 4 mã đề, Đóng gói xuất Word DOCX / PDF OMR', technology: 'FastAPI, python-docx, ReportLab', status: 'checking', latencyMs: 0, details: 'Đang kiểm tra...' },
-  { name: 'Admin Service', port: 8006, role: 'Quản trị RBAC, Giám sát 9 Services & Khóa tài khoản', technology: 'FastAPI, SQLite, SQLAlchemy', status: 'checking', latencyMs: 0, details: 'Đang kiểm tra...' },
+  { name: 'Admin Service', port: 8006, role: 'Quản trị RBAC, Giám sát 10 Services & Khóa tài khoản', technology: 'FastAPI, SQLite, SQLAlchemy', status: 'checking', latencyMs: 0, details: 'Đang kiểm tra...' },
   { name: 'Payment Service', port: 8007, role: 'Quản lý Gói cước, Sinh mã VietQR & Kích hoạt tự động', technology: 'FastAPI, SQLite, PayOS SDK', status: 'checking', latencyMs: 0, details: 'Đang kiểm tra...' },
   { name: 'Support Service', port: 8008, role: 'Quản trị Ticket Hỗ trợ, SLA Tracking & Cẩm nang FAQ', technology: 'FastAPI, SQLite WAL', status: 'checking', latencyMs: 0, details: 'Đang kiểm tra...' },
+  { name: 'Student Service', port: 8009, role: 'Quản lý Lớp học tập HS/SV, Thi thử SEB & Trợ lý AI Học tập', technology: 'FastAPI, PostgreSQL, Gemini', status: 'checking', latencyMs: 0, details: 'Đang kiểm tra...' },
 ];
 
 interface UseAdminPipelineAndHealthParams {
@@ -34,6 +35,8 @@ export function useAdminPipelineAndHealth({
   const [isCheckingServices, setIsCheckingServices] = useState(false);
   const [servicesLastUpdated, setServicesLastUpdated] = useState<string | null>(null);
   const isPollingServicesRef = useRef(false);
+  const isPollingPipelinesRef = useRef(false);
+  const isPollingVmRef = useRef(false);
   const servicesStatusRef = useRef(servicesStatus);
   servicesStatusRef.current = servicesStatus;
 
@@ -44,6 +47,8 @@ export function useAdminPipelineAndHealth({
   const [isCancelingTaskId, setIsCancelingTaskId] = useState<string | null>(null);
 
   const fetchLivePipelines = async (silent = false) => {
+    if (isPollingPipelinesRef.current) return;
+    isPollingPipelinesRef.current = true;
     if (!silent) setIsLoadingPipelines(true);
     try {
       const res = await apiClient.fetch(`${API_BASE}/admin/pipelines/live`);
@@ -55,6 +60,7 @@ export function useAdminPipelineAndHealth({
     } catch (err) {
       console.warn('[ADMIN PIPELINES] Lỗi tải dữ liệu live pipeline:', err);
     } finally {
+      isPollingPipelinesRef.current = false;
       if (!silent) setIsLoadingPipelines(false);
     }
   };
@@ -62,7 +68,10 @@ export function useAdminPipelineAndHealth({
   useEffect(() => {
     if (activeTab === 'pipeline_monitor') {
       void fetchLivePipelines(false);
-      const interval = setInterval(() => void fetchLivePipelines(true), 2000);
+      const interval = setInterval(() => {
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        void fetchLivePipelines(true);
+      }, 5000);
       return () => clearInterval(interval);
     }
   }, [activeTab]);
@@ -119,19 +128,22 @@ export function useAdminPipelineAndHealth({
     if (!silent) setIsCheckingServices(true);
     try {
       try {
-        const res = await apiClient.fetch(`${API_BASE}/admin/services/health`);
+        const healthUrl = silent ? `${API_BASE}/admin/services/health` : `${API_BASE}/admin/services/health?force=true`;
+        const res = await apiClient.fetch(healthUrl);
         if (res.ok) {
           const data = await res.json();
           if (Array.isArray(data.services) && data.services.length > 0) {
             setServicesStatus(data.services);
             setServicesLastUpdated(new Date().toLocaleTimeString('vi-VN', { hour12: false }));
             if (!silent) {
-              onShowToast('success', 'Kiểm tra hạ tầng hoàn tất', `${data.onlineCount}/${data.totalServices} Microservices (8000–8008) đang phản hồi thực tế!`);
+              onShowToast('success', 'Kiểm tra hạ tầng hoàn tất', `${data.onlineCount}/${data.totalServices} Microservices (8000–8009) đang phản hồi thực tế!`);
             }
             return;
           }
         }
-      } catch {}
+      } catch (err) {
+        console.warn('[ADMIN HEALTH] Không lấy được /admin/services/health:', err);
+      }
       if (silent) return;
       const isLocalHost = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
       if (!isLocalHost) {
@@ -162,6 +174,8 @@ export function useAdminPipelineAndHealth({
   }, [onShowToast]);
 
   const fetchVmMetrics = useCallback(async (silent: boolean = true) => {
+    if (isPollingVmRef.current) return;
+    isPollingVmRef.current = true;
     if (!silent) setIsFetchingVmMetrics(true);
     try {
       const res = await apiClient.fetch(`${API_BASE}/admin/vm/metrics`);
@@ -169,9 +183,10 @@ export function useAdminPipelineAndHealth({
         const data = await res.json();
         if (data && data.status === 'success') setVmMetrics(data as VmHardwareMetrics);
       }
-    } catch {
-      // Im lặng khi poll nền
+    } catch (err) {
+      if (!silent) console.warn('[ADMIN VM] Không lấy được /admin/vm/metrics:', err);
     } finally {
+      isPollingVmRef.current = false;
       if (!silent) setIsFetchingVmMetrics(false);
     }
   }, []);
@@ -181,23 +196,21 @@ export function useAdminPipelineAndHealth({
   };
 
   useEffect(() => {
-    const shouldPoll = activeTab === 'overview' || activeTab === 'services' || activeTab === 'pipeline_monitor' || showQuickHealthModal;
-    if (!shouldPoll) return;
+    const isDetailedView = activeTab === 'services' || showQuickHealthModal;
+    const isOverview = activeTab === 'overview' && !isDetailedView;
+    if (!isDetailedView && !isOverview) return;
     void fetchVmMetrics(true);
     if (activeTab === 'services') void fetchLivePipelines(true);
+    const pollMs = isDetailedView ? 8000 : 15000;
     const triggerLivePing = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       void refreshServicesHealth(true);
-      void fetchVmMetrics(true);
+      if (isDetailedView) void fetchVmMetrics(true);
       if (activeTab === 'services') void fetchLivePipelines(true);
     };
-    const interval = setInterval(triggerLivePing, 2000);
+    const interval = setInterval(triggerLivePing, pollMs);
     const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        void refreshServicesHealth(true);
-        void fetchVmMetrics(true);
-        if (activeTab === 'services') void fetchLivePipelines(true);
-      }
+      if (document.visibilityState === 'visible') triggerLivePing();
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => {

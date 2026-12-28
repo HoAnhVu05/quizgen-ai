@@ -99,15 +99,6 @@ export const DashboardLibraryShortcuts: React.FC<DashboardLibraryShortcutsProps>
           <span>
             Hiển thị 4 trong tổng số <strong>{totalSharedCount}</strong> giáo trình dùng chung.
           </span>
-          <button
-            type="button"
-            data-testid="dashboard-library-view-more-btn"
-            onClick={onOpenLibrary}
-            className="text-[#008689] hover:underline font-semibold text-[11px] flex items-center gap-1 cursor-pointer self-start sm:self-auto"
-          >
-            <span>Xem thêm {totalSharedCount - 4} giáo trình</span>
-            <ArrowRight className="w-3 h-3" />
-          </button>
         </div>
       )}
     </div>

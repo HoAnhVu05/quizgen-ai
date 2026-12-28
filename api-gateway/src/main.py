@@ -102,6 +102,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
     expose_headers=["Content-Disposition"],
+    max_age=3600,
 )
 
 _shared_proxy_client: Optional[httpx.AsyncClient] = None

@@ -163,7 +163,6 @@ export const AppScreenRouter: React.FC<AppScreenRouterProps> = ({
               onShowToast={onShowToast}
               subscriptionInfo={subscriptionInfo}
               currentUser={currentUser}
-              initialTab="my"
               onOpenPricingModal={onOpenPricingModal}
             />
           )}

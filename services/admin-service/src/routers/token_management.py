@@ -3,8 +3,11 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
+
+logger = logging.getLogger("admin-service.tokens")
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
@@ -111,12 +114,13 @@ def get_system_token_overview(db: Session = Depends(get_db)):
         bucket["tokensUsed"] += r["effectiveTokensUsed"]
         bucket["totalQuota"] += r["effectiveLimit"]
 
-    # Real model breakdown from ai.db -> generation_jobs
+    # Real model breakdown & daily trend from ai.db -> generation_jobs (single connection lifecycle)
     by_model: List[Dict[str, Any]] = []
+    daily_map: Dict[str, Dict[str, Any]] = {}
     ai_conn = get_ai_connection()
     if ai_conn:
-        try:
-            with ai_conn:
+        with ai_conn:
+            try:
                 for r in ai_conn.execute(
                     """
                     SELECT COALESCE(model_version, 'unknown') AS model,
@@ -136,14 +140,9 @@ def get_system_token_overview(db: Session = Depends(get_db)):
                             "tokensUsed": int(r["tok_used"] or 0),
                         }
                     )
-        except Exception:
-            pass
-
-    # Real daily activity trend from ai.db (generation_jobs) + rag.db (retrieval_logs)
-    daily_map: Dict[str, Dict[str, Any]] = {}
-    if ai_conn:
-        try:
-            with ai_conn:
+            except Exception as err:
+                logger.warning("Failed loading ai model breakdown: %s", err)
+            try:
                 for r in ai_conn.execute(
                     """
                     SELECT substr(CAST(created_at AS TEXT), 1, 10) AS d,
@@ -159,8 +158,8 @@ def get_system_token_overview(db: Session = Depends(get_db)):
                     daily_map.setdefault(d, {"date": d, "jobs": 0, "retrievals": 0, "questionsGenerated": 0})
                     daily_map[d]["jobs"] = int(r["jobs_c"] or 0)
                     daily_map[d]["questionsGenerated"] = int(r["q_gen"] or 0)
-        except Exception:
-            pass
+            except Exception as err:
+                logger.warning("Failed loading ai daily trend: %s", err)
     r_conn = get_rag_connection()
     if r_conn:
         try:

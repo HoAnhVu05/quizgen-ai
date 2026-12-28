@@ -1,5 +1,6 @@
 import React from 'react';
 import type { QGroup } from '../../../types';
+import { apiClient, API_BASE } from '../../../services/apiClient';
 import { ChannelSidebar } from '../ChannelSidebar';
 import { resolveChatDisplayInfo } from '../chatUtils';
 import type { StudyGroupSummary, StudySortBy } from '../studyGroupTypes';
@@ -72,6 +73,7 @@ interface QGroupSidebarPaneProps {
   onTransferOwner: (g: QGroup) => void;
   onDisbandGroup: (g: QGroup) => any;
   onShowToast: (type: 'success' | 'info' | 'warning' | 'error', title: string, message: string) => void;
+  refreshGroups?: () => Promise<any>;
 }
 
 export const QGroupSidebarPane: React.FC<QGroupSidebarPaneProps> = (props) => {
@@ -93,7 +95,7 @@ export const QGroupSidebarPane: React.FC<QGroupSidebarPaneProps> = (props) => {
     onRespondStudentFriendRequest, onAcceptFriendRequest, onRejectFriendRequest,
     onCancelStudentFriendRequest, onCancelFriendRequest, onAcceptGroupInv, onRejectGroupInv,
     onToggleMute, onTogglePinConversation, onUnfriendStudent, onUnfriend,
-    onLeaveGroup, onTransferOwner, onDisbandGroup, onShowToast,
+    onLeaveGroup, onTransferOwner, onDisbandGroup, onShowToast, refreshGroups,
   } = props;
 
   return (
@@ -125,20 +127,39 @@ export const QGroupSidebarPane: React.FC<QGroupSidebarPaneProps> = (props) => {
             ? void onCancelStudentFriendRequest(reqId)
             : void onCancelFriendRequest(reqId)
         }
-        onOpenAcceptedChat={(partnerEmail) => {
+        onOpenAcceptedChat={async (partnerEmail) => {
           const cleanPartner = partnerEmail.trim().toLowerCase();
           const dm = mergedAllGroups.find((g) => {
             if (!g.isDirect || g.isUnfriended) return false;
             const info = resolveChatDisplayInfo(g, myEmail);
             return (info.partnerEmail || '').trim().toLowerCase() === cleanPartner;
           });
-          if (dm) {
+          const openRoom = (roomId: string) => {
             setFilterTab('all');
             setOpenCreateStudyModal(false);
             setSelectedStudyGroupId('');
-            setSelectedGroupId(dm.id);
+            setSelectedGroupId(roomId);
             setShowMobileChat(true);
-            markGroupAsRead(dm.id);
+            markGroupAsRead(roomId);
+          };
+          if (dm) {
+            openRoom(dm.id);
+            return;
+          }
+          try {
+            const res = await apiClient.fetch(`${API_BASE}/documents/friends/open-dm`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ targetEmail: cleanPartner }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data?.group?.id) {
+              throw new Error(typeof data?.detail === 'string' ? data.detail : 'Không thể mở lại phòng nhắn tin.');
+            }
+            await refreshGroups?.();
+            openRoom(String(data.group.id));
+          } catch (err: any) {
+            onShowToast('error', 'Không mở được hội thoại', err?.message || 'Vui lòng thử lại sau giây lát.');
           }
         }}
         onAcceptGroup={onAcceptGroupInv}
