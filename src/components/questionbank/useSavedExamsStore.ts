@@ -192,7 +192,7 @@ export function useSavedExamsStore({
 
   const handleQuickExportSavedExam = async (
     item: SavedExamItem,
-    format: 'docx' | 'pdf' | 'bundle',
+    format: 'docx' | 'pdf' | 'bundle' | 'moodle_xml',
     overrides?: {
       examTitle?: string;
       universityName?: string;

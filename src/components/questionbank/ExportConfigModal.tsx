@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Archive, Check, CheckSquare, Download, FileSpreadsheet, FileText, KeyRound, Layers, Printer, Square, X } from 'lucide-react';
+import { Archive, Check, CheckSquare, Download, FileCode2, FileSpreadsheet, FileText, KeyRound, Layers, Printer, Square, X } from 'lucide-react';
 import { AccessibleModal } from '../common/AccessibleModal';
 
-export type ExportActionType = 'docx' | 'pdf' | 'qti' | 'print';
+export type ExportActionType = 'docx' | 'pdf' | 'qti' | 'moodle_xml' | 'print';
 export type ExportPartScope = 'all' | 'separate_sheets' | 'omr' | 'written';
 
 export interface ExportConfirmConfig {
@@ -13,6 +13,7 @@ export interface ExportConfirmConfig {
   includeExplanation: boolean;
   includeOmrSheet: boolean;
   omrMode?: 'single_shared' | 'per_variant';
+  trueFalseMode?: 'cloze' | 'split';
   partScope: ExportPartScope;
 }
 
@@ -55,6 +56,13 @@ const ACTION_META: Record<ExportActionType, { title: string; subtitle: string; c
     accent: 'bg-purple-600 hover:bg-purple-700',
     icon: <Archive className="w-4 h-4" />,
   },
+  moodle_xml: {
+    title: 'Xuất Moodle XML (.xml) cho UTH Courses',
+    subtitle: 'Chuẩn Moodle Question XML tương thích trực tiếp Question Bank trên courses.ut.edu.vn (hỗ trợ đủ 7 dạng câu hỏi, LaTeX & ảnh).',
+    confirmLabel: 'Tải Moodle XML',
+    accent: 'bg-[#008689] hover:bg-[#007073]',
+    icon: <FileCode2 className="w-4 h-4" />,
+  },
   print: {
     title: 'In Trực Tiếp Tờ Đề A4',
     subtitle: 'Chọn 1 hoặc nhiều mã đề để in cùng lúc, tùy chọn in kèm bảng đáp án & lời giải.',
@@ -76,6 +84,7 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
   const [includeExplanation, setIncludeExplanation] = useState<boolean>(false);
   const [includeOmrSheet, setIncludeOmrSheet] = useState<boolean>(defaultIncludeOmr);
   const [omrMode, setOmrMode] = useState<'single_shared' | 'per_variant'>('single_shared');
+  const [trueFalseMode, setTrueFalseMode] = useState<'cloze' | 'split'>('cloze');
   const [partScope, setPartScope] = useState<ExportPartScope>(defaultPartScope);
 
   useEffect(() => {
@@ -85,7 +94,7 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
       setSelectedCodes([activeExamCode || codes[0]]);
       setIncludeAnswerKey(false);
       setIncludeExplanation(false);
-    } else if (action === 'qti') {
+    } else if (action === 'qti' || action === 'moodle_xml') {
       setSelectedCodes([activeExamCode || codes[0]]);
       setIncludeAnswerKey(defaultIncludeAnswerKey ?? true);
       setIncludeExplanation(defaultIncludeExplanation ?? true);
@@ -96,6 +105,7 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
     }
     setMergeMode('single');
     setOmrMode('single_shared');
+    setTrueFalseMode('cloze');
     setPartScope(defaultPartScope);
     setIncludeOmrSheet(defaultIncludeOmr && hasOmrQuestions && defaultPartScope !== 'written');
   }, [isOpen, action, availableCodes, activeExamCode, defaultIncludeOmr, defaultIncludeAnswerKey, defaultIncludeExplanation, hasOmrQuestions, defaultPartScope]);
@@ -346,6 +356,38 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
               )}
             </div>
           )}
+          {action === 'moodle_xml' && (
+            <div className="space-y-2 pt-2 border-t border-slate-200/80">
+              <div className="font-semibold text-slate-800 text-xs">Cách xuất câu Đúng / Sai nhiều mệnh đề:</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  data-testid="qbank-export-modal-moodle-tf-cloze-btn"
+                  onClick={() => setTrueFalseMode('cloze')}
+                  className={`px-2.5 py-2 rounded-lg text-xs font-semibold border text-left cursor-pointer ${
+                    trueFalseMode === 'cloze' ? 'bg-teal-50 border-[#008689] text-[#006d70]' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <div>Gộp Cloze (1 câu đủ 4 ý)</div>
+                  <div className="text-[10px] text-slate-500 font-normal">Giữ nguyên ngữ cảnh chung</div>
+                </button>
+                <button
+                  type="button"
+                  data-testid="qbank-export-modal-moodle-tf-split-btn"
+                  onClick={() => setTrueFalseMode('split')}
+                  className={`px-2.5 py-2 rounded-lg text-xs font-semibold border text-left cursor-pointer ${
+                    trueFalseMode === 'split' ? 'bg-teal-50 border-[#008689] text-[#006d70]' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <div>Tách từng câu True/False</div>
+                  <div className="text-[10px] text-slate-500 font-normal">Mỗi mệnh đề thành 1 câu riêng</div>
+                </button>
+              </div>
+              <div className="text-[11px] text-[#006d70] bg-teal-50/70 border border-teal-200 rounded-lg px-2.5 py-2 leading-relaxed">
+                <strong>Hướng dẫn nạp lên courses.ut.edu.vn:</strong> Vào Khóa học &rarr; Ngân hàng câu hỏi &rarr; Nhập (Import) &rarr; chọn <strong>Moodle XML format</strong> &rarr; tải tệp .xml lên.
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -371,6 +413,7 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
               includeExplanation,
               includeOmrSheet: partScope === 'written' ? false : includeOmrSheet,
               omrMode,
+              trueFalseMode,
               partScope,
             })
           }

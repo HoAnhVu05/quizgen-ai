@@ -1,0 +1,54 @@
+services:
+  moodle-db:
+    image: postgres:17-alpine
+    container_name: quizgen-moodle-db
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=moodle
+      - POSTGRES_PASSWORD=moodle_pass
+      - POSTGRES_DB=moodle
+    volumes:
+      - moodle_pg_data:/var/lib/postgresql/data
+    networks:
+      - moodle-net
+      - quizgen-network
+
+  moodle-app:
+    image: erseco/alpine-moodle:latest
+    container_name: quizgen-moodle-app
+    restart: unless-stopped
+    ports:
+      - "8088:8080"
+    environment:
+      - SITE_URL=http://localhost:8088
+      - DB_TYPE=pgsql
+      - DB_HOST=moodle-db
+      - DB_PORT=5432
+      - DB_NAME=moodle
+      - DB_USER=moodle
+      - DB_PASS=moodle_pass
+      - MOODLE_USERNAME=admin
+      - MOODLE_PASSWORD=Admin@123456!
+      - MOODLE_EMAIL=admin@uth.edu.vn
+      - MOODLE_SITENAME=UTH_Courses_Moodle
+    volumes:
+      - moodle_data:/var/www/moodledata
+      - moodle_html:/var/www/html
+      - ./moodle-plugin/local/quizgen_bridge:/var/www/html/public/local/quizgen_bridge
+    depends_on:
+      - moodle-db
+    networks:
+      - moodle-net
+      - quizgen-network
+
+volumes:
+  moodle_pg_data:
+  moodle_data:
+  moodle_html:
+
+networks:
+  moodle-net:
+    driver: bridge
+  quizgen-network:
+    external: true
+    name: quizgenai_quizgen-network

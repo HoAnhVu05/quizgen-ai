@@ -51,6 +51,9 @@ from .models import (
     ExportPdfRequest,
     UnifiedExportRequest,
     ExportQtiRequest,
+    ExportMoodleXmlRequest,
+    MoodleCoursesRequest,
+    MoodlePushRequest,
     ExportOmrRequest,
     ExportBundleRequest,
     CreateExamRecordRequest,
@@ -61,7 +64,9 @@ from .models import (
 from .exporters.word_exporter import WordExamExporter
 from .exporters.pdf_exporter import PDFExamExporter
 from .exporters.qti_exporter import QTIExporter
+from .exporters.moodle_xml_exporter import MoodleXMLExporter
 from .exporters.bundle_exporter import ExamBundleExporter
+from .moodle_client import MoodleBridgeError, MoodleClient
 from .shuffler import ExamShuffler
 from .cache import RedisCacheClient
 from .auth import get_current_user_id, get_optional_user_id, get_current_user, _is_trusted_gateway
@@ -1426,13 +1431,115 @@ def export_qti(
         )
     else:
         # Xuất file Moodle XML trực tiếp
-        xml_content = QTIExporter.export_canvas_moodle_xml(title=req.title, questions=questions)
+        xml_content = MoodleXMLExporter.export_moodle_xml(title=req.title, questions=questions)
         filename = f"quiz_export_{timestamp}.xml"
         return Response(
-            content=xml_content,
-            media_type="application/xml",
+            content=xml_content.encode("utf-8"),
+            media_type="application/xml; charset=utf-8",
             headers={"Content-Disposition": f'attachment; filename="{filename}"'}
         )
+
+
+@app.post("/export/moodle-xml")
+@app.post("/exams/export/moodle-xml")
+@app.post("/api/v1/exams/export/moodle-xml")
+def export_moodle_xml(
+    req: ExportMoodleXmlRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _assert_exam_staff_access(current_user, "xuất đề thi Moodle XML")
+    questions = req.questions
+    if not questions and req.examId:
+        exam_row = db.query(ExamDB).filter(ExamDB.id == req.examId).first()
+        if exam_row:
+            snap = getattr(exam_row, "questions_snapshot", None)
+            if isinstance(snap, str):
+                try:
+                    snap = json.loads(snap or "[]")
+                except Exception:
+                    snap = []
+            if isinstance(snap, list) and snap:
+                questions = snap
+    resolved = _resolve_questions(questions, req.selectedQuestionIds, db)
+    if not resolved:
+        raise HTTPException(status_code=400, detail="Danh sách câu hỏi không được rỗng.")
+    tf_mode = "split" if str(req.trueFalseMode or "cloze").lower() == "split" else "cloze"
+    xml_content = MoodleXMLExporter.export_moodle_xml(
+        title=req.title,
+        questions=resolved,
+        exam_standard=req.examStandard,
+        exam_language=req.examLanguage,
+        include_explanation=True if req.includeExplanation is None else bool(req.includeExplanation),
+        true_false_mode=tf_mode,
+        category_name=req.categoryName or req.title,
+    )
+    timestamp = _vn_now().strftime("%Y%m%d_%H%M%S")
+    filename = f"UTH_Courses_Moodle_{timestamp}.xml"
+    return Response(
+        content=xml_content.encode("utf-8"),
+        media_type="application/xml; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.post("/exams/moodle/courses")
+@app.post("/api/v1/exams/moodle/courses")
+async def moodle_get_courses(
+    req: MoodleCoursesRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    _assert_exam_staff_access(current_user, "kết nối Moodle / UTH Courses")
+    try:
+        return await MoodleClient.fetch_courses(req.moodleUrl, req.wsToken)
+    except MoodleBridgeError as err:
+        raise HTTPException(status_code=err.status_code, detail=err.message)
+
+
+@app.post("/exams/moodle/push")
+@app.post("/api/v1/exams/moodle/push")
+async def moodle_push_exam(
+    req: MoodlePushRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _assert_exam_staff_access(current_user, "đẩy đề sang Moodle / UTH Courses")
+    questions = req.questions
+    if not questions and req.examId:
+        exam_row = db.query(ExamDB).filter(ExamDB.id == req.examId).first()
+        if exam_row:
+            snap = getattr(exam_row, "questions_snapshot", None)
+            if isinstance(snap, str):
+                try:
+                    snap = json.loads(snap or "[]")
+                except Exception:
+                    snap = []
+            if isinstance(snap, list) and snap:
+                questions = snap
+    resolved = _resolve_questions(questions, req.selectedQuestionIds, db)
+    if not resolved:
+        raise HTTPException(status_code=400, detail="Danh sách câu hỏi không được rỗng.")
+
+    tf_mode = "split" if str(req.trueFalseMode or "cloze").lower() == "split" else "cloze"
+    xml_content = MoodleXMLExporter.export_moodle_xml(
+        title=req.title,
+        questions=resolved,
+        exam_standard=req.examStandard,
+        exam_language=req.examLanguage,
+        include_explanation=True if req.includeExplanation is None else bool(req.includeExplanation),
+        true_false_mode=tf_mode,
+        category_name=req.categoryName or req.title,
+    )
+    try:
+        return await MoodleClient.push_moodle_xml(
+            moodle_url=req.moodleUrl,
+            ws_token=req.wsToken,
+            course_id=req.courseId,
+            category_id=req.categoryId or 0,
+            xml_content=xml_content,
+        )
+    except MoodleBridgeError as err:
+        raise HTTPException(status_code=err.status_code, detail=err.message)
 
 
 def _split_separated_variant_parts(
@@ -1592,6 +1699,46 @@ def unified_export(
             content=omr_bytes,
             media_type="application/pdf",
             headers={"Content-Disposition": f'attachment; filename="Phieu_Tra_Loi_OMR_{code_label}_{timestamp}.pdf"'},
+        )
+
+    if export_fmt in ("moodle_xml", "moodlexml"):
+        tf_mode = str((req.config or {}).get("trueFalseMode") or "cloze").lower()
+        tf_mode = "split" if tf_mode == "split" else "cloze"
+        if len(selected_variants) > 1 and merge_mode == "zip":
+            zip_buf = io.BytesIO()
+            with zipfile.ZipFile(zip_buf, "w", zipfile.ZIP_DEFLATED) as zf:
+                for variant in selected_variants:
+                    v_code = str(variant["examCode"])
+                    v_qs = variant["questions"]
+                    xml_str = MoodleXMLExporter.export_moodle_xml(
+                        title=f"{exam_title} - Mã đề {v_code}",
+                        questions=v_qs,
+                        exam_standard=exam_standard,
+                        exam_language=exam_language,
+                        include_explanation=include_explanation,
+                        true_false_mode=tf_mode,
+                        category_name=f"{subject_name} - MaDe {v_code}",
+                    )
+                    zf.writestr(f"UTH_Courses_Moodle_MaDe_{v_code}.xml", xml_str.encode("utf-8"))
+            zip_buf.seek(0)
+            return Response(
+                content=zip_buf.getvalue(),
+                media_type="application/zip",
+                headers={"Content-Disposition": f'attachment; filename="UTH_Courses_Moodle_{code_label}_{timestamp}.zip"'},
+            )
+        xml_str = MoodleXMLExporter.export_moodle_xml(
+            title=f"{exam_title} - Mã đề {selected_variants[0]['examCode']}",
+            questions=selected_variants[0]["questions"],
+            exam_standard=exam_standard,
+            exam_language=exam_language,
+            include_explanation=include_explanation,
+            true_false_mode=tf_mode,
+            category_name=subject_name or exam_title,
+        )
+        return Response(
+            content=xml_str.encode("utf-8"),
+            media_type="application/xml; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="UTH_Courses_Moodle_{code_label}_{timestamp}.xml"'},
         )
 
     if export_fmt in ("zip", "bundle"):
@@ -2485,6 +2632,46 @@ def download_saved_exam(
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     export_fmt = format.lower()
     exam_code = str(exam.exam_codes[0] if exam.exam_codes else "101")
+
+    if export_fmt in ("moodle_xml", "moodlexml"):
+        tf_mode = str((req.config or {}).get("trueFalseMode") or "cloze").lower()
+        tf_mode = "split" if tf_mode == "split" else "cloze"
+        if len(selected_variants) > 1 and merge_mode == "zip":
+            zip_buf = io.BytesIO()
+            with zipfile.ZipFile(zip_buf, "w", zipfile.ZIP_DEFLATED) as zf:
+                for variant in selected_variants:
+                    v_code = str(variant["examCode"])
+                    v_qs = variant["questions"]
+                    xml_str = MoodleXMLExporter.export_moodle_xml(
+                        title=f"{exam_title} - Mã đề {v_code}",
+                        questions=v_qs,
+                        exam_standard=exam_standard,
+                        exam_language=exam_language,
+                        include_explanation=include_explanation,
+                        true_false_mode=tf_mode,
+                        category_name=f"{subject_name} - MaDe {v_code}",
+                    )
+                    zf.writestr(f"UTH_Courses_Moodle_MaDe_{v_code}.xml", xml_str.encode("utf-8"))
+            zip_buf.seek(0)
+            return Response(
+                content=zip_buf.getvalue(),
+                media_type="application/zip",
+                headers={"Content-Disposition": f'attachment; filename="UTH_Courses_Moodle_{code_label}_{timestamp}.zip"'},
+            )
+        xml_str = MoodleXMLExporter.export_moodle_xml(
+            title=f"{exam_title} - Mã đề {selected_variants[0]['examCode']}",
+            questions=selected_variants[0]["questions"],
+            exam_standard=exam_standard,
+            exam_language=exam_language,
+            include_explanation=include_explanation,
+            true_false_mode=tf_mode,
+            category_name=subject_name or exam_title,
+        )
+        return Response(
+            content=xml_str.encode("utf-8"),
+            media_type="application/xml; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="UTH_Courses_Moodle_{code_label}_{timestamp}.xml"'},
+        )
 
     if export_fmt in ("zip", "bundle"):
         zip_bytes = ExamBundleExporter.generate_exam_bundle_zip(
