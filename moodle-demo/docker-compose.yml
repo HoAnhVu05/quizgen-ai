@@ -1,0 +1,62 @@
+services:
+  moodle-db:
+    image: mariadb:10.11.11
+    container_name: quizgen-moodle-db
+    restart: unless-stopped
+    environment:
+      MARIADB_USER: ${MOODLE_DB_USER:-bn_moodle}
+      MARIADB_PASSWORD: ${MOODLE_DB_PASS:?Set MOODLE_DB_PASS in .env}
+      MARIADB_DATABASE: ${MOODLE_DB_NAME:-moodle}
+      MARIADB_ROOT_PASSWORD: ${MOODLE_DB_ROOT_PASS:?Set MOODLE_DB_ROOT_PASS in .env}
+      MARIADB_CHARACTER_SET: utf8mb4
+      MARIADB_COLLATE: utf8mb4_unicode_ci
+    volumes:
+      - moodle_db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - moodle-net
+
+  moodle-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: quizgen-moodle-app
+    restart: unless-stopped
+    ports:
+      - "${MOODLE_PORT:-8088}:8080"
+    environment:
+      SITE_URL: ${WWWROOT:-http://localhost:8088}
+      REVERSE_PROXY: "true"
+      DB_TYPE: mariadb
+      DB_HOST: moodle-db
+      DB_PORT: 3306
+      DB_NAME: ${MOODLE_DB_NAME:-moodle}
+      DB_USER: ${MOODLE_DB_USER:-bn_moodle}
+      DB_PASS: ${MOODLE_DB_PASS:?Set MOODLE_DB_PASS in .env}
+      MOODLE_USERNAME: ${MOODLE_USERNAME:-admin}
+      MOODLE_PASSWORD: ${MOODLE_PASSWORD:?Set MOODLE_PASSWORD in .env}
+      MOODLE_EMAIL: ${MOODLE_EMAIL:-admin@uth.edu.vn}
+      MOODLE_SITENAME: ${MOODLE_SITENAME:-UTH_Courses_Moodle}
+    volumes:
+      - moodle_data:/var/www/moodledata
+    depends_on:
+      moodle-db:
+        condition: service_healthy
+    networks:
+      - moodle-net
+      - quizgen-network
+
+volumes:
+  moodle_db_data:
+  moodle_data:
+
+networks:
+  moodle-net:
+    driver: bridge
+  quizgen-network:
+    external: true
+    name: quizgenai_quizgen-network

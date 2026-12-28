@@ -5,6 +5,7 @@ import {
   ChevronDown,
   Download,
   Eye,
+  FileCode2,
   FileSpreadsheet,
   FolderOpen,
   KeyRound,
@@ -13,6 +14,7 @@ import {
   Save,
   ScanLine,
   Send,
+  UploadCloud,
 } from 'lucide-react';
 import { SavedExamItem } from './types';
 import { Button } from '../common/Button';
@@ -39,8 +41,9 @@ interface ExamStudioHeaderProps {
   onOpenExamHistory: () => void;
   targetQuestionsCount: number;
   isExporting: string | null;
-  onExport: (format: 'docx' | 'pdf' | 'qti') => void;
+  onExport: (format: 'docx' | 'pdf' | 'qti' | 'moodle_xml') => void;
   onExportOmr?: () => void;
+  onPushMoodle?: () => void;
   onSaveExam?: () => void;
   onAssignToGroup?: () => void;
   isSavingExam?: boolean;
@@ -59,6 +62,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = (props) => {
     isExporting,
     onExport,
     onExportOmr,
+    onPushMoodle,
     onSaveExam,
     onAssignToGroup,
     isSavingExam = false,
@@ -270,6 +274,38 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = (props) => {
                   <KeyRound className="w-4 h-4 text-slate-600" />
                   <span>Tải Bảng Đáp Án</span>
                 </button>
+                <button
+                  data-testid="qbank-header-export-moodle-xml-btn"
+                  role="menuitem"
+                  type="button"
+                  disabled={isExporting !== null || targetQuestionsCount === 0}
+                  title={targetQuestionsCount === 0 ? 'Chưa có câu hỏi để xuất Moodle XML' : 'Xuất file .xml chuẩn Question Bank của courses.ut.edu.vn'}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    onExport('moodle_xml');
+                  }}
+                  className="w-full h-9 px-3 rounded-lg text-left text-xs font-semibold text-slate-800 hover:bg-teal-50 hover:text-[#006d70] flex items-center gap-2.5 disabled:opacity-40 cursor-pointer"
+                >
+                  <FileCode2 className="w-4 h-4 text-[#008689]" />
+                  <span>Xuất Moodle XML (UTH)</span>
+                </button>
+                {onPushMoodle && (
+                  <button
+                    data-testid="qbank-header-push-moodle-btn"
+                    role="menuitem"
+                    type="button"
+                    disabled={isExporting !== null || targetQuestionsCount === 0}
+                    title="Đẩy trực tiếp bộ đề sang Ngân hàng câu hỏi Moodle / UTH Courses"
+                    onClick={() => {
+                      setOpenMenu(null);
+                      onPushMoodle();
+                    }}
+                    className="w-full h-9 px-3 rounded-lg text-left text-xs font-semibold text-indigo-700 hover:bg-indigo-50 flex items-center gap-2.5 disabled:opacity-40 cursor-pointer"
+                  >
+                    <UploadCloud className="w-4 h-4 text-indigo-600" />
+                    <span>Đẩy lên UTH Courses</span>
+                  </button>
+                )}
                 <button
                   data-testid="qbank-header-export-qti-btn"
                   role="menuitem"

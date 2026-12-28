@@ -37,6 +37,7 @@ from .routers import exam_download as exam_download_router
 from .routers import exams as exams_router
 from .routers import exports as exports_router
 from .routers import internal_api as internal_api_router
+from .routers import moodle as moodle_router
 from .routers import question_review as question_review_router
 from .routers import questions as questions_router
 from .routers import unified_export as unified_export_router
@@ -209,6 +210,7 @@ app.include_router(unified_export_router.router)
 app.include_router(questions_router.router)
 app.include_router(exams_router.router)
 app.include_router(exam_download_router.router)
+app.include_router(moodle_router.router)
 
 # Backward-compatible re-exports & patchable functions
 _is_qti_export_enabled = exports_router._is_qti_export_enabled

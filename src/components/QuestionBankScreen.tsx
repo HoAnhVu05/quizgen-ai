@@ -14,6 +14,7 @@ import {
 } from './questionbank';
 import { EmptyApprovedBankState } from './questionbank/EmptyApprovedBankState';
 import { ExportConfigModal } from './questionbank/ExportConfigModal';
+import { MoodlePushModal } from './questionbank/MoodlePushModal';
 import { useSavedExamsStore } from './questionbank/useSavedExamsStore';
 import { useExamExportController } from './questionbank/useExamExportController';
 import { useQuestionBankQuantaHooks } from './questionbank/useQuestionBankQuantaHooks';
@@ -40,6 +41,7 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
   const [detailInitialEdit, setDetailInitialEdit] = useState(false);
   const [lightboxData, setLightboxData] = useState<{ isOpen: boolean; url: string; caption?: string }>({ isOpen: false, url: '', caption: '' });
   const [assignTarget, setAssignTarget] = useState<{ questions: Question[]; title: string } | null>(null);
+  const [isMoodlePushOpen, setIsMoodlePushOpen] = useState(false);
   const [isExamHistoryOpen, setIsExamHistoryOpen] = useState(false);
   const [isStructureModalOpen, setIsStructureModalOpen] = useState(false);
   const [focusSectionKey, setFocusSectionKey] = useState<string | null>(null);
@@ -130,6 +132,7 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
         onOpenExamHistory={() => setIsExamHistoryOpen(true)} targetQuestionsCount={vs.targetExamQuestions.length}
         isExporting={exporter.isExporting} onExport={exporter.handleExport}
         onExportOmr={() => { void exporter.handleExportOmrOnly(); }}
+        onPushMoodle={() => setIsMoodlePushOpen(true)}
         onSaveExam={() => { if (vs.targetExamQuestions.length === 0) onShowToast('warning', 'Chưa có câu hỏi', 'Cần ít nhất 1 câu hỏi đã duyệt để lưu đề thi.'); else void store.saveExamToStorageAndApi('docx', { notify: true }); }}
         onAssignToGroup={() => {
           if (vs.targetExamQuestions.length === 0) { onShowToast('warning', 'Chưa có câu hỏi', 'Cần ít nhất 1 câu hỏi đã duyệt để giao cho lớp học.'); return; }
@@ -204,6 +207,7 @@ export const QuestionBankScreen: React.FC<QuestionBankScreenProps> = ({
       </AccessibleModal>
 
       <AssignToStudyGroupModal isOpen={!!assignTarget} onClose={() => setAssignTarget(null)} currentUser={currentUser || null} questions={assignTarget?.questions || []} defaultTitle={assignTarget?.title || 'Đề ôn tập / Thi thử'} onShowToast={onShowToast} />
+      <MoodlePushModal isOpen={isMoodlePushOpen} onClose={() => setIsMoodlePushOpen(false)} examTitle={vs.examTitle} subjectName={vs.resolvedSubjectName} examStandard={vs.examStandard} questions={vs.targetExamQuestions} onShowToast={onShowToast} />
     </div>
   );
 };

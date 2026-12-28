@@ -172,7 +172,11 @@ export function registerExamExportCommand(register: RegisterFn): void {
             exportHeaders['X-User-Id'] = resolvedUserId;
           }
           const bodyPayload = params?.payload || params?.body || {};
-          const response = await apiClient.fetch(`${API_BASE}/exams/export`, {
+          const exportEndpoint =
+            fmt === 'moodle_xml' || fmt === 'moodlexml'
+              ? `${API_BASE}/exams/export/moodle-xml`
+              : `${API_BASE}/exams/export`;
+          const response = await apiClient.fetch(exportEndpoint, {
             method: 'POST',
             headers: exportHeaders,
             body: JSON.stringify(bodyPayload),

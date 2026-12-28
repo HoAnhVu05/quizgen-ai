@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { Sidebar } from './components/Sidebar';
 import { TopHeader } from './components/TopHeader';
-import { AuthSplashFallback } from './components/common/AuthSplashFallback';
+import { AuthGateView } from './components/common/AuthGateView';
 import { AppScreenRouter, LazyHuddleCallModal } from './components/shell/AppScreenRouter';
 import { LockedAccountModal } from './components/shell/LockedAccountModal';
 import { ToastContainer } from './components/ToastContainer';
@@ -30,8 +30,6 @@ import { fetchPublicSystemConfig, getCachedSystemConfig, SYSTEM_CONFIG_EVENT, Sy
 
 const UserProfileModal = React.lazy(() => import('./components/UserProfileModal').then((m) => ({ default: m.UserProfileModal })));
 const PublicProfileModal = React.lazy(() => import('./components/PublicProfileModal').then((m) => ({ default: m.PublicProfileModal })));
-const LoginScreen = React.lazy(() => import('./components/LoginScreen').then((m) => ({ default: m.LoginScreen })));
-const RegisterScreen = React.lazy(() => import('./components/RegisterScreen').then((m) => ({ default: m.RegisterScreen })));
 const PricingPlansModal = React.lazy(() => import('./components/PricingPlansModal').then((m) => ({ default: m.PricingPlansModal })));
 const PaymentQRModal = React.lazy(() => import('./components/PaymentQRModal').then((m) => ({ default: m.PaymentQRModal })));
 const AIChatCopilot = React.lazy(() => import('./components/AIChatCopilot').then((m) => ({ default: m.AIChatCopilot })));
@@ -178,18 +176,20 @@ const AppContent: React.FC = () => {
 
   if (!auth.isAuthenticated) {
     return (
-      <div className="fixed inset-0 h-full w-full overflow-y-auto overflow-x-hidden bg-[#f3f7f8] text-slate-800 font-sans">
-        <ThemeParticleOverlay themeId={activeThemeId} particleType={currentTheme.particleType} showParticles={showParticles} onToggleParticles={toggleParticles} />
-        <ToastContainer toasts={toasts} onDismiss={handleDismissToast} />
-        <LockedAccountModal lockedAlert={auth.lockedAlert} onDismiss={() => auth.setLockedAlert(null)} />
-        <React.Suspense fallback={<AuthSplashFallback />}>
-          {auth.authScreen === 'login' ? (
-            <LoginScreen onLogin={auth.handleLogin} onNavigateRegister={() => auth.setAuthScreen('register')} />
-          ) : (
-            <RegisterScreen onRegister={auth.handleRegister} onNavigateLogin={() => auth.setAuthScreen('login')} />
-          )}
-        </React.Suspense>
-      </div>
+      <AuthGateView
+        authScreen={auth.authScreen}
+        onLogin={auth.handleLogin}
+        onRegister={auth.handleRegister}
+        onNavigateAuth={auth.setAuthScreen}
+        toasts={toasts}
+        onDismissToast={handleDismissToast}
+        lockedAlert={auth.lockedAlert}
+        onDismissLockedAlert={() => auth.setLockedAlert(null)}
+        activeThemeId={activeThemeId}
+        particleType={currentTheme.particleType}
+        showParticles={showParticles}
+        onToggleParticles={toggleParticles}
+      />
     );
   }
 

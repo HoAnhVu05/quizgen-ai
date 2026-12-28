@@ -8,12 +8,14 @@ import uuid
 from typing import Dict, List, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..auth import assert_group_owner, require_staff_actor
 from ..database import get_db
 from ..exam_file_parser import MAX_UPLOAD_EXAM_BYTES, parse_uploaded_exam_file
+from ..exam_image_extractor import resolve_media_path
 from ..models import StudyGroupDB, StudyUploadedExamDraftDB
 
 router = APIRouter(prefix="/student/assignments", tags=["StudyAssignments"])
@@ -68,14 +70,14 @@ async def parse_uploaded_exam(
 
     file_name = (file.filename or "de_thi_tai_len").strip()
     raw_bytes = await _read_upload_limited(file)
+    draft_id = f"udraft-{uuid.uuid4().hex[:10]}"
     try:
-        parsed = await parse_uploaded_exam_file(file_name, raw_bytes)
+        parsed = await parse_uploaded_exam_file(file_name, raw_bytes, draft_id=draft_id)
     except ValueError as ve:
         raise HTTPException(status_code=400, detail=str(ve)) from ve
     except RuntimeError as re_err:
         raise HTTPException(status_code=503, detail=str(re_err)) from re_err
 
-    draft_id = f"udraft-{uuid.uuid4().hex[:10]}"
     lecturer_email = (actor.get("email") or grp.lecturer_email or "").strip().lower()
     draft = StudyUploadedExamDraftDB(
         id=draft_id,
@@ -100,4 +102,21 @@ async def parse_uploaded_exam(
         "questionCount": parsed["questionCount"],
         "typeSummary": parsed["typeSummary"],
         "questions": parsed["questions"],
+        "imagePool": parsed.get("imagePool") or [],
     }
+
+
+@router.get("/media/{draft_id}/{filename}")
+def get_uploaded_exam_media(draft_id: str, filename: str):
+    """Phục vụ ảnh đã tách/cắt từ đề thi tải lên (hỗ trợ thẻ <img> trình duyệt, chống path traversal)."""
+    try:
+        path = resolve_media_path(draft_id, filename)
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve)) from ve
+    except FileNotFoundError as fnf:
+        raise HTTPException(status_code=404, detail=str(fnf)) from fnf
+    return FileResponse(
+        path=str(path),
+        media_type="image/webp",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
