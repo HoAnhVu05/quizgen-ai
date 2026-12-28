@@ -13,6 +13,8 @@ from ..models import AdminAuditLogDB, AdminConfigDB
 from shared.db_compat import read_social_store, is_postgres_active
 from .token_management import _load_active_subscriptions_map, _normalize_tier
 from ..shared import (
+    get_from_analytics_cache,
+    set_to_analytics_cache,
     get_auth_connection,
     get_doc_connection,
     get_exam_connection,
@@ -79,6 +81,10 @@ def get_dashboard_charts(
     cutoff = datetime(2020, 1, 1) if time_range == "all" else (now - timedelta(days=days_back))
     target_year = heat_year if isinstance(heat_year, int) else now.year
     target_month = heat_month if isinstance(heat_month, int) else now.month
+    cache_key = f"dashboard_charts:{time_range}:{department}:{target_year}:{target_month}"
+    cached_resp = get_from_analytics_cache(cache_key)
+    if cached_resp is not None:
+        return cached_resp
 
     def _in_range(dt: Optional[datetime]) -> bool:
         if time_range == "all":
@@ -291,7 +297,7 @@ def get_dashboard_charts(
         in_range=_in_range,
         add_user_stat=_add_user_stat,
     )
-    return assemble_dashboard_charts_response({
+    result = assemble_dashboard_charts_response({
         "time_range": time_range,
         "department": department,
         "departments_set": departments_set,
@@ -313,6 +319,8 @@ def get_dashboard_charts(
         **doc_state,
         **ops_state,
     })
+    set_to_analytics_cache(cache_key, result)
+    return result
 
 
 from .admin_ai_analyst import generate_executive_ai_insights, ask_admin_ai_analyst

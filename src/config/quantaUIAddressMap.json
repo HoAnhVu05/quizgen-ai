@@ -7516,13 +7516,6 @@
       "selector": "[data-testid^=\"dashboard-library-use-btn-\"]",
       "file": "src/components/dashboard/DashboardLibraryShortcuts.tsx"
     },
-    "dashboard-library-view-more-btn": {
-      "zone": "dashboard.main",
-      "label": "Nút xem tất cả giáo trình trong thư viện",
-      "type": "button",
-      "selector": "[data-testid=\"dashboard-library-view-more-btn\"]",
-      "file": "src/components/dashboard/DashboardLibraryShortcuts.tsx"
-    },
     "dashboard-review-shortcut-btn": {
       "zone": "dashboard.main",
       "label": "Nút truy cập nhanh màn hình duyệt câu hỏi Bước 3",

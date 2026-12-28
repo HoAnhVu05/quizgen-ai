@@ -65,9 +65,9 @@ def collect_docs_and_exams(
                     "usage": int(dr["usage_count"] or 0),
                     "status": dr["status"],
                 })
-            for cr in d_conn.execute("SELECT document_id FROM document_chunks").fetchall():
+            for cr in d_conn.execute("SELECT document_id, COUNT(*) AS cnt FROM document_chunks GROUP BY document_id").fetchall():
                 if cr["document_id"] in doc_ids_in_scope:
-                    total_chunks += 1
+                    total_chunks += int(cr["cnt"] or 0)
 
     # 3. Questions, Exams, Variants & System Activities
     total_questions, total_exams, total_variants = 0, 0, 0
