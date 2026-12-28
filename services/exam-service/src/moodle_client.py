@@ -1,3 +1,4 @@
+import base64
 import ipaddress
 import os
 from typing import Any, Dict, List, Optional
@@ -141,6 +142,8 @@ class MoodleClient:
         endpoint = f"{target_base}/webservice/rest/server.php"
         req_headers = {"Host": host_header} if host_header else {}
 
+        xml_b64 = base64.b64encode(str(xml_content).encode("utf-8")).decode("ascii")
+
         try:
             import httpx
 
@@ -154,7 +157,7 @@ class MoodleClient:
                         "moodlewsrestformat": "json",
                         "courseid": str(int(course_id)),
                         "categoryid": str(int(category_id or 0)),
-                        "xml_content": xml_content,
+                        "xml_base64": xml_b64,
                     },
                 )
         except httpx.TimeoutException:
