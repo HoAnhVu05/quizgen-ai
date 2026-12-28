@@ -13,9 +13,80 @@
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Roboto:wght@400;500;700;900&display=swap" rel="stylesheet">
     <!-- Google Identity Services (OAuth 2.0) -->
     <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <style>
+      #qg-boot-splash {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        background: #f3f7f8;
+        font-family: 'Plus Jakarta Sans', 'Noto Sans', system-ui, -apple-system, sans-serif;
+        color: #0f172a;
+      }
+      #qg-boot-logo-wrap {
+        position: relative;
+        width: 64px;
+        height: 64px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 18px;
+        background: rgba(0, 134, 137, 0.08);
+        box-shadow: 0 0 0 6px rgba(0, 134, 137, 0.08), 0 10px 26px -10px rgba(0, 134, 137, 0.35);
+      }
+      #qg-boot-logo {
+        width: 48px;
+        height: 48px;
+        border-radius: 12px;
+        object-fit: cover;
+        background: #008689;
+      }
+      #qg-boot-title {
+        font-size: 17px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        color: #0f172a;
+      }
+      #qg-boot-sub {
+        font-size: 11px;
+        font-weight: 600;
+        color: #008689;
+        margin-top: -8px;
+      }
+      #qg-boot-track {
+        width: 148px;
+        height: 3px;
+        border-radius: 999px;
+        background: rgba(0, 134, 137, 0.14);
+        overflow: hidden;
+      }
+      #qg-boot-bar {
+        width: 42%;
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #008689, #14b8a6);
+        animation: qgBootSlide 1.25s ease-in-out infinite;
+      }
+      @keyframes qgBootSlide {
+        0% { transform: translateX(-110%); }
+        100% { transform: translateX(260%); }
+      }
+    </style>
   </head>
   <body class="bg-[#f7f9fb] text-slate-800 antialiased font-sans">
-    <div id="root"></div>
+    <div id="root">
+      <div id="qg-boot-splash" role="status" aria-label="Đang khởi động QuizGen AI">
+        <div id="qg-boot-logo-wrap">
+          <img id="qg-boot-logo" src="/favicon.png" alt="QuizGen AI" width="48" height="48" />
+        </div>
+        <div id="qg-boot-title">QuizGen AI</div>
+        <div id="qg-boot-sub">Cổng Khảo thí &amp; Học thuật</div>
+        <div id="qg-boot-track"><div id="qg-boot-bar"></div></div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
