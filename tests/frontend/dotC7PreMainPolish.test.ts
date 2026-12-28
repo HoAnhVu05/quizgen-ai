@@ -119,18 +119,18 @@ describe('Dot C7 — Pre-main polish & Diagram Studio re-edit', () => {
     expect(support).toContain('/support/faq/articles/${encodeURIComponent(artId)}/vote');
     expect(support).not.toContain('selectedArticle.helpful_count + 1})');
 
-    const admin = readRepoFile('src/components/AdminPortalScreen.tsx');
+    const admin = readFileAndSubdir('src/components/AdminPortalScreen.tsx', 'src/components/admin/portal');
     expect(admin).not.toContain("useState('Admin@123456')");
     expect(admin).not.toContain('p-5 sm:p-6 space-y-5 sm:space-y-6 select-none');
 
-    const secretAdmin = readRepoFile('src/components/admin/AdminSecretCommandCenterScreen.tsx');
+    const secretAdmin = readFileAndSubdir('src/components/admin/AdminSecretCommandCenterScreen.tsx', 'src/components/admin/secret');
     expect(secretAdmin).toContain('fixed inset-0 z-[260]');
 
     const gateView = readRepoFile('src/components/admin/quanta/QuantaGateAndEvolutionView.tsx');
     expect(gateView).toContain("gate?.overallStatus || 'UNKNOWN'");
     expect(gateView).toContain('CHƯA CÓ DỮ LIỆU CỔNG PHÁT HÀNH');
 
-    const payments = readRepoFile('src/components/admin/AdminPaymentsTab.tsx');
+    const payments = readFileAndSubdir('src/components/admin/AdminPaymentsTab.tsx', 'src/components/admin/payments');
     expect(payments).not.toContain('06020501360812');
     expect(payments).not.toContain('HO ANH VU');
 
