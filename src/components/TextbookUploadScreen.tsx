@@ -288,6 +288,7 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
           fileSize={docState.previewDocumentFile.size}
           fileType={docState.previewDocumentFile.type}
           initialPage={docState.previewDocumentFile.initialPage}
+          allowDownload={docState.previewDocumentFile.allowDownload ?? true}
           onClose={() => docState.setPreviewDocumentFile(null)}
           onDownload={() => {
             if (docState.previewDocumentFile) {

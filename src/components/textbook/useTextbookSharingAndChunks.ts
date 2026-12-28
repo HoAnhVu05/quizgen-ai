@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { ScreenId, TextbookFile, UserProfile } from '../../types';
 import apiClient from '../../services/apiClient';
 import { runCommand } from '../../services/quantaCommandRegistry';
+import { canDownloadTextbookDoc } from '../../utils/docDownloadPolicy';
 import { normalizeVietnameseLegacyFont } from '../../utils/vietnameseFontUtils';
 import { parseDocumentChunksPayload } from './WorkerStatusBadge';
 import { API_BASE, parseErrorMessage, PreviewDocumentState } from './textbookDocHelpers';
@@ -196,6 +197,7 @@ export function useTextbookSharingAndChunks({
       size: book.size || (book.totalPages ? `${book.totalPages} trang` : undefined),
       type: isPdf ? 'pdf' : isWord ? 'docx' : 'file',
       initialPage: typeof initialPage === 'number' && Number.isFinite(initialPage) && initialPage > 0 ? Math.floor(initialPage) : undefined,
+      allowDownload: canDownloadTextbookDoc(book, currentUser),
     });
   };
 

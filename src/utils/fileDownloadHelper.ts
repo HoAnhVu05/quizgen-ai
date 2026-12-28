@@ -15,17 +15,44 @@ export async function downloadFileSafely(
 
   // 1. Chuẩn hóa đường dẫn đầy đủ theo API_BASE (hỗ trợ cả Same-Origin lẫn Subdomain Production)
   const trimmed = fileUrl.trim();
-  const cleanUrl = trimmed.startsWith('blob:') || trimmed.startsWith('data:') ? trimmed : resolveApiUrl(trimmed);
+  const isLocalScheme = trimmed.startsWith('blob:') || trimmed.startsWith('data:');
+  const cleanUrl = isLocalScheme ? trimmed : resolveApiUrl(trimmed);
 
-  // Gắn cờ download=true nếu chưa có
-  const separator = cleanUrl.includes('?') ? '&' : '?';
-  const downloadEndpoint = cleanUrl.includes('download=') ? cleanUrl : `${cleanUrl}${separator}download=true`;
+  // Gỡ cờ inline=true và gắn cờ download=true để tải tệp gốc thay vì lọt nhánh xem trực tuyến
+  let downloadEndpoint = cleanUrl;
+  if (!isLocalScheme) {
+    const baseOrigin =
+      typeof window !== 'undefined' && window.location?.origin && window.location.origin !== 'null'
+        ? window.location.origin
+        : 'http://localhost';
+    const parsed = new URL(cleanUrl, baseOrigin);
+    parsed.searchParams.delete('inline');
+    if (!parsed.searchParams.has('download')) {
+      parsed.searchParams.set('download', 'true');
+    }
+    downloadEndpoint = /^https?:\/\//i.test(cleanUrl)
+      ? parsed.toString()
+      : `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  }
 
   onShowToast?.('info', 'Đang tải xuống', `Đang tải tệp "${fileName}" về thiết bị...`);
 
   try {
     // Ưu tiên tải qua apiClient fetch (hỗ trợ JWT Authorization và xử lý stream an toàn)
     const resp = await apiClient.fetch(downloadEndpoint);
+    if (resp.status === 403) {
+      let detailMsg = 'Tài liệu chia sẻ chỉ hỗ trợ xem trực tuyến, không cho phép tải tệp gốc.';
+      try {
+        const body = await resp.json();
+        if (typeof body?.detail === 'string' && body.detail.trim()) {
+          detailMsg = body.detail.trim();
+        }
+      } catch {
+        // Phản hồi 403 không phải JSON thì dùng thông báo mặc định.
+      }
+      onShowToast?.('warning', 'Không có quyền tải tệp gốc', detailMsg);
+      return false;
+    }
     if (!resp.ok) {
       if (resp.status === 404) {
         throw new Error('Tệp không tồn tại trên máy chủ hoặc đã bị dọn dẹp.');

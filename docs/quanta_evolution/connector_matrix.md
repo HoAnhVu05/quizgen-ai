@@ -23,9 +23,9 @@
 | `qgroup.friend` | ✔ | ✔ | ✔ (2 enum) | ✔ (10/12) | ✔ (52 mã) | ✔ (4 action) | ✔ (qgroup.friend) |
 | `qgroup.group` | ✔ | ✔ | ✔ (4 enum) | ✔ (30/33) | ✔ (52 mã) | ✔ (11 action) | ✔ (qgroup.group) |
 | `qgroup.sendMessage` | ✔ | ✔ | ✔ (0 enum) | ✔ (3/3) | ✔ (52 mã) | ✔ (4 action) | ✔ (qgroup.sendMessage) |
-| `studyGroup.manage` | ✔ | ✔ | ✔ (13 enum) | ✔ (70/75) | ✔ (34 mã) | ✔ (25 action) | ✔ (studyGroup.manage) |
-| `support.prepareTicket` | ✔ | ✔ | ✔ (2 enum) | ✔ (12/18) | ✔ (26 mã) | ✔ (6 action) | ✔ (support.ticket) |
-| `ui.openView` | ✔ | ✔ | ✔ (0 enum) | ✔ (4/6) | ✔ (26 mã) | ✔ (10 action) | Ngoại lệ (ui.openView) |
+| `studyGroup.manage` | ✔ | ✔ | ✔ (13 enum) | ✔ (70/75) | ✔ (44 mã) | ✔ (25 action) | ✔ (studyGroup.manage) |
+| `support.prepareTicket` | ✔ | ✔ | ✔ (2 enum) | ✔ (12/18) | ✔ (51 mã) | ✔ (6 action) | ✔ (support.ticket) |
+| `ui.openView` | ✔ | ✔ | ✔ (0 enum) | ✔ (4/6) | ✔ (51 mã) | ✔ (10 action) | Ngoại lệ (ui.openView) |
 
 ## 2. Bảng ma trận 9 Công cụ Đọc × 4 Đầu nối
 
@@ -38,8 +38,8 @@
 | `exam.list` | ✔ | ✔ (readOnly) | ✔ (31 mã) | ✔ (SERVICE_UNAVAILABLE) |
 | `forum.listPosts` | ✔ | ✔ (readOnly) | ✔ (52 mã) | ✔ (SERVICE_UNAVAILABLE) |
 | `qgroup.findContacts` | ✔ | ✔ (readOnly) | ✔ (52 mã) | ✔ (SERVICE_UNAVAILABLE) |
-| `studyGroup.list` | ✔ | ✔ (readOnly) | ✔ (34 mã) | ✔ (SERVICE_UNAVAILABLE) |
-| `web.search` | ✔ | ✔ (readOnly) | ✔ (26 mã) | ✔ (SERVICE_UNAVAILABLE) |
+| `studyGroup.list` | ✔ | ✔ (readOnly) | ✔ (44 mã) | ✔ (SERVICE_UNAVAILABLE) |
+| `web.search` | ✔ | ✔ (readOnly) | ✔ (51 mã) | ✔ (SERVICE_UNAVAILABLE) |
 
 ## 3. Danh sách ngoại lệ kỹ thuật chính đáng
 

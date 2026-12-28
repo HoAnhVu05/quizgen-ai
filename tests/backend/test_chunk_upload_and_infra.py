@@ -37,18 +37,32 @@ _HAS_FASTAPI = _has_real_pkg("fastapi", "FastAPI") and _has_real_pkg("httpx", "C
 
 class TestChunkUploadAndInfra(unittest.TestCase):
     def test_01_infra_keepalive_and_tunnel_config(self) -> None:
-        gw_dock = (ROOT_DIR / "api-gateway" / "Dockerfile").read_text(encoding="utf-8")
-        doc_dock = (ROOT_DIR / "services" / "document-service" / "Dockerfile").read_text(encoding="utf-8")
-        self.assertIn("--timeout-keep-alive", gw_dock)
-        self.assertIn("--timeout-keep-alive", doc_dock)
+        dockerfiles = [ROOT_DIR / "api-gateway" / "Dockerfile"] + sorted(
+            (ROOT_DIR / "services").glob("*/Dockerfile")
+        )
+        self.assertEqual(len(dockerfiles), 10, f"Expected 10 backend Dockerfiles, found {len(dockerfiles)}")
+        for df in dockerfiles:
+            content = df.read_text(encoding="utf-8")
+            self.assertIn("--timeout-keep-alive", content, f"Missing --timeout-keep-alive in {df}")
 
         compose_txt = (ROOT_DIR / "docker-compose.yml").read_text(encoding="utf-8")
         self.assertIn("CLOUDFLARED_PROTOCOL", compose_txt)
+        self.assertIn("${CLOUDFLARED_PROTOCOL:-http2}", compose_txt)
+
+        env_ex = (ROOT_DIR / "deploy" / "azure" / ".env.production.example").read_text(encoding="utf-8")
+        self.assertIn("CLOUDFLARED_PROTOCOL=http2", env_ex)
+
+        chunk_mod = importlib.import_module("services.document-service.src.routers.chunk_upload")
+        self.assertEqual(chunk_mod.DEFAULT_CHUNK_SIZE, 512 * 1024)
+        self.assertEqual(chunk_mod.MAX_CHUNKS_ALLOWED, 512)
 
         gw_src = (ROOT_DIR / "api-gateway" / "src" / "main.py").read_text(encoding="utf-8")
         self.assertIn("/upload/chunk/init", gw_src)
         self.assertIn("/upload/chunk/complete", gw_src)
         self.assertIn('"/upload/chunk/" in clean_target', gw_src)
+        self.assertIn("expose_headers", gw_src)
+        self.assertIn('"Content-Disposition"', gw_src)
+        self.assertIn("keepalive_expiry=15.0", gw_src)
 
     def test_02_chunk_upload_flow_and_security(self) -> None:
         if not _HAS_FASTAPI:

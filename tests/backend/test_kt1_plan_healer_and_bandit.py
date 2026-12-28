@@ -26,7 +26,7 @@ class TestKT1PlanHealerAndBandit(unittest.TestCase):
     def test_sha1_calls_use_usedforsecurity_false(self) -> None:
         for rel in (
             "services/ai-service/src/copilot_router.py",
-            "services/ai-service/src/quanta_v3/episodic_memory.py",
+            "services/ai-service/src/quanta_v3/episodic_memory_record.py",
         ):
             src = (REPO_ROOT / rel).read_text(encoding="utf-8")
             tree = ast.parse(src, filename=rel)

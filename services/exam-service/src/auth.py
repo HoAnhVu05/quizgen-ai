@@ -103,9 +103,10 @@ def get_current_user(
             token = auth_str
 
     if not token:
-        # Hỗ trợ môi trường phát triển local/development
+        # Hỗ trợ môi trường phát triển local/development (khóa khi ALLOW_MOCK_AUTH=false)
         env = os.getenv("ENVIRONMENT", "development").lower()
-        if env in ["development", "dev", "local"]:
+        allow_mock = os.getenv("ALLOW_MOCK_AUTH", "").strip().lower() not in ("0", "false", "no")
+        if env in ["development", "dev", "local"] and allow_mock:
             return {
                 "id": "usr-lec-001",
                 "user_id": "usr-lec-001",

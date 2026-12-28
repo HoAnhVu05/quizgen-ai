@@ -240,7 +240,7 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = ({
         {!msg.isRecalled &&
           (msg.sharedPost || (msg.text && msg.text.includes('[DIỄN ĐÀN HỌC THUẬT UTH]'))) && (
             <SharedForumPostCard
-              msg={msg}
+              msg={msg} currentUser={currentUser}
               setPreviewMediaUrl={setPreviewMediaUrl}
               onNavigate={onNavigate}
               onShowToast={onShowToast}
@@ -253,7 +253,7 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = ({
           !msg.sharedPost &&
           !msg.text?.includes('[DIỄN ĐÀN HỌC THUẬT UTH]') && (
             <MessageAttachmentList
-              msg={msg}
+              msg={msg} currentUser={currentUser}
               setPreviewMediaUrl={setPreviewMediaUrl}
               setPreviewFile={setPreviewFile}
               onNavigate={onNavigate}

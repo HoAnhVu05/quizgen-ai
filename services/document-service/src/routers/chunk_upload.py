@@ -34,8 +34,8 @@ logger = logging.getLogger("document-service.chunk_upload")
 
 router = APIRouter(tags=["Document Chunk Upload"])
 
-DEFAULT_CHUNK_SIZE = 2 * 1024 * 1024  # 2 MB / mảnh
-MAX_CHUNKS_ALLOWED = 256
+DEFAULT_CHUNK_SIZE = 512 * 1024  # 512 KB / mảnh
+MAX_CHUNKS_ALLOWED = 512
 CHUNK_SESSION_TTL_SECONDS = 1800
 _UPLOAD_ID_RE = re.compile(r"^chk-[a-f0-9]{16}$")
 _ALLOWED_EXTS = {"pdf", "docx", "txt"}

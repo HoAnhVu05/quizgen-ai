@@ -76,7 +76,7 @@ export const StudentQGroupWorkspace: React.FC<StudentQGroupWorkspaceProps> = ({
   const [detailsTab, setDetailsTab] = useState<'about' | 'members'>('about');
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [previewMediaUrl, setPreviewMediaUrl] = useState<{ url: string; name: string } | null>(null);
-  const [previewFile, setPreviewFile] = useState<{ url: string; name: string; size?: string; type?: string } | null>(null);
+  const [previewFile, setPreviewFile] = useState<{ url: string; name: string; size?: string; type?: string; allowDownload?: boolean } | null>(null);
   const [confirmDialog, setConfirmDialog] = useState<{
     isOpen: boolean;
     title: string;
@@ -764,7 +764,7 @@ export const StudentQGroupWorkspace: React.FC<StudentQGroupWorkspaceProps> = ({
           fileUrl={previewFile.url}
           fileName={previewFile.name}
           fileSize={previewFile.size}
-          fileType={previewFile.type}
+          fileType={previewFile.type} allowDownload={previewFile.allowDownload ?? true}
           onClose={() => setPreviewFile(null)}
           onDownload={() => downloadFileSafely(previewFile.name, previewFile.url, safeToast)}
         />

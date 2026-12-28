@@ -22,8 +22,12 @@ _MOODLE_ERROR_MAP = {
 }
 
 
+def _is_production_env() -> bool:
+    return os.getenv("ENVIRONMENT", "").strip().lower() == "production"
+
+
 def validate_moodle_url(raw_url: str) -> str:
-    """Chuẩn hóa và kiểm tra an toàn URL Moodle (chống SSRF tới metadata/scheme nguy hiểm)."""
+    """Chuẩn hóa và kiểm tra an toàn URL Moodle (chống SSRF; chặn IP nội bộ/localhost/Docker trong production)."""
     cleaned = str(raw_url or "").strip().rstrip("/")
     if not cleaned:
         raise MoodleBridgeError("Vui lòng nhập đường dẫn Moodle URL (ví dụ: https://courses.ut.edu.vn hoặc http://localhost:8088).", 400)
@@ -37,14 +41,24 @@ def validate_moodle_url(raw_url: str) -> str:
         raise MoodleBridgeError("Không được chứa thông tin đăng nhập trực tiếp trong Moodle URL.", 400)
 
     host = parsed.hostname.strip().lower()
+    is_prod = _is_production_env()
     try:
         ip_obj = ipaddress.ip_address(host)
         if ip_obj.is_link_local or ip_obj.is_multicast or ip_obj.is_unspecified:
             raise MoodleBridgeError("Địa chỉ IP đích không được phép truy cập.", 400)
+        if is_prod and (ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_reserved):
+            raise MoodleBridgeError("Không được phép kết nối tới địa chỉ IP nội bộ hoặc loopback trong môi trường Production.", 400)
     except ValueError:
-        # Hostname string: block known cloud metadata hostnames
         if host in ("metadata.google.internal", "metadata"):
             raise MoodleBridgeError("Tên miền đích không được phép truy cập.", 400)
+        if is_prod and (
+            host == "localhost"
+            or host.endswith(".localhost")
+            or host.endswith(".local")
+            or host.endswith(".internal")
+            or "." not in host
+        ):
+            raise MoodleBridgeError("Không được phép kết nối tới localhost hoặc tên container nội bộ trong môi trường Production.", 400)
 
     base_path = parsed.path.rstrip("/")
     return f"{parsed.scheme}://{parsed.netloc}{base_path}"
@@ -94,7 +108,7 @@ class MoodleClient:
         try:
             import httpx
 
-            async with httpx.AsyncClient(timeout=20.0, follow_redirects=True) as client:
+            async with httpx.AsyncClient(timeout=20.0, follow_redirects=False) as client:
                 resp = await client.post(
                     endpoint,
                     headers=req_headers,
@@ -147,7 +161,7 @@ class MoodleClient:
         try:
             import httpx
 
-            async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
+            async with httpx.AsyncClient(timeout=30.0, follow_redirects=False) as client:
                 resp = await client.post(
                     endpoint,
                     headers=req_headers,

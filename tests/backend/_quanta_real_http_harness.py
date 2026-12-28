@@ -49,12 +49,23 @@ class MultiServiceASGITransport(httpx.AsyncBaseTransport):
         self._transports = {
             port: httpx.ASGITransport(app=app) for port, app in app_by_port.items()
         }
+        self.recorded_requests: List[Dict[str, Any]] = []
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         port = request.url.port
         if port not in self._transports:
             raise httpx.ConnectError(f"No real ASGI app registered for port {port}", request=request)
-        return await self._transports[port].handle_async_request(request)
+        resp = await self._transports[port].handle_async_request(request)
+        self.recorded_requests.append(
+            {
+                "port": port,
+                "method": request.method,
+                "path": request.url.path,
+                "body": bytes(request.content or b""),
+                "status_code": resp.status_code,
+            }
+        )
+        return resp
 
     async def aclose(self) -> None:
         for tr in self._transports.values():
@@ -79,6 +90,7 @@ class QuantaRealServicesHarness:
         self.engines: List[Any] = []
         self.apps: Dict[int, Any] = {}
         self.modules: Dict[str, Any] = {}
+        self.transport: Any = None
         self.stack = ExitStack()
         self.secret = "sec-real-http-2026"
 
@@ -113,6 +125,7 @@ class QuantaRealServicesHarness:
         self._boot_student()
 
         transport = MultiServiceASGITransport(self.apps)
+        self.transport = transport
         orig_async_client = httpx.AsyncClient
 
         class _RoutedAsyncClient(orig_async_client):

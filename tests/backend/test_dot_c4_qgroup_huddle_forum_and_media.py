@@ -357,7 +357,7 @@ class TestDotC4ZeroTrustAuthAndDocumentService(unittest.TestCase):
                 self.assertTrue((tmp_dir / ok["savedName"]).exists())
 
     def test_12_auth_service_lookup_and_avatars_zero_trust(self):
-        auth_src = (AUTH_ROOT / "src" / "main.py").read_text(encoding="utf-8")
+        auth_src = (AUTH_ROOT / "src" / "auth_security.py").read_text(encoding="utf-8")
         self.assertIn("def _resolve_authenticated_actor(", auth_src)
         self.assertIn("def _is_trusted_gateway_secret(", auth_src)
         self.assertIn("return False", auth_src)

@@ -7,7 +7,6 @@ import {
   Eye,
   ArrowLeft,
   Download,
-  FileCode2,
   FileText,
   Search,
   Loader2,
@@ -26,7 +25,7 @@ interface SavedExamsModalProps {
   savedExams: SavedExamItem[];
   onLoadExam: (exam: SavedExamItem) => void | Promise<void>;
   onDeleteExam: (id: string) => void;
-  onQuickExportExam?: (exam: SavedExamItem, format: 'docx' | 'pdf' | 'moodle_xml') => void | Promise<void>;
+  onQuickExportExam?: (exam: SavedExamItem, format: 'docx' | 'pdf') => void | Promise<void>;
   onOpenAssignModal?: (target: { questions: Question[]; title: string }) => void;
   currentUser?: UserProfile | null;
   onShowToast?: (
@@ -348,16 +347,6 @@ export const SavedExamsModal: React.FC<SavedExamsModalProps> = ({
                             aria-label="Xuất PDF"
                           >
                             <Download className="w-4 h-4" />
-                          </button>
-                          <button
-                            data-testid={`qbank-saved-export-moodle-xml-${exam.id}-btn`}
-                            type="button"
-                            onClick={() => void onQuickExportExam(exam, 'moodle_xml')}
-                            className="w-8 h-8 rounded-xl bg-teal-50 hover:bg-teal-100 text-[#008689] border border-teal-200 flex items-center justify-center transition-colors cursor-pointer"
-                            title="Xuất trực tiếp Moodle XML (.xml) cho UTH Courses"
-                            aria-label="Xuất Moodle XML"
-                          >
-                            <FileCode2 className="w-4 h-4" />
                           </button>
                         </>
                       )}

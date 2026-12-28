@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { BookOpen, FileUp, FolderOpen, Loader2, Sparkles } from 'lucide-react';
 import { apiClient, API_BASE } from '../../services/apiClient';
 import { UserProfile } from '../../types';
 import { StudyExamUploadParserPanel } from './StudyExamUploadParserPanel';
+import { fetchQuickAssignQuestions, useStudyQuickAssignSources } from './useStudyQuickAssignSources';
 
 interface StudyHistoryQuickAssignPanelProps {
   groupId: string;
@@ -24,12 +25,15 @@ export const StudyHistoryQuickAssignPanel: React.FC<StudyHistoryQuickAssignPanel
   const [sourceTab, setSourceTab] = useState<'ai' | 'bank' | 'upload'>('ai');
   const [uploadedQuestions, setUploadedQuestions] = useState<any[]>([]);
   const [uploadedDraftId, setUploadedDraftId] = useState<string | null>(null);
-  const [documents, setDocuments] = useState<any[]>([]);
-  const [savedExams, setSavedExams] = useState<any[]>([]);
-  const [loadingLists, setLoadingLists] = useState(false);
-
-  const [selectedDocId, setSelectedDocId] = useState('');
-  const [selectedExamId, setSelectedExamId] = useState('');
+  const {
+    documents,
+    savedExams,
+    loadingLists,
+    selectedDocId,
+    setSelectedDocId,
+    selectedExamId,
+    setSelectedExamId,
+  } = useStudyQuickAssignSources(currentUser.email || '');
   const [title, setTitle] = useState(`Đề kiểm tra — ${groupName}`);
   const [prompt, setPrompt] = useState('');
   const [questionCount, setQuestionCount] = useState(10);
@@ -44,45 +48,6 @@ export const StudyHistoryQuickAssignPanel: React.FC<StudyHistoryQuickAssignPanel
   const [shuffleOptions, setShuffleOptions] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    let active = true;
-    const loadSources = async () => {
-      setLoadingLists(true);
-      try {
-        const emailParam = encodeURIComponent(currentUser.email || '');
-        const [docRes, examRes] = await Promise.all([
-          apiClient.fetch(`${API_BASE}/documents?owner_email=${emailParam}`),
-          apiClient.fetch(`${API_BASE}/exams?owner_email=${emailParam}`),
-        ]);
-        if (!active) return;
-        if (docRes.ok) {
-          const docData = await docRes.json().catch(() => ({}));
-          const docList = Array.isArray(docData) ? docData : docData?.documents || [];
-          setDocuments(docList);
-          if (docList.length > 0) {
-            setSelectedDocId(String(docList[0].id || ''));
-          }
-        }
-        if (examRes.ok) {
-          const examData = await examRes.json().catch(() => ({}));
-          const examList = Array.isArray(examData) ? examData : examData?.exams || [];
-          setSavedExams(examList);
-          if (examList.length > 0) {
-            setSelectedExamId(String(examList[0].id || ''));
-          }
-        }
-      } catch {
-        // ignore silent load errors
-      } finally {
-        if (active) setLoadingLists(false);
-      }
-    };
-    void loadSources();
-    return () => {
-      active = false;
-    };
-  }, [currentUser.email]);
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) {
@@ -96,55 +61,7 @@ export const StudyHistoryQuickAssignPanel: React.FC<StudyHistoryQuickAssignPanel
     try {
       let questions: any[] = [];
 
-      if (sourceTab === 'ai') {
-        if (!selectedDocId && !prompt.trim()) {
-          onShowToast?.('warning', 'Thiếu nguồn sinh đề', 'Vui lòng chọn giáo trình hoặc nhập chủ đề yêu cầu AI sinh câu hỏi.');
-          setSubmitting(false);
-          return;
-        }
-        const selectedDoc = documents.find((d) => String(d.id) === selectedDocId);
-        const rememberCount = Math.max(1, Math.round(questionCount * 0.3));
-        const understandCount = Math.max(1, Math.round(questionCount * 0.4));
-        const applyCount = Math.max(1, questionCount - rememberCount - understandCount);
-
-        const genRes = await apiClient.fetch(`${API_BASE}/ai/generate`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            documentId: selectedDocId || 'custom-topic',
-            document_id: selectedDocId || 'custom-topic',
-            documentIds: selectedDocId ? [selectedDocId] : [],
-            document_ids: selectedDocId ? [selectedDocId] : [],
-            documentName: selectedDoc?.name || title.trim(),
-            document_name: selectedDoc?.name || title.trim(),
-            chapters: [],
-            bloomMatrix: {
-              remember: rememberCount,
-              understand: understandCount,
-              apply: applyCount,
-              analyze: 0,
-            },
-            bloom_matrix: {
-              remember: rememberCount,
-              understand: understandCount,
-              apply: applyCount,
-              analyze: 0,
-            },
-            pedagogicalPrompt: prompt.trim() || `Sinh ${questionCount} câu hỏi trọng tâm cho bài "${title.trim()}"`,
-            pedagogical_prompt: prompt.trim() || `Sinh ${questionCount} câu hỏi trọng tâm cho bài "${title.trim()}"`,
-            domain: 'auto',
-          }),
-        });
-        const genData = await genRes.json().catch(() => ({}));
-        if (!genRes.ok) {
-          throw new Error(
-            typeof genData?.detail === 'string'
-              ? genData.detail
-              : genData?.detail?.message || genData?.message || `Không thể sinh đề AI (HTTP ${genRes.status}).`
-          );
-        }
-        questions = Array.isArray(genData?.questions) ? genData.questions : [];
-      } else if (sourceTab === 'upload') {
+      if (sourceTab === 'upload') {
         if (uploadedQuestions.length === 0) {
           onShowToast?.('warning', 'Chưa quét đề thi', 'Vui lòng tải lên tệp đề thi và bấm "Quanta Quét & Nhận dạng" trước khi giao bài.');
           setSubmitting(false);
@@ -152,21 +69,25 @@ export const StudyHistoryQuickAssignPanel: React.FC<StudyHistoryQuickAssignPanel
         }
         questions = uploadedQuestions;
       } else {
-        if (!selectedExamId) {
+        if (sourceTab === 'ai' && !selectedDocId && !prompt.trim()) {
+          onShowToast?.('warning', 'Thiếu nguồn sinh đề', 'Vui lòng chọn giáo trình hoặc nhập chủ đề yêu cầu AI sinh câu hỏi.');
+          setSubmitting(false);
+          return;
+        }
+        if (sourceTab === 'bank' && !selectedExamId) {
           onShowToast?.('warning', 'Chưa chọn đề', 'Vui lòng chọn một đề thi từ Kho đề đã lưu.');
           setSubmitting(false);
           return;
         }
-        const examRes = await apiClient.fetch(`${API_BASE}/exams/${encodeURIComponent(selectedExamId)}`);
-        const examData = await examRes.json().catch(() => ({}));
-        if (!examRes.ok) {
-          throw new Error(examData?.detail || 'Không thể tải nội dung đề thi từ Kho đề.');
-        }
-        questions = Array.isArray(examData?.questions)
-          ? examData.questions
-          : Array.isArray(examData?.exam?.questions)
-          ? examData.exam.questions
-          : [];
+        questions = await fetchQuickAssignQuestions({
+          sourceTab,
+          selectedDocId,
+          selectedExamId,
+          documents,
+          questionCount,
+          prompt,
+          title,
+        });
       }
 
       if (questions.length === 0) {

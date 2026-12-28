@@ -5,9 +5,9 @@ services:
     restart: unless-stopped
     environment:
       MARIADB_USER: ${MOODLE_DB_USER:-bn_moodle}
-      MARIADB_PASSWORD: ${MOODLE_DB_PASS:-moodle_pass}
+      MARIADB_PASSWORD: ${MOODLE_DB_PASS:?Set MOODLE_DB_PASS in .env}
       MARIADB_DATABASE: ${MOODLE_DB_NAME:-moodle}
-      MARIADB_ROOT_PASSWORD: ${MOODLE_DB_ROOT_PASS:-moodle_root_pass}
+      MARIADB_ROOT_PASSWORD: ${MOODLE_DB_ROOT_PASS:?Set MOODLE_DB_ROOT_PASS in .env}
       MARIADB_CHARACTER_SET: utf8mb4
       MARIADB_COLLATE: utf8mb4_unicode_ci
     volumes:
@@ -36,9 +36,9 @@ services:
       DB_PORT: 3306
       DB_NAME: ${MOODLE_DB_NAME:-moodle}
       DB_USER: ${MOODLE_DB_USER:-bn_moodle}
-      DB_PASS: ${MOODLE_DB_PASS:-moodle_pass}
+      DB_PASS: ${MOODLE_DB_PASS:?Set MOODLE_DB_PASS in .env}
       MOODLE_USERNAME: ${MOODLE_USERNAME:-admin}
-      MOODLE_PASSWORD: ${MOODLE_PASSWORD:-Admin@123456!}
+      MOODLE_PASSWORD: ${MOODLE_PASSWORD:?Set MOODLE_PASSWORD in .env}
       MOODLE_EMAIL: ${MOODLE_EMAIL:-admin@uth.edu.vn}
       MOODLE_SITENAME: ${MOODLE_SITENAME:-UTH_Courses_Moodle}
     volumes:

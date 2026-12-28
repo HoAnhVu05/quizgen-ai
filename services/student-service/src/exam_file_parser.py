@@ -3,6 +3,7 @@ và nhận dạng tự động 7 dạng câu hỏi chuẩn QuizGen AI."""
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import io
 import json
@@ -10,10 +11,14 @@ import os
 import re
 import uuid
 import zipfile
-import xml.etree.ElementTree as ET
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
+
+try:
+    from defusedxml import ElementTree as ET
+except ImportError:
+    import xml.etree.ElementTree as ET  # nosec B405
 
 ALLOWED_EXAM_EXTS = {".docx", ".pdf", ".txt", ".md", ".png", ".jpg", ".jpeg", ".webp"}
 MAX_UPLOAD_EXAM_BYTES = 15 * 1024 * 1024  # 15 MB
@@ -44,13 +49,17 @@ def _load_gemini_keys() -> List[str]:
 
 
 def _extract_docx_text(raw_bytes: bytes) -> str:
-    """Trích xuất văn bản & bảng từ .docx bằng stdlib zipfile + ElementTree (không cần python-docx)."""
+    """Trích xuất văn bản & bảng từ .docx bằng stdlib zipfile + defusedxml/ElementTree an toàn."""
     w_ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
     lines: List[str] = []
     with zipfile.ZipFile(io.BytesIO(raw_bytes)) as zf:
         if "word/document.xml" not in zf.namelist():
             raise ValueError("Tệp .docx không hợp lệ (thiếu word/document.xml).")
-        root = ET.fromstring(zf.read("word/document.xml"))
+        xml_bytes = zf.read("word/document.xml")
+        xml_lower = xml_bytes.lower()
+        if b"<!doctype" in xml_lower or b"<!entity" in xml_lower:
+            raise ValueError("Tệp .docx chứa khai báo XML không an toàn.")
+        root = ET.fromstring(xml_bytes)
         body = root.find(f"{w_ns}body")
         if body is None:
             return ""
@@ -112,7 +121,11 @@ def _mime_for_ext(ext: str) -> str:
 
 
 def _build_parser_prompt(file_name: str, extracted_text: Optional[str]) -> str:
-    text_block = f"\nNỘI DUNG ĐỀ THI TRÍCH XUẤT TỪ FILE '{file_name}':\n---\n{extracted_text[:60000]}\n---\n" if extracted_text else f"\nHãy đọc trực tiếp đề thi trong tệp đính kèm '{file_name}'.\n"
+    text_block = (
+        f"\nNỘI DUNG ĐỀ THI TRÍCH XUẤT TỪ FILE '{file_name}':\n---\n{extracted_text[:60000]}\n---\n"
+        if extracted_text
+        else f"\nHãy đọc trực tiếp đề thi trong tệp đính kèm '{file_name}'.\n"
+    )
     return (
         "Bạn là Quanta AI chuyên quét và số hóa ĐỀ THI CÓ SẴN do Giảng viên tự soạn.\n"
         "NHIỆM VỤ: Trích xuất NGUYÊN VĂN tất cả câu hỏi có trong đề thi (TUYỆT ĐỐI KHÔNG tự bịa thêm câu hỏi mới) "
@@ -250,21 +263,22 @@ async def parse_uploaded_exam_file(file_name: str, raw_bytes: bytes) -> Dict[str
     parts: List[Dict[str, Any]] = []
     extracted_text: Optional[str] = None
     if ext == ".docx":
-        extracted_text = _extract_docx_text(raw_bytes)
+        extracted_text = await asyncio.to_thread(_extract_docx_text, raw_bytes)
         if not extracted_text.strip():
             raise ValueError("Không đọc được nội dung chữ trong tệp .docx này.")
         parts.append({"text": _build_parser_prompt(file_name, extracted_text)})
     elif ext in (".txt", ".md"):
-        extracted_text = _extract_plain_text(raw_bytes)
+        extracted_text = await asyncio.to_thread(_extract_plain_text, raw_bytes)
         if not extracted_text.strip():
             raise ValueError("Tệp văn bản không có nội dung.")
         parts.append({"text": _build_parser_prompt(file_name, extracted_text)})
     else:
+        encoded_b64 = await asyncio.to_thread(lambda b: base64.b64encode(b).decode("ascii"), raw_bytes)
         parts.append({"text": _build_parser_prompt(file_name, None)})
         parts.append({
             "inline_data": {
                 "mime_type": _mime_for_ext(ext),
-                "data": base64.b64encode(raw_bytes).decode("ascii"),
+                "data": encoded_b64,
             }
         })
 

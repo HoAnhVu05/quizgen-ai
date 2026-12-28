@@ -14717,13 +14717,6 @@
       "selector": "[data-testid=\"study-history-upload-qtype-select\"]",
       "file": "src/components/qgroup/StudyExamUploadParserPanel.tsx"
     },
-    "study-history-upload-answer-select": {
-      "zone": "qgroup.study_history_quick_assign",
-      "label": "Ô chọn đáp án đúng cho câu hỏi trắc nghiệm từ đề tải lên",
-      "type": "select",
-      "selector": "[data-testid=\"study-history-upload-answer-select\"]",
-      "file": "src/components/qgroup/StudyExamUploadParserPanel.tsx"
-    },
     "study-history-upload-remove-q-btn": {
       "zone": "qgroup.study_history_quick_assign",
       "label": "Nút xóa một câu hỏi khỏi danh sách đề vừa quét trước khi giao bài",
@@ -16180,7 +16173,7 @@
       "label": "Nút chọn xuất câu Đúng Sai nhiều mệnh đề dạng Cloze giữ nguyên ngữ cảnh",
       "type": "button",
       "selector": "[data-testid=\"qbank-export-modal-moodle-tf-cloze-btn\"]",
-      "file": "src/components/questionbank/ExportConfigModal.tsx",
+      "file": "src/components/questionbank/MoodleXmlExportOptions.tsx",
       "aiCallable": false
     },
     "qbank-export-modal-moodle-tf-split-btn": {
@@ -16188,16 +16181,7 @@
       "label": "Nút chọn tách từng mệnh đề Đúng Sai thành các câu True False riêng trong Moodle XML",
       "type": "button",
       "selector": "[data-testid=\"qbank-export-modal-moodle-tf-split-btn\"]",
-      "file": "src/components/questionbank/ExportConfigModal.tsx",
-      "aiCallable": false
-    },
-    "qbank-saved-export-moodle-xml-item-btn": {
-      "id": "qbank-saved-export-moodle-xml-item-btn",
-      "zone": "qbank.saved_exams_modal",
-      "label": "Nút xuất nhanh file Moodle XML từ một đề thi đã lưu trong kho đề",
-      "type": "dynamic_item",
-      "selector": "button[data-testid^=\"qbank-saved-export-moodle-xml-\"]",
-      "file": "src/components/questionbank/SavedExamsModal.tsx",
+      "file": "src/components/questionbank/MoodleXmlExportOptions.tsx",
       "aiCallable": false
     },
     "qbank-moodle-push-modal": {

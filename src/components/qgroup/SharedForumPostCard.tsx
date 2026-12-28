@@ -1,12 +1,14 @@
 import React from 'react';
 import { Share2, FileText, Download, ArrowRight } from 'lucide-react';
-import type { QGroupMessage, ScreenId } from '../../types';
+import type { QGroupMessage, ScreenId, UserProfile } from '../../types';
 import { parseLegacyForumShare } from './qgroupHelpers';
 import { downloadFileSafely } from '../../utils/fileDownloadHelper';
+import { canDownloadSharedAttachment } from '../../utils/docDownloadPolicy';
 import { UserAvatar } from '../common/UserAvatar';
 
 interface SharedForumPostCardProps {
   msg: QGroupMessage;
+  currentUser?: UserProfile | null;
   setPreviewMediaUrl: (media: { url: string; name: string } | null) => void;
   onNavigate: (screen: ScreenId) => void;
   onShowToast: (
@@ -19,6 +21,7 @@ interface SharedForumPostCardProps {
 
 export const SharedForumPostCard: React.FC<SharedForumPostCardProps> = ({
   msg,
+  currentUser,
   setPreviewMediaUrl,
   onNavigate,
   onShowToast,
@@ -33,6 +36,13 @@ export const SharedForumPostCard: React.FC<SharedForumPostCardProps> = ({
   const attachmentName = post?.attachmentFileName || legacy?.attachmentFileName;
   const attachmentSize = post?.attachmentFileSize || legacy?.attachmentFileSize;
   const attachmentUrl = post?.attachmentUrl;
+  const canDownloadAttachment = canDownloadSharedAttachment(
+    {
+      url: attachmentUrl,
+      ownerUserId: (post as any)?.ownerUserId || (post as any)?.userId,
+    },
+    currentUser
+  );
   const imageUrl = post?.imageUrl;
   const postTitle = post?.title;
   const postId = post?.id || legacy?.id;
@@ -110,18 +120,20 @@ export const SharedForumPostCard: React.FC<SharedForumPostCardProps> = ({
                 )}
               </div>
             </div>
-            <button
-              data-testid={`qgroup-shared-post-download-btn-${msg.id}`}
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                void downloadFileSafely(attachmentName, attachmentUrl, onShowToast);
-              }}
-              className="w-7 h-7 rounded-lg bg-white border border-slate-200 hover:bg-teal-600 hover:text-white text-slate-600 flex items-center justify-center transition-colors cursor-pointer shrink-0"
-              title="Tải tệp đính kèm về máy"
-            >
-              <Download className="w-3.5 h-3.5" />
-            </button>
+            {canDownloadAttachment && (
+              <button
+                data-testid={`qgroup-shared-post-download-btn-${msg.id}`}
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void downloadFileSafely(attachmentName, attachmentUrl, onShowToast);
+                }}
+                className="w-7 h-7 rounded-lg bg-white border border-slate-200 hover:bg-teal-600 hover:text-white text-slate-600 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                title="Tải tệp đính kèm về máy"
+              >
+                <Download className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         )}
 
