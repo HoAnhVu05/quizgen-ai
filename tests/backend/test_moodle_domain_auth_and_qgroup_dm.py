@@ -202,6 +202,49 @@ class TestMoodleDomainAuth(unittest.TestCase):
             {"institutions": [{"domain": "hutech.edu.vn", "name": "HUTECH LMS", "moodleUrl": "https://lms.hutech.edu.vn"}]},
         )
 
+    def test_auth_moodle_domain_has_no_httpx_dependency(self) -> None:
+        import ast
+
+        src_path = ROOT / "services" / "auth-service" / "src" / "routers" / "moodle_domain_auth.py"
+        tree = ast.parse(src_path.read_text(encoding="utf-8"))
+        imported = []
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                imported.extend(a.name for a in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                imported.append(node.module)
+        self.assertFalse(any(name == "httpx" or name.startswith("httpx.") for name in imported))
+
+    def test_post_form_json_handles_200_and_302_without_redirect(self) -> None:
+        import io
+        import urllib.error
+
+        class _FakeResp(io.BytesIO):
+            status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        fake_opener = MagicMock()
+        fake_opener.open.return_value = _FakeResp(b'{"token":"tok-ok"}')
+        with patch("urllib.request.build_opener", return_value=fake_opener):
+            self.assertEqual(
+                auth_mod._post_form_json("https://course-demo.hoanhvu.id.vn/login/token.php", {"a": "1"}, {}, 5.0),
+                {"token": "tok-ok"},
+            )
+
+        redir_opener = MagicMock()
+        redir_opener.open.side_effect = urllib.error.HTTPError(
+            "https://course-demo.hoanhvu.id.vn/login/token.php", 302, "Found", None, None
+        )
+        with patch("urllib.request.build_opener", return_value=redir_opener):
+            self.assertIsNone(
+                auth_mod._post_form_json("https://course-demo.hoanhvu.id.vn/login/token.php", {"a": "1"}, {}, 5.0)
+            )
+
 
 class TestMoodleCredentialExchange(unittest.IsolatedAsyncioTestCase):
     async def test_exchange_success_returns_token(self) -> None:
