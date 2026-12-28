@@ -283,7 +283,11 @@ class TestQuantaObservatoryAndGate(unittest.TestCase):
             inserted_2 = obs.backfill_traces_from_history(db)
             self.assertEqual(inserted_2, 0)
 
-            ov = obs.get_observatory_overview(db, days=30)
+            ov_live = obs.get_observatory_overview(db, days=30)
+            self.assertEqual(ov_live["kpis"]["totalTurns"], 0)
+            self.assertEqual(ov_live["kpis"]["backfillTurnsCount"], 4)
+
+            ov = obs.get_observatory_overview(db, days=30, include_backfill=True)
             self.assertEqual(ov["kpis"]["totalTurns"], 4)
             self.assertGreaterEqual(ov["kpis"]["failCount"], 2)
 
@@ -316,7 +320,8 @@ class TestQuantaObservatoryAndGate(unittest.TestCase):
                 ]
             )
             db.commit()
-            self.assertEqual(obs.backfill_traces_from_history(db), 1)
+            self.assertEqual(obs.backfill_traces_from_history(db), 0)
+            self.assertEqual(obs.backfill_traces_from_history(db, force=True), 1)
         finally:
             db.close()
 

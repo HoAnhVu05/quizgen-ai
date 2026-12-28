@@ -126,9 +126,9 @@ describe('Dot C7 — Pre-main polish & Diagram Studio re-edit', () => {
     const secretAdmin = readFileAndSubdir('src/components/admin/AdminSecretCommandCenterScreen.tsx', 'src/components/admin/secret');
     expect(secretAdmin).toContain('fixed inset-0 z-[260]');
 
-    const gateView = readRepoFile('src/components/admin/quanta/QuantaGateAndEvolutionView.tsx');
+    const gateView = readRepoFile('src/components/admin/quanta/QuantaReleaseAndGatePanel.tsx');
     expect(gateView).toContain("gate?.overallStatus || 'UNKNOWN'");
-    expect(gateView).toContain('CHƯA CÓ DỮ LIỆU CỔNG PHÁT HÀNH');
+    expect(gateView).toContain('Chưa có báo cáo kiểm định');
 
     const payments = readFileAndSubdir('src/components/admin/AdminPaymentsTab.tsx', 'src/components/admin/payments');
     expect(payments).not.toContain('06020501360812');

@@ -6,6 +6,7 @@ import json
 import os
 import re
 import threading
+import time
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -34,6 +35,17 @@ from .quanta_observatory_constants import (
 )
 
 from .quanta_observatory_eval import evaluate_quanta_turn
+from .quanta_observatory_engine_stats import (
+    ACTIVE_DOMAINS,
+    build_engine_health,
+    build_model_breakdown,
+    build_router_breakdown,
+    build_tool_health,
+    is_backfill_trace,
+)
+
+_LAST_BACKFILL_TS_BY_BIND: Dict[int, float] = {}
+_BACKFILL_TTL_SECONDS = 600.0
 
 _OBS_FACADE_MOD = None
 def _obs():
@@ -108,19 +120,24 @@ def _detect_historical_telemetry(
         "latencyMs": 0,
     }
 
-def backfill_traces_from_history(db: Session, max_messages: int = 10000) -> int:
+def backfill_traces_from_history(db: Session, max_messages: int = 10000, force: bool = False) -> int:
     """
     Idempotent backfill từ bảng lịch sử `ai.copilot_messages` sang `ai.quanta_turn_traces`
     để Admin Portal Quanta Observatory hiển thị đầy đủ dữ liệu thực chiến trước đó.
     """
     _obs().ensure_observatory_schema()
     with _BACKFILL_LOCK:
+        bind_key = id(db.get_bind())
+        now_mono = time.monotonic()
+        if not force and (now_mono - _LAST_BACKFILL_TS_BY_BIND.get(bind_key, 0.0)) < _BACKFILL_TTL_SECONDS:
+            return 0
         try:
             asst_ids = {
                 str(r[0])
                 for r in db.query(CopilotChatMessageDB.id).filter(CopilotChatMessageDB.role == "assistant").all()
             }
             if not asst_ids:
+                _LAST_BACKFILL_TS_BY_BIND[bind_key] = time.monotonic()
                 return 0
             existing_rows = db.query(
                 QuantaTurnTraceDB.id,
@@ -131,6 +148,7 @@ def backfill_traces_from_history(db: Session, max_messages: int = 10000) -> int:
             existing_ids = {str(r[0]) for r in existing_rows}
             expected_hist_ids = {f"hist-{aid}"[:80] for aid in asst_ids}
             if expected_hist_ids.issubset(existing_ids):
+                _LAST_BACKFILL_TS_BY_BIND[bind_key] = time.monotonic()
                 return 0
             live_signatures = {
                 (str(r[1]), re.sub(r"\s+", " ", str(r[2] or "")).strip()[:120], (r[3] or _utc_now()).strftime("%Y%m%d%H%M"))
@@ -247,75 +265,64 @@ def backfill_traces_from_history(db: Session, max_messages: int = 10000) -> int:
             if new_rows:
                 db.add_all(new_rows)
                 db.commit()
+            _LAST_BACKFILL_TS_BY_BIND[bind_key] = time.monotonic()
             return len(new_rows)
         except Exception as exc:
             db.rollback()
             print(f"[OBSERVATORY] History backfill warning: {exc}")
             return 0
 
-def get_observatory_overview(db: Session, days: int = 14) -> Dict[str, Any]:
+def _has_quota_429(r: QuantaTurnTraceDB) -> bool:
+    if str(r.fail_category or "") == "quota_429":
+        return True
+    return any("quota_429" in str(e or "") for e in (r.tool_errors or [])) if isinstance(r.tool_errors, list) else False
+
+def get_observatory_overview(db: Session, days: int = 14, include_backfill: bool = False) -> Dict[str, Any]:
     _obs().ensure_observatory_schema()
     _obs().backfill_traces_from_history(db)
     since = _utc_now() - timedelta(days=max(1, min(90, int(days or 14))))
-    rows: List[QuantaTurnTraceDB] = (
-        db.query(QuantaTurnTraceDB)
-        .filter(QuantaTurnTraceDB.created_at >= since)
-        .order_by(QuantaTurnTraceDB.created_at.asc())
-        .all()
+    all_rows: List[QuantaTurnTraceDB] = (
+        db.query(QuantaTurnTraceDB).filter(QuantaTurnTraceDB.created_at >= since).order_by(QuantaTurnTraceDB.created_at.asc()).all()
     )
+    live_rows = [r for r in all_rows if not is_backfill_trace(r)]
+    backfill_rows = [r for r in all_rows if is_backfill_trace(r)]
+    rows = all_rows if include_backfill else live_rows
 
     total = len(rows)
     pass_cnt = sum(1 for r in rows if r.verdict == "PASS")
     suspect_cnt = sum(1 for r in rows if r.verdict == "SUSPECT")
     fail_cnt = sum(1 for r in rows if r.verdict == "FAIL")
     inc_cnt = sum(1 for r in rows if r.incident_triggered)
-    dislike_cnt = sum(1 for r in rows if r.user_feedback == "down")
+    upvote_cnt = sum(1 for r in rows if r.user_feedback == "up")
+    downvote_cnt = sum(1 for r in rows if r.user_feedback == "down")
+    quota_429_cnt = sum(1 for r in rows if _has_quota_429(r))
     open_fail_cnt = sum(1 for r in rows if r.verdict in ("FAIL", "SUSPECT") and r.resolution_status == "OPEN")
     frozen_cnt = db.query(QuantaTurnTraceDB).filter(QuantaTurnTraceDB.frozen_in_gate.is_(True)).count()
-
+    fallback_all_cnt = sum(1 for r in live_rows if str(r.route_mode or "") == "fallback_all")
     lats = [int(r.latency_ms or 0) for r in rows if (r.latency_ms or 0) > 0]
     toks = [int(r.prompt_tokens or 0) for r in rows if (r.prompt_tokens or 0) > 0]
+    total_tokens = sum(int(r.prompt_tokens or 0) + int(r.completion_tokens or 0) for r in rows)
 
     by_day: Dict[str, Dict[str, int]] = {}
     for r in rows:
-        d_key = (r.created_at or _utc_now()).strftime("%d/%m")
-        slot = by_day.setdefault(d_key, {"total": 0, "pass": 0, "suspect": 0, "fail": 0})
+        slot = by_day.setdefault((r.created_at or _utc_now()).strftime("%d/%m"), {"total": 0, "pass": 0, "suspect": 0, "fail": 0})
         slot["total"] += 1
-        if r.verdict == "PASS":
-            slot["pass"] += 1
-        elif r.verdict == "SUSPECT":
-            slot["suspect"] += 1
-        else:
-            slot["fail"] += 1
-
+        slot["pass" if r.verdict == "PASS" else ("suspect" if r.verdict == "SUSPECT" else "fail")] += 1
     daily_trend = [
-        {
-            "date": d,
-            "total": s["total"],
-            "pass": s["pass"],
-            "suspect": s["suspect"],
-            "fail": s["fail"],
-            "passRatePct": round(100.0 * s["pass"] / max(1, s["total"]), 1),
-        }
+        {"date": d, **s, "passRatePct": round(100.0 * s["pass"] / max(1, s["total"]), 1)}
         for d, s in by_day.items()
     ]
-
     cat_counts: Counter = Counter(r.fail_category for r in rows if r.fail_category)
-    failure_breakdown = [
-        {
-            "category": cat,
-            "label": FAIL_CATEGORY_LABELS.get(cat, cat),
-            "count": cnt,
-        }
-        for cat, cnt in cat_counts.most_common()
-    ]
+    failure_breakdown = [{"category": cat, "label": FAIL_CATEGORY_LABELS.get(cat, cat), "count": cnt} for cat, cnt in cat_counts.most_common()]
 
-    dom_stats: Dict[str, Dict[str, int]] = {d: {"total": 0, "pass": 0, "fail": 0} for d in DOMAIN_LABELS}
+    dom_stats: Dict[str, Dict[str, int]] = {d: {"total": 0, "pass": 0, "fail": 0} for d in ACTIVE_DOMAINS}
     for r in rows:
         doms = r.domains if isinstance(r.domains, list) and r.domains else ["general"]
         primary = str(doms[0])
         if primary == "general_admin":
             primary = "general"
+        elif primary == "qgroup_forum":
+            primary = "qgroup"
         if primary not in dom_stats:
             primary = "general"
         dom_stats[primary]["total"] += 1
@@ -323,14 +330,9 @@ def get_observatory_overview(db: Session, days: int = 14) -> Dict[str, Any]:
             dom_stats[primary]["pass"] += 1
         elif r.verdict == "FAIL":
             dom_stats[primary]["fail"] += 1
-
     domain_breakdown = [
         {
-            "domain": d,
-            "label": DOMAIN_LABELS[d],
-            "total": st["total"],
-            "pass": st["pass"],
-            "fail": st["fail"],
+            "domain": d, "label": DOMAIN_LABELS[d], **st,
             "passRatePct": round(100.0 * st["pass"] / st["total"], 1) if st["total"] > 0 else None,
         }
         for d, st in dom_stats.items()
@@ -338,21 +340,25 @@ def get_observatory_overview(db: Session, days: int = 14) -> Dict[str, Any]:
 
     return {
         "windowDays": int(days),
+        "includeBackfill": bool(include_backfill),
         "kpis": {
-            "totalTurns": total,
-            "passCount": pass_cnt,
-            "suspectCount": suspect_cnt,
-            "failCount": fail_cnt,
+            "totalTurns": total, "liveTurnsCount": len(live_rows), "backfillTurnsCount": len(backfill_rows),
+            "passCount": pass_cnt, "suspectCount": suspect_cnt, "failCount": fail_cnt,
             "passRatePct": round(100.0 * pass_cnt / total, 1) if total > 0 else 0.0,
-            "incidentCount": inc_cnt,
-            "dislikeCount": dislike_cnt,
-            "openIssuesCount": open_fail_cnt,
-            "frozenCasesCount": frozen_cnt,
+            "incidentCount": inc_cnt, "dislikeCount": downvote_cnt,
+            "userUpvoteCount": upvote_cnt, "userDownvoteCount": downvote_cnt,
+            "quota429Count": quota_429_cnt, "openIssuesCount": open_fail_cnt, "frozenCasesCount": frozen_cnt,
             "avgLatencyMs": int(round(sum(lats) / len(lats))) if lats else 0,
-            "p95LatencyMs": _percentile_int(lats, 95),
-            "avgPromptTokens": int(round(sum(toks) / len(toks))) if toks else 0,
+            "p50LatencyMs": _percentile_int(lats, 50), "p95LatencyMs": _percentile_int(lats, 95),
+            "avgPromptTokens": int(round(sum(toks) / len(toks))) if toks else 0, "totalTokens": total_tokens,
+            "fallbackAllCount": fallback_all_cnt,
+            "fallbackAllRatePct": round(100.0 * fallback_all_cnt / len(live_rows), 1) if live_rows else 0.0,
         },
         "dailyTrend": daily_trend,
         "failureBreakdown": failure_breakdown,
         "domainBreakdown": domain_breakdown,
+        "engineHealth": build_engine_health(db),
+        "modelBreakdown": build_model_breakdown(live_rows, _percentile_int),
+        "routerBreakdown": build_router_breakdown(live_rows),
+        "toolHealth": build_tool_health(rows, top_n=8),
     }

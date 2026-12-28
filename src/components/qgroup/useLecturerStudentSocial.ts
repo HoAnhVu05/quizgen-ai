@@ -101,33 +101,55 @@ export function useLecturerStudentSocial(
     async (targetEmail: string, targetMeta?: { fullName?: string; academicTitle?: string; avatarUrl?: string }) => {
       const clean = targetEmail.trim().toLowerCase();
       if (!clean) return false;
-      const res = await apiClient.fetch(`${API_BASE}/student/social/friends/request`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          target_email: clean,
-          target_name: targetMeta?.fullName || clean.split('@')[0],
-          target_title: targetMeta?.academicTitle || 'Sinh viên',
-          target_avatar_url: targetMeta?.avatarUrl || '',
-          sender_name: myName,
-          sender_title: currentUser?.academicTitle || 'Giảng viên',
-          sender_avatar_url: currentUser?.avatarUrl || '',
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok) {
-        onShowToast?.(
-          'success',
-          data.status === 'accepted' ? 'Đã kết nối với Sinh viên' : 'Đã gửi lời mời kết nối',
-          `Đã gửi kết nối tới ${clean}.`
-        );
-        await loadStudentSocial();
-        return true;
+      const targetName = targetMeta?.fullName || clean.split('@')[0];
+      const optId = `opt-${Date.now()}-${clean}`;
+      const optEntry = {
+        id: optId,
+        senderEmail: myEmail,
+        senderName: myName,
+        targetEmail: clean,
+        recipientEmail: clean,
+        requestedAt: new Date().toISOString(),
+        status: 'pending' as const,
+        _isStudentSocial: true,
+      } as any;
+      setSentStudentReqs((prev) =>
+        prev.some((r) => (r.recipientEmail || r.targetEmail || '').toLowerCase() === clean) ? prev : [optEntry, ...prev]
+      );
+      try {
+        const res = await apiClient.fetch(`${API_BASE}/student/social/friends/request`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            target_email: clean,
+            target_name: targetName,
+            target_title: targetMeta?.academicTitle || 'Sinh viên',
+            target_avatar_url: targetMeta?.avatarUrl || '',
+            sender_name: myName,
+            sender_title: currentUser?.academicTitle || 'Giảng viên',
+            sender_avatar_url: currentUser?.avatarUrl || '',
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          onShowToast?.(
+            'success',
+            data.status === 'accepted' ? 'Đã kết nối với Sinh viên' : 'Đã gửi lời mời kết nối',
+            `Đã gửi kết nối tới ${clean}.`
+          );
+          await loadStudentSocial();
+          return true;
+        }
+        setSentStudentReqs((prev) => prev.filter((r) => r.id !== optId));
+        onShowToast?.('warning', 'Không thể kết nối', data?.detail || 'Vui lòng thử lại.');
+        return false;
+      } catch {
+        setSentStudentReqs((prev) => prev.filter((r) => r.id !== optId));
+        onShowToast?.('error', 'Không thể kết nối', 'Lỗi kết nối máy chủ.');
+        return false;
       }
-      onShowToast?.('warning', 'Không thể kết nối', data?.detail || 'Vui lòng thử lại.');
-      return false;
     },
-    [currentUser?.academicTitle, currentUser?.avatarUrl, loadStudentSocial, myName, onShowToast]
+    [currentUser?.academicTitle, currentUser?.avatarUrl, loadStudentSocial, myEmail, myName, onShowToast]
   );
 
   const respondStudentFriendRequest = useCallback(

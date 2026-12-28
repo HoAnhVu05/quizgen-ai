@@ -1,16 +1,14 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   UserPlus,
   X,
   Search,
-  Sparkles,
-  Check,
-  Clock,
   CheckCircle2,
+  Clock,
   AlertCircle,
+  Loader2,
   Plus,
 } from 'lucide-react';
-import { isExcludedAdminAccount } from './chatUtils';
 import { UserAvatar } from '../common/UserAvatar';
 
 interface FriendModalProps {
@@ -30,7 +28,7 @@ interface FriendModalProps {
   filteredColleaguesForFriend: Array<{ email: string; name: string; title?: string; dept?: string }>;
   getFriendshipState: (email: string) => any;
   onQueueFriendInvite: (user: any) => void;
-  onSendFriendRequest: (email?: string) => Promise<void>;
+  onSendFriendRequest: (email?: string) => Promise<void | boolean>;
   onAcceptFriendRequest: (req: any) => Promise<void>;
   onBatchSendFriendRequests: () => Promise<void>;
   initials: (name?: string) => string;
@@ -58,17 +56,29 @@ export const FriendModal: React.FC<FriendModalProps> = ({
   initials,
   isStudent = false,
 }) => {
-  const safeColleagues = useMemo(() => {
-    return (filteredColleaguesForFriend || []).filter(
-      (f) => !isExcludedAdminAccount(f.email, f.name, f.title)
-    );
-  }, [filteredColleaguesForFriend]);
+  const [sendingEmails, setSendingEmails] = useState<Set<string>>(() => new Set());
+  const [optimisticSentEmails, setOptimisticSentEmails] = useState<Set<string>>(() => new Set());
 
-  const safeDropdown = useMemo(() => {
-    return (suggestedFriendsDropdown || []).filter(
-      (sug) => !isExcludedAdminAccount(sug.email, sug.name, sug.title)
-    );
-  }, [suggestedFriendsDropdown]);
+  useEffect(() => {
+    if (!isOpen) {
+      setSendingEmails(new Set());
+      setOptimisticSentEmails(new Set());
+    }
+  }, [isOpen]);
+
+  const handleAddSingleFriend = async (rawEmail?: string) => {
+    const em = String(rawEmail || '').trim().toLowerCase();
+    if (!em || sendingEmails.has(em) || optimisticSentEmails.has(em)) return;
+    setSendingEmails((prev) => new Set(prev).add(em));
+    try {
+      const result = await onSendFriendRequest(em);
+      if (result !== false) setOptimisticSentEmails((prev) => new Set(prev).add(em));
+    } catch {
+      setOptimisticSentEmails((prev) => { const n = new Set(prev); n.delete(em); return n; });
+    } finally {
+      setSendingEmails((prev) => { const n = new Set(prev); n.delete(em); return n; });
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -243,14 +253,15 @@ export const FriendModal: React.FC<FriendModalProps> = ({
                     )}
                     {cardState.type === 'friend' && (
                       <span className="px-3 py-1.5 rounded-lg bg-emerald-100 text-emerald-800 font-semibold text-xs flex items-center gap-1.5 border border-emerald-300">
-                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                         <span>Đã là bạn bè</span>
                       </span>
                     )}
-                    {cardState.type === 'sent_pending' && (
+                    {(cardState.type === 'sent_pending' ||
+                      (cardState.type === 'none' && optimisticSentEmails.has(String(friendLookedUpUser.email || '').trim().toLowerCase()))) && (
                       <span className="px-3 py-1.5 rounded-lg bg-amber-100 text-amber-800 font-semibold text-xs flex items-center gap-1.5 border border-amber-300">
                         <Clock className="w-3.5 h-3.5 text-amber-600" />
-                        <span>Đang chờ duyệt</span>
+                        <span>Đã gửi (Chờ duyệt)</span>
                       </span>
                     )}
                     {cardState.type === 'received_pending' && (
@@ -260,13 +271,16 @@ export const FriendModal: React.FC<FriendModalProps> = ({
                         onClick={() => void onAcceptFriendRequest(cardState.req)}
                         className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-sm cursor-pointer transition-colors flex items-center gap-1.5"
                       >
-                        <Check className="w-3.5 h-3.5" />
+                        <CheckCircle2 className="w-3.5 h-3.5" />
                         <span>Chấp nhận kết bạn</span>
                       </button>
                     )}
-                    {cardState.type === 'none' && (() => {
+                    {cardState.type === 'none' &&
+                      !optimisticSentEmails.has(String(friendLookedUpUser.email || '').trim().toLowerCase()) && (() => {
+                      const cleanTarget = String(friendLookedUpUser.email || '').trim().toLowerCase();
+                      const isSending = sendingEmails.has(cleanTarget);
                       const isSelected = selectedFriendsToInvite.some(
-                        (m) => m.email.toLowerCase() === friendLookedUpUser.email.toLowerCase()
+                        (m) => m.email.toLowerCase() === cleanTarget
                       );
                       return (
                         <div className="flex items-center gap-1.5 shrink-0">
@@ -282,7 +296,7 @@ export const FriendModal: React.FC<FriendModalProps> = ({
                               className="px-2.5 py-1.5 rounded-lg bg-[#008689] text-white font-semibold text-xs flex items-center gap-1 shadow-sm cursor-pointer transition-colors"
                               title="Đã chọn (Bấm để hủy chọn)"
                             >
-                              <Check className="w-3.5 h-3.5" />
+                              <CheckCircle2 className="w-3.5 h-3.5" />
                               <span>Đã chọn</span>
                             </button>
                           ) : (
@@ -299,11 +313,12 @@ export const FriendModal: React.FC<FriendModalProps> = ({
                           <button
                             data-testid="qgroup-friend-lookedup-add-btn"
                             type="button"
-                            onClick={() => void onSendFriendRequest(friendLookedUpUser.email)}
-                            className="px-3 py-1.5 rounded-lg bg-[#008689] hover:bg-[#007073] text-white font-semibold text-xs shadow-sm cursor-pointer transition-colors flex items-center gap-1.5"
+                            disabled={isSending}
+                            onClick={() => void handleAddSingleFriend(friendLookedUpUser.email)}
+                            className="px-3 py-1.5 rounded-lg bg-[#008689] hover:bg-[#007073] disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold text-xs shadow-sm cursor-pointer transition-colors flex items-center gap-1.5"
                           >
-                            <UserPlus className="w-3.5 h-3.5" />
-                            <span>Kết bạn</span>
+                            {isSending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <UserPlus className="w-3.5 h-3.5" />}
+                            <span>{isSending ? 'Đang gửi...' : 'Kết bạn'}</span>
                           </button>
                         </div>
                       );

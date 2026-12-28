@@ -20,7 +20,13 @@ except ImportError:
             return []
         return [clean[i:i + page_chars] for i in range(0, len(clean), page_chars)]
 
+from .moderation_evidence_visual import (
+    enrich_evidence_with_visual_thumbnails,
+    render_scanned_pdf_page_b64,
+)
+
 _PAGE_RE = re.compile(r"(?:Trang|Page)\s+(\d{1,5})", re.IGNORECASE)
+_MAX_CACHED_EVIDENCE_BYTES = 1_800_000
 _TILE_RE = re.compile(r"(?:Ô|ô|tile)\s*#?\s*(\d{1,3})")
 
 
@@ -172,13 +178,33 @@ def _parse_reason_locations(reason: str, category: str, confidence: int) -> List
     return items
 
 
+def _save_evidence_safely(doc: Any, evidence: Dict[str, Any], db: Any) -> None:
+    if db is None or not evidence.get("items"):
+        return
+    try:
+        serialized = json.dumps(evidence, ensure_ascii=False)
+        if len(serialized.encode("utf-8")) > _MAX_CACHED_EVIDENCE_BYTES:
+            return
+        doc.moderation_evidence_json = serialized
+        db.commit()
+    except Exception as save_err:
+        logger.debug("Failed caching fallback evidence for %s: %s", getattr(doc, "id", ""), save_err)
+        try:
+            db.rollback()
+        except Exception as rb_err:
+            logger.debug("Rollback warning: %s", rb_err)
+
+
 def resolve_fallback_evidence(doc: Any, phys_path: Optional[Path] = None, db: Any = None) -> Dict[str, Any]:
     """Return stored evidence JSON or synthesize & cache fallback evidence for legacy quarantined docs."""
+    ext = (phys_path.suffix if phys_path else Path(str(getattr(doc, "name", "") or "")).suffix).lower().lstrip(".")
     raw_json = getattr(doc, "moderation_evidence_json", None)
     if raw_json:
         try:
             parsed = json.loads(raw_json)
             if isinstance(parsed, dict) and isinstance(parsed.get("items"), list):
+                if phys_path and phys_path.is_file() and enrich_evidence_with_visual_thumbnails(parsed, phys_path, ext):
+                    _save_evidence_safely(doc, parsed, db)
                 return parsed
         except Exception as err:
             logger.debug("Invalid moderation_evidence_json on %s: %s", getattr(doc, "id", ""), err)
@@ -233,17 +259,10 @@ def resolve_fallback_evidence(doc: Any, phys_path: Optional[Path] = None, db: An
     if not evidence["items"]:
         evidence["items"] = _parse_reason_locations(reason, category, confidence)
 
-    if db is not None and evidence["items"]:
-        try:
-            doc.moderation_evidence_json = json.dumps(evidence, ensure_ascii=False)
-            db.commit()
-        except Exception as save_err:
-            logger.debug("Failed caching fallback evidence for %s: %s", getattr(doc, "id", ""), save_err)
-            try:
-                db.rollback()
-            except Exception as rb_err:
-                logger.debug("Rollback warning: %s", rb_err)
+    if phys_path and phys_path.is_file():
+        enrich_evidence_with_visual_thumbnails(evidence, phys_path, ext)
 
+    _save_evidence_safely(doc, evidence, db)
     return evidence
 
 
@@ -310,10 +329,17 @@ def extract_inline_preview_pages(
             with fitz.open(str(phys_path)) as pdf_doc:
                 total = len(pdf_doc)
                 picks = clean_targets or list(range(1, min(total, 3) + 1))
+                rendered_scans = 0
                 for pno in picks[:max_pages]:
                     if 1 <= pno <= total:
                         txt = (pdf_doc[pno - 1].get_text("text") or "").strip()[:max_chars]
-                        out.append({"page": pno, "text": txt})
+                        page_entry: Dict[str, Any] = {"page": pno, "text": txt}
+                        if not txt and rendered_scans < 3:
+                            img_b64 = render_scanned_pdf_page_b64(pdf_doc, pno)
+                            if img_b64:
+                                page_entry["imageBase64"] = img_b64
+                                rendered_scans += 1
+                        out.append(page_entry)
         elif ext_l == "docx":
             import io, zipfile
             try:

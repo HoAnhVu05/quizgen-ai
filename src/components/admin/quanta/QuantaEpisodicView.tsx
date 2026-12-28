@@ -1,12 +1,7 @@
 import React, { useState } from 'react';
-import {
-  Brain,
-  Download,
-  RotateCcw,
-  Search,
-  ShieldBan,
-} from 'lucide-react';
+import { Brain, Download, RotateCcw, Search, ShieldBan } from 'lucide-react';
 import { QuantaEpisodicItem } from './types';
+import { ACTIVE_DOMAIN_OPTIONS, formatDomainLabel } from './quantaLabels';
 
 interface QuantaEpisodicViewProps {
   episodes: QuantaEpisodicItem[];
@@ -28,9 +23,9 @@ interface QuantaEpisodicViewProps {
 }
 
 const SOURCE_LABELS: Record<string, string> = {
-  auto_verified: 'Tự học (PASS)',
-  admin_fixed: 'Admin sửa lỗi',
-  manual: 'Thủ công',
+  auto_verified: 'Tự học đạt chuẩn',
+  admin_fixed: 'Quản trị viên sửa lỗi',
+  manual: 'Nhập thủ công',
 };
 
 const TOOL_NAME = (t: { name?: string; ok?: boolean } | string): string =>
@@ -60,11 +55,8 @@ export const QuantaEpisodicView: React.FC<QuantaEpisodicViewProps> = ({
   const handleToggleStatus = async (ep: QuantaEpisodicItem) => {
     setBusyId(ep.id);
     try {
-      if (ep.status === 'ACTIVE') {
-        await onRevoke(ep.id);
-      } else {
-        await onRestore(ep.id);
-      }
+      if (ep.status === 'ACTIVE') await onRevoke(ep.id);
+      else await onRestore(ep.id);
     } finally {
       setBusyId('');
     }
@@ -80,34 +72,18 @@ export const QuantaEpisodicView: React.FC<QuantaEpisodicViewProps> = ({
   };
 
   return (
-    <div data-testid="admin-obs-episodic-panel" className="space-y-4">
-      {/* KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
-          <div className="text-[11px] font-bold text-slate-500">Tổng mẫu khớp bộ lọc</div>
-          <div className="text-2xl font-extrabold text-slate-900 mt-1 tabular-nums">{total}</div>
-        </div>
-        <div className="bg-emerald-50/70 rounded-2xl border border-emerald-200/80 p-4 shadow-sm">
-          <div className="text-[11px] font-bold text-emerald-700">Đang kích hoạt (ACTIVE)</div>
-          <div className="text-2xl font-extrabold text-emerald-800 mt-1 tabular-nums">{activeCount}</div>
-        </div>
-        <div className="bg-rose-50/70 rounded-2xl border border-rose-200/80 p-4 shadow-sm">
-          <div className="text-[11px] font-bold text-rose-700">Đã thu hồi chống nhiễu (REVOKED)</div>
-          <div className="text-2xl font-extrabold text-rose-800 mt-1 tabular-nums">{revokedCount}</div>
-        </div>
-      </div>
-
-      {/* Filter Toolbar */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-sm flex flex-wrap items-center gap-2.5">
-        <div className="relative flex-1 min-w-[220px]">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+    <div data-testid="admin-obs-episodic-panel" className="space-y-3">
+      {/* Compact filter toolbar */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-3 flex flex-wrap items-center gap-2">
+        <div className="relative flex-1 min-w-[200px]">
+          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             data-testid="admin-obs-episodic-search-input"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Tìm câu hỏi mẫu, chuỗi tool hoặc ghi chú sửa..."
-            className="w-full pl-9 pr-3 py-1.5 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-[#008689]"
+            placeholder="Tìm câu hỏi mẫu hoặc ghi chú..."
+            className="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-[#008689]"
           />
         </div>
 
@@ -117,9 +93,9 @@ export const QuantaEpisodicView: React.FC<QuantaEpisodicViewProps> = ({
           onChange={(e) => onStatusChange(e.target.value)}
           className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl bg-white text-slate-700 font-semibold"
         >
-          <option value="">Tất cả trạng thái</option>
-          <option value="ACTIVE">Đang hoạt động (ACTIVE)</option>
-          <option value="REVOKED">Đã thu hồi (REVOKED)</option>
+          <option value="">Tất cả ({activeCount + revokedCount})</option>
+          <option value="ACTIVE">Đang dùng ({activeCount})</option>
+          <option value="REVOKED">Đã tạm tắt ({revokedCount})</option>
         </select>
 
         <select
@@ -128,14 +104,10 @@ export const QuantaEpisodicView: React.FC<QuantaEpisodicViewProps> = ({
           onChange={(e) => onDomainChange(e.target.value)}
           className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl bg-white text-slate-700 font-semibold"
         >
-          <option value="">Tất cả 7 Miền v3.4</option>
-          <option value="docs_generate">Giáo trình & Sinh đề</option>
-          <option value="review_bank_export">Review & Ngân hàng đề</option>
-          <option value="qgroup">Hội nhóm Q-Group</option>
-          <option value="forum">Diễn đàn Học thuật</option>
-          <option value="study_groups">Lớp học tập SV</option>
-          <option value="billing_support">Gói cước & Hỗ trợ</option>
-          <option value="general">Chung & Điều hướng</option>
+          <option value="">Tất cả 7 Miền</option>
+          {ACTIVE_DOMAIN_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>{opt.label}</option>
+          ))}
         </select>
 
         <button
@@ -146,27 +118,27 @@ export const QuantaEpisodicView: React.FC<QuantaEpisodicViewProps> = ({
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#008689] hover:bg-[#007073] disabled:opacity-50 text-white text-xs font-bold cursor-pointer ml-auto"
         >
           <Download className="w-3.5 h-3.5" />
-          {exporting ? 'Đang xuất...' : 'Xuất tập JSONL huấn luyện'}
+          {exporting ? 'Đang xuất...' : 'Xuất JSONL'}
         </button>
       </div>
 
-      {/* Episodes Table */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+      {/* Episodes table */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden">
         {episodes.length === 0 ? (
-          <div className="p-10 text-center text-xs text-slate-500 flex flex-col items-center gap-2">
-            <Brain className="w-6 h-6 text-slate-300" />
-            <span>Chưa có ca mẫu Episodic nào khớp bộ lọc hiện tại.</span>
+          <div className="p-10 text-center text-xs text-slate-400 flex flex-col items-center gap-2">
+            <Brain className="w-5 h-5 text-slate-300" />
+            <span>Chưa có mẫu học nào khớp bộ lọc hiện tại.</span>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold">
+              <thead className="bg-slate-50/80 border-b border-slate-200/80 text-slate-500 font-bold">
                 <tr>
-                  <th className="px-4 py-3">Trạng thái</th>
-                  <th className="px-4 py-3">Câu hỏi mẫu & Chuỗi Tool</th>
-                  <th className="px-4 py-3">Miền v3.4</th>
-                  <th className="px-4 py-3">Nguồn / Điểm</th>
-                  <th className="px-4 py-3 text-right">Hành động</th>
+                  <th className="px-4 py-2.5">Trạng thái</th>
+                  <th className="px-4 py-2.5">Câu hỏi mẫu & Chuỗi công cụ</th>
+                  <th className="px-4 py-2.5">Miền</th>
+                  <th className="px-4 py-2.5">Nguồn & Tái sử dụng</th>
+                  <th className="px-4 py-2.5 text-right">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -181,20 +153,20 @@ export const QuantaEpisodicView: React.FC<QuantaEpisodicViewProps> = ({
                     >
                       <td className="px-4 py-3 align-top whitespace-nowrap">
                         <span
-                          className={`inline-flex px-2 py-0.5 rounded-full border text-[10px] font-extrabold ${
+                          className={`inline-flex px-2 py-0.5 rounded-full border text-[10px] font-bold ${
                             isActive
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : 'bg-rose-50 text-rose-700 border-rose-200'
+                              ? 'bg-teal-50 text-[#008689] border-teal-200'
+                              : 'bg-slate-100 text-slate-500 border-slate-200'
                           }`}
                         >
-                          {ep.status}
+                          {isActive ? 'Đang dùng' : 'Đã tạm tắt'}
                         </span>
                       </td>
                       <td className="px-4 py-3 align-top max-w-xl">
                         <p className="font-semibold text-slate-900 line-clamp-2">{ep.userQuery}</p>
                         {tools.length > 0 && (
                           <div className="flex flex-wrap gap-1 mt-1">
-                            {tools.slice(0, 6).map((nm, i) => (
+                            {tools.slice(0, 5).map((nm, i) => (
                               <span
                                 key={`${ep.id}-t-${i}`}
                                 className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[10px] text-slate-700"
@@ -210,14 +182,14 @@ export const QuantaEpisodicView: React.FC<QuantaEpisodicViewProps> = ({
                           </p>
                         )}
                       </td>
-                      <td className="px-4 py-3 align-top">
+                      <td className="px-4 py-3 align-top whitespace-nowrap">
                         <div className="flex flex-wrap gap-1">
-                          {(ep.domains || []).map((d) => (
+                          {(ep.domains || []).slice(0, 2).map((d) => (
                             <span
                               key={d}
-                              className="px-1.5 py-0.5 rounded bg-teal-50 text-[#008689] text-[10px] font-bold"
+                              className="px-2 py-0.5 rounded-full bg-teal-50 text-[#008689] text-[10px] font-semibold"
                             >
-                              {d}
+                              {formatDomainLabel(d)}
                             </span>
                           ))}
                         </div>
@@ -225,7 +197,7 @@ export const QuantaEpisodicView: React.FC<QuantaEpisodicViewProps> = ({
                       <td className="px-4 py-3 align-top whitespace-nowrap text-[11px] text-slate-600">
                         <div className="font-semibold">{SOURCE_LABELS[ep.source] || ep.source}</div>
                         <div className="text-slate-400 tabular-nums">
-                          Điểm {ep.qualityScore} • Dùng {ep.usageCount}x
+                          Điểm {ep.qualityScore} · <strong className="text-slate-600">{ep.usageCount}</strong> lượt dùng
                         </div>
                       </td>
                       <td className="px-4 py-3 align-top text-right whitespace-nowrap">
@@ -237,12 +209,12 @@ export const QuantaEpisodicView: React.FC<QuantaEpisodicViewProps> = ({
                           className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer disabled:opacity-50 ${
                             isActive
                               ? 'bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200'
-                              : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200'
+                              : 'bg-teal-50 text-[#008689] hover:bg-teal-100 border border-teal-200'
                           }`}
                         >
                           {isActive ? (
                             <>
-                              <ShieldBan className="w-3.5 h-3.5" /> Thu hồi
+                              <ShieldBan className="w-3.5 h-3.5" /> Tạm tắt
                             </>
                           ) : (
                             <>
@@ -259,9 +231,9 @@ export const QuantaEpisodicView: React.FC<QuantaEpisodicViewProps> = ({
           </div>
         )}
         {onPageChange && total > pageSize && (
-          <div className="px-4 py-3 border-t border-slate-200 bg-slate-50/70 flex items-center justify-between text-xs text-slate-600">
-            <span>
-              Hiển thị <strong>{Math.min(total, offset + 1)}–{Math.min(total, offset + episodes.length)}</strong> / {total} ca mẫu
+          <div className="px-4 py-2.5 border-t border-slate-200/80 bg-slate-50/70 flex items-center justify-between text-xs text-slate-600">
+            <span className="tabular-nums">
+              {Math.min(total, offset + 1)}–{Math.min(total, offset + episodes.length)} / {total} mẫu
             </span>
             <div className="flex items-center gap-2">
               <button

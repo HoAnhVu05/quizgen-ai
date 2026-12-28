@@ -25,6 +25,7 @@ import { mapStudyGroupToQGroup } from './studentQGroupHelpers';
 import { useStudentSocialWorkspace } from './useStudentSocialWorkspace';
 import { useStudentChatMedia } from './useStudentChatMedia';
 import { StudentJoinClassModal } from './StudentJoinClassModal';
+import { useFriendsPresence } from '../../hooks/usePresenceHeartbeat';
 
 interface StudentQGroupWorkspaceProps {
   currentUser: UserProfile;
@@ -126,6 +127,11 @@ export const StudentQGroupWorkspace: React.FC<StudentQGroupWorkspaceProps> = ({
 
   const activeGroup = ws.activeGroup;
   const activeInfo = ws.activeInfo;
+  const studentFriendEmails = useMemo(
+    () => ws.dmQGroups.map((g) => (g.directPartnerEmail || '').trim().toLowerCase()).filter(Boolean),
+    [ws.dmQGroups]
+  );
+  const presenceMap = useFriendsPresence(Boolean(ws.myEmail), studentFriendEmails);
   const pinnedMessages = useMemo(
     () => (activeGroup?.messages || []).filter((m) => m.isPinned && !m.isRecalled),
     [activeGroup?.messages]
@@ -284,35 +290,19 @@ export const StudentQGroupWorkspace: React.FC<StudentQGroupWorkspaceProps> = ({
         department: m.dept,
       });
     });
-    if (ws.myEmail) {
-      merged.set(ws.myEmail, {
-        email: ws.myEmail,
-        fullName: ws.myName,
-        academicTitle: 'Sinh viên',
-        department: 'Tài khoản của bạn',
-      });
-    }
+    if (ws.myEmail) merged.set(ws.myEmail, { email: ws.myEmail, fullName: ws.myName, academicTitle: 'Sinh viên', department: 'Tài khoản của bạn' });
     return Array.from(merged.values());
   }, [activeGroup, ws.memberProfilesByGroupId, ws.myEmail, ws.myName, ws.peers]);
 
-  const getFriendshipState = useCallback(
-    (email: string) => {
-      const clean = email.trim().toLowerCase();
-      if (clean && clean === ws.myEmail) {
-        return { type: 'self' as const };
-      }
-      if (ws.dmQGroups.some((d) => d.directPartnerEmail?.toLowerCase() === clean)) {
-        return { type: 'friend' as const };
-      }
-      const inc = ws.friendRequests.find((r) => r.senderEmail.toLowerCase() === clean);
-      if (inc) return { type: 'received_pending' as const, req: inc };
-      if (ws.sentFriendRequests.some((r) => (r.recipientEmail || r.targetEmail).toLowerCase() === clean)) {
-        return { type: 'sent_pending' as const };
-      }
-      return { type: 'none' as const };
-    },
-    [ws.dmQGroups, ws.friendRequests, ws.myEmail, ws.sentFriendRequests]
-  );
+  const getFriendshipState = useCallback((email: string) => {
+    const clean = email.trim().toLowerCase();
+    if (clean && clean === ws.myEmail) return { type: 'self' as const };
+    if (ws.dmQGroups.some((d) => d.directPartnerEmail?.toLowerCase() === clean)) return { type: 'friend' as const };
+    const inc = ws.friendRequests.find((r) => r.senderEmail.toLowerCase() === clean);
+    if (inc) return { type: 'received_pending' as const, req: inc };
+    if (ws.sentFriendRequests.some((r) => (r.recipientEmail || r.targetEmail).toLowerCase() === clean)) return { type: 'sent_pending' as const };
+    return { type: 'none' as const };
+  }, [ws.dmQGroups, ws.friendRequests, ws.myEmail, ws.sentFriendRequests]);
 
   const activeHuddleRoomId = activeGroup
     ? getCanonicalHuddleRoomId({ ...activeGroup, ownerEmail: ws.myEmail })
@@ -338,6 +328,7 @@ export const StudentQGroupWorkspace: React.FC<StudentQGroupWorkspaceProps> = ({
           searchQuery={ws.searchQuery}
           setSearchQuery={ws.setSearchQuery}
           activeHuddleRoomIds={new Set(Object.keys(huddle.activeHuddleRooms))}
+          presenceMap={presenceMap}
           hiddenGroupIds={ws.hiddenIds}
           onUnhideGroup={ws.unhideGroup}
           totalInvitations={ws.friendRequests.length}
@@ -413,6 +404,7 @@ export const StudentQGroupWorkspace: React.FC<StudentQGroupWorkspaceProps> = ({
               isStarred={ws.starredIds.includes(activeGroup.id)}
               isHuddleActive={Boolean(activeHuddleInfo && activeHuddleInfo.count > 0)}
               activeHuddleCount={activeHuddleInfo?.count || 0}
+              presenceEntry={activeGroup.isDirect && activeInfo.partnerEmail ? presenceMap[activeInfo.partnerEmail.toLowerCase()] || null : null}
               onToggleStarred={() => ws.toggleStar(activeGroup.id)}
               onBackToMobileList={() => setShowMobileChat(false)}
               onOpenProfile={(email, name) => {

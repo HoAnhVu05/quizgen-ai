@@ -252,7 +252,7 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
   }, [lookup, actions]);
 
   const pinnedMessages = useMemo(() => ((study.effectiveActiveGroup || activeGroup)?.messages || []).filter((m) => m.isPinned && !m.isRecalled), [study.effectiveActiveGroup, activeGroup]);
-  const connectedFriends = useMemo(() => buildConnectedFriends(qgroups, myEmail), [qgroups, myEmail]);
+  const connectedFriends = useMemo(() => buildConnectedFriends(mergedAllGroups, myEmail), [mergedAllGroups, myEmail]);
   const activeFriendEmails = useMemo(() => connectedFriends.map((f) => f.email), [connectedFriends]);
   const presenceMap = useFriendsPresence(Boolean(myEmail && !isQuantaReplayActive()), activeFriendEmails);
   const filteredFriends = useMemo(() => filterColleagues(connectedFriends, lookup.directAddMemberEmail), [connectedFriends, lookup.directAddMemberEmail]);

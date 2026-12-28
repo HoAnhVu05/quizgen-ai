@@ -40,10 +40,11 @@ router = APIRouter()
 @router.get("/ai/observatory/overview")
 def observatory_overview_endpoint(
     days: int = Query(default=14, ge=1, le=90),
+    include_backfill: bool = Query(default=False),
     _admin_id: str = Depends(require_admin_actor),
     db: Session = Depends(get_db),
 ):
-    return {"status": "success", **get_observatory_overview(db, days=days)}
+    return {"status": "success", **get_observatory_overview(db, days=days, include_backfill=include_backfill)}
 
 
 @router.get("/observatory/traces")

@@ -1,19 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  Activity,
-  Brain,
-  History,
-  ListChecks,
-  RefreshCw,
-  ShieldCheck,
-  Sparkles,
-} from 'lucide-react';
+import { RefreshCw, Sparkles } from 'lucide-react';
 import { apiClient, API_BASE } from '../../../services/apiClient';
-import { AdminSubTabBar } from '../AdminSubTabBar';
-import { QuantaOverviewCharts } from './QuantaOverviewCharts';
+import { QuantaOverviewPanel } from './QuantaOverviewPanel';
 import { QuantaTraceList } from './QuantaTraceList';
 import { QuantaEpisodicView } from './QuantaEpisodicView';
-import { QuantaEvolutionLedgerView, QuantaReleaseGateView } from './QuantaGateAndEvolutionView';
+import { QuantaReleaseAndGatePanel } from './QuantaReleaseAndGatePanel';
 import {
   EvolutionReleaseItem,
   ObservatoryOverviewData,
@@ -27,8 +18,10 @@ interface AdminQuantaObservatoryTabProps {
 }
 
 export const AdminQuantaObservatoryTab: React.FC<AdminQuantaObservatoryTabProps> = ({ onShowToast }) => {
-  const [subTab, setSubTab] = useState<'overview' | 'traces' | 'episodic' | 'gate' | 'evolution'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'activity' | 'releases'>('overview');
+  const [tab2Mode, setTab2Mode] = useState<'traces' | 'episodic'>('traces');
   const [days, setDays] = useState<number>(30);
+  const [includeBackfill, setIncludeBackfill] = useState<boolean>(false);
   const [loading, setLoading] = useState(false);
 
   const [overview, setOverview] = useState<ObservatoryOverviewData | null>(null);
@@ -39,6 +32,7 @@ export const AdminQuantaObservatoryTab: React.FC<AdminQuantaObservatoryTabProps>
   const [domainFilter, setDomainFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [feedbackFilter, setFeedbackFilter] = useState('');
+  const [failCategoryFilter, setFailCategoryFilter] = useState('');
   const [incidentOnly, setIncidentOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -58,45 +52,39 @@ export const AdminQuantaObservatoryTab: React.FC<AdminQuantaObservatoryTabProps>
   const abortRef = useRef<AbortController | null>(null);
   const PAGE_SIZE = 50;
 
-  // Debounce search inputs 300ms & reset offset
   useEffect(() => {
-    const t = window.setTimeout(() => {
-      setDebouncedSearch(searchQuery);
-      setTracesOffset(0);
-    }, 300);
+    const t = window.setTimeout(() => { setDebouncedSearch(searchQuery); setTracesOffset(0); }, 300);
     return () => window.clearTimeout(t);
   }, [searchQuery]);
 
   useEffect(() => {
-    const t = window.setTimeout(() => {
-      setDebouncedEpSearch(epSearchQuery);
-      setEpOffset(0);
-    }, 300);
+    const t = window.setTimeout(() => { setDebouncedEpSearch(epSearchQuery); setEpOffset(0); }, 300);
     return () => window.clearTimeout(t);
   }, [epSearchQuery]);
 
   const buildTraceParams = useCallback((limitVal: number, offsetVal = 0) => {
-    const traceParams = new URLSearchParams();
-    if (verdictFilter) traceParams.set('verdict', verdictFilter);
-    if (domainFilter) traceParams.set('domain', domainFilter);
-    if (statusFilter) traceParams.set('status', statusFilter);
-    if (feedbackFilter) traceParams.set('feedback', feedbackFilter);
-    if (incidentOnly) traceParams.set('incident_only', 'true');
-    if (debouncedSearch.trim()) traceParams.set('search', debouncedSearch.trim());
-    if (days > 0) traceParams.set('days', String(days));
-    traceParams.set('limit', String(limitVal));
-    if (offsetVal > 0) traceParams.set('offset', String(offsetVal));
-    return traceParams;
-  }, [verdictFilter, domainFilter, statusFilter, feedbackFilter, incidentOnly, debouncedSearch, days]);
+    const p = new URLSearchParams();
+    if (verdictFilter) p.set('verdict', verdictFilter);
+    if (domainFilter) p.set('domain', domainFilter);
+    if (statusFilter) p.set('status', statusFilter);
+    if (feedbackFilter) p.set('feedback', feedbackFilter);
+    if (failCategoryFilter) p.set('fail_category', failCategoryFilter);
+    if (incidentOnly) p.set('incident_only', 'true');
+    if (debouncedSearch.trim()) p.set('search', debouncedSearch.trim());
+    if (days > 0) p.set('days', String(days));
+    p.set('limit', String(limitVal));
+    if (offsetVal > 0) p.set('offset', String(offsetVal));
+    return p;
+  }, [verdictFilter, domainFilter, statusFilter, feedbackFilter, failCategoryFilter, incidentOnly, debouncedSearch, days]);
 
   const fetchOverview = useCallback(async (signal?: AbortSignal) => {
-    const res = await apiClient.fetch(`${API_BASE}/ai/observatory/overview?days=${days}`, { signal });
+    const qs = new URLSearchParams({ days: String(days), include_backfill: includeBackfill ? 'true' : 'false' });
+    const res = await apiClient.fetch(`${API_BASE}/ai/observatory/overview?${qs.toString()}`, { signal });
     if (res.ok) setOverview(await res.json());
-  }, [days]);
+  }, [days, includeBackfill]);
 
   const fetchTraces = useCallback(async (signal?: AbortSignal) => {
-    const traceParams = buildTraceParams(PAGE_SIZE, tracesOffset);
-    const res = await apiClient.fetch(`${API_BASE}/ai/observatory/traces?${traceParams.toString()}`, { signal });
+    const res = await apiClient.fetch(`${API_BASE}/ai/observatory/traces?${buildTraceParams(PAGE_SIZE, tracesOffset).toString()}`, { signal });
     if (res.ok) {
       const d = await res.json();
       setTraces(d.items || []);
@@ -105,13 +93,13 @@ export const AdminQuantaObservatoryTab: React.FC<AdminQuantaObservatoryTabProps>
   }, [buildTraceParams, tracesOffset]);
 
   const fetchEpisodes = useCallback(async (signal?: AbortSignal) => {
-    const epParams = new URLSearchParams();
-    if (epStatusFilter) epParams.set('status', epStatusFilter);
-    if (epDomainFilter) epParams.set('domain', epDomainFilter);
-    if (debouncedEpSearch.trim()) epParams.set('search', debouncedEpSearch.trim());
-    epParams.set('limit', String(PAGE_SIZE));
-    if (epOffset > 0) epParams.set('offset', String(epOffset));
-    const res = await apiClient.fetch(`${API_BASE}/ai/observatory/episodes?${epParams.toString()}`, { signal });
+    const p = new URLSearchParams();
+    if (epStatusFilter) p.set('status', epStatusFilter);
+    if (epDomainFilter) p.set('domain', epDomainFilter);
+    if (debouncedEpSearch.trim()) p.set('search', debouncedEpSearch.trim());
+    p.set('limit', String(PAGE_SIZE));
+    if (epOffset > 0) p.set('offset', String(epOffset));
+    const res = await apiClient.fetch(`${API_BASE}/ai/observatory/episodes?${p.toString()}`, { signal });
     if (res.ok) {
       const d = await res.json();
       setEpisodes(d.items || []);
@@ -121,20 +109,13 @@ export const AdminQuantaObservatoryTab: React.FC<AdminQuantaObservatoryTabProps>
     }
   }, [epStatusFilter, epDomainFilter, debouncedEpSearch, epOffset]);
 
-  const fetchGate = useCallback(async (signal?: AbortSignal) => {
-    const res = await apiClient.fetch(`${API_BASE}/ai/observatory/gate`, { signal });
-    if (res.ok) {
-      const d = await res.json();
-      setGate(d.gate || null);
-    }
-  }, []);
-
-  const fetchEvolution = useCallback(async (signal?: AbortSignal) => {
-    const res = await apiClient.fetch(`${API_BASE}/ai/observatory/evolution`, { signal });
-    if (res.ok) {
-      const d = await res.json();
-      setReleases(d.releases || []);
-    }
+  const fetchGateAndReleases = useCallback(async (signal?: AbortSignal) => {
+    const [gRes, eRes] = await Promise.all([
+      apiClient.fetch(`${API_BASE}/ai/observatory/gate`, { signal }),
+      apiClient.fetch(`${API_BASE}/ai/observatory/evolution`, { signal }),
+    ]);
+    if (gRes.ok) setGate((await gRes.json()).gate || null);
+    if (eRes.ok) setReleases((await eRes.json()).releases || []);
   }, []);
 
   const fetchCurrentTab = useCallback(async () => {
@@ -143,159 +124,173 @@ export const AdminQuantaObservatoryTab: React.FC<AdminQuantaObservatoryTabProps>
     abortRef.current = ctrl;
     setLoading(true);
     try {
-      if (subTab === 'overview') {
-        await Promise.all([fetchOverview(ctrl.signal), fetchEpisodes(ctrl.signal)]);
-      } else if (subTab === 'traces') {
-        await fetchTraces(ctrl.signal);
-      } else if (subTab === 'episodic') {
-        await fetchEpisodes(ctrl.signal);
-      } else if (subTab === 'gate') {
-        await fetchGate(ctrl.signal);
-      } else if (subTab === 'evolution') {
-        await fetchEvolution(ctrl.signal);
+      if (activeTab === 'overview') {
+        await fetchOverview(ctrl.signal);
+      } else if (activeTab === 'activity') {
+        if (tab2Mode === 'traces') await fetchTraces(ctrl.signal);
+        else await fetchEpisodes(ctrl.signal);
+      } else {
+        await fetchGateAndReleases(ctrl.signal);
       }
     } catch (err: any) {
       if (err?.name === 'AbortError') return;
-      onShowToast?.('warning', 'Không tải được Quanta Observatory', err?.message || 'Vui lòng kiểm tra kết nối ai-service.');
+      onShowToast?.('warning', 'Không tải được dữ liệu', err?.message || 'Vui lòng thử lại sau.');
     } finally {
       if (abortRef.current === ctrl) setLoading(false);
     }
-  }, [subTab, fetchOverview, fetchTraces, fetchEpisodes, fetchGate, fetchEvolution, onShowToast]);
-
-  const fetchAllObservatoryData = useCallback(async () => {
-    await fetchCurrentTab();
-  }, [fetchCurrentTab]);
+  }, [activeTab, tab2Mode, fetchOverview, fetchTraces, fetchEpisodes, fetchGateAndReleases, onShowToast]);
 
   useEffect(() => {
     void fetchCurrentTab();
-    return () => {
-      if (abortRef.current) abortRef.current.abort();
-    };
+    return () => { if (abortRef.current) abortRef.current.abort(); };
   }, [fetchCurrentTab]);
 
   const assertMutationOk = async (res: Response, label: string) => {
-    if (!res.ok) {
-      const errData = await res.json().catch(() => ({}));
-      const msg = typeof errData?.detail === 'string' ? errData.detail : `HTTP ${res.status}`;
-      onShowToast?.('error', `${label} thất bại`, msg);
-      throw new Error(msg);
-    }
+    if (res.ok) return;
+    const errData = await res.json().catch(() => ({}));
+    const msg = typeof errData?.detail === 'string' ? errData.detail : `HTTP ${res.status}`;
+    onShowToast?.('error', `${label} thất bại`, msg);
+    throw new Error(msg);
   };
-
-  const handleFreezeTrace = async (traceId: string) => {
-    const res = await apiClient.fetch(`${API_BASE}/ai/observatory/traces/${traceId}/freeze`, { method: 'POST' });
-    await assertMutationOk(res, 'Ghim vào Gate');
-    onShowToast?.('success', 'Đã ghim vào Gate', 'Ca lỗi đã được đóng băng làm bài test kiểm duyệt cho các lần update sau.');
-    await fetchTraces();
-  };
-
-  const handleResolveTrace = async (traceId: string, resolutionStatus: string, fixedVersion: string) => {
-    const res = await apiClient.fetch(`${API_BASE}/ai/observatory/traces/${traceId}/resolve`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ resolutionStatus, fixedVersion }),
-    });
-    await assertMutationOk(res, 'Cập nhật tiến độ');
-    onShowToast?.('success', 'Đã cập nhật tiến độ', `Đã đánh dấu ${resolutionStatus} (${fixedVersion}).`);
-    await fetchTraces();
-  };
-
   const triggerBlobDownload = (blob: Blob, filename: string) => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
   };
-
+  const handleFreezeTrace = async (traceId: string) => {
+    const res = await apiClient.fetch(`${API_BASE}/ai/observatory/traces/${traceId}/freeze`, { method: 'POST' });
+    await assertMutationOk(res, 'Đưa vào bộ kiểm thử');
+    onShowToast?.('success', 'Đã đưa vào bộ kiểm thử', 'Ca lỗi đã được đóng băng để kiểm định hồi quy.');
+    await fetchTraces();
+  };
+  const handleResolveTrace = async (traceId: string, resolutionStatus: string, fixedVersion: string) => {
+    const res = await apiClient.fetch(`${API_BASE}/ai/observatory/traces/${traceId}/resolve`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ resolutionStatus, fixedVersion }),
+    });
+    await assertMutationOk(res, 'Cập nhật tình trạng');
+    onShowToast?.('success', 'Đã cập nhật tình trạng', `Đã đánh dấu đã khắc phục (${fixedVersion}).`);
+    await fetchTraces();
+  };
   const handleExportTraces = async () => {
-    const params = buildTraceParams(1000);
-    params.set('format', 'jsonl');
-    const res = await apiClient.fetch(`${API_BASE}/ai/observatory/traces/export?${params.toString()}`);
-    if (res.ok) {
-      const blob = await res.blob();
-      triggerBlobDownload(blob, `quanta_traces_${new Date().toISOString().slice(0, 10)}.jsonl`);
-      onShowToast?.('success', 'Đã xuất Log Chẩn đoán', 'Đã tải xuống file .jsonl theo đúng bộ lọc hiện tại.');
-    } else {
-      onShowToast?.('error', 'Xuất Log thất bại', `HTTP ${res.status}`);
-    }
+    const p = buildTraceParams(1000); p.set('format', 'jsonl');
+    const res = await apiClient.fetch(`${API_BASE}/ai/observatory/traces/export?${p.toString()}`);
+    if (res.ok) { triggerBlobDownload(await res.blob(), `quanta_traces_${new Date().toISOString().slice(0, 10)}.jsonl`); onShowToast?.('success', 'Đã xuất nhật ký', 'Đã tải xuống tệp JSONL.'); }
+    else onShowToast?.('error', 'Xuất nhật ký thất bại', `HTTP ${res.status}`);
   };
-
   const handleRevokeEpisode = async (episodeId: string) => {
     const res = await apiClient.fetch(`${API_BASE}/ai/observatory/episodes/${encodeURIComponent(episodeId)}/revoke`, { method: 'POST' });
-    await assertMutationOk(res, 'Thu hồi ca mẫu');
-    onShowToast?.('success', 'Đã thu hồi ca mẫu', 'Quanta sẽ không học lại ca này ở các lượt tiếp theo.');
+    await assertMutationOk(res, 'Tạm tắt mẫu học');
+    onShowToast?.('success', 'Đã tạm tắt mẫu học', 'Quanta sẽ không dùng lại mẫu này cho tới khi khôi phục.');
     await fetchEpisodes();
   };
-
   const handleRestoreEpisode = async (episodeId: string) => {
     const res = await apiClient.fetch(`${API_BASE}/ai/observatory/episodes/${encodeURIComponent(episodeId)}/restore`, { method: 'POST' });
-    await assertMutationOk(res, 'Khôi phục ca mẫu');
-    onShowToast?.('success', 'Đã khôi phục ca mẫu', 'Ca học mẫu đã quay trở lại trạng thái ACTIVE.');
+    await assertMutationOk(res, 'Khôi phục mẫu học');
+    onShowToast?.('success', 'Đã khôi phục mẫu học', 'Mẫu học đã hoạt động trở lại.');
     await fetchEpisodes();
   };
-
   const handleExportEpisodes = async () => {
-    const params = new URLSearchParams();
-    params.set('status', epStatusFilter || 'ACTIVE');
-    if (epDomainFilter) params.set('domain', epDomainFilter);
-    if (debouncedEpSearch.trim()) params.set('search', debouncedEpSearch.trim());
-    const res = await apiClient.fetch(`${API_BASE}/ai/observatory/episodes/export?${params.toString()}`);
-    if (res.ok) {
-      const blob = await res.blob();
-      triggerBlobDownload(blob, `quanta_episodes_${new Date().toISOString().slice(0, 10)}.jsonl`);
-      onShowToast?.('success', 'Đã xuất tập Episodic', 'File JSONL sạch sẵn sàng dùng tái huấn luyện ONNX Router.');
-    } else {
-      onShowToast?.('error', 'Xuất Episodic thất bại', `HTTP ${res.status}`);
-    }
+    const p = new URLSearchParams({ status: epStatusFilter || 'ACTIVE' });
+    if (epDomainFilter) p.set('domain', epDomainFilter);
+    if (debouncedEpSearch.trim()) p.set('search', debouncedEpSearch.trim());
+    const res = await apiClient.fetch(`${API_BASE}/ai/observatory/episodes/export?${p.toString()}`);
+    if (res.ok) { triggerBlobDownload(await res.blob(), `quanta_episodes_${new Date().toISOString().slice(0, 10)}.jsonl`); onShowToast?.('success', 'Đã xuất bộ nhớ học mẫu', 'Đã tải xuống tệp JSONL.'); }
+    else onShowToast?.('error', 'Xuất dữ liệu thất bại', `HTTP ${res.status}`);
   };
-
   const handleAddRelease = async (payload: { version: string; title: string; summary: string; fixedIssues: string[] }) => {
     const res = await apiClient.fetch(`${API_BASE}/ai/observatory/evolution`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
     });
-    await assertMutationOk(res, 'Lưu mốc nâng cấp');
-    onShowToast?.('success', 'Đã lưu mốc nâng cấp', `Phiên bản ${payload.version} đã được ghi vào Sổ Tiến Hóa Quanta.`);
-    await fetchEvolution();
+    await assertMutationOk(res, 'Lưu mốc phiên bản');
+    onShowToast?.('success', 'Đã lưu mốc phiên bản', `Đã ghi nhận ${payload.version} vào lịch sử.`);
+    await fetchGateAndReleases();
   };
 
+  const eh = overview?.engineHealth;
+  const activeEpisodesDisplay = eh?.activeEpisodesCount ?? epActiveCount;
+  const engineVersion = eh?.version || 'v3.4';
+  const openIssues = overview?.kpis?.openIssuesCount || 0;
+
   return (
-    <div data-testid="admin-quanta-observatory-panel" className="space-y-5">
-      {/* Header & Controls */}
+    <div data-testid="admin-quanta-observatory-panel" className="space-y-4">
+      {/* Single-row header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-[#008689]" />
-            Quanta AI Observatory & Kiểm định
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-[#008689]" />
+            Quanta AI & Kiểm định
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Theo dõi Đạt/Gãy theo 4 tín hiệu, soi vết từng tool ReAct, kiểm duyệt trước Deploy và nhật ký tiến hóa Quanta.
-          </p>
+
+          <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200/80 gap-0.5">
+            <button
+              type="button"
+              data-testid="admin-obs-subtab-overview-btn"
+              onClick={() => setActiveTab('overview')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                activeTab === 'overview' ? 'bg-white text-[#008689] shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Tổng quan
+            </button>
+            <button
+              type="button"
+              data-testid="admin-obs-subtab-traces-btn"
+              onClick={() => setActiveTab('activity')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                activeTab === 'activity' ? 'bg-white text-[#008689] shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <span>Hội thoại & Học mẫu</span>
+              {openIssues > 0 && (
+                <span className="px-1.5 py-0 rounded-full bg-rose-500 text-white text-[10px] font-extrabold tabular-nums">
+                  {openIssues}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              data-testid="admin-obs-subtab-gate-btn"
+              onClick={() => setActiveTab('releases')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                activeTab === 'releases' ? 'bg-white text-[#008689] shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Kiểm định & Phiên bản
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <select
             data-testid="admin-obs-days-select"
             value={days}
             onChange={(e) => setDays(Number(e.target.value))}
-            className="px-3 py-1.5 text-xs font-bold border border-slate-200 rounded-xl bg-white text-slate-700"
+            className="px-2.5 py-1.5 text-xs font-bold border border-slate-200 rounded-xl bg-white text-slate-700"
           >
-            <option value={7}>7 ngày gần nhất</option>
-            <option value={14}>14 ngày gần nhất</option>
-            <option value={30}>30 ngày gần nhất</option>
+            <option value={7}>7 ngày</option>
+            <option value={14}>14 ngày</option>
+            <option value={30}>30 ngày</option>
+            <option value={90}>90 ngày</option>
           </select>
+
+          <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 border border-slate-200 rounded-xl bg-white cursor-pointer">
+            <input
+              type="checkbox"
+              data-testid="admin-obs-include-backfill-toggle"
+              checked={includeBackfill}
+              onChange={(e) => setIncludeBackfill(e.target.checked)}
+              className="rounded border-slate-300 text-[#008689]"
+            />
+            Gồm lịch sử cũ
+          </label>
 
           <button
             type="button"
             disabled={loading}
             data-testid="admin-obs-refresh-btn"
-            onClick={() => void fetchAllObservatoryData()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
+            onClick={() => void fetchCurrentTab()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             Làm mới
@@ -303,115 +298,72 @@ export const AdminQuantaObservatoryTab: React.FC<AdminQuantaObservatoryTabProps>
         </div>
       </div>
 
-      {/* Sub-tab bar */}
-      <AdminSubTabBar
-        items={[
-          {
-            id: 'overview',
-            label: 'Tổng quan & Biểu đồ',
-            testId: 'admin-obs-subtab-overview-btn',
-            icon: Activity,
-            active: subTab === 'overview',
-            onClick: () => setSubTab('overview'),
-          },
-          {
-            id: 'traces',
-            label: 'Soi Ca Gãy (Traces)',
-            testId: 'admin-obs-subtab-traces-btn',
-            icon: ListChecks,
-            badge: overview?.kpis?.openIssuesCount || 0,
-            active: subTab === 'traces',
-            onClick: () => setSubTab('traces'),
-          },
-          {
-            id: 'episodic',
-            label: 'Bộ nhớ Học mẫu (Episodic)',
-            testId: 'admin-obs-subtab-episodic-btn',
-            icon: Brain,
-            badge: epActiveCount,
-            active: subTab === 'episodic',
-            onClick: () => setSubTab('episodic'),
-          },
-          {
-            id: 'gate',
-            label: 'Bài Test Kiểm Duyệt',
-            testId: 'admin-obs-subtab-gate-btn',
-            icon: ShieldCheck,
-            active: subTab === 'gate',
-            onClick: () => setSubTab('gate'),
-          },
-          {
-            id: 'evolution',
-            label: 'Lịch sử Tiến hóa',
-            testId: 'admin-obs-subtab-evolution-btn',
-            icon: History,
-            badge: releases.length,
-            active: subTab === 'evolution',
-            onClick: () => setSubTab('evolution'),
-          },
-        ]}
-      />
+      {/* Live capability strip */}
+      <div className="px-4 py-2 rounded-xl border border-slate-200/80 bg-white text-[11px] text-slate-600 flex flex-wrap items-center gap-x-2 gap-y-1">
+        {eh ? (
+          <>
+            <span className="font-extrabold text-[#008689]">Quanta {eh.version}</span>
+            <span className="text-slate-300">·</span>
+            <span className="tabular-nums">{eh.toolsCount} Công cụ</span>
+            <span className="text-slate-300">·</span>
+            <span className="tabular-nums">{eh.uiElementsCount.toLocaleString('vi-VN')} phần tử UI ({eh.uiZonesCount} vùng)</span>
+            <span className="text-slate-300">·</span>
+            <span className="tabular-nums">{eh.activeEpisodesCount} mẫu học ({eh.episodeTotalReuses} lượt dùng)</span>
+            <span className="text-slate-300">·</span>
+            <span className="tabular-nums">{eh.userMemoryProfilesCount} hồ sơ GV</span>
+          </>
+        ) : (
+          <div className="h-3.5 w-2/3 rounded bg-slate-100 animate-pulse" />
+        )}
+      </div>
 
-      {subTab === 'overview' && (
-        <QuantaOverviewCharts
-          overview={overview}
-          onJumpToTraces={(v) => {
-            if (v) setVerdictFilter(v);
-            setSubTab('traces');
-          }}
+      {/* Tab 1 */}
+      {activeTab === 'overview' && (
+        <QuantaOverviewPanel
+          overview={overview} includeBackfill={includeBackfill}
+          onJumpToIssues={() => { setVerdictFilter('ISSUES'); setStatusFilter('OPEN'); setFailCategoryFilter(''); setTracesOffset(0); setTab2Mode('traces'); setActiveTab('activity'); }}
+          onJumpToFailCategory={(cat) => { setVerdictFilter(''); setStatusFilter(''); setFailCategoryFilter(cat); setTracesOffset(0); setTab2Mode('traces'); setActiveTab('activity'); }}
         />
       )}
 
-      {subTab === 'traces' && (
-        <QuantaTraceList
-          traces={traces}
-          total={tracesTotal}
-          offset={tracesOffset}
-          pageSize={PAGE_SIZE}
-          onPageChange={setTracesOffset}
-          verdictFilter={verdictFilter}
-          domainFilter={domainFilter}
-          statusFilter={statusFilter}
-          feedbackFilter={feedbackFilter}
-          incidentOnly={incidentOnly}
-          searchQuery={searchQuery}
-          onVerdictChange={(v) => { setTracesOffset(0); setVerdictFilter(v); }}
-          onDomainChange={(v) => { setTracesOffset(0); setDomainFilter(v); }}
-          onStatusChange={(v) => { setTracesOffset(0); setStatusFilter(v); }}
-          onFeedbackChange={(v) => { setTracesOffset(0); setFeedbackFilter(v); }}
-          onIncidentOnlyChange={(v) => { setTracesOffset(0); setIncidentOnly(v); }}
-          onSearchChange={setSearchQuery}
-          onExportTraces={handleExportTraces}
-          onFreezeTrace={handleFreezeTrace}
-          onResolveTrace={handleResolveTrace}
-        />
+      {/* Tab 2 */}
+      {activeTab === 'activity' && (
+        <div className="space-y-3">
+          <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200/80 gap-0.5">
+            <button type="button" data-testid="admin-obs-tab2-traces-btn" onClick={() => setTab2Mode('traces')} className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${tab2Mode === 'traces' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}>
+              Nhật ký hội thoại
+            </button>
+            <button type="button" data-testid="admin-obs-subtab-episodic-btn" onClick={() => setTab2Mode('episodic')} className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${tab2Mode === 'episodic' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}>
+              Bộ nhớ học mẫu ({activeEpisodesDisplay})
+            </button>
+          </div>
+          {tab2Mode === 'traces' ? (
+            <QuantaTraceList
+              traces={traces} total={tracesTotal} offset={tracesOffset} pageSize={PAGE_SIZE} defaultFixedVersion={engineVersion} onPageChange={setTracesOffset}
+              verdictFilter={verdictFilter} domainFilter={domainFilter} statusFilter={statusFilter} feedbackFilter={feedbackFilter} failCategoryFilter={failCategoryFilter} incidentOnly={incidentOnly} searchQuery={searchQuery}
+              onVerdictChange={(v) => { setTracesOffset(0); setVerdictFilter(v); }} onDomainChange={(v) => { setTracesOffset(0); setDomainFilter(v); }}
+              onStatusChange={(v) => { setTracesOffset(0); setStatusFilter(v); }} onFeedbackChange={(v) => { setTracesOffset(0); setFeedbackFilter(v); }}
+              onFailCategoryChange={(v) => { setTracesOffset(0); setFailCategoryFilter(v); }} onIncidentOnlyChange={(v) => { setTracesOffset(0); setIncidentOnly(v); }}
+              onSearchChange={setSearchQuery} onExportTraces={handleExportTraces} onFreezeTrace={handleFreezeTrace} onResolveTrace={handleResolveTrace}
+            />
+          ) : (
+            <QuantaEpisodicView
+              episodes={episodes} total={episodesTotal} offset={epOffset} pageSize={PAGE_SIZE} onPageChange={setEpOffset}
+              activeCount={epActiveCount} revokedCount={epRevokedCount} statusFilter={epStatusFilter} domainFilter={epDomainFilter} searchQuery={epSearchQuery}
+              onStatusChange={(v) => { setEpOffset(0); setEpStatusFilter(v); }} onDomainChange={(v) => { setEpOffset(0); setEpDomainFilter(v); }}
+              onSearchChange={setEpSearchQuery} onRevoke={handleRevokeEpisode} onRestore={handleRestoreEpisode} onExportJsonl={handleExportEpisodes}
+            />
+          )}
+        </div>
       )}
 
-      {subTab === 'episodic' && (
-        <QuantaEpisodicView
-          episodes={episodes}
-          total={episodesTotal}
-          offset={epOffset}
-          pageSize={PAGE_SIZE}
-          onPageChange={setEpOffset}
-          activeCount={epActiveCount}
-          revokedCount={epRevokedCount}
-          statusFilter={epStatusFilter}
-          domainFilter={epDomainFilter}
-          searchQuery={epSearchQuery}
-          onStatusChange={(v) => { setEpOffset(0); setEpStatusFilter(v); }}
-          onDomainChange={(v) => { setEpOffset(0); setEpDomainFilter(v); }}
-          onSearchChange={setEpSearchQuery}
-          onRevoke={handleRevokeEpisode}
-          onRestore={handleRestoreEpisode}
-          onExportJsonl={handleExportEpisodes}
+      {/* Tab 3 */}
+      {activeTab === 'releases' && (
+        <QuantaReleaseAndGatePanel
+          gate={gate}
+          releases={releases}
+          onAddRelease={handleAddRelease}
         />
-      )}
-
-      {subTab === 'gate' && <QuantaReleaseGateView gate={gate} />}
-
-      {subTab === 'evolution' && (
-        <QuantaEvolutionLedgerView releases={releases} onAddRelease={handleAddRelease} />
       )}
     </div>
   );

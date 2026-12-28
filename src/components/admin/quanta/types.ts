@@ -1,18 +1,67 @@
+export interface ObservatoryEngineHealth {
+  version: string;
+  toolsCount: number;
+  uiZonesCount: number;
+  uiElementsCount: number;
+  defaultModel: string;
+  fallbackModelsCount: number;
+  activeEpisodesCount: number;
+  episodeTotalReuses: number;
+  userMemoryProfilesCount: number;
+  userMemoryInteractions: number;
+}
+
+export interface ObservatoryModelBreakdownItem {
+  model: string;
+  turns: number;
+  passCount: number;
+  passRatePct: number;
+  avgLatencyMs: number;
+  p95LatencyMs: number;
+  totalTokens: number;
+}
+
+export interface ObservatoryRouterBreakdownItem {
+  mode: string;
+  label: string;
+  count: number;
+  pct: number;
+  avgTools: number;
+}
+
+export interface ObservatoryToolHealthItem {
+  tool: string;
+  labelVi: string;
+  calls: number;
+  errors: number;
+  successRatePct: number;
+}
+
 export interface ObservatoryOverviewData {
   windowDays: number;
+  includeBackfill?: boolean;
   kpis: {
     totalTurns: number;
+    liveTurnsCount?: number;
+    backfillTurnsCount?: number;
     passCount: number;
     suspectCount: number;
     failCount: number;
     passRatePct: number;
     incidentCount: number;
     dislikeCount: number;
+    userUpvoteCount?: number;
+    userDownvoteCount?: number;
+    quota429Count?: number;
     openIssuesCount: number;
     frozenCasesCount: number;
     avgLatencyMs: number;
+    p50LatencyMs?: number;
     p95LatencyMs: number;
     avgPromptTokens: number;
+    totalTokens?: number;
+    fallbackAllCount?: number;
+    fallbackAllRatePct?: number;
   };
   dailyTrend: {
     date: string;
@@ -35,6 +84,10 @@ export interface ObservatoryOverviewData {
     fail: number;
     passRatePct: number | null;
   }[];
+  engineHealth?: ObservatoryEngineHealth;
+  modelBreakdown?: ObservatoryModelBreakdownItem[];
+  routerBreakdown?: ObservatoryRouterBreakdownItem[];
+  toolHealth?: ObservatoryToolHealthItem[];
 }
 
 export interface QuantaTraceItem {
@@ -83,6 +136,8 @@ export interface ReleaseGateData {
     value: string;
     target: string;
     staleReason?: string;
+    staleFromVersion?: string;
+    lastExecutedAt?: string;
   }[];
   frozenCasesCount: number;
 }
