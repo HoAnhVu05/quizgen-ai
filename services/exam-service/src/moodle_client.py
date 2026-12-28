@@ -1,6 +1,8 @@
+import asyncio
 import base64
 import ipaddress
 import os
+import socket
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
@@ -64,6 +66,37 @@ def validate_moodle_url(raw_url: str) -> str:
     return f"{parsed.scheme}://{parsed.netloc}{base_path}"
 
 
+async def validate_moodle_url_runtime(raw_url: str) -> str:
+    """Xác thực URL Moodle kèm phân giải DNS bất đồng bộ chống DNS-rebinding SSRF trong Production."""
+    safe_url = validate_moodle_url(raw_url)
+    if _is_production_env():
+        host = (urlparse(safe_url).hostname or "").strip().lower()
+        try:
+            infos = await asyncio.to_thread(socket.getaddrinfo, host, None)
+        except socket.gaierror:
+            raise MoodleBridgeError(f"Không thể phân giải tên miền Moodle ({host}).", 400)
+        if not infos:
+            raise MoodleBridgeError(f"Không thể phân giải tên miền Moodle ({host}).", 400)
+        for info in infos:
+            ip_str = str(info[4][0]).split("%")[0]
+            ip_obj = ipaddress.ip_address(ip_str)
+            if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped:
+                ip_obj = ip_obj.ipv4_mapped
+            if (
+                ip_obj.is_private
+                or ip_obj.is_loopback
+                or ip_obj.is_link_local
+                or ip_obj.is_reserved
+                or ip_obj.is_multicast
+                or ip_obj.is_unspecified
+            ):
+                raise MoodleBridgeError(
+                    "Tên miền Moodle phân giải về địa chỉ IP nội bộ hoặc không được phép trong môi trường Production.",
+                    400,
+                )
+    return safe_url
+
+
 def _rewrite_local_docker_url(normalized_url: str) -> tuple[str, Optional[str]]:
     """
     Khi exam-service chạy trong Docker, `localhost:8088` từ trình duyệt cần ánh xạ sang
@@ -100,7 +133,7 @@ class MoodleClient:
         if not token:
             raise MoodleBridgeError("Vui lòng nhập Web Service Token của Moodle.", 400)
 
-        safe_url = validate_moodle_url(moodle_url)
+        safe_url = await validate_moodle_url_runtime(moodle_url)
         target_base, host_header = _rewrite_local_docker_url(safe_url)
         endpoint = f"{target_base}/webservice/rest/server.php"
         req_headers = {"Host": host_header} if host_header else {}
@@ -122,6 +155,12 @@ class MoodleClient:
             raise MoodleBridgeError("Kết nối tới máy chủ Moodle bị quá thời gian (timeout).", 504)
         except httpx.RequestError as exc:
             raise MoodleBridgeError(f"Không thể kết nối tới Moodle ({exc}).", 502)
+
+        if 300 <= resp.status_code < 400:
+            raise MoodleBridgeError(
+                "Máy chủ Moodle yêu cầu chuyển hướng (HTTP 3xx). Vui lòng nhập đúng URL đích cuối cùng (HTTPS).",
+                400,
+            )
 
         if resp.status_code >= 400:
             raise MoodleBridgeError(f"Máy chủ Moodle trả về HTTP {resp.status_code}.", 502)
@@ -151,7 +190,7 @@ class MoodleClient:
         if not str(xml_content or "").strip():
             raise MoodleBridgeError("Nội dung Moodle XML trống.", 400)
 
-        safe_url = validate_moodle_url(moodle_url)
+        safe_url = await validate_moodle_url_runtime(moodle_url)
         target_base, host_header = _rewrite_local_docker_url(safe_url)
         endpoint = f"{target_base}/webservice/rest/server.php"
         req_headers = {"Host": host_header} if host_header else {}
@@ -178,6 +217,12 @@ class MoodleClient:
             raise MoodleBridgeError("Đẩy đề sang Moodle bị quá thời gian (timeout).", 504)
         except httpx.RequestError as exc:
             raise MoodleBridgeError(f"Không thể kết nối tới Moodle ({exc}).", 502)
+
+        if 300 <= resp.status_code < 400:
+            raise MoodleBridgeError(
+                "Máy chủ Moodle yêu cầu chuyển hướng (HTTP 3xx). Vui lòng nhập đúng URL đích cuối cùng (HTTPS).",
+                400,
+            )
 
         if resp.status_code >= 400:
             raise MoodleBridgeError(f"Máy chủ Moodle trả về HTTP {resp.status_code}.", 502)

@@ -1,7 +1,13 @@
-import React, { useState } from 'react';
-import { Image as ImageIcon, Pencil, Trash2 } from 'lucide-react';
+import React from 'react';
+import { Image as ImageIcon, Trash2 } from 'lucide-react';
 import { API_BASE } from '../../services/apiClient';
 import MathRenderer from '../MathRenderer';
+
+const MATH_DELIMITER_RE = /\$\$?[^$]+\$\$?|\\\(|\\\[/;
+
+function hasMathFormula(text: string): boolean {
+  return MATH_DELIMITER_RE.test(text);
+}
 
 export const StudyExamMathPreview: React.FC<{
   content?: string;
@@ -10,53 +16,49 @@ export const StudyExamMathPreview: React.FC<{
   testId?: string;
   className?: string;
 }> = ({ content, compact = false, onChange, testId, className = '' }) => {
-  const [editing, setEditing] = useState(false);
   const txt = String(content || '');
 
-  if (editing && onChange) {
-    return compact ? (
-      <input
-        type="text"
-        autoFocus
-        data-testid={testId}
-        value={txt}
-        onChange={(e) => onChange(e.target.value)}
-        onBlur={() => setEditing(false)}
-        className={`w-full min-w-0 px-2 py-1.5 sm:py-1 rounded-md border border-[#008689] bg-white text-xs text-slate-800 outline-none ${className}`}
-      />
-    ) : (
-      <textarea
-        autoFocus
-        data-testid={testId}
-        rows={2}
-        value={txt}
-        onChange={(e) => onChange(e.target.value)}
-        onBlur={() => setEditing(false)}
-        className={`w-full px-2.5 py-1.5 rounded-lg border border-[#008689] bg-white text-xs font-semibold text-slate-800 outline-none resize-y ${className}`}
-      />
+  if (onChange) {
+    const showPreview = hasMathFormula(txt);
+    return (
+      <div className="w-full min-w-0">
+        {compact ? (
+          <input
+            type="text"
+            data-testid={testId}
+            value={txt}
+            onChange={(e) => onChange(e.target.value)}
+            className={`w-full min-w-0 px-2 py-1.5 sm:py-1 rounded-md border border-slate-200 bg-white text-xs text-slate-800 outline-none focus:border-[#008689] ${className}`}
+          />
+        ) : (
+          <textarea
+            data-testid={testId}
+            rows={2}
+            value={txt}
+            onChange={(e) => onChange(e.target.value)}
+            className={`w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50/70 text-xs font-semibold text-slate-800 outline-none focus:border-[#008689] focus:bg-white resize-y ${className}`}
+          />
+        )}
+        {showPreview && (
+          <div className="mt-1 px-2 py-1 rounded-md bg-teal-50/50 border border-teal-100 text-xs text-slate-800 break-words leading-relaxed">
+            <MathRenderer content={txt} inline={compact} />
+          </div>
+        )}
+      </div>
     );
   }
 
   return (
     <div
-      onClick={() => {
-        if (onChange) setEditing(true);
-      }}
-      title={onChange ? 'Nhấn để chỉnh sửa nội dung / công thức' : undefined}
-      className={`group relative rounded-lg border transition-colors ${
-        onChange ? 'cursor-text hover:border-[#008689]/60' : ''
-      } ${
+      className={`rounded-lg border ${
         compact
-          ? 'px-2 py-1.5 text-xs bg-white border-slate-200 flex items-center justify-between gap-2'
-          : 'px-2.5 py-2 text-xs font-semibold bg-slate-50/70 border-slate-200 text-slate-800 flex items-start justify-between gap-2'
+          ? 'px-2 py-1.5 text-xs bg-white border-slate-200'
+          : 'px-2.5 py-2 text-xs font-semibold bg-slate-50/70 border-slate-200 text-slate-800'
       } ${className}`}
     >
-      <div className="flex-1 min-w-0 break-words leading-relaxed">
-        {txt.trim() ? <MathRenderer content={txt} inline={compact} /> : <span className="text-slate-400 italic">Trống (nhấn để nhập)...</span>}
+      <div className="min-w-0 break-words leading-relaxed">
+        {txt.trim() ? <MathRenderer content={txt} inline={compact} /> : <span className="text-slate-400 italic">Trống</span>}
       </div>
-      {onChange && (
-        <Pencil className="w-3 h-3 text-slate-400 opacity-60 group-hover:opacity-100 group-hover:text-[#008689] shrink-0 mt-0.5" />
-      )}
     </div>
   );
 };

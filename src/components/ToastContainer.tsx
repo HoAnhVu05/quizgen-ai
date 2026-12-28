@@ -12,7 +12,7 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismis
   if (visibleToasts.length === 0) return null;
 
   return (
-    <div className="fixed top-[68px] right-3 sm:top-[76px] sm:right-4 z-[9998] flex flex-col items-end space-y-1.5 sm:space-y-2 pointer-events-none pt-[env(safe-area-inset-top)] max-w-[calc(100vw-1.5rem)]">
+    <div className="fixed bottom-5 right-5 z-[9998] flex flex-col items-end space-y-1.5 sm:space-y-2 pointer-events-none pb-[env(safe-area-inset-bottom)] max-w-[calc(100vw-2.5rem)]">
       {visibleToasts.map((toast) => {
         let bg = 'bg-white text-slate-800 border-slate-200 shadow-lg';
         let icon = <Info className="w-4 h-4 text-[#008689] shrink-0" />;

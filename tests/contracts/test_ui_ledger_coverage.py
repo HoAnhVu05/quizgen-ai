@@ -35,6 +35,14 @@ EXPLICIT_UI_ONLY_EXEMPTIONS = {
     "qbank-export-modal-omr-mode-per-variant-btn": "UI export-modal toggle selecting per-variant OMR sheets (passed as omrMode to exam.export).",
     "qgroup-dm-refriend-btn": "Re-send friend request banner button on an unfriended 1-1 DM thread; delegates to friend-request API.",
     "auth-locked-alert-confirm-btn": "UI-only confirmation button dismissing the locked-account alert modal; no backend mutation.",
+    "qbank-header-export-moodle-xml-btn": "UI export-menu trigger opening Moodle XML export configuration modal (downloads .xml/.zip).",
+    "qbank-export-modal-moodle-tf-cloze-btn": "UI export-modal toggle selecting Cloze format for True/False items in Moodle XML.",
+    "qbank-export-modal-moodle-tf-split-btn": "UI export-modal toggle selecting split True/False items in Moodle XML.",
+    "qbank-header-push-moodle-btn": "Opens external Moodle / UTH Courses push modal requiring user-supplied personal Web Service Token.",
+    "qbank-moodle-push-close-btn": "Modal close button for external Moodle / UTH Courses push dialog.",
+    "qbank-moodle-push-cancel-btn": "Modal cancel button for external Moodle / UTH Courses push dialog.",
+    "qbank-moodle-push-submit-btn": "Submits push to external Moodle LMS using personal Web Service Token; AI must never read or transmit external LMS tokens.",
+    "study-history-upload-remove-img-btn": "UI-only local draft button removing an auto-cropped diagram from an uploaded exam preview before submission.",
 }
 
 # Verified mapping: aiCallable=false testId -> (kind, target, sub_op_or_method)

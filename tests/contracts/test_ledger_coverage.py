@@ -28,7 +28,7 @@ SERVICE_DIRS: Dict[str, str] = {
 }
 VALID_EXEMPT_REASONS: Set[str] = {
     "auth_public", "admin_staff_only", "worker_internal", "binary_or_stream",
-    "webhook", "workspace_sync", "chat_runtime", "student_only", "legacy_export_alias",
+    "webhook", "workspace_sync", "chat_runtime", "student_only", "legacy_export_alias", "external_bridge",
 }
 
 _ATOMIC_SPEC: Dict[str, Dict[Tuple[str, str], Tuple[Tuple[str, Optional[str]], ...]]] = {
@@ -171,7 +171,8 @@ _EXEMPT_SPEC: Dict[str, Dict[str, Tuple[Tuple[str, str], ...]]] = {
     "exam": {
         "legacy_export_alias": (("POST", "/export/word"), ("POST", "/export/pdf"), ("POST", "/export/omr"), ("POST", "/export/bundle"), ("POST", "/export/qti")),
         "workspace_sync": (("POST", "/api/v1/exams/save"), ("GET", "/exams/workspace/sync"), ("PUT", "/exams/workspace/sync")),
-        "binary_or_stream": (("GET", "/exams/{exam_id}/download"),),
+        "binary_or_stream": (("GET", "/exams/{exam_id}/download"), ("POST", "/export/moodle-xml"), ("POST", "/exams/export/moodle-xml"), ("POST", "/api/v1/exams/export/moodle-xml")),
+        "external_bridge": (("POST", "/exams/moodle/courses"), ("POST", "/api/v1/exams/moodle/courses"), ("POST", "/exams/moodle/push"), ("POST", "/api/v1/exams/moodle/push")),
     },
     "payment": {
         "admin_staff_only": (("POST", "/plans"), ("DELETE", "/plans/{plan_id}"), ("PUT", "/plans/{plan_id}"), ("POST", "/plans/{plan_id}")),
@@ -194,7 +195,7 @@ _EXEMPT_SPEC: Dict[str, Dict[str, Tuple[Tuple[str, str], ...]]] = {
             ("DELETE", "/student/social/dm/{partner_email}/clear"), ("POST", "/student/social/upload"),
             ("GET", "/student/social/uploads/{stored_name}"), ("GET", "/student/ai/history"), ("DELETE", "/student/ai/history"), ("POST", "/student/ai/chat"),
         ),
-        "binary_or_stream": (("POST", "/student/assignments/parse-uploaded-exam"),),
+        "binary_or_stream": (("POST", "/student/assignments/parse-uploaded-exam"), ("GET", "/student/assignments/media/{draft_id}/{filename}")),
     },
     "ai": {
         "chat_runtime": (

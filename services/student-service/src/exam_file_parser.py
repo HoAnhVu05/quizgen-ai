@@ -59,6 +59,12 @@ def _extract_plain_text(raw_bytes: bytes) -> str:
     return raw_bytes.decode("utf-8", errors="replace")
 
 
+def _extract_docx_text(raw_bytes: bytes) -> str:
+    """Wrapper tương thích ngược: trích xuất văn bản + đánh dấu từ tệp .docx."""
+    text, _ = extract_docx_text_and_images(raw_bytes)
+    return text
+
+
 def _mime_for_ext(ext: str) -> str:
     return {
         ".pdf": "application/pdf",

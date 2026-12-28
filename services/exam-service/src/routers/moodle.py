@@ -13,7 +13,12 @@ from sqlalchemy.orm import Session
 
 from ..auth import get_current_user
 from ..database import get_db
-from ..exam_formatters import _assert_exam_staff_access, _resolve_questions, _vn_now
+from ..exam_formatters import (
+    _assert_exam_staff_access,
+    _resolve_exam_owner_aliases,
+    _resolve_questions,
+    _vn_now,
+)
 from ..exporters.moodle_xml_exporter import MoodleXMLExporter
 from ..models import ExamDB
 from ..models_moodle_schemas import (
@@ -31,19 +36,28 @@ def _resolve_exam_snapshot_questions(
     exam_id: Optional[str],
     selected_qids: Optional[List[str]],
     db: Session,
+    current_user: Dict[str, Any],
 ) -> List[Dict[str, Any]]:
+    role = _assert_exam_staff_access(current_user, "xuất đề thi")
+    owner_aliases = _resolve_exam_owner_aliases(current_user)
     raw_qs = questions
-    if not raw_qs and exam_id:
+    if exam_id:
         exam_row = db.query(ExamDB).filter(ExamDB.id == exam_id).first()
-        if exam_row:
-            snap = getattr(exam_row, "questions_snapshot", None)
-            if isinstance(snap, str):
-                try:
-                    snap = json.loads(snap or "[]")
-                except Exception:
-                    snap = []
-            if isinstance(snap, list) and snap:
-                raw_qs = snap
+        if not exam_row:
+            if not raw_qs:
+                raise HTTPException(status_code=404, detail="Không tìm thấy bản ghi đề thi theo exam_id.")
+        else:
+            if role == "lecturer" and str(exam_row.user_id) not in owner_aliases:
+                raise HTTPException(status_code=403, detail="Bạn không có quyền xuất đề thi của giảng viên khác.")
+            if not raw_qs:
+                snap = getattr(exam_row, "questions_snapshot", None)
+                if isinstance(snap, str):
+                    try:
+                        snap = json.loads(snap or "[]")
+                    except Exception:
+                        snap = []
+                if isinstance(snap, list) and snap:
+                    raw_qs = snap
     resolved = _resolve_questions(raw_qs, selected_qids, db)
     if not resolved:
         raise HTTPException(status_code=400, detail="Danh sách câu hỏi không được rỗng.")
@@ -150,7 +164,9 @@ def export_moodle_xml(
                 true_false_mode=tf_mode,
             )
 
-    resolved = _resolve_exam_snapshot_questions(req.questions, req.examId, req.selectedQuestionIds, db)
+    resolved = _resolve_exam_snapshot_questions(
+        req.questions, req.examId, req.selectedQuestionIds, db, current_user
+    )
     resolved_tf = "split" if tf_mode.lower() == "split" else "cloze"
     xml_content = MoodleXMLExporter.export_moodle_xml(
         title=exam_title,
@@ -190,7 +206,9 @@ async def moodle_push_exam(
     db: Session = Depends(get_db),
 ):
     _assert_exam_staff_access(current_user, "đẩy đề sang Moodle / UTH Courses")
-    resolved = _resolve_exam_snapshot_questions(req.questions, req.examId, req.selectedQuestionIds, db)
+    resolved = _resolve_exam_snapshot_questions(
+        req.questions, req.examId, req.selectedQuestionIds, db, current_user
+    )
     tf_mode = "split" if str(req.trueFalseMode or "cloze").lower() == "split" else "cloze"
     xml_content = MoodleXMLExporter.export_moodle_xml(
         title=req.title,
