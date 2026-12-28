@@ -1,18 +1,8 @@
 import React, { useState } from 'react';
-import {
-  Activity,
-  AlertTriangle,
-  CheckCircle2,
-  Cpu,
-  HardDrive,
-  MemoryStick,
-  RefreshCw,
-  Server,
-  Workflow,
-  Zap,
-} from 'lucide-react';
+import { Activity, AlertTriangle, CheckCircle2, Cpu, HardDrive, MemoryStick, RefreshCw, Server, Workflow, Zap } from 'lucide-react';
 import { MicroserviceStatus, VmHardwareMetrics } from './adminTypes';
 import { AdminWorkerPanel } from './AdminWorkerPanel';
+import { AdminMoodleInstitutionsPanel } from './AdminMoodleInstitutionsPanel';
 
 export interface AdminServicesTabProps {
   servicesStatus: MicroserviceStatus[];
@@ -548,6 +538,7 @@ export const AdminServicesTab: React.FC<AdminServicesTabProps> = ({
           </div>
 
           <AdminWorkerPanel onShowToast={onShowToast} />
+          <AdminMoodleInstitutionsPanel onShowToast={onShowToast} />
         </div>
 
   );

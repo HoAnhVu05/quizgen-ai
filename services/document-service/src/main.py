@@ -152,7 +152,7 @@ def startup_db():
             ("documents", "moderation_status", "VARCHAR(30) DEFAULT 'pending'"),
             ("documents", "moderation_category", "VARCHAR(60)"),
             ("documents", "moderation_reason", "TEXT"),
-            ("documents", "moderation_confidence", "INTEGER"),
+            ("documents", "moderation_confidence", "INTEGER"), ("documents", "moderation_evidence_json", "TEXT"),
             ("documents", "quarantine_path", "VARCHAR(500)"),
             ("documents", "appeal_status", "VARCHAR(30)"),
             ("documents", "appeal_reason", "TEXT"),
@@ -169,8 +169,7 @@ def startup_db():
             ("documents", "ocr_meta_json", "TEXT"),
             ("documents", "similar_meta_json", "TEXT"),
             ("documents", "active_run_id", "VARCHAR(40)"),
-            ("documents", "worker_status", "VARCHAR(30) DEFAULT 'none'"),
-            ("blocked_file_hashes", "text_simhash", "VARCHAR(20)"),
+            ("documents", "worker_status", "VARCHAR(30) DEFAULT 'none'"), ("blocked_file_hashes", "text_simhash", "VARCHAR(20)"),
             ("blocked_file_hashes", "text_shingles", "TEXT"),
             ("document_chunks", "images_json", "TEXT"),
         ]:

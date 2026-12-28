@@ -5,6 +5,7 @@ import { SYSTEM_THEMES, SystemThemeId } from '../../types/theme';
 import { useTheme } from '../../context/ThemeContext';
 import { AdminBrandingLogosCard } from './AdminBrandingLogosCard';
 import { AdminAuthShowcaseCard } from './AdminAuthShowcaseCard';
+import { AdminSpringGiftSettingsCard } from './AdminSpringGiftSettingsCard';
 
 interface QuickThemeModalProps {
   isOpen: boolean;
@@ -174,7 +175,9 @@ export const QuickThemeModal: React.FC<QuickThemeModalProps> = ({
           </div>
         ) : (
         /* Visual Seasonal Cards Grid */
-        <div className="p-3.5 sm:p-5 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-3.5 flex-1 bg-slate-50/70">
+        <div className="p-3.5 sm:p-5 overflow-y-auto flex-1 bg-slate-50/70 space-y-3.5">
+        {activeThemeId === 'spring' && <AdminSpringGiftSettingsCard />}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-3.5">
           {themeList.map((t) => {
             const isSelected = t.id === activeThemeId;
             const isActivating = activatingId === t.id;
@@ -281,6 +284,7 @@ export const QuickThemeModal: React.FC<QuickThemeModalProps> = ({
               </button>
             );
           })}
+        </div>
         </div>
         )}
 

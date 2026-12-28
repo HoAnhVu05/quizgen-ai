@@ -267,6 +267,11 @@ def run_step2_and_step3(ctx: Dict[str, Any]) -> bool:
                 screen_res["moderation_reason"] = (
                     f"Phát hiện dấu hiệu chỉnh sửa lặt vặt đối phó từ tệp vi phạm trước đó ('{ref_name}', tương đồng {sim_pct:.1f}%) và nội dung vẫn không đạt chuẩn. {orig_reason}"
                 )
+                from .moderation_evidence import build_moderation_evidence
+                existing_ev = screen_res.get("moderation_evidence") if isinstance(screen_res.get("moderation_evidence"), dict) else {}
+                rebuilt = build_moderation_evidence({}, screen_res, blocked_sim_hit=blocked_sim_hit)
+                rebuilt["items"].extend(existing_ev.get("items") or [])
+                screen_res["moderation_evidence"] = rebuilt
             _quarantine_failed_doc(screen_res, text_fp=text_fp)
             return
 

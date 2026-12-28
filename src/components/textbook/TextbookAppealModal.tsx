@@ -1,17 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { X, ShieldAlert, FileCheck2, Send, Loader2 } from 'lucide-react';
+import { X, ShieldAlert, FileCheck2, Send, Loader2, Eye } from 'lucide-react';
 import { TextbookFile } from '../../types';
 
 export interface TextbookAppealModalProps {
   book: TextbookFile | null;
   onClose: () => void;
   onSubmit: (docId: string, reason: string) => Promise<boolean>;
+  onInspectViolation?: (doc: { id: string; name?: string }) => void;
 }
 
 export const TextbookAppealModal: React.FC<TextbookAppealModalProps> = ({
   book,
   onClose,
   onSubmit,
+  onInspectViolation,
 }) => {
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -66,11 +68,24 @@ export const TextbookAppealModal: React.FC<TextbookAppealModalProps> = ({
         </div>
 
         <form onSubmit={(e) => void handleSubmit(e)} className="p-5 space-y-4">
-          <div className="rounded-xl bg-rose-50/70 border border-rose-200 p-3 text-xs text-rose-800 space-y-1">
-            <p className="font-bold">Lý do hệ thống tạm chặn:</p>
-            <p className="leading-relaxed">
-              {book.moderationReason || book.errorMessage || 'Tài liệu chưa khớp tiêu chuẩn học liệu tự động.'}
-            </p>
+          <div className="rounded-xl bg-rose-50/70 border border-rose-200 p-3 text-xs text-rose-800 space-y-2">
+            <div>
+              <p className="font-bold">Lý do hệ thống tạm chặn:</p>
+              <p className="leading-relaxed">
+                {book.moderationReason || book.errorMessage || 'Tài liệu chưa khớp tiêu chuẩn học liệu tự động.'}
+              </p>
+            </div>
+            {onInspectViolation && (
+              <button
+                type="button"
+                data-testid="textbook-appeal-inspect-violation-btn"
+                onClick={() => onInspectViolation({ id: book.id, name: book.name })}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white hover:bg-rose-100 border border-rose-200 text-[11px] font-bold text-rose-700 cursor-pointer"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                <span>Xem vị trí vi phạm</span>
+              </button>
+            )}
           </div>
 
           <div className="rounded-xl bg-teal-50/70 border border-teal-200 p-3 flex items-start gap-2.5 text-xs text-teal-900">

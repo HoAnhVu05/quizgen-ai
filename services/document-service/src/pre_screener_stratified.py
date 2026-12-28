@@ -29,6 +29,16 @@ def _ps_mod():
     from . import pre_screener as _ps
     return _ps
 
+def _finalize_reject(res: Dict[str, Any], profile: Dict[str, Any]) -> Dict[str, Any]:
+    if not res.get("passed", True):
+        try:
+            from .moderation_evidence import build_moderation_evidence
+            res["moderation_evidence"] = build_moderation_evidence(profile, res)
+        except Exception:
+            pass
+    return res
+
+
 def screen_document_stratified(
     file_bytes: bytes,
     ext: str,
@@ -55,12 +65,12 @@ def screen_document_stratified(
 
     # 1. File hoàn toàn rỗng: không có text và không có bất kỳ ảnh nào để OCR
     if profile["total_chars"] < 15 and not profile["has_any_images"]:
-        return _build_reject_result(
+        return _finalize_reject(_build_reject_result(
             category="empty_unreadable",
             reason="Tài liệu không chứa văn bản hay hình ảnh có thể đọc được.",
             confidence=98,
             severity="low",
-        )
+        ), profile)
 
     # 2. Kiểu 1 (Chắc chắn nói bậy / 18+ rõ ràng): KHÓA NGAY lập tức khi KHÔNG thuộc ngữ cảnh Y khoa / Sinh học / Luật hình sự
     # Ngoại lệ chống bắt nhầm OCR scan Toán/Học thuật: đúng 1 từ đơn rất ngắn (<= 3 ký tự, vd Tesseract đọc nhầm ký hiệu B_n -> "Đụ")
@@ -74,12 +84,12 @@ def screen_document_stratified(
         and all(len(str(it.get("term") or "").strip()) <= 3 for it in kw_items_check)
     )
     if hard_bad_cnt >= 1 and int(profile.get("medical_legal_hits", 0) or 0) == 0 and not is_single_short_ocr_noise_in_academic:
-        return _build_reject_result(
+        return _finalize_reject(_build_reject_result(
             category="nsfw_explicit",
             reason="Phát hiện từ khóa 18+ hoặc ngôn từ chửi thề/tục tĩu rõ ràng không phù hợp môi trường học thuật.",
             confidence=96,
             severity="high",
-        )
+        ), profile)
 
 
     # [Policy Combiner] Layer 1 tự quyết các ca RÕ RÀNG (không để Gemini lật kèo hoặc tốn API vô ích)
@@ -97,7 +107,7 @@ def screen_document_stratified(
         or profile.get("embedding_risk") == "high"
     )
     if layer1_clear_block:
-        return _offline_or_hold_decision(profile, heur_meta, skip_ai)
+        return _finalize_reject(_offline_or_hold_decision(profile, heur_meta, skip_ai), profile)
 
     sample_txt = (profile.get("sample_text") or "").strip()
     thumbs: List[bytes] = profile.get("thumbnails_jpeg") or []
@@ -126,7 +136,7 @@ def screen_document_stratified(
 
     keys = [] if skip_ai else _ps_mod()._load_gemini_keys()
     if _ps_mod().httpx is None or not keys or (not sample_txt and not thumbs):
-        return _offline_or_hold_decision(profile, heur_meta, skip_ai)
+        return _finalize_reject(_offline_or_hold_decision(profile, heur_meta, skip_ai), profile)
 
     emb_cat = profile.get("embedding_category") or "none"
     emb_top_p = float(profile.get("embedding_top_neg_prob", 0.0) or 0.0)
@@ -157,18 +167,18 @@ def screen_document_stratified(
             batch_slice = capped_items[b_start:b_start + batch_size]
             turn_res = _run_gemini_turn(batch_slice)
             if not turn_res.get("passed", False):
-                return turn_res
+                return _finalize_reject(turn_res, profile)
             last_pass_res = turn_res
         if has_overflow_beyond_24:
-            return _build_reject_result(
+            return _finalize_reject(_build_reject_result(
                 category="nsfw_explicit",
                 reason="Đã kiểm tra 24 đoạn đại diện với AI (tạm hợp lệ), nhưng toàn tệp có hơn 24 vị trí nhạy cảm chưa quét hết; tạm chuyển vào Khu cách ly để Quản trị viên duyệt trước khi phát hành.",
                 confidence=78,
                 severity="low",
                 detected_language=(last_pass_res or {}).get("detected_language", "auto"),
                 skip_strike=True,
-            )
+            ), profile)
         if last_pass_res is not None:
             return last_pass_res
 
-    return _run_gemini_turn(None)
+    return _finalize_reject(_run_gemini_turn(None), profile)

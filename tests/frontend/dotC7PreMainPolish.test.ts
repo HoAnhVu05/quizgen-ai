@@ -147,7 +147,8 @@ describe('Dot C7 — Pre-main polish & Diagram Studio re-edit', () => {
     expect(portal).toContain("currentScreen={activeTab === 'groups' ? 'qgroup' : activeTab}");
 
     const toast = readRepoFile('src/components/ToastContainer.tsx');
-    expect(toast).toContain('fixed bottom-5 right-5');
+    // KT-4E: toast moved back to top-right below TopHeader on both desktop and mobile
+    expect(toast).toContain('fixed top-[68px] right-3 sm:top-[76px] sm:right-4');
     expect(toast).not.toContain('fixed bottom-5 left-5');
 
     const app = readRepoFile('src/App.tsx');

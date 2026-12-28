@@ -136,6 +136,13 @@ def build_pipeline_callbacks(
                 q_doc.moderation_category = mod_cat
                 q_doc.moderation_reason = full_rej_msg
                 q_doc.moderation_confidence = mod_conf
+                try:
+                    import json as _json
+                    from .moderation_evidence import build_moderation_evidence
+                    ev_payload = res_obj.get("moderation_evidence") or build_moderation_evidence({}, res_obj)
+                    q_doc.moderation_evidence_json = _json.dumps(ev_payload, ensure_ascii=False)
+                except Exception as ev_err:
+                    logger.debug(f"[PreScreener] Evidence JSON serialize skipped for {document_id}: {ev_err}")
                 q_doc.error_message = full_rej_msg
                 try:
                     from .routers.lineage_dedup import promote_healthy_sibling
