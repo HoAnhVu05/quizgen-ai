@@ -28,7 +28,7 @@ interface ModerationEvidenceResponse {
   moderationConfidence?: number | null;
   hasPhysicalFile: boolean;
   evidence: { summary: string; category: string; totalPages: number; items: EvidenceItem[] };
-  inlinePreviewPages: Array<{ page: number; text: string }>;
+  inlinePreviewPages: Array<{ page: number; text: string; imageBase64?: string }>;
 }
 
 export interface ModerationViolationModalProps {
@@ -159,8 +159,9 @@ export const ModerationViolationModal: React.FC<ModerationViolationModalProps> =
 
   const evidenceItems = data?.evidence?.items || [];
   const locationPages = Array.from(new Set(evidenceItems.map((it) => it.page).filter((p): p is number => typeof p === 'number' && p > 0)));
-  const firstPdfPage = activePage || locationPages[0] || 1;
+  const targetPdfPage = activePage ?? (locationPages.length > 0 ? locationPages[0] : null);
   const blurCls = isSensitive && !revealSensitive ? 'blur-sm select-none' : '';
+  const hasAnyImage = evidenceItems.some((it) => Boolean(it.thumbnailBase64)) || (data?.inlinePreviewPages || []).some((pg) => Boolean(pg.imageBase64));
 
   return createPortal(
     <div data-testid="moderation-violation-modal" onClick={onClose} className="fixed inset-0 z-[140] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
@@ -213,7 +214,7 @@ export const ModerationViolationModal: React.FC<ModerationViolationModalProps> =
                       </button>
                     ))}
                   </div>
-                  {(isSensitive || evidenceItems.some((it) => it.thumbnailBase64)) && (
+                  {(isSensitive || hasAnyImage) && (
                     <button
                       type="button"
                       data-testid="moderation-violation-toggle-blur-btn"
@@ -245,11 +246,24 @@ export const ModerationViolationModal: React.FC<ModerationViolationModalProps> =
                         </p>
                       )}
                       {item.thumbnailBase64 && (
-                        <img
-                          src={`data:image/jpeg;base64,${item.thumbnailBase64}`}
-                          alt={item.note || 'Ảnh vi phạm'}
-                          className={`max-h-48 rounded-lg border border-slate-200 object-contain transition-all ${!revealSensitive ? 'blur-md' : ''}`}
-                        />
+                        <div className="relative flex justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50/60 p-1">
+                          <img
+                            src={`data:image/jpeg;base64,${item.thumbnailBase64}`}
+                            alt={item.note || 'Ảnh vi phạm'}
+                            className={`max-h-72 w-auto object-contain rounded-xl border border-slate-200 mx-auto transition-all ${isSensitive && !revealSensitive ? 'blur-md scale-[1.02]' : ''}`}
+                          />
+                          {isSensitive && !revealSensitive && (
+                            <button
+                              type="button"
+                              data-testid={`moderation-violation-reveal-img-btn-${idx}`}
+                              onClick={() => setRevealSensitive(true)}
+                              className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-slate-900/25 text-white text-xs font-bold cursor-pointer hover:bg-slate-900/35 transition-colors"
+                            >
+                              <Eye className="w-5 h-5" />
+                              <span>Nội dung nhạy cảm — Bấm để xem đối chiếu</span>
+                            </button>
+                          )}
+                        </div>
                       )}
                     </div>
                   ))}
@@ -263,11 +277,33 @@ export const ModerationViolationModal: React.FC<ModerationViolationModalProps> =
                   </h4>
                   <div className="space-y-2">
                     {data.inlinePreviewPages.map((pg) => (
-                      <div key={pg.page} className="rounded-xl border border-slate-200/90 bg-slate-50/70 p-3 space-y-1">
+                      <div key={pg.page} className="rounded-xl border border-slate-200/90 bg-slate-50/70 p-3 space-y-2">
                         <p className="text-[11px] font-bold text-[#142B45]">Trang {pg.page}</p>
-                        <p className={`text-xs text-slate-700 leading-relaxed whitespace-pre-wrap break-words ${blurCls}`}>
-                          {pg.text || '(Trang không có văn bản)'}
-                        </p>
+                        {pg.imageBase64 && (
+                          <div className="relative flex justify-center overflow-hidden rounded-xl border border-slate-200 bg-white p-1">
+                            <img
+                              src={`data:image/jpeg;base64,${pg.imageBase64}`}
+                              alt={`Ảnh trang ${pg.page}`}
+                              className={`max-h-72 w-auto object-contain rounded-xl border border-slate-200 mx-auto transition-all ${isSensitive && !revealSensitive ? 'blur-md scale-[1.02]' : ''}`}
+                            />
+                            {isSensitive && !revealSensitive && (
+                              <button
+                                type="button"
+                                data-testid={`moderation-violation-reveal-img-btn-pg-${pg.page}`}
+                                onClick={() => setRevealSensitive(true)}
+                                className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-slate-900/25 text-white text-xs font-bold cursor-pointer hover:bg-slate-900/35 transition-colors"
+                              >
+                                <Eye className="w-5 h-5" />
+                                <span>Nội dung nhạy cảm — Bấm để xem đối chiếu</span>
+                              </button>
+                            )}
+                          </div>
+                        )}
+                        {(pg.text || !pg.imageBase64) && (
+                          <p className={`text-xs text-slate-700 leading-relaxed whitespace-pre-wrap break-words ${blurCls}`}>
+                            {pg.text || '(Trang không có văn bản)'}
+                          </p>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -280,9 +316,9 @@ export const ModerationViolationModal: React.FC<ModerationViolationModalProps> =
         <div className="px-5 py-3 border-t border-slate-100 bg-slate-50/60 flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="flex flex-wrap items-center gap-2">
             {data?.hasPhysicalFile && isPdf && (
-              <button type="button" data-testid="moderation-violation-open-pdf-btn" disabled={openingPdf} onClick={() => void openPdfAtPage(firstPdfPage)} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#008689] hover:bg-[#006f72] text-white text-xs font-semibold cursor-pointer disabled:opacity-50">
+              <button type="button" data-testid="moderation-violation-open-pdf-btn" disabled={openingPdf} onClick={() => void openPdfAtPage(targetPdfPage)} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#008689] hover:bg-[#006f72] text-white text-xs font-semibold cursor-pointer disabled:opacity-50">
                 {openingPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ExternalLink className="w-3.5 h-3.5" />}
-                <span>Mở đúng Trang {firstPdfPage}</span>
+                <span>{targetPdfPage != null ? `Mở đúng Trang ${targetPdfPage}` : 'Mở xem tệp PDF gốc'}</span>
               </button>
             )}
             {data?.hasPhysicalFile && (

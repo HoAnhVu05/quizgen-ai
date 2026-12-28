@@ -13,6 +13,7 @@ export function useStudentSocialFriends(params: {
   friendLookedUpUser: any;
   setFriendLookedUpUser: (u: any) => void;
   setFriendLookupStatus: (s: 'idle' | 'searching' | 'found' | 'not_found') => void;
+  setSentFriendRequests: React.Dispatch<React.SetStateAction<FriendRequest[]>>;
   selectedTargetId: string;
   setSelectedKind: (k: 'study' | 'dm' | null) => void;
   setSelectedTargetId: (id: string) => void;
@@ -29,6 +30,7 @@ export function useStudentSocialFriends(params: {
     friendLookedUpUser,
     setFriendLookedUpUser,
     setFriendLookupStatus,
+    setSentFriendRequests,
     selectedTargetId,
     setSelectedKind,
     setSelectedTargetId,
@@ -135,38 +137,60 @@ export function useStudentSocialFriends(params: {
   const sendFriendRequest = useCallback(
     async (overrideEmail?: string, overrideInfo?: { fullName?: string; academicTitle?: string; avatarUrl?: string }) => {
       const target = (overrideEmail || friendEmailInput || friendLookedUpUser?.email || '').trim().toLowerCase();
-      if (!target) return;
+      if (!target) return false;
       const meta =
         overrideInfo ||
         peers.find((p) => p.email.toLowerCase() === target) ||
         friendLookedUpUser ||
         {};
-      const res = await apiClient.fetch(`${API_BASE}/student/social/friends/request`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          target_email: target,
-          target_name: (meta as any).fullName || (meta as any).name || target.split('@')[0],
-          target_title: (meta as any).academicTitle || (meta as any).title || 'Sinh viên',
-          target_avatar_url: (meta as any).avatarUrl || '',
-          sender_name: myName,
-          sender_title: 'Sinh viên',
-          sender_avatar_url: currentUser.avatarUrl || '',
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok) {
-        onShowToast?.(
-          'success',
-          data.status === 'accepted' ? 'Đã kết nối' : 'Đã gửi lời mời kết bạn',
-          data.status === 'accepted' ? `Bạn và ${target} đã có thể nhắn tin 1-1.` : `Đã gửi lời mời tới ${target}.`
-        );
-        await loadOverview();
-      } else {
+      const targetName = (meta as any).fullName || (meta as any).name || target.split('@')[0];
+      const optId = `opt-${Date.now()}-${target}`;
+      const optEntry: FriendRequest = {
+        id: optId,
+        senderEmail: myEmail,
+        senderName: myName,
+        targetEmail: target,
+        recipientEmail: target,
+        requestedAt: new Date().toISOString(),
+        status: 'pending',
+      };
+      setSentFriendRequests((prev) =>
+        prev.some((r) => (r.recipientEmail || r.targetEmail || '').toLowerCase() === target) ? prev : [optEntry, ...prev]
+      );
+      try {
+        const res = await apiClient.fetch(`${API_BASE}/student/social/friends/request`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            target_email: target,
+            target_name: targetName,
+            target_title: (meta as any).academicTitle || (meta as any).title || 'Sinh viên',
+            target_avatar_url: (meta as any).avatarUrl || '',
+            sender_name: myName,
+            sender_title: 'Sinh viên',
+            sender_avatar_url: currentUser.avatarUrl || '',
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          onShowToast?.(
+            'success',
+            data.status === 'accepted' ? 'Đã kết nối' : 'Đã gửi lời mời kết bạn',
+            data.status === 'accepted' ? `Bạn và ${target} đã có thể nhắn tin 1-1.` : `Đã gửi lời mời tới ${target}.`
+          );
+          await loadOverview();
+          return true;
+        }
+        setSentFriendRequests((prev) => prev.filter((r) => r.id !== optId));
         onShowToast?.('warning', 'Không gửi được lời mời', data?.detail || 'Vui lòng thử lại.');
+        return false;
+      } catch {
+        setSentFriendRequests((prev) => prev.filter((r) => r.id !== optId));
+        onShowToast?.('error', 'Không gửi được lời mời', 'Lỗi kết nối máy chủ.');
+        return false;
       }
     },
-    [currentUser.avatarUrl, friendEmailInput, friendLookedUpUser, loadOverview, myName, onShowToast, peers]
+    [currentUser.avatarUrl, friendEmailInput, friendLookedUpUser, loadOverview, myEmail, myName, onShowToast, peers, setSentFriendRequests]
   );
 
   const respondFriendRequest = useCallback(

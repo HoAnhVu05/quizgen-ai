@@ -333,7 +333,7 @@ export function useStudentSocialWorkspace(
 
   const friends = useStudentSocialFriends({
     currentUser, myEmail, myName, peers, friendEmailInput, friendLookedUpUser,
-    setFriendLookedUpUser, setFriendLookupStatus, selectedTargetId, setSelectedKind,
+    setFriendLookedUpUser, setFriendLookupStatus, setSentFriendRequests, selectedTargetId, setSelectedKind,
     setSelectedTargetId, setMessagesByKey, loadOverview, onShowToast,
   });
 

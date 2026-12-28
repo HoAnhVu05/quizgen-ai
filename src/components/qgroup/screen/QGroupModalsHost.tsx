@@ -247,7 +247,7 @@ export const QGroupModalsHost: React.FC<QGroupModalsHostProps> = (p) => {
                   }
                 } catch {}
               }
-              if (isStu) { await studentSocial.sendStudentFriendRequest(target, meta); return; }
+              if (isStu) { return await studentSocial.sendStudentFriendRequest(target, meta); }
             }
             await actions.handleSendFriendRequest(em);
           }}

@@ -10,12 +10,16 @@ export const VerticalBarChartCard: React.FC<{
   data: ChartSlice[];
   emptyText?: string;
   valueFormatter?: (v: number) => string;
+  summaryMode?: 'sum' | 'latest' | 'none';
+  summaryText?: string;
 }> = ({
   title,
   subtitle,
   data,
   emptyText = 'Chưa có dữ liệu thực tế',
   valueFormatter = fmtCompact,
+  summaryMode = 'sum',
+  summaryText,
 }) => {
   const uid = useId().replace(/:/g, '');
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
@@ -42,19 +46,30 @@ export const VerticalBarChartCard: React.FC<{
     return { ...d, idx, x, y, ratio };
   });
 
+  const latestBadgeText =
+    summaryMode === 'none'
+      ? null
+      : summaryMode === 'latest'
+      ? summaryText ?? (data.length > 0 ? valueFormatter(data[data.length - 1].value) : null)
+      : total > 0
+      ? valueFormatter(total)
+      : null;
+
+  const hoverSubtitle = hovered
+    ? summaryMode === 'sum'
+      ? `${hovered.label}: ${hovered.value.toLocaleString('vi-VN')} (${total > 0 ? Math.round((hovered.value / total) * 100) : 0}%)`
+      : `${hovered.label}: ${valueFormatter(hovered.value)}${hovered.sublabel ? ` — ${hovered.sublabel}` : ''}`
+    : subtitle;
+
   return (
     <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-300 flex flex-col justify-between h-full min-h-[224px]">
       <ChartCardHeader
         title={title}
-        subtitle={
-          hovered
-            ? `${hovered.label}: ${hovered.value.toLocaleString('vi-VN')} (${total > 0 ? Math.round((hovered.value / total) * 100) : 0}%)`
-            : subtitle
-        }
+        subtitle={hoverSubtitle}
         rightSlot={
-          total > 0 ? (
+          latestBadgeText ? (
             <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-[10px] font-extrabold text-slate-700 tabular-nums">
-              {valueFormatter(total)}
+              {latestBadgeText}
             </span>
           ) : null
         }
@@ -301,6 +316,8 @@ export const StackedSegmentBarCard: React.FC<{
   data: ChartSlice[];
   emptyText?: string;
   valueFormatter?: (v: number) => string;
+  summaryMode?: 'sum' | 'latest' | 'none';
+  summaryText?: string;
 }> = (props) => {
   return <VerticalBarChartCard {...props} />;
 };
