@@ -4,12 +4,12 @@ from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from datetime import datetime
 
-SMTP_HOST = os.getenv("SMTP_HOST", "smtp.gmail.com")
-SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
-SMTP_USER = os.getenv("SMTP_USER", "quizgen.ai.team@gmail.com")
-SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "") or os.getenv("SMTP_PASS", "jlorxxjxdvnynzbq")
-SENDER_NAME = "QuizGen AI - Hệ Thống Khảo Thí Học Thuật"
-FRONTEND_URL = os.getenv("FRONTEND_URL", "https://quizgenai.hoanhvu.id.vn").rstrip("/")
+SMTP_HOST = (os.getenv("SMTP_HOST") or "smtp.gmail.com").strip()
+SMTP_PORT = int((os.getenv("SMTP_PORT") or "587").strip())
+SMTP_USER = (os.getenv("SMTP_USER") or "quizgen.ai.team@gmail.com").strip()
+SMTP_PASSWORD = (os.getenv("SMTP_PASSWORD") or os.getenv("SMTP_PASS") or "").strip()
+SENDER_NAME = (os.getenv("SMTP_FROM_NAME") or "QuizGen AI - Hệ Thống Khảo Thí Học Thuật").strip()
+FRONTEND_URL = (os.getenv("FRONTEND_URL") or "https://quizgenai.hoanhvu.id.vn").rstrip("/")
 
 def send_payment_success_email(
     to_email: str,

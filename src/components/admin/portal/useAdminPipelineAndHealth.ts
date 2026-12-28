@@ -5,14 +5,14 @@ import type { AdminConfirmAction } from './useAdminPortalData';
 
 export const INITIAL_SERVICES_STATUS: MicroserviceStatus[] = [
   { name: 'API Gateway', port: 8000, role: 'Cổng định tuyến tập trung, CORS & Reverse Proxy', technology: 'FastAPI, Uvicorn', status: 'checking', latencyMs: 0, details: 'Đang kiểm tra...' },
-  { name: 'Auth Service', port: 8001, role: 'Xác thực đa vai trò, Bcrypt & JWT Access/Refresh', technology: 'FastAPI, SQLite, Bcrypt', status: 'checking', latencyMs: 0, details: 'Đang kiểm tra...' },
+  { name: 'Auth Service', port: 8001, role: 'Xác thực đa vai trò, Bcrypt & JWT Access/Refresh', technology: 'FastAPI, PostgreSQL, Bcrypt', status: 'checking', latencyMs: 0, details: 'Đang kiểm tra...' },
   { name: 'Document Service', port: 8002, role: 'Trích xuất giáo trình PDF/DOCX, Lọc nhiễu Noise Filter', technology: 'PyMuPDF, python-docx, OCR', status: 'checking', latencyMs: 0, details: 'Đang kiểm tra...' },
-  { name: 'RAG Service', port: 8003, role: 'Vector Search, MMR Diversity Re-rank & SLA Window', technology: 'ChromaDB, all-MiniLM-L6-v2', status: 'checking', latencyMs: 0, details: 'Đang kiểm tra...' },
+  { name: 'RAG Service', port: 8003, role: 'Vector Search, MMR Diversity Re-rank & SLA Window', technology: 'E5 Đa ngữ INT8 · PostgreSQL', status: 'checking', latencyMs: 0, details: 'Đang kiểm tra...' },
   { name: 'AI Service', port: 8004, role: 'Sinh câu hỏi ma trận Bloom, Prompt Engineering', technology: 'Google Gemini API', status: 'checking', latencyMs: 0, details: 'Đang kiểm tra...' },
   { name: 'Exam Service', port: 8005, role: 'Trộn 4 mã đề, Đóng gói xuất Word DOCX / PDF OMR', technology: 'FastAPI, python-docx, ReportLab', status: 'checking', latencyMs: 0, details: 'Đang kiểm tra...' },
-  { name: 'Admin Service', port: 8006, role: 'Quản trị RBAC, Giám sát 10 Services & Khóa tài khoản', technology: 'FastAPI, SQLite, SQLAlchemy', status: 'checking', latencyMs: 0, details: 'Đang kiểm tra...' },
-  { name: 'Payment Service', port: 8007, role: 'Quản lý Gói cước, Sinh mã VietQR & Kích hoạt tự động', technology: 'FastAPI, SQLite, PayOS SDK', status: 'checking', latencyMs: 0, details: 'Đang kiểm tra...' },
-  { name: 'Support Service', port: 8008, role: 'Quản trị Ticket Hỗ trợ, SLA Tracking & Cẩm nang FAQ', technology: 'FastAPI, SQLite WAL', status: 'checking', latencyMs: 0, details: 'Đang kiểm tra...' },
+  { name: 'Admin Service', port: 8006, role: 'Quản trị RBAC, Giám sát 10 Services & Khóa tài khoản', technology: 'FastAPI, PostgreSQL, SQLAlchemy', status: 'checking', latencyMs: 0, details: 'Đang kiểm tra...' },
+  { name: 'Payment Service', port: 8007, role: 'Quản lý Gói cước, Sinh mã VietQR & Kích hoạt tự động', technology: 'FastAPI, PostgreSQL, PayOS SDK', status: 'checking', latencyMs: 0, details: 'Đang kiểm tra...' },
+  { name: 'Support Service', port: 8008, role: 'Quản trị Ticket Hỗ trợ, SLA Tracking & Cẩm nang FAQ', technology: 'FastAPI, PostgreSQL', status: 'checking', latencyMs: 0, details: 'Đang kiểm tra...' },
   { name: 'Student Service', port: 8009, role: 'Quản lý Lớp học tập HS/SV, Thi thử SEB & Trợ lý AI Học tập', technology: 'FastAPI, PostgreSQL, Gemini', status: 'checking', latencyMs: 0, details: 'Đang kiểm tra...' },
 ];
 

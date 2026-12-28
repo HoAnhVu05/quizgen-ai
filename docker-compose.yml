@@ -106,6 +106,10 @@ services:
       - ENABLE_GEMINI_VISION_OCR=${ENABLE_GEMINI_VISION_OCR:-false}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - GEMINI_API_KEYS=${GEMINI_API_KEYS:-}
+      - R2_ACCOUNT_ID=${R2_ACCOUNT_ID:-}
+      - R2_BUCKET_NAME=${R2_BUCKET_NAME:-}
+      - R2_ACCESS_KEY_ID=${R2_ACCESS_KEY_ID:-}
+      - R2_SECRET_ACCESS_KEY=${R2_SECRET_ACCESS_KEY:-}
       - GEMINI_VISION_MODEL=${GEMINI_VISION_MODEL:-gemini-2.5-flash}
       - SMTP_HOST=${SMTP_HOST:-}
       - SMTP_PORT=${SMTP_PORT:-587}
@@ -185,6 +189,10 @@ services:
       - QUANTA_ALLOW_CROSS_DB_FALLBACK=${QUANTA_ALLOW_CROSS_DB_FALLBACK:-0}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - GEMINI_API_KEYS=${GEMINI_API_KEYS:-}
+      - R2_ACCOUNT_ID=${R2_ACCOUNT_ID:-}
+      - R2_BUCKET_NAME=${R2_BUCKET_NAME:-}
+      - R2_ACCESS_KEY_ID=${R2_ACCESS_KEY_ID:-}
+      - R2_SECRET_ACCESS_KEY=${R2_SECRET_ACCESS_KEY:-}
       - AI_MODEL=${AI_MODEL:-gemini-3-flash-preview}
     volumes:
       - ai_data:/app/data
@@ -257,6 +265,10 @@ services:
       - STUDENT_SERVICE_URL=http://student-service:8009
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - GEMINI_API_KEYS=${GEMINI_API_KEYS:-}
+      - R2_ACCOUNT_ID=${R2_ACCOUNT_ID:-}
+      - R2_BUCKET_NAME=${R2_BUCKET_NAME:-}
+      - R2_ACCESS_KEY_ID=${R2_ACCESS_KEY_ID:-}
+      - R2_SECRET_ACCESS_KEY=${R2_SECRET_ACCESS_KEY:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -289,6 +301,11 @@ services:
       - PAYOS_CLIENT_ID=${PAYOS_CLIENT_ID:-}
       - PAYOS_API_KEY=${PAYOS_API_KEY:-}
       - PAYOS_CHECKSUM_KEY=${PAYOS_CHECKSUM_KEY:-}
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASS=${SMTP_PASS:-}
+      - SMTP_FROM_NAME=${SMTP_FROM_NAME:-QuizGen AI}
     depends_on:
       postgres:
         condition: service_healthy
@@ -343,6 +360,10 @@ services:
       - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-quizgen}:${POSTGRES_PASSWORD:-quizgen_secure_pass_2026}@postgres:5432/${POSTGRES_DB:-quizgen_db}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - GEMINI_API_KEYS=${GEMINI_API_KEYS:-}
+      - R2_ACCOUNT_ID=${R2_ACCOUNT_ID:-}
+      - R2_BUCKET_NAME=${R2_BUCKET_NAME:-}
+      - R2_ACCESS_KEY_ID=${R2_ACCESS_KEY_ID:-}
+      - R2_SECRET_ACCESS_KEY=${R2_SECRET_ACCESS_KEY:-}
       - REDIS_URL=redis://redis:6379/0
       - SMTP_HOST=${SMTP_HOST:-}
       - SMTP_PORT=${SMTP_PORT:-587}

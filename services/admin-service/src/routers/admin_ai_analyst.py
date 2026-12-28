@@ -147,7 +147,7 @@ async def ask_admin_ai_analyst(
         "7. `admin_approve_order`: payload={\"orderIdOrCode\": \"id hoặc order_code hoặc user_email trong pendingOrdersSample\"} (Duyệt đơn VietQR)\n"
         "8. `admin_reject_order`: payload={\"orderIdOrCode\": \"...\", \"reason\": \"Lý do từ chối\"}\n"
         "9. `admin_resolve_ticket`: payload={\"ticketIdOrCode\": \"id hoặc ticket_code trong openTicketsSample\", \"status\": \"IN_PROGRESS|RESOLVED|CLOSED\", \"replyMessage\": \"Nội dung phản hồi gửi khách nếu có\"}\n"
-        "10. `admin_update_config`: payload={\"registration_open\": bool, \"peak_hour_mode\": bool, \"default_ai_model\": \"gemini-2.5-flash|gemini-2.5-pro|gemini-1.5-pro\", \"max_upload_mb\": 25|50|100}\n"
+        "10. `admin_update_config`: payload={\"registration_open\": bool, \"peak_hour_mode\": bool, \"default_ai_model\": \"gemini-3-flash-preview|gemini-2.5-flash|gemini-2.5-pro|gemini-3.1-flash-lite-preview\", \"max_upload_mb\": 25|50|100}\n"
         "11. `admin_toggle_feature`: payload={\"feature\": \"forum_enabled|qgroup_enabled|payments_enabled|ai_copilot_enabled|qti_export_enabled\", \"enabled\": true|false}\n"
         "12. `admin_clear_cache`: payload={}\n"
         "13. `admin_activate_theme`: payload={\"themeId\": \"default|tet|summer|autumn|winter|victory_30_4|national_day_2_9\"}\n"

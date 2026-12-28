@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  AlertTriangle, Download, ExternalLink, Eye, EyeOff,
-  FileText, Image as ImageIcon, Loader2, MapPin, ShieldAlert, X,
+  AlertTriangle, CopyCheck, Download, ExternalLink, Eye, EyeOff,
+  FileText, Image as ImageIcon, Info, Loader2, MapPin, ShieldAlert, X,
 } from 'lucide-react';
 import apiClient, { resolveApiUrl } from '../../services/apiClient';
 
@@ -12,7 +12,7 @@ interface EvidenceItem {
   tileIndex?: number | null;
   matchedTerm?: string;
   snippet?: string;
-  score?: number;
+  score?: number | null;
   note?: string;
   thumbnailBase64?: string;
 }
@@ -25,9 +25,17 @@ interface ModerationEvidenceResponse {
   totalPages: number;
   moderationCategory: string;
   moderationReason: string;
+  strikeNotice?: string;
   moderationConfidence?: number | null;
   hasPhysicalFile: boolean;
-  evidence: { summary: string; category: string; totalPages: number; items: EvidenceItem[] };
+  evidence: {
+    evidenceVersion?: number;
+    summary: string;
+    strikeNotice?: string;
+    category: string;
+    totalPages: number;
+    items: EvidenceItem[];
+  };
   inlinePreviewPages: Array<{ page: number; text: string; imageBase64?: string }>;
 }
 
@@ -116,7 +124,6 @@ export const ModerationViolationModal: React.FC<ModerationViolationModalProps> =
     cls: 'bg-slate-100 text-slate-700 border-slate-200',
   };
   const isPdf = (data?.ext || '').toLowerCase() === 'pdf';
-  const isDocx = (data?.ext || '').toLowerCase() === 'docx';
 
   const openPdfAtPage = async (page?: number | null) => {
     setOpeningPdf(true);
@@ -158,14 +165,21 @@ export const ModerationViolationModal: React.FC<ModerationViolationModalProps> =
   };
 
   const evidenceItems = data?.evidence?.items || [];
-  const locationPages = Array.from(new Set(evidenceItems.map((it) => it.page).filter((p): p is number => typeof p === 'number' && p > 0)));
-  const targetPdfPage = activePage ?? (locationPages.length > 0 ? locationPages[0] : null);
+  const inlinePages = data?.inlinePreviewPages || [];
+  const summaryText = (data?.evidence?.summary || data?.moderationReason || '').trim();
+  const strikeNotice = (data?.strikeNotice || data?.evidence?.strikeNotice || '').trim();
+  const locationPages = Array.from(new Set(evidenceItems.map((it) => it.page).filter((p): p is number => typeof p === 'number' && p > 0))).sort((a, b) => a - b);
+  const targetPdfPage = locationPages.length > 0 ? (activePage && locationPages.includes(activePage) ? activePage : locationPages[0]) : null;
   const blurCls = isSensitive && !revealSensitive ? 'blur-sm select-none' : '';
-  const hasAnyImage = evidenceItems.some((it) => Boolean(it.thumbnailBase64)) || (data?.inlinePreviewPages || []).some((pg) => Boolean(pg.imageBase64));
+  const hasAnyImage = evidenceItems.some((it) => Boolean(it.thumbnailBase64)) || inlinePages.some((pg) => Boolean(pg.imageBase64));
+  const hasSensitiveSnippet = isSensitive && (evidenceItems.some((it) => Boolean((it.snippet || '').trim())) || inlinePages.some((pg) => Boolean((pg.text || '').trim())));
+  const showToggleReveal = hasAnyImage || hasSensitiveSnippet;
+  const hasEvidenceContent = evidenceItems.length > 0 || inlinePages.length > 0;
 
   return createPortal(
     <div data-testid="moderation-violation-modal" onClick={onClose} className="fixed inset-0 z-[140] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
       <div onClick={(e) => e.stopPropagation()} className="bg-white w-full max-w-2xl max-h-[88vh] rounded-2xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
+        {/* Header */}
         <div className="px-5 py-3.5 border-b border-slate-100 flex items-start justify-between gap-3 shrink-0">
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -196,89 +210,132 @@ export const ModerationViolationModal: React.FC<ModerationViolationModalProps> =
             </div>
           ) : data ? (
             <>
-              <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 text-xs text-slate-700 leading-relaxed space-y-2">
-                <p><strong className="text-slate-900">Tóm tắt:</strong> {data.moderationReason}</p>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {locationPages.map((p) => (
-                      <button
-                        key={p}
-                        type="button"
-                        data-testid={`moderation-violation-page-chip-${p}`}
-                        onClick={() => setActivePage(p)}
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold border cursor-pointer ${
-                          activePage === p ? 'bg-[#008689] text-white border-[#008689]' : 'bg-white text-slate-700 border-slate-200 hover:border-[#008689]'
-                        }`}
-                      >
-                        <MapPin className="w-3 h-3" /><span>Trang {p}</span>
-                      </button>
-                    ))}
+              {/* Khối 1 — Lý do chặn */}
+              <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5 text-xs text-slate-700 leading-relaxed space-y-2.5">
+                <p><strong className="text-slate-900">Lý do chặn:</strong> {summaryText || 'Tài liệu không đạt tiêu chuẩn kiểm duyệt học liệu.'}</p>
+                {strikeNotice && (
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-600" />
+                    <span>{strikeNotice}</span>
                   </div>
-                  {(isSensitive || hasAnyImage) && (
-                    <button
-                      type="button"
-                      data-testid="moderation-violation-toggle-blur-btn"
-                      onClick={() => setRevealSensitive((prev) => !prev)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white border border-slate-200 text-slate-700 hover:border-[#008689] cursor-pointer"
-                    >
-                      {revealSensitive ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                      <span>{revealSensitive ? 'Ẩn nội dung gốc' : 'Hiện nội dung gốc'}</span>
-                    </button>
-                  )}
-                </div>
+                )}
+                {(locationPages.length > 0 || showToggleReveal) && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {locationPages.map((p) => (
+                        <button
+                          key={p}
+                          type="button"
+                          data-testid={`moderation-violation-page-chip-${p}`}
+                          onClick={() => setActivePage(p)}
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold border cursor-pointer ${
+                            targetPdfPage === p ? 'bg-[#008689] text-white border-[#008689]' : 'bg-white text-slate-700 border-slate-200 hover:border-[#008689]'
+                          }`}
+                        >
+                          <MapPin className="w-3 h-3" /><span>Trang {p}</span>
+                        </button>
+                      ))}
+                    </div>
+                    {showToggleReveal && (
+                      <button
+                        type="button"
+                        data-testid="moderation-violation-toggle-blur-btn"
+                        onClick={() => setRevealSensitive((prev) => !prev)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white border border-slate-200 text-slate-700 hover:border-[#008689] cursor-pointer"
+                      >
+                        {revealSensitive ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        <span>{revealSensitive ? 'Ẩn nội dung gốc' : 'Hiện nội dung gốc'}</span>
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
 
-              {evidenceItems.length > 0 && (
-                <div className="space-y-2.5">
-                  <h4 className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Bằng chứng ghi nhận ({evidenceItems.length})</h4>
-                  {evidenceItems.map((item, idx) => (
-                    <div key={`${item.type}-${idx}`} className={`rounded-xl border p-3 space-y-2 ${activePage && item.page === activePage ? 'border-[#008689] bg-teal-50/30' : 'border-slate-200 bg-white'}`}>
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                        <span className="font-bold text-slate-800 inline-flex items-center gap-1.5">
-                          {item.type === 'visual_image' ? <ImageIcon className="w-3.5 h-3.5 text-rose-500" /> : <FileText className="w-3.5 h-3.5 text-[#008689]" />}
-                          <span>{item.note || 'Vị trí nghi vấn'}</span>
-                        </span>
-                        {item.score != null && <span className="font-mono text-[10.5px] text-slate-500">{item.score}%</span>}
-                      </div>
-                      {item.snippet && (
-                        <p className={`text-xs text-slate-700 leading-relaxed whitespace-pre-wrap break-words bg-slate-50 rounded-lg p-2.5 border border-slate-100 transition-all ${blurCls}`}>
-                          {renderHighlighted(item.snippet, item.matchedTerm)}
-                        </p>
-                      )}
-                      {item.thumbnailBase64 && (
-                        <div className="relative flex justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50/60 p-1">
-                          <img
-                            src={`data:image/jpeg;base64,${item.thumbnailBase64}`}
-                            alt={item.note || 'Ảnh vi phạm'}
-                            className={`max-h-72 w-auto object-contain rounded-xl border border-slate-200 mx-auto transition-all ${isSensitive && !revealSensitive ? 'blur-md scale-[1.02]' : ''}`}
-                          />
-                          {isSensitive && !revealSensitive && (
-                            <button
-                              type="button"
-                              data-testid={`moderation-violation-reveal-img-btn-${idx}`}
-                              onClick={() => setRevealSensitive(true)}
-                              className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-slate-900/25 text-white text-xs font-bold cursor-pointer hover:bg-slate-900/35 transition-colors"
-                            >
-                              <Eye className="w-5 h-5" />
-                              <span>Nội dung nhạy cảm — Bấm để xem đối chiếu</span>
-                            </button>
+              {/* Khối 2 — Bằng chứng thực tế (1 khối duy nhất, không lặp summary) */}
+              <div className="space-y-2.5">
+                <h4 className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                  Bằng chứng thực tế{evidenceItems.length > 0 ? ` (${evidenceItems.length})` : ''}
+                </h4>
+
+                {!hasEvidenceContent ? (
+                  <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-4 text-xs text-slate-600 flex items-start gap-2.5">
+                    <Info className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+                    <span className="leading-relaxed">
+                      Chưa có tọa độ trang tự động cho tệp kiểm duyệt cũ — bấm{' '}
+                      <strong className="text-slate-800">{isPdf ? 'Mở xem tệp PDF gốc' : 'Tải tệp gốc'}</strong>{' '}
+                      bên dưới để đối chiếu trực tiếp.
+                    </span>
+                  </div>
+                ) : (
+                  <>
+                    {evidenceItems.map((item, idx) => {
+                      const isDup = item.type === 'duplicate_hash' || item.type === 'repeat_similar';
+                      const isVisual = item.type === 'visual_image';
+                      const cleanSnippet = (item.snippet || '').trim();
+                      const showSnippet =
+                        Boolean(cleanSnippet) &&
+                        !(isVisual && item.thumbnailBase64) &&
+                        cleanSnippet !== summaryText;
+                      const locBadge = [
+                        item.page ? `Trang ${item.page}` : '',
+                        item.tileIndex ? `Ô #${item.tileIndex}` : '',
+                      ].filter(Boolean).join(' · ');
+
+                      return (
+                        <div key={`${item.type}-${idx}`} className={`rounded-xl border p-3 space-y-2 ${targetPdfPage && item.page === targetPdfPage ? 'border-[#008689] bg-teal-50/25' : 'border-slate-200 bg-white'}`}>
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                            <span className="font-bold text-slate-800 inline-flex items-center gap-1.5">
+                              {isVisual ? <ImageIcon className="w-3.5 h-3.5 text-rose-500" /> : isDup ? <CopyCheck className="w-3.5 h-3.5 text-amber-600" /> : <FileText className="w-3.5 h-3.5 text-[#008689]" />}
+                              <span>{item.note || (locBadge ? `${locBadge} — vị trí vi phạm` : 'Bằng chứng ghi nhận')}</span>
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              {locBadge && <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[10px]">{locBadge}</span>}
+                              {item.score != null && item.score > 0 && <span className="font-mono text-[10.5px] text-slate-500">{item.score}%</span>}
+                            </div>
+                          </div>
+
+                          {isDup && (
+                            <p className="text-xs text-slate-700 bg-amber-50/70 border border-amber-200/80 rounded-lg px-3 py-2">
+                              Tệp cấm đối chiếu: <strong className="text-slate-900">{item.matchedTerm || 'Không rõ tên'}</strong>
+                              {item.score != null && item.score > 0 ? ` · Tương đồng ${item.score}%` : ''}
+                            </p>
+                          )}
+
+                          {showSnippet && !isDup && (
+                            <p className={`text-xs text-slate-700 leading-relaxed whitespace-pre-wrap break-words bg-slate-50 rounded-lg p-2.5 border border-slate-100 transition-all ${blurCls}`}>
+                              {renderHighlighted(cleanSnippet, item.matchedTerm)}
+                            </p>
+                          )}
+
+                          {item.thumbnailBase64 && (
+                            <div className="relative flex justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50/60 p-1">
+                              <img
+                                src={`data:image/jpeg;base64,${item.thumbnailBase64}`}
+                                alt={item.note || 'Ảnh vi phạm'}
+                                className={`max-h-72 w-auto object-contain rounded-xl border border-slate-200 mx-auto transition-all ${isSensitive && !revealSensitive ? 'blur-md scale-[1.02]' : ''}`}
+                              />
+                              {isSensitive && !revealSensitive && (
+                                <button
+                                  type="button"
+                                  data-testid={`moderation-violation-reveal-img-btn-${idx}`}
+                                  onClick={() => setRevealSensitive(true)}
+                                  className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-slate-900/25 text-white text-xs font-bold cursor-pointer hover:bg-slate-900/35 transition-colors"
+                                >
+                                  <Eye className="w-5 h-5" />
+                                  <span>Nội dung nhạy cảm — Bấm để xem đối chiếu</span>
+                                </button>
+                              )}
+                            </div>
                           )}
                         </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
+                      );
+                    })}
 
-              {data.inlinePreviewPages.length > 0 && (
-                <div className="space-y-2">
-                  <h4 className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
-                    {isDocx ? 'Nội dung trích xuất trực tiếp (.docx — không tự tải về máy)' : 'Trích đoạn trang đối chiếu'}
-                  </h4>
-                  <div className="space-y-2">
-                    {data.inlinePreviewPages.map((pg) => (
-                      <div key={pg.page} className="rounded-xl border border-slate-200/90 bg-slate-50/70 p-3 space-y-2">
-                        <p className="text-[11px] font-bold text-[#142B45]">Trang {pg.page}</p>
+                    {inlinePages.map((pg) => (
+                      <div key={`pg-${pg.page}`} className="rounded-xl border border-slate-200/90 bg-slate-50/70 p-3 space-y-2">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="font-bold text-[#142B45]">Trang {pg.page} (Đối chiếu trực tiếp)</span>
+                        </div>
                         {pg.imageBase64 && (
                           <div className="relative flex justify-center overflow-hidden rounded-xl border border-slate-200 bg-white p-1">
                             <img
@@ -306,13 +363,14 @@ export const ModerationViolationModal: React.FC<ModerationViolationModalProps> =
                         )}
                       </div>
                     ))}
-                  </div>
-                </div>
-              )}
+                  </>
+                )}
+              </div>
             </>
           ) : null}
         </div>
 
+        {/* Footer */}
         <div className="px-5 py-3 border-t border-slate-100 bg-slate-50/60 flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="flex flex-wrap items-center gap-2">
             {data?.hasPhysicalFile && isPdf && (

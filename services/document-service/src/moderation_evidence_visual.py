@@ -14,6 +14,7 @@ logger = logging.getLogger("document-service.moderation_evidence_visual")
 
 _ORIGIN_PAGE_RE = re.compile(r"page_(\d+)_", re.IGNORECASE)
 _SUSPECT_THRESHOLD = 0.35
+_ONNX_UNAVAILABLE_NOTE = "Ảnh nghi vấn trích xuất đối chiếu — cần mở tệp gốc để kiểm chứng"
 
 
 def _encode_jpeg_bytes(raw_bytes: bytes, max_side: int = 480, quality: int = 75) -> str:
@@ -61,12 +62,11 @@ def _render_pdf_page_path_b64(phys_path: Path, page_num: int, dpi: int = 96, max
         return ""
 
 
-def _score_key(item: Dict[str, Any]) -> float:
-    return max(float(item.get("skin_score") or 0.0), float(item.get("anime_scene_score") or 0.0))
-
-
-def _extract_sorted_images(phys_path: Path, ext: str) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
-    """Extract unique images sorted descending by max(skin_score, anime_scene_score) matching nsfw_guard."""
+def _extract_sorted_images(
+    phys_path: Path,
+    ext: str,
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], bool, Dict[str, float]]:
+    """Extract unique images ranked by max(onnx_score, heur_score) matching nsfw_guard."""
     try:
         try:
             from . import nsfw_guard
@@ -78,26 +78,52 @@ def _extract_sorted_images(phys_path: Path, ext: str) -> Tuple[List[Dict[str, An
         raw_items = nsfw_guard_vision.extract_all_unique_images(file_path=str(phys_path), ext=ext)
     except Exception as exc:
         logger.debug("On-demand image extraction failed for %s: %s", phys_path.name, type(exc).__name__)
-        return [], []
-    all_sorted = sorted(raw_items, key=_score_key, reverse=True)
-    suspects = [it for it in all_sorted if _score_key(it) >= _SUSPECT_THRESHOLD]
-    return all_sorted, suspects
+        return [], [], False, {}
+
+    if not raw_items:
+        return [], [], False, {}
+
+    onnx_available = False
+    onnx_scores: Dict[str, float] = {}
+    try:
+        engine, scores, _labels = nsfw_guard._score_images_via_rag_onnx(raw_items)
+        if engine != "unavailable" and isinstance(scores, dict):
+            onnx_available = True
+            onnx_scores = scores
+    except Exception as exc:
+        logger.debug("ONNX scoring unavailable for evidence %s: %s", phys_path.name, type(exc).__name__)
+
+    combined_scores: Dict[str, float] = {}
+    for it in raw_items:
+        img_id = str(it.get("id") or "")
+        heur_sc = max(float(it.get("skin_score") or 0.0), float(it.get("anime_scene_score") or 0.0))
+        if onnx_available:
+            onnx_sc = float(onnx_scores.get(img_id, 0.0) or 0.0)
+            combined_scores[img_id] = max(onnx_sc, float(it.get("anime_scene_score") or 0.0))
+        else:
+            combined_scores[img_id] = heur_sc
+
+    all_sorted = sorted(
+        raw_items,
+        key=lambda it: combined_scores.get(str(it.get("id") or ""), 0.0),
+        reverse=True,
+    )
+    suspects = [it for it in all_sorted if combined_scores.get(str(it.get("id") or ""), 0.0) >= _SUSPECT_THRESHOLD]
+    return all_sorted, suspects, onnx_available, combined_scores
 
 
 def _pick_image_for_tile(
     tile_index: int,
     all_sorted: List[Dict[str, Any]],
     suspects: List[Dict[str, Any]],
-) -> Tuple[Optional[Dict[str, Any]], List[Dict[str, Any]]]:
+) -> Optional[Dict[str, Any]]:
+    """Return strictly one matching image for tile Ô #N without duplicating fallback cards."""
     idx = max(0, int(tile_index) - 1)
     if suspects and idx < len(suspects):
-        return suspects[idx], []
+        return suspects[idx]
     if idx < len(all_sorted):
-        return all_sorted[idx], []
-    fallbacks = all_sorted[:2]
-    primary = fallbacks[0] if fallbacks else None
-    extras = fallbacks[1:] if len(fallbacks) > 1 else []
-    return primary, extras
+        return all_sorted[idx]
+    return all_sorted[0] if all_sorted else None
 
 
 def _parse_origin_page(img_item: Dict[str, Any]) -> Optional[int]:
@@ -136,10 +162,9 @@ def enrich_evidence_with_visual_thumbnails(
 
     used_b64 = sum(len(str(it.get("thumbnailBase64") or "")) for it in items if isinstance(it, dict))
     changed = False
-    cached_imgs: Optional[Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]] = None
-    extra_items_to_add: List[Dict[str, Any]] = []
+    cached_imgs: Optional[Tuple[List[Dict[str, Any]], List[Dict[str, Any]], bool, Dict[str, float]]] = None
 
-    def _get_imgs() -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    def _get_imgs() -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], bool, Dict[str, float]]:
         nonlocal cached_imgs
         if cached_imgs is None:
             cached_imgs = _extract_sorted_images(phys_path, ext_l)
@@ -150,6 +175,8 @@ def enrich_evidence_with_visual_thumbnails(
         if not b64 or (used_b64 + len(b64)) > max_total_b64_bytes:
             return False
         target["thumbnailBase64"] = b64
+        if target.get("type") == "visual_image":
+            target["snippet"] = ""
         used_b64 += len(b64)
         changed = True
         return True
@@ -163,8 +190,8 @@ def enrich_evidence_with_visual_thumbnails(
         page_no = int(page_raw) if isinstance(page_raw, int) and page_raw > 0 else None
 
         if tile_no is not None:
-            all_sorted, suspects = _get_imgs()
-            picked, extras = _pick_image_for_tile(tile_no, all_sorted, suspects)
+            all_sorted, suspects, onnx_ok, combined_scores = _get_imgs()
+            picked = _pick_image_for_tile(tile_no, all_sorted, suspects)
             if picked is not None:
                 raw_jpeg = picked.get("jpeg_bytes") or picked.get("rgb") or b""
                 b64 = _encode_jpeg_bytes(bytes(raw_jpeg), max_side=480, quality=75)
@@ -173,44 +200,43 @@ def enrich_evidence_with_visual_thumbnails(
                     if parsed_p and not page_no:
                         it["page"] = parsed_p
                         page_no = parsed_p
-                        note_cur = str(it.get("note") or "")
-                        if f"Trang {parsed_p}" not in note_cur:
-                            it["note"] = f"Trang {parsed_p} · {note_cur}" if note_cur else f"Trang {parsed_p} — ảnh vi phạm"
                         changed = True
                     if not b64 and page_no:
                         b64 = _render_pdf_page_path_b64(phys_path, page_no, dpi=96, max_side=480, quality=75)
-                _try_attach(it, b64)
-                for ex_img in extras[:2]:
-                    ex_b64 = _encode_jpeg_bytes(bytes(ex_img.get("jpeg_bytes") or ex_img.get("rgb") or b""), max_side=480, quality=75)
-                    if ex_b64 and (used_b64 + len(ex_b64)) <= max_total_b64_bytes:
-                        ex_page = _parse_origin_page(ex_img) if ext_l == "pdf" else None
-                        extra_items_to_add.append({
-                            "type": "visual_image",
-                            "page": ex_page,
-                            "tileIndex": None,
-                            "matchedTerm": "",
-                            "snippet": "Ảnh nghi vấn điểm cao trích xuất đối chiếu từ tệp gốc.",
-                            "score": int(min(99, max(50, round(_score_key(ex_img) * 100)))),
-                            "note": (f"Trang {ex_page} — ảnh nghi vấn đối chiếu" if ex_page else "Ảnh nghi vấn đối chiếu"),
-                            "thumbnailBase64": ex_b64,
-                        })
-                        used_b64 += len(ex_b64)
-                        changed = True
+                if _try_attach(it, b64):
+                    if onnx_ok:
+                        sc = combined_scores.get(str(picked.get("id") or ""))
+                        if sc is not None and sc > 0:
+                            it["score"] = int(min(99, max(1, round(sc * 100))))
+                        if page_no:
+                            it["note"] = f"Trang {page_no} · Ô #{tile_no} — phát hiện hình ảnh vi phạm"
+                    else:
+                        it["note"] = _ONNX_UNAVAILABLE_NOTE
+                        it["score"] = None
+                    changed = True
         elif ext_l == "pdf" and page_no is not None:
             b64 = _render_pdf_page_path_b64(phys_path, page_no, dpi=96, max_side=480, quality=75)
             _try_attach(it, b64)
         elif it.get("type") == "visual_image":
-            all_sorted, _ = _get_imgs()
+            all_sorted, _, onnx_ok, combined_scores = _get_imgs()
             if all_sorted:
-                raw_jpeg = all_sorted[0].get("jpeg_bytes") or all_sorted[0].get("rgb") or b""
+                picked = all_sorted[0]
+                raw_jpeg = picked.get("jpeg_bytes") or picked.get("rgb") or b""
                 b64 = _encode_jpeg_bytes(bytes(raw_jpeg), max_side=480, quality=75)
                 if ext_l == "pdf":
-                    parsed_p = _parse_origin_page(all_sorted[0])
+                    parsed_p = _parse_origin_page(picked)
                     if parsed_p and not page_no:
                         it["page"] = parsed_p
+                        page_no = parsed_p
                         changed = True
-                _try_attach(it, b64)
+                if _try_attach(it, b64):
+                    if onnx_ok:
+                        sc = combined_scores.get(str(picked.get("id") or ""))
+                        if sc is not None and sc > 0:
+                            it["score"] = int(min(99, max(1, round(sc * 100))))
+                    else:
+                        it["note"] = _ONNX_UNAVAILABLE_NOTE
+                        it["score"] = None
+                    changed = True
 
-    if extra_items_to_add and len(items) < 6:
-        items.extend(extra_items_to_add[: max(0, 6 - len(items))])
     return changed

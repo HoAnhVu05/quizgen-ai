@@ -6,6 +6,7 @@ import { ActiveHuddleBanner } from '../ActiveHuddleBanner';
 import { PinnedMessagesBar } from '../PinnedMessagesBar';
 import { ChatMessageStream } from '../ChatMessageStream';
 import { ChatComposer } from '../ChatComposer';
+import { UnfriendedDmBanner, type RefriendBannerState } from '../UnfriendedDmBanner';
 import type { StudyGroupSummary } from '../studyGroupTypes';
 
 interface QGroupChatPaneProps {
@@ -72,7 +73,9 @@ interface QGroupChatPaneProps {
   onTogglePinStudyMessage: (groupId: string, msgId: string) => Promise<void>;
   onRespondJoinRequest: (g: QGroup, rid: string, em: string, act: 'approve' | 'reject') => any;
   onRetryMessage: (msg: QGroupMessage) => void;
-  onRefriend: (targetEmail: string, displayName: string, isStudentDm: boolean) => void;
+  refriendState: RefriendBannerState;
+  onRefriend: (targetEmail: string, displayName: string, isStudentDm: boolean) => Promise<boolean> | boolean | void;
+  onAcceptRefriend?: () => Promise<void> | void;
   onSend: () => void;
   onOpenTextbookModal: () => void;
   setPreviewMediaUrl: (v: { url: string; name: string } | null) => void;
@@ -97,7 +100,7 @@ export const QGroupChatPane: React.FC<QGroupChatPaneProps> = (props) => {
     onOpenChannelSettings, onOpenStudySettingsTab, onOpenTransferOwnership, onClearChatMessages,
     onHideGroup, onUnfriendStudent, onUnfriend, onDeleteStudyGroup, onLeaveStudyGroup,
     onDisbandGroup, onLeaveGroup, onOpenStudyHistory, onMutateStudentDmMessage,
-    onTogglePinStudyMessage, onRespondJoinRequest, onRetryMessage, onRefriend, onSend,
+    onTogglePinStudyMessage, onRespondJoinRequest, onRetryMessage, refriendState, onRefriend, onAcceptRefriend, onSend,
     onOpenTextbookModal, setPreviewMediaUrl, setPreviewFile, onStartStudyAssignment,
     onOpenStudyMonitor, onNavigate, onShowToast,
   } = props;
@@ -276,24 +279,15 @@ export const QGroupChatPane: React.FC<QGroupChatPaneProps> = (props) => {
             style={{ paddingBottom: viewportBottomOffset > 0 ? `${Math.max(12, viewportBottomOffset + 8)}px` : undefined }}
           >
             {activeGroup.isDirect && Boolean((activeGroup as any)?.isUnfriended) && activeInfo.partnerEmail && (
-              <div
-                data-testid="qgroup-dm-unfriended-banner"
-                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-amber-50/90 border border-amber-200/80 text-xs text-amber-900"
-              >
-                <span className="leading-relaxed">
-                  Hai bạn hiện chưa kết bạn — vẫn có thể nhắn tin trong hội thoại này, cần kết bạn lại để gọi Huddle.
-                </span>
-                <button
-                  type="button"
-                  data-testid="qgroup-dm-refriend-btn"
-                  onClick={() =>
-                    onRefriend(activeInfo.partnerEmail!.trim().toLowerCase(), activeInfo.displayName, activeGroup.id.startsWith('sdm::'))
-                  }
-                  className="px-3 py-1 rounded-lg bg-[#008689] hover:bg-[#006f72] text-white font-semibold transition-colors cursor-pointer shrink-0"
-                >
-                  Kết bạn lại
-                </button>
-              </div>
+              <UnfriendedDmBanner
+                activeGroupId={activeGroup.id}
+                partnerEmail={activeInfo.partnerEmail}
+                displayName={activeInfo.displayName}
+                isStudentDm={activeGroup.id.startsWith('sdm::')}
+                refriendState={refriendState}
+                onRefriend={onRefriend}
+                onAcceptRefriend={onAcceptRefriend}
+              />
             )}
             <ChatComposer
               key={activeGroup.id}

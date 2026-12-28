@@ -25,6 +25,7 @@ import { mapStudyGroupToQGroup } from './studentQGroupHelpers';
 import { useStudentSocialWorkspace } from './useStudentSocialWorkspace';
 import { useStudentChatMedia } from './useStudentChatMedia';
 import { StudentJoinClassModal } from './StudentJoinClassModal';
+import { UnfriendedDmBanner } from '../qgroup/UnfriendedDmBanner';
 import { useFriendsPresence } from '../../hooks/usePresenceHeartbeat';
 
 interface StudentQGroupWorkspaceProps {
@@ -304,9 +305,9 @@ export const StudentQGroupWorkspace: React.FC<StudentQGroupWorkspaceProps> = ({
     return { type: 'none' as const };
   }, [ws.dmQGroups, ws.friendRequests, ws.myEmail, ws.sentFriendRequests]);
 
-  const activeHuddleRoomId = activeGroup
-    ? getCanonicalHuddleRoomId({ ...activeGroup, ownerEmail: ws.myEmail })
-    : '';
+  const activeFriendship = activeGroup?.isDirect && activeInfo?.partnerEmail ? getFriendshipState(activeInfo.partnerEmail) : { type: 'none' as const };
+  const activeRefriendState = activeFriendship.type === 'sent_pending' || activeFriendship.type === 'received_pending' ? activeFriendship.type : 'none';
+  const activeHuddleRoomId = activeGroup ? getCanonicalHuddleRoomId({ ...activeGroup, ownerEmail: ws.myEmail }) : '';
   const activeHuddleInfo = activeHuddleRoomId ? huddle.activeHuddleRooms[activeHuddleRoomId] || null : null;
 
   return (
@@ -518,6 +519,11 @@ export const StudentQGroupWorkspace: React.FC<StudentQGroupWorkspaceProps> = ({
               onShowToast={safeToast}
             />
 
+            {activeGroup.isDirect && Boolean((activeGroup as any)?.isUnfriended) && activeInfo.partnerEmail && (
+              <div className="px-3 pt-2 bg-white border-t border-slate-100">
+                <UnfriendedDmBanner activeGroupId={activeGroup.id} partnerEmail={activeInfo.partnerEmail} displayName={activeInfo.displayName} isStudentDm={true} refriendState={activeRefriendState} onRefriend={async (target, nm) => ws.sendFriendRequest(target, { fullName: nm })} onAcceptRefriend={activeFriendship.type === 'received_pending' ? async () => { await ws.respondFriendRequest(activeFriendship.req, 'accept'); } : undefined} />
+              </div>
+            )}
             <ChatComposer
               isMemberOfChannel={true}
               isDirectChat={Boolean(activeGroup.isDirect)}

@@ -1,14 +1,8 @@
 import React from 'react';
 import {
-  Activity,
-  BookOpen,
-  Cpu,
+  ArrowRight,
   Filter,
   History,
-  KeyRound,
-  Layers,
-  MessageSquare,
-  Sparkles,
 } from 'lucide-react';
 import { formatVietnameseDateTime } from '../../utils/dateUtils';
 import {
@@ -29,135 +23,10 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
 }) => {
   if (!chartsData) return null;
 
-  const s = chartsData.interactionSummary || {};
   const funnelMax = Math.max(1, ...(chartsData.funnel || []).map((f) => f.count));
 
-  const telemetryTiles = [
-    {
-      label: 'Giáo trình PDF/DOCX',
-      val: s.totalDocuments ?? 0,
-      sub: `${(s.totalPages ?? 0).toLocaleString('vi-VN')} trang`,
-      icon: BookOpen,
-      color: 'text-sky-600 bg-sky-50',
-      targetTab: 'library',
-      testId: 'admin-telemetry-tile-docs-btn',
-      hint: 'Mở Thư viện Giáo trình',
-    },
-    {
-      label: 'Chunks & Vectors RAG',
-      val: s.totalChunks ?? 0,
-      sub: `${(s.totalVectors ?? 0).toLocaleString('vi-VN')} vectors`,
-      icon: Layers,
-      color: 'text-teal-700 bg-teal-50',
-      targetTab: 'library',
-      testId: 'admin-telemetry-tile-rag-btn',
-      hint: 'Mở Thư viện Giáo trình & Kho Vector RAG',
-    },
-    {
-      label: 'Tác vụ Sinh AI',
-      val: s.totalAiJobs ?? 0,
-      sub: `${s.totalCopilotMsgs ?? 0} chat Copilot`,
-      icon: Cpu,
-      color: 'text-indigo-600 bg-indigo-50',
-      targetTab: 'tokens',
-      testId: 'admin-telemetry-tile-ai-btn',
-      hint: 'Mở Quản lý Token & Hoạt động AI',
-    },
-    {
-      label: 'Câu hỏi & Bộ đề',
-      val: s.totalQuestions ?? 0,
-      sub: `${s.totalExams ?? 0} đề • ${s.totalVariants ?? 0} mã đề`,
-      icon: Sparkles,
-      color: 'text-amber-600 bg-amber-50',
-      targetTab: 'exams',
-      testId: 'admin-telemetry-tile-exams-btn',
-      hint: 'Mở Quản lý Đề thi & Kiểm duyệt',
-    },
-    {
-      label: 'Diễn đàn & Q-Group',
-      val: s.forumPostsCount ?? 0,
-      sub: `${s.qgroupsCount ?? 0} nhóm • ${s.qgroupMessagesCount ?? 0} tin`,
-      icon: MessageSquare,
-      color: 'text-purple-600 bg-purple-50',
-      targetTab: 'community',
-      testId: 'admin-telemetry-tile-community-btn',
-      hint: 'Mở Quản lý Diễn đàn & Q-Group',
-    },
-    {
-      label: 'Phiên & Hỗ trợ CSAT',
-      val: s.activeSessions ?? 0,
-      sub: `${s.totalTickets ?? 0} ticket (${(s.feedbacksCount ?? 0) > 0 ? `${s.avgCsatStars}★` : 'chưa đánh giá'})`,
-      icon: KeyRound,
-      color: 'text-emerald-700 bg-emerald-50',
-      targetTab: 'support',
-      testId: 'admin-telemetry-tile-support-btn',
-      hint: 'Mở Hỗ trợ kỹ thuật & CSAT',
-    },
-  ];
-
   return (
-    <div className="space-y-5">
-      {/* Detailed Telemetry Grid (Dense Grid like DOMATION) */}
-      <div className="bg-white border border-[#E5EDF5] rounded-[22px] p-5 shadow-[0_4px_18px_rgba(25,70,100,0.04)] space-y-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-bold text-[#142B45] flex items-center gap-2">
-            <Activity className="w-4 h-4 text-[#008689]" />
-            <span>Hành vi Tương tác &amp; Chỉ số Vận hành Chi tiết</span>
-          </h3>
-          <div className="flex flex-wrap items-center gap-2 text-[11px]">
-            <button
-              type="button"
-              data-testid="admin-telemetry-badge-latency-btn"
-              onClick={() => onNavigateTab?.('pipeline_monitor')}
-              disabled={!onNavigateTab}
-              title="Mở Tiến trình nền & Hiệu năng AI/RAG"
-              className="px-2.5 py-0.5 rounded-full bg-teal-50 text-[#008689] font-bold border border-teal-200 hover:bg-teal-100 hover:border-teal-300 transition-colors cursor-pointer disabled:cursor-default"
-            >
-              RAG Latency TB: {s.avgRagLatencyMs ?? 0} ms
-            </button>
-            <button
-              type="button"
-              data-testid="admin-telemetry-badge-revenue-btn"
-              onClick={() => onNavigateTab?.('payments')}
-              disabled={!onNavigateTab}
-              title="Mở Gói cước & Doanh thu VietQR"
-              className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 font-bold border border-amber-200 hover:bg-amber-100 hover:border-amber-300 transition-colors cursor-pointer disabled:cursor-default"
-            >
-              Doanh thu VietQR: {(s.totalRevenueVnd ?? 0).toLocaleString('vi-VN')}đ ({s.completedOrders ?? 0} đơn)
-            </button>
-          </div>
-        </div>
-        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
-          {telemetryTiles.map((tile) => {
-            const Icon = tile.icon;
-            return (
-              <button
-                key={tile.label}
-                type="button"
-                data-testid={tile.testId}
-                onClick={() => onNavigateTab?.(tile.targetTab)}
-                disabled={!onNavigateTab}
-                title={tile.hint}
-                className="w-full text-left p-3.5 rounded-2xl bg-slate-50/80 border border-slate-200/80 hover:bg-white hover:border-[#008689]/50 hover:shadow-sm transition-all space-y-1.5 cursor-pointer disabled:cursor-default group"
-              >
-                <div className="flex items-center justify-between gap-1.5">
-                  <span className="text-[11px] font-semibold text-slate-600 group-hover:text-[#008689] truncate transition-colors">
-                    {tile.label}
-                  </span>
-                  <span className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${tile.color}`}>
-                    <Icon className="w-3.5 h-3.5" />
-                  </span>
-                </div>
-                <div className="text-xl font-extrabold text-slate-900 leading-none">
-                  {Number(tile.val).toLocaleString('vi-VN')}
-                </div>
-                <div className="text-[10px] text-slate-500 font-medium truncate">{tile.sub}</div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
+    <div className="space-y-4">
       {/* Row 1: Expandable Heatmap (2/3) + 5-Step Conversion Funnel (1/3) */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
         <ExecutiveHeatmapCard chartsData={chartsData} onChangeHeatPeriod={onChangeHeatPeriod} />
@@ -209,16 +78,29 @@ export const AdminExecutiveCharts: React.FC<AdminExecutiveChartsProps> = ({
         onInspectUserEmailOrId={onInspectUserEmailOrId}
       />
 
-      {/* Row 4: Recent Audit & Optimization Log */}
+      {/* Row 4: Nhật ký điều hành gần nhất (1 mục duy nhất kèm nút Xem toàn bộ) */}
       <div className="bg-white border border-[#E5EDF5] rounded-[22px] p-5 shadow-[0_4px_18px_rgba(25,70,100,0.04)] space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-[#142B45] flex items-center gap-2">
             <History className="w-4 h-4 text-[#008689]" />
-            <span>Nhật ký Chỉnh sửa &amp; Điều hành gần nhất (Change Log)</span>
+            <span>Nhật ký điều hành gần nhất</span>
+            <span className="text-[11px] font-normal text-slate-400">
+              ({(chartsData.recentAuditChanges || []).length} sự kiện)
+            </span>
           </h3>
-          <span className="text-[11px] text-slate-400">admin.db • {(chartsData.recentAuditChanges || []).length} sự kiện</span>
+          {onNavigateTab && (
+            <button
+              type="button"
+              data-testid="admin-overview-open-audit-btn"
+              onClick={() => onNavigateTab('audit')}
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#008689] hover:text-[#006f72] hover:underline cursor-pointer"
+            >
+              <span>Xem toàn bộ</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-56 overflow-y-auto pr-1">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-52 overflow-y-auto pr-1">
           {(chartsData.recentAuditChanges || []).map((lg) => (
             <div key={lg.id} className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex items-start justify-between gap-2 text-xs">
               <div className="min-w-0">

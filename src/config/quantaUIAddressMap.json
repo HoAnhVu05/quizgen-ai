@@ -125,7 +125,7 @@
       "parentZone": "admin.overview",
       "label": "Bảng giám sát tiến trình xử lý nền NOC thời gian thực",
       "containerSelector": "[data-testid=\"admin-pipeline-refresh-btn\"]",
-      "openTriggerId": "admin-overview-pipeline-btn",
+      "openTriggerId": "admin-subtab-services-pipeline-btn",
       "openCheckSelector": "[data-testid=\"admin-pipeline-refresh-btn\"]"
     },
     "admin.plan_modals": {
@@ -1127,6 +1127,34 @@
     }
   },
   "elements": {
+    "admin-action-center-locked-btn": {
+      "zone": "admin.overview",
+      "label": "Thẻ tồn đọng mở nhanh danh sách tài khoản người dùng đang bị khóa",
+      "type": "button",
+      "selector": "[data-testid=\"admin-action-center-locked-btn\"]",
+      "file": "src/components/admin/overview/AdminActionCenterBar.tsx"
+    },
+    "admin-action-center-orders-btn": {
+      "zone": "admin.overview",
+      "label": "Thẻ tồn đọng mở nhanh danh sách đơn hàng VietQR chờ duyệt",
+      "type": "button",
+      "selector": "[data-testid=\"admin-action-center-orders-btn\"]",
+      "file": "src/components/admin/overview/AdminActionCenterBar.tsx"
+    },
+    "admin-action-center-quarantine-btn": {
+      "zone": "admin.overview",
+      "label": "Thẻ tồn đọng mở nhanh danh sách tài liệu cách ly chờ kiểm duyệt",
+      "type": "button",
+      "selector": "[data-testid=\"admin-action-center-quarantine-btn\"]",
+      "file": "src/components/admin/overview/AdminActionCenterBar.tsx"
+    },
+    "admin-action-center-tickets-btn": {
+      "zone": "admin.overview",
+      "label": "Thẻ tồn đọng mở nhanh danh sách phiếu hỗ trợ kỹ thuật đang mở",
+      "type": "button",
+      "selector": "[data-testid=\"admin-action-center-tickets-btn\"]",
+      "file": "src/components/admin/overview/AdminActionCenterBar.tsx"
+    },
     "admin-add-user-cancel-btn": {
       "zone": "admin.add_user_modal",
       "label": "Nút hủy bỏ tạo tài khoản mới",
@@ -1959,6 +1987,14 @@
       "selector": "[data-testid=\"admin-grant-plan-submit-btn\"]",
       "file": "src/components/admin/AdminGrantPlanModal.tsx"
     },
+    "admin-grant-plan-tier-dynamic-card": {
+      "zone": "admin.grant_plan_modal",
+      "label": "Thẻ chọn gói cước đồng bộ trực tiếp từ bảng giá Payment (bao gồm gói tùy biến)",
+      "type": "dynamic_item",
+      "selector": "[data-testid^=\"admin-grant-plan-tier-\"]",
+      "file": "src/components/admin/AdminGrantPlanModal.tsx",
+      "isDynamic": true
+    },
     "admin-grant-plan-tier-ENTERPRISE-card": {
       "zone": "admin.grant_plan_modal",
       "label": "Thẻ chọn cấp gói dịch vụ ENTERPRISE cho người dùng",
@@ -1986,14 +2022,6 @@
       "type": "button",
       "selector": "[data-testid=\"admin-grant-plan-tier-PRO_YEAR-card\"]",
       "file": "src/components/admin/AdminGrantPlanModal.tsx"
-    },
-    "admin-grant-plan-tier-dynamic-card": {
-      "zone": "admin.grant_plan_modal",
-      "label": "Thẻ chọn gói cước đồng bộ trực tiếp từ bảng giá Payment (bao gồm gói tùy biến)",
-      "type": "dynamic_item",
-      "selector": "[data-testid^=\"admin-grant-plan-tier-\"]",
-      "file": "src/components/admin/AdminGrantPlanModal.tsx",
-      "isDynamic": true
     },
     "admin-heatmap-mode-month-btn": {
       "zone": "admin.overview",
@@ -2093,6 +2121,20 @@
       "type": "button",
       "selector": "[data-testid=\"admin-import-users-template-btn\"]",
       "file": "src/components/admin/AdminImportUsersModal.tsx"
+    },
+    "admin-infra-queue-pill-btn": {
+      "zone": "admin.services",
+      "label": "Nút chuyển xem hàng đợi xử lý tác vụ nền trực tiếp trong Hạ tầng",
+      "type": "button",
+      "selector": "[data-testid=\"admin-infra-queue-pill-btn\"]",
+      "file": "src/components/admin/infra/AdminPipelineAndWorkerView.tsx"
+    },
+    "admin-infra-worker-pill-btn": {
+      "zone": "admin.services",
+      "label": "Nút chuyển xem quản lý cụm máy trạm GPU Worker phân tán",
+      "type": "button",
+      "selector": "[data-testid=\"admin-infra-worker-pill-btn\"]",
+      "file": "src/components/admin/infra/AdminPipelineAndWorkerView.tsx"
     },
     "admin-kpi-ai-infra-btn": {
       "zone": "admin.overview",
@@ -3046,136 +3088,94 @@
     },
     "admin-overview-ai-model-select": {
       "zone": "admin.overview",
-      "label": "Chọn mô hình AI mặc định toàn trường",
+      "label": "Ô chọn mô hình Gemini AI mặc định cho toàn hệ thống",
       "type": "select",
       "selector": "[data-testid=\"admin-overview-ai-model-select\"]",
-      "file": "src/components/admin/AdminOverviewTab.tsx"
+      "file": "src/components/admin/overview/AdminSystemControlsCard.tsx"
     },
     "admin-overview-clear-cache-btn": {
       "zone": "admin.overview",
       "label": "Dọn dẹp bộ nhớ đệm hệ thống",
       "type": "button",
       "selector": "[data-testid=\"admin-overview-clear-cache-btn\"]",
-      "file": "src/components/admin/AdminOverviewTab.tsx"
+      "file": "src/components/admin/overview/AdminSystemControlsCard.tsx"
     },
     "admin-overview-flag-ai_copilot_enabled-btn": {
       "zone": "admin.overview",
       "label": "Đóng hoặc mở phân hệ Quanta AI Copilot toàn trường",
       "type": "button",
       "selector": "[data-testid=\"admin-overview-flag-ai_copilot_enabled-btn\"]",
-      "file": "src/components/admin/AdminOverviewTab.tsx"
+      "file": "src/components/admin/overview/AdminSystemControlsCard.tsx"
     },
     "admin-overview-flag-forum_enabled-btn": {
       "zone": "admin.overview",
       "label": "Đóng hoặc mở phân hệ Diễn đàn toàn trường",
       "type": "button",
       "selector": "[data-testid=\"admin-overview-flag-forum_enabled-btn\"]",
-      "file": "src/components/admin/AdminOverviewTab.tsx"
+      "file": "src/components/admin/overview/AdminSystemControlsCard.tsx"
     },
     "admin-overview-flag-payments_enabled-btn": {
       "zone": "admin.overview",
       "label": "Đóng hoặc mở phân hệ Thanh toán VietQR toàn trường",
       "type": "button",
       "selector": "[data-testid=\"admin-overview-flag-payments_enabled-btn\"]",
-      "file": "src/components/admin/AdminOverviewTab.tsx"
+      "file": "src/components/admin/overview/AdminSystemControlsCard.tsx"
     },
     "admin-overview-flag-qgroup_enabled-btn": {
       "zone": "admin.overview",
       "label": "Đóng hoặc mở phân hệ Nhóm Q-Group toàn trường",
       "type": "button",
       "selector": "[data-testid=\"admin-overview-flag-qgroup_enabled-btn\"]",
-      "file": "src/components/admin/AdminOverviewTab.tsx"
+      "file": "src/components/admin/overview/AdminSystemControlsCard.tsx"
     },
     "admin-overview-flag-qti_export_enabled-btn": {
       "zone": "admin.overview",
       "label": "Đóng hoặc mở phân hệ Xuất QTI LMS toàn trường",
       "type": "button",
       "selector": "[data-testid=\"admin-overview-flag-qti_export_enabled-btn\"]",
-      "file": "src/components/admin/AdminOverviewTab.tsx"
-    },
-    "admin-overview-goto-exams-btn": {
-      "zone": "admin.overview",
-      "label": "Mở nhanh tab Đề thi và Giáo trình",
-      "type": "button",
-      "selector": "[data-testid=\"admin-overview-goto-exams-btn\"]",
-      "file": "src/components/admin/AdminOverviewTab.tsx"
-    },
-    "admin-overview-goto-payments-btn": {
-      "zone": "admin.overview",
-      "label": "Mở nhanh tab Gói cước và Doanh thu",
-      "type": "button",
-      "selector": "[data-testid=\"admin-overview-goto-payments-btn\"]",
-      "file": "src/components/admin/AdminOverviewTab.tsx"
-    },
-    "admin-overview-goto-users-btn": {
-      "zone": "admin.overview",
-      "label": "Mở nhanh tab Quản lý Người dùng",
-      "type": "button",
-      "selector": "[data-testid=\"admin-overview-goto-users-btn\"]",
-      "file": "src/components/admin/AdminOverviewTab.tsx"
+      "file": "src/components/admin/overview/AdminSystemControlsCard.tsx"
     },
     "admin-overview-notice-close-btn": {
       "zone": "admin.overview",
       "label": "Đóng thông báo thao tác cài đặt hệ thống",
       "type": "button",
       "selector": "[data-testid=\"admin-overview-notice-close-btn\"]",
-      "file": "src/components/admin/AdminOverviewTab.tsx"
+      "file": "src/components/admin/overview/AdminOverviewTab.tsx"
     },
     "admin-overview-open-audit-btn": {
       "zone": "admin.overview",
       "label": "Nút mở tab xem toàn bộ nhật ký an ninh và kiểm toán hệ thống",
       "type": "button",
       "selector": "[data-testid=\"admin-overview-open-audit-btn\"]",
-      "file": "src/components/admin/AdminOverviewTab.tsx"
-    },
-    "admin-overview-open-services-btn": {
-      "zone": "admin.overview",
-      "label": "Nút mở tab kiểm tra chi tiết trạng thái 9 Microservices",
-      "type": "button",
-      "selector": "[data-testid=\"admin-overview-open-services-btn\"]",
-      "file": "src/components/admin/AdminOverviewTab.tsx"
+      "file": "src/components/admin/AdminExecutiveCharts.tsx"
     },
     "admin-overview-peak-mode-btn": {
       "zone": "admin.overview",
       "label": "Bật hoặc tắt chế độ giờ cao điểm khảo thí",
       "type": "button",
       "selector": "[data-testid=\"admin-overview-peak-mode-btn\"]",
-      "file": "src/components/admin/AdminOverviewTab.tsx"
-    },
-    "admin-overview-pipeline-btn": {
-      "zone": "admin.overview",
-      "label": "Mở tab Giám sát tiến trình nền",
-      "type": "button",
-      "selector": "[data-testid=\"admin-overview-pipeline-btn\"]",
-      "file": "src/components/admin/AdminOverviewTab.tsx"
+      "file": "src/components/admin/overview/AdminSystemControlsCard.tsx"
     },
     "admin-overview-reg-toggle-btn": {
       "zone": "admin.overview",
       "label": "Bật hoặc tắt cổng đăng ký tài khoản tự do",
       "type": "button",
       "selector": "[data-testid=\"admin-overview-reg-toggle-btn\"]",
-      "file": "src/components/admin/AdminOverviewTab.tsx"
+      "file": "src/components/admin/overview/AdminSystemControlsCard.tsx"
     },
     "admin-overview-secret-command-btn": {
       "zone": "admin.overview",
       "label": "Nút mở cổng xác thực điều khiển Agent từ xa Antigravity Remote",
       "type": "button",
       "selector": "[data-testid=\"admin-overview-secret-command-btn\"]",
-      "file": "src/components/admin/AdminOverviewTab.tsx"
-    },
-    "admin-overview-sync-all-btn": {
-      "zone": "admin.overview",
-      "label": "Nút đồng bộ tải lại toàn bộ số liệu và dịch vụ ở màn Tổng quan",
-      "type": "button",
-      "selector": "[data-testid=\"admin-overview-sync-all-btn\"]",
-      "file": "src/components/admin/AdminOverviewTab.tsx"
+      "file": "src/components/admin/overview/AdminSystemControlsCard.tsx"
     },
     "admin-overview-upload-policy-link-btn": {
       "zone": "admin.overview",
       "label": "Nút mở nhanh màn hình Chính sách Upload và Kiểm duyệt ở Kho Giáo trình",
       "type": "button",
       "selector": "[data-testid=\"admin-overview-upload-policy-link-btn\"]",
-      "file": "src/components/admin/AdminOverviewTab.tsx"
+      "file": "src/components/admin/overview/AdminSystemControlsCard.tsx"
     },
     "admin-payments-create-plan-btn": {
       "zone": "admin.payments",
@@ -3306,21 +3306,21 @@
       "label": "Nút đóng góc trên hộp thoại nhật ký chẩn đoán tác vụ nền",
       "type": "button",
       "selector": "[data-testid=\"admin-pipeline-log-close-btn\"]",
-      "file": "src/components/admin/AdminPipelineTab.tsx"
+      "file": "src/components/admin/infra/AdminPipelineLogModal.tsx"
     },
     "admin-pipeline-log-footer-close-btn": {
       "zone": "admin.pipeline",
       "label": "Nút đóng ở cuối hộp thoại nhật ký chẩn đoán tác vụ nền",
       "type": "button",
       "selector": "[data-testid=\"admin-pipeline-log-footer-close-btn\"]",
-      "file": "src/components/admin/AdminPipelineTab.tsx"
+      "file": "src/components/admin/infra/AdminPipelineLogModal.tsx"
     },
     "admin-pipeline-log-retry-btn": {
       "zone": "admin.pipeline",
       "label": "Nút chạy lại tác vụ ngay bên trong hộp thoại nhật ký chẩn đoán",
       "type": "button",
       "selector": "[data-testid=\"admin-pipeline-log-retry-btn\"]",
-      "file": "src/components/admin/AdminPipelineTab.tsx"
+      "file": "src/components/admin/infra/AdminPipelineLogModal.tsx"
     },
     "admin-pipeline-next-page-btn": {
       "zone": "admin.pipeline",
@@ -5129,13 +5129,6 @@
       "selector": "[data-testid=\"admin-secret-voice-toggle-btn\"]",
       "file": "src/components/admin/AdminSecretCommandCenterScreen.tsx"
     },
-    "admin-services-active-tasks-link-btn": {
-      "zone": "admin.services",
-      "label": "Nút chuyển nhanh từ phần tóm tắt luồng đang chạy trên VM sang Hàng đợi Tác vụ nền chi tiết",
-      "type": "button",
-      "selector": "[data-testid=\"admin-services-active-tasks-link-btn\"]",
-      "file": "src/components/admin/AdminServicesTab.tsx"
-    },
     "admin-services-ping-all-btn": {
       "zone": "admin.services",
       "label": "Nút gửi ping kiểm tra kết nối và độ trễ toàn bộ 9 Microservices",
@@ -5537,14 +5530,21 @@
     },
     "admin-subtab-services-infra-btn": {
       "zone": "admin.portal",
-      "label": "Tab con mở giám sát tài nguyên VM và 9 Microservices trong phân hệ Hạ tầng Admin",
+      "label": "Tab con mở giám sát máy chủ VM, hạ tầng lõi và 10 Microservices",
       "type": "button",
       "selector": "[data-testid=\"admin-subtab-services-infra-btn\"]",
       "file": "src/components/admin/portal/AdminPortalTabContent.tsx"
     },
+    "admin-subtab-services-lms-btn": {
+      "zone": "admin.portal",
+      "label": "Tab con mở quản lý tích hợp hệ thống LMS Moodle và tải plugin kết nối",
+      "type": "button",
+      "selector": "[data-testid=\"admin-subtab-services-lms-btn\"]",
+      "file": "src/components/admin/portal/AdminPortalTabContent.tsx"
+    },
     "admin-subtab-services-pipeline-btn": {
       "zone": "admin.portal",
-      "label": "Tab con mở hàng đợi tiến trình nền OCR và AI trong phân hệ Hạ tầng Admin",
+      "label": "Tab con mở giám sát tiến trình nền và cụm GPU Worker phân tán",
       "type": "button",
       "selector": "[data-testid=\"admin-subtab-services-pipeline-btn\"]",
       "file": "src/components/admin/portal/AdminPortalTabContent.tsx"
@@ -5691,62 +5691,6 @@
       "type": "button",
       "selector": "[data-testid=\"admin-support-ticket-item-btn\"]",
       "file": "src/components/admin/AdminSupportTab.tsx"
-    },
-    "admin-telemetry-badge-latency-btn": {
-      "zone": "admin.overview",
-      "label": "Nút chỉ số RAG Latency mở trang Tiến trình nền",
-      "type": "button",
-      "selector": "[data-testid=\"admin-telemetry-badge-latency-btn\"]",
-      "file": "src/components/admin/AdminExecutiveCharts.tsx"
-    },
-    "admin-telemetry-badge-revenue-btn": {
-      "zone": "admin.overview",
-      "label": "Nút chỉ số Doanh thu VietQR mở trang Gói cước và Thanh toán",
-      "type": "button",
-      "selector": "[data-testid=\"admin-telemetry-badge-revenue-btn\"]",
-      "file": "src/components/admin/AdminExecutiveCharts.tsx"
-    },
-    "admin-telemetry-tile-ai-btn": {
-      "zone": "admin.overview",
-      "label": "Thẻ chỉ số Tác vụ Sinh AI mở trang Quản lý Token AI",
-      "type": "button",
-      "selector": "[data-testid=\"admin-telemetry-tile-ai-btn\"]",
-      "file": "src/components/admin/AdminExecutiveCharts.tsx"
-    },
-    "admin-telemetry-tile-community-btn": {
-      "zone": "admin.overview",
-      "label": "Thẻ chỉ số Diễn đàn Q-Group mở trang Quản lý Cộng đồng",
-      "type": "button",
-      "selector": "[data-testid=\"admin-telemetry-tile-community-btn\"]",
-      "file": "src/components/admin/AdminExecutiveCharts.tsx"
-    },
-    "admin-telemetry-tile-docs-btn": {
-      "zone": "admin.overview",
-      "label": "Thẻ chỉ số Giáo trình PDF DOCX mở trang Thư viện Giáo trình",
-      "type": "button",
-      "selector": "[data-testid=\"admin-telemetry-tile-docs-btn\"]",
-      "file": "src/components/admin/AdminExecutiveCharts.tsx"
-    },
-    "admin-telemetry-tile-exams-btn": {
-      "zone": "admin.overview",
-      "label": "Thẻ chỉ số Câu hỏi Bộ đề mở trang Quản lý Đề thi",
-      "type": "button",
-      "selector": "[data-testid=\"admin-telemetry-tile-exams-btn\"]",
-      "file": "src/components/admin/AdminExecutiveCharts.tsx"
-    },
-    "admin-telemetry-tile-rag-btn": {
-      "zone": "admin.overview",
-      "label": "Thẻ chỉ số Chunks Vectors RAG mở trang Thư viện Giáo trình",
-      "type": "button",
-      "selector": "[data-testid=\"admin-telemetry-tile-rag-btn\"]",
-      "file": "src/components/admin/AdminExecutiveCharts.tsx"
-    },
-    "admin-telemetry-tile-support-btn": {
-      "zone": "admin.overview",
-      "label": "Thẻ chỉ số Phiên Hỗ trợ CSAT mở trang Hỗ trợ Kỹ thuật",
-      "type": "button",
-      "selector": "[data-testid=\"admin-telemetry-tile-support-btn\"]",
-      "file": "src/components/admin/AdminExecutiveCharts.tsx"
     },
     "admin-themes-activate-card-btn": {
       "zone": "admin.themes",
@@ -6480,35 +6424,35 @@
       "label": "Công tắc bật tự động trả tác vụ về hàng đợi khi máy trạm Worker rớt kết nối",
       "type": "checkbox",
       "selector": "[data-testid=\"admin-worker-auto-retry-checkbox\"]",
-      "file": "src/components/admin/AdminWorkerPanel.tsx"
+      "file": "src/components/admin/infra/AdminWorkerConfigSection.tsx"
     },
     "admin-worker-clear-offline-btn": {
       "zone": "admin.services",
       "label": "Nút dọn sạch các thẻ máy trạm Worker đã ngắt kết nối khỏi danh sách theo dõi",
       "type": "button",
       "selector": "[data-testid=\"admin-worker-clear-offline-btn\"]",
-      "file": "src/components/admin/AdminWorkerPanel.tsx"
+      "file": "src/components/admin/infra/AdminWorkerNodesAndTokens.tsx"
     },
     "admin-worker-config-save-btn": {
       "zone": "admin.services",
       "label": "Nút lưu cấu hình luồng điều phối Worker và xử lý phân tán toàn hệ thống",
       "type": "button",
       "selector": "[data-testid=\"admin-worker-config-save-btn\"]",
-      "file": "src/components/admin/AdminWorkerPanel.tsx"
+      "file": "src/components/admin/infra/AdminWorkerConfigSection.tsx"
     },
     "admin-worker-dispatch-enabled-checkbox": {
       "zone": "admin.services",
       "label": "Công tắc bật tự động tách phần ảnh và công thức khó sang hàng đợi Worker GPU hoặc CPU",
       "type": "checkbox",
       "selector": "[data-testid=\"admin-worker-dispatch-enabled-checkbox\"]",
-      "file": "src/components/admin/AdminWorkerPanel.tsx"
+      "file": "src/components/admin/infra/AdminWorkerConfigSection.tsx"
     },
     "admin-worker-download-kit-btn": {
       "zone": "admin.services",
       "label": "Nút tạo Token và tải file zip bộ chạy Worker về máy trạm",
       "type": "button",
       "selector": "[data-testid=\"admin-worker-download-kit-btn\"]",
-      "file": "src/components/admin/AdminWorkerPanel.tsx"
+      "file": "src/components/admin/infra/AdminWorkerPanel.tsx"
     },
     "admin-worker-job-cancel-item-btn": {
       "zone": "admin.services",
@@ -6573,7 +6517,7 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"admin-worker-lease-ttl-input\"]",
-      "file": "src/components/admin/AdminWorkerPanel.tsx"
+      "file": "src/components/admin/infra/AdminWorkerConfigSection.tsx"
     },
     "admin-worker-max-attempts-input": {
       "zone": "admin.services",
@@ -6581,7 +6525,7 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"admin-worker-max-attempts-input\"]",
-      "file": "src/components/admin/AdminWorkerPanel.tsx"
+      "file": "src/components/admin/infra/AdminWorkerConfigSection.tsx"
     },
     "admin-worker-node-preview-item-btn": {
       "zone": "admin.services",
@@ -6602,7 +6546,7 @@
       "label": "Nút làm mới trạng thái kết nối các máy Worker và hàng đợi",
       "type": "button",
       "selector": "[data-testid=\"admin-worker-refresh-btn\"]",
-      "file": "src/components/admin/AdminWorkerPanel.tsx"
+      "file": "src/components/admin/infra/AdminWorkerPanel.tsx"
     },
     "admin-worker-revoke-token-item-btn": {
       "zone": "admin.services",
@@ -6617,7 +6561,7 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"admin-worker-token-name-input\"]",
-      "file": "src/components/admin/AdminWorkerPanel.tsx"
+      "file": "src/components/admin/infra/AdminWorkerPanel.tsx"
     },
     "aigen-blueprint-add-section-btn": {
       "zone": "aigen.blueprint_modal",
@@ -12353,12 +12297,20 @@
       "selector": "[data-testid=\"qgroup-direct-add-search-input\"]",
       "file": "src/components/qgroup/DirectAddMemberModal.tsx"
     },
+    "qgroup-dm-accept-refriend-btn": {
+      "zone": "qgroup.main",
+      "label": "Nút chấp nhận lời mời kết bạn lại ngay trong biểu ngữ hội thoại trực tiếp",
+      "type": "button",
+      "selector": "[data-testid=\"qgroup-dm-accept-refriend-btn\"]",
+      "file": "src/components/qgroup/UnfriendedDmBanner.tsx",
+      "aiCallable": false
+    },
     "qgroup-dm-refriend-btn": {
       "zone": "qgroup.main",
       "label": "Nút gửi lời mời kết bạn lại trên biểu ngữ hội thoại đã hủy kết bạn",
       "type": "button",
       "selector": "[data-testid=\"qgroup-dm-refriend-btn\"]",
-      "file": "src/components/qgroup/screen/QGroupChatPane.tsx",
+      "file": "src/components/qgroup/UnfriendedDmBanner.tsx",
       "aiCallable": false
     },
     "qgroup-dm-unfriended-banner": {
