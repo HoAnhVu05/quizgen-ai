@@ -45,47 +45,53 @@ router.include_router(_theme_router)
 
 
 @router.get("/pipelines/live", dependencies=[Depends(get_current_admin)])
-async def get_live_pipelines_endpoint():
+def get_live_pipelines_endpoint():
     doc_conn = get_doc_connection()
     auth_conn = get_auth_connection()
     ai_conn = get_ai_connection()
     rag_conn = get_rag_connection()
-    user_map: Dict[str, Dict[str, Any]] = {}
-    if auth_conn:
-        try:
-            cursor = auth_conn.cursor()
-            cursor.execute("SELECT id, email, full_name, role, department FROM users")
-            for row in cursor.fetchall():
-                u_obj = {
-                    "email": row["email"],
-                    "name": row["full_name"] or row["email"],
-                    "role": row["role"] or "lecturer",
-                    "department": (row["department"] if "department" in row.keys() else None) or "Chưa phân khoa",
-                }
-                user_map[row["id"]] = u_obj
-                if row["email"]:
-                    user_map[str(row["email"]).lower()] = u_obj
-        except Exception:
-            pass
-        finally:
-            auth_conn.close()
+    try:
+        user_map: Dict[str, Dict[str, Any]] = {}
+        if auth_conn:
+            try:
+                cursor = auth_conn.cursor()
+                cursor.execute("SELECT id, email, full_name, role, department FROM users")
+                for row in cursor.fetchall():
+                    u_obj = {
+                        "email": row["email"],
+                        "name": row["full_name"] or row["email"],
+                        "role": row["role"] or "lecturer",
+                        "department": (row["department"] if "department" in row.keys() else None) or "Chưa phân khoa",
+                    }
+                    user_map[row["id"]] = u_obj
+                    if row["email"]:
+                        user_map[str(row["email"]).lower()] = u_obj
+            except Exception as err:
+                logger.warning("Failed loading auth users for pipelines: %s", err)
 
-    def _resolve_user(uid: Any) -> Dict[str, Any]:
-        uid_str = str(uid or "").strip()
-        if uid_str in user_map:
-            return user_map[uid_str]
-        if uid_str.lower() in user_map:
-            return user_map[uid_str.lower()]
-        return {
-            "name": f"Tài khoản {uid_str}" if uid_str else "Chưa xác định",
-            "email": uid_str if "@" in uid_str else (uid_str or "—"),
-            "role": "lecturer",
-            "department": "Chưa phân khoa",
-        }
+        def _resolve_user(uid: Any) -> Dict[str, Any]:
+            uid_str = str(uid or "").strip()
+            if uid_str in user_map:
+                return user_map[uid_str]
+            if uid_str.lower() in user_map:
+                return user_map[uid_str.lower()]
+            return {
+                "name": f"Tài khoản {uid_str}" if uid_str else "Chưa xác định",
+                "email": uid_str if "@" in uid_str else (uid_str or "—"),
+                "role": "lecturer",
+                "department": "Chưa phân khoa",
+            }
 
-    now_dt = datetime.now(timezone.utc).replace(tzinfo=None)
-    state = collect_document_pipelines(doc_conn, rag_conn, now_dt, _resolve_user)
-    batch_active_count = collect_ai_and_batch_pipelines(ai_conn, now_dt, _resolve_user, state)
+        now_dt = datetime.now(timezone.utc).replace(tzinfo=None)
+        state = collect_document_pipelines(doc_conn, rag_conn, now_dt, _resolve_user)
+        batch_active_count = collect_ai_and_batch_pipelines(ai_conn, now_dt, _resolve_user, state)
+    finally:
+        for conn in (doc_conn, auth_conn, ai_conn, rag_conn):
+            if conn:
+                try:
+                    conn.close()
+                except Exception as close_err:
+                    logger.debug("Pipeline DB close warning: %s", close_err)
     documents_list = state["documents_list"]
     active_count = state["active_count"]
     completed_count = state["completed_count"]

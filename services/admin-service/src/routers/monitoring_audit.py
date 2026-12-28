@@ -37,47 +37,87 @@ async def get_vm_hardware_metrics():
     return await asyncio.to_thread(collect_vm_metrics_snapshot)
 
 
+_HEALTH_CACHE: dict = {"ts": 0.0, "payload": None}
+_HEALTH_CACHE_TTL = 5.0
+_HEALTH_LOCK: Optional[asyncio.Lock] = None
+
+
+def _get_health_lock() -> asyncio.Lock:
+    global _HEALTH_LOCK
+    if _HEALTH_LOCK is None:
+        _HEALTH_LOCK = asyncio.Lock()
+    return _HEALTH_LOCK
+
+
+def _check_self_db_sync() -> tuple[bool, float]:
+    start_self = time.perf_counter()
+    ok = True
+    try:
+        with get_auth_connection() as a_conn:
+            a_conn.execute("SELECT 1").fetchone()
+    except Exception:
+        ok = False
+    return ok, round((time.perf_counter() - start_self) * 1000, 1)
+
+
+async def _probe_single_service(client: httpx.AsyncClient, svc: dict) -> dict:
+    if svc["port"] == 8006:
+        self_ok, self_ms = await asyncio.to_thread(_check_self_db_sync)
+        return {
+            "name": svc["name"],
+            "port": svc["port"],
+            "role": svc["role"],
+            "technology": svc["technology"],
+            "status": "healthy" if self_ok else "degraded",
+            "latencyMs": self_ms,
+            "details": f"Phản hồi nội bộ & kiểm tra DB ({self_ms}ms)",
+        }
+    start_t = time.perf_counter()
+    try:
+        res = await client.get(f"{resolve_service_base_url(svc['port'])}/health")
+        latency_ms = round((time.perf_counter() - start_t) * 1000, 1)
+        is_ok = res.status_code == 200
+        return {
+            "name": svc["name"],
+            "port": svc["port"],
+            "role": svc["role"],
+            "technology": svc["technology"],
+            "status": "healthy" if is_ok else "down",
+            "latencyMs": latency_ms,
+            "details": f"Phản hồi HTTP {res.status_code} ({latency_ms}ms)",
+        }
+    except Exception as err:
+        latency_ms = round((time.perf_counter() - start_t) * 1000, 1)
+        return {
+            "name": svc["name"],
+            "port": svc["port"],
+            "role": svc["role"],
+            "technology": svc["technology"],
+            "status": "down",
+            "latencyMs": 0,
+            "details": f"Không phản hồi ({type(err).__name__}, {latency_ms}ms)",
+        }
+
+
 @router.get("/services/health")
-async def monitor_services():
-    """Ping trực tiếp toàn bộ Microservices để đo độ trễ thực tế (Zero Mock)"""
-    results = []
-    async with httpx.AsyncClient(timeout=2.0) as client:
-        for svc in SERVICES_CONFIG:
-            if svc["port"] == 8006:
-                start_self = time.perf_counter()
-                self_ok = True
-                try:
-                    with get_auth_connection() as a_conn:
-                        a_conn.execute("SELECT 1").fetchone()
-                except Exception:
-                    self_ok = False
-                self_ms = round((time.perf_counter() - start_self) * 1000, 1)
-                results.append({
-                    "name": svc["name"],
-                    "port": svc["port"],
-                    "role": svc["role"],
-                    "technology": svc["technology"],
-                    "status": "healthy" if self_ok else "degraded",
-                    "latencyMs": self_ms,
-                    "details": f"Phản hồi nội bộ & kiểm tra DB ({self_ms}ms)"
-                })
-                continue
-            start_t = time.perf_counter()
-            try:
-                res = await client.get(f"{resolve_service_base_url(svc['port'])}/health")
-                latency_ms = round((time.perf_counter() - start_t) * 1000, 1)
-                is_ok = res.status_code == 200
-                results.append({
-                    "name": svc["name"],
-                    "port": svc["port"],
-                    "role": svc["role"],
-                    "technology": svc["technology"],
-                    "status": "healthy" if is_ok else "down",
-                    "latencyMs": latency_ms,
-                    "details": f"Phản hồi HTTP {res.status_code} ({latency_ms}ms)"
-                })
-            except Exception as err:
-                latency_ms = round((time.perf_counter() - start_t) * 1000, 1)
+async def monitor_services(force: bool = Query(False)):
+    """Ping song song toàn bộ Microservices để đo độ trễ thực tế (TTL cache 5s chống stampede)."""
+    now_mono = time.monotonic()
+    if not force and _HEALTH_CACHE["payload"] is not None and (now_mono - _HEALTH_CACHE["ts"]) < _HEALTH_CACHE_TTL:
+        return _HEALTH_CACHE["payload"]
+    async with _get_health_lock():
+        now_mono = time.monotonic()
+        if not force and _HEALTH_CACHE["payload"] is not None and (now_mono - _HEALTH_CACHE["ts"]) < _HEALTH_CACHE_TTL:
+            return _HEALTH_CACHE["payload"]
+        probe_timeout = httpx.Timeout(1.5, connect=0.8)
+        async with httpx.AsyncClient(timeout=probe_timeout) as client:
+            raw_results = await asyncio.gather(
+                *(_probe_single_service(client, svc) for svc in SERVICES_CONFIG),
+                return_exceptions=True,
+            )
+        results = []
+        for svc, item in zip(SERVICES_CONFIG, raw_results):
+            if isinstance(item, Exception):
                 results.append({
                     "name": svc["name"],
                     "port": svc["port"],
@@ -85,15 +125,19 @@ async def monitor_services():
                     "technology": svc["technology"],
                     "status": "down",
                     "latencyMs": 0,
-                    "details": f"Không phản hồi ({type(err).__name__}, {latency_ms}ms)"
+                    "details": f"Lỗi kiểm tra ({type(item).__name__})",
                 })
-
-    return {
-        "status": "success",
-        "totalServices": len(results),
-        "onlineCount": sum(1 for s in results if s["status"] == "healthy"),
-        "services": results
-    }
+            else:
+                results.append(item)
+        payload = {
+            "status": "success",
+            "totalServices": len(results),
+            "onlineCount": sum(1 for s in results if s["status"] == "healthy"),
+            "services": results,
+        }
+        _HEALTH_CACHE["ts"] = time.monotonic()
+        _HEALTH_CACHE["payload"] = payload
+        return payload
 
 
 @router.get("/services/health-matrix")

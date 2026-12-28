@@ -1,7 +1,14 @@
-import React from 'react';
-import { ArrowRight, Eye, EyeOff, Lock, Mail, User } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ArrowRight, Eye, EyeOff, Info, Lock, Mail, User } from 'lucide-react';
+import { API_BASE } from '../../services/apiClient';
 import { PASSWORD_CRITERIA_LABELS, PasswordCriteriaResult } from '../../utils/passwordValidation';
 import { FormErrors, RegisterForm } from './registerHelpers';
+
+interface LinkedInstitution {
+  domain: string;
+  name: string;
+  moodleUrl: string;
+}
 
 export interface RegisterStep1FormProps {
   form: RegisterForm;
@@ -37,7 +44,24 @@ export const RegisterStep1Form: React.FC<RegisterStep1FormProps> = ({
   isLoading,
   isPasswordSecure,
   onSubmit,
-}) => (
+}) => {
+  const [institutions, setInstitutions] = useState<LinkedInstitution[]>([]);
+  useEffect(() => {
+    let active = true;
+    fetch(`${API_BASE}/auth/moodle-institutions`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (active && Array.isArray(d?.institutions)) setInstitutions(d.institutions);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+  const emailDomain = form.email.includes('@') ? form.email.split('@').pop()!.trim().toLowerCase() : '';
+  const matchedInst = emailDomain ? institutions.find((i) => i.domain.toLowerCase() === emailDomain) : undefined;
+
+  return (
   <form
     onSubmit={onSubmit}
     style={
@@ -88,6 +112,18 @@ export const RegisterStep1Form: React.FC<RegisterStep1FormProps> = ({
       </div>
       {errors.email && (
         <p className="text-[11px] text-[#da1c2d]">{errors.email}</p>
+      )}
+      {matchedInst && (
+        <div
+          data-testid="register-moodle-hint-banner"
+          className="mt-1.5 p-2.5 rounded-xl bg-teal-50 border border-teal-200 text-[11px] text-teal-900 flex items-start gap-2 leading-snug"
+        >
+          <Info className="w-3.5 h-3.5 text-[#008689] shrink-0 mt-0.5" />
+          <span>
+            Trường của bạn đã liên kết QuizGen AI — Thầy/Cô có thể quay lại trang Đăng nhập và dùng luôn tài khoản{' '}
+            <strong>{matchedInst.name}</strong> mà không cần đăng ký mới.
+          </span>
+        </div>
       )}
     </div>
 
@@ -211,4 +247,5 @@ export const RegisterStep1Form: React.FC<RegisterStep1FormProps> = ({
       )}
     </button>
   </form>
-);
+  );
+};

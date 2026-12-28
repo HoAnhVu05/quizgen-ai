@@ -117,7 +117,14 @@ def _lecturer_api_handler(route: Route, path: str, query: str) -> bool:
         )
         return True
     if path.endswith("/documents/documents"):
-        fulfill_json(route, [SAMPLE_SHARED_DOC] if "scope=shared" in query else [])
+        if "scope=shared" in query:
+            extras = [
+                {**SAMPLE_SHARED_DOC, "id": f"doc-shared-extra-{i}", "name": f"Giao_Trinh_Mau_{i}.pdf"}
+                for i in range(1, 5)
+            ]
+            fulfill_json(route, [SAMPLE_SHARED_DOC, *extras])
+        else:
+            fulfill_json(route, [])
         return True
     if path.endswith("/exams/questions") or path.endswith("/questions"):
         fulfill_json(route, SAMPLE_QUESTIONS)
@@ -160,10 +167,14 @@ class TestSmokeCoreFlows(unittest.TestCase):
                 page.goto(self.base_url, wait_until="domcontentloaded")
                 page.locator('[data-testid="nav-upload-btn"]').wait_for(state="visible", timeout=15000)
 
-                # Step 1: Kho giáo trình -> shared library -> verify download button hidden for non-owner
-                page.locator('[data-testid="nav-upload-btn"]').click()
-                page.locator('[data-testid="textbook-header-tab-library-btn"]').wait_for(state="visible", timeout=10000)
-                page.locator('[data-testid="textbook-header-tab-library-btn"]').click()
+                # Dashboard: duplicate view-more button removed; open-btn navigates straight to Shared Library tab
+                page.locator('[data-testid="dashboard-library-open-btn"]').wait_for(state="visible", timeout=10000)
+                self.assertEqual(
+                    page.locator('[data-testid="dashboard-library-view-more-btn"]').count(),
+                    0,
+                    "Duplicate dashboard-library-view-more-btn must be removed.",
+                )
+                page.locator('[data-testid="dashboard-library-open-btn"]').click()
                 page.locator(f'[data-testid="textbook-library-card-{SHARED_DOC_ID}"]').wait_for(state="visible", timeout=10000)
                 page.locator(f'[data-testid="textbook-library-lineage-btn-{SHARED_DOC_ID}"]').click()
                 page.locator('[data-testid="textbook-lineage-modal"]').wait_for(state="visible", timeout=10000)
@@ -297,6 +308,15 @@ class TestSmokeCoreFlows(unittest.TestCase):
 
                 page.goto(self.base_url, wait_until="domcontentloaded")
                 page.locator('[data-testid="nav-admin-overview-btn"]').wait_for(state="visible", timeout=15000)
+                # Verify Hiệu ứng quick theme modal stays open (no ErrorBoundary remount storm)
+                page.locator('[data-testid="topheader-admin-themes-btn"]').click()
+                page.locator('[data-testid="admin-quick-theme-modal"]').wait_for(state="visible", timeout=5000)
+                page.wait_for_timeout(500)
+                self.assertTrue(
+                    page.locator('[data-testid="admin-quick-theme-modal"]').is_visible(),
+                    "Admin QuickThemeModal must stay open without remounting.",
+                )
+                page.locator('[data-testid="admin-quick-theme-close-btn"]').click()
                 page.locator('[data-testid="nav-admin-users-btn"]').click()
                 page.wait_for_timeout(400)
                 page.locator('[data-testid="nav-admin-exams-btn"]').click()
