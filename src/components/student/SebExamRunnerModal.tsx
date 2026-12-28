@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -489,14 +490,14 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
     };
   }, []);
 
-  return (
+  const modalContent = (
     <div
       data-testid="seb-exam-runner-overlay"
       onContextMenu={isPracticeMode ? undefined : (e) => e.preventDefault()}
       onCopy={isPracticeMode ? undefined : (e) => e.preventDefault()}
       onCut={isPracticeMode ? undefined : (e) => e.preventDefault()}
       onPaste={isPracticeMode ? undefined : (e) => e.preventDefault()}
-      className={`fixed inset-0 z-[280] bg-[#f1f5f9] flex flex-col overflow-hidden ${isPracticeMode ? '' : 'select-none'}`}
+      className={`fixed inset-0 h-[100dvh] z-[9990] bg-[#f1f5f9] flex flex-col overflow-hidden pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] ${isPracticeMode ? '' : 'select-none'}`}
     >
       {/* Top Exam / Practice Header */}
       <header className="bg-gradient-to-r from-slate-900 via-slate-900 to-[#0b383b] text-white shrink-0 shadow-md">
@@ -587,7 +588,7 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
         <div
           className={
             showMobileNav
-              ? 'fixed inset-0 z-[275] flex bg-slate-950/60 backdrop-blur-sm lg:static lg:inset-auto lg:z-auto lg:bg-transparent lg:backdrop-blur-none lg:flex shrink-0'
+              ? 'fixed inset-0 z-[9995] flex bg-slate-950/60 backdrop-blur-sm lg:static lg:inset-auto lg:z-auto lg:bg-transparent lg:backdrop-blur-none lg:flex shrink-0'
               : 'hidden lg:flex shrink-0'
           }
         >
@@ -786,7 +787,7 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
       {!isPracticeMode && violationLocked && (
         <div
           data-testid="seb-violation-lock-modal"
-          className="fixed inset-0 z-[270] bg-rose-950/90 backdrop-blur-md flex items-center justify-center p-4"
+          className="fixed inset-0 z-[9996] bg-rose-950/90 backdrop-blur-md flex items-center justify-center p-4"
         >
           <div className="bg-white rounded-2xl border-2 border-rose-500 shadow-2xl max-w-md w-full p-6 text-center space-y-4">
             <div className="w-14 h-14 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
@@ -820,7 +821,7 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
       {showConfirmSubmit && (
         <div
           data-testid="seb-confirm-submit-modal"
-          className="fixed inset-0 z-[265] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-[9997] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4"
         >
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-sm w-full p-5 space-y-4">
             <h3 className="text-sm font-extrabold text-slate-900">Xác nhận nộp bài thi</h3>
@@ -866,4 +867,9 @@ export const SebExamRunnerModal: React.FC<SebExamRunnerModalProps> = ({
       )}
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(modalContent, document.body);
+  }
+  return modalContent;
 };

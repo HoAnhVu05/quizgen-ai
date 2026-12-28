@@ -1117,6 +1117,14 @@
       "containerSelector": "[data-testid=\"textbook-share-email-modal\"]",
       "openTriggerId": "textbook-my-share-email-item-btn",
       "openCheckSelector": "[data-testid=\"textbook-share-email-modal\"]"
+    },
+    "qbank.moodle_push_modal": {
+      "screen": "bank",
+      "parentZone": "qbank.export_menu",
+      "label": "Hộp thoại Đẩy Đề Thi Trực Tiếp Sang UTH Courses (Moodle)",
+      "containerSelector": "[data-testid=\"qbank-moodle-push-modal\"]",
+      "openTriggerId": "qbank-header-push-moodle-btn",
+      "openCheckSelector": "[data-testid=\"qbank-moodle-push-modal\"]"
     }
   },
   "elements": {
@@ -14680,6 +14688,88 @@
       "selector": "[data-testid=\"study-history-quick-tab-bank-btn\"]",
       "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx"
     },
+    "study-history-quick-tab-upload-btn": {
+      "zone": "qgroup.study_history_quick_assign",
+      "label": "Nút chuyển sang chế độ tải lên file đề thi có sẵn để Quanta nhận dạng trong kênh học tập",
+      "type": "button",
+      "selector": "[data-testid=\"study-history-quick-tab-upload-btn\"]",
+      "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx"
+    },
+    "study-history-upload-file-input": {
+      "zone": "qgroup.study_history_quick_assign",
+      "label": "Ô chọn file đề thi có sẵn (.docx, .pdf, .txt, ảnh) để Quanta quét trong kênh học tập",
+      "type": "input",
+      "selector": "[data-testid=\"study-history-upload-file-input\"]",
+      "file": "src/components/qgroup/StudyExamUploadParserPanel.tsx",
+      "inputMode": "replace"
+    },
+    "study-history-upload-scan-btn": {
+      "zone": "qgroup.study_history_quick_assign",
+      "label": "Nút yêu cầu Quanta AI quét và nhận dạng dạng câu hỏi từ file đề thi tải lên",
+      "type": "button",
+      "selector": "[data-testid=\"study-history-upload-scan-btn\"]",
+      "file": "src/components/qgroup/StudyExamUploadParserPanel.tsx"
+    },
+    "study-history-upload-qtype-select": {
+      "zone": "qgroup.study_history_quick_assign",
+      "label": "Ô chọn điều chỉnh loại câu hỏi sau khi Quanta nhận dạng từ đề tải lên",
+      "type": "select",
+      "selector": "[data-testid=\"study-history-upload-qtype-select\"]",
+      "file": "src/components/qgroup/StudyExamUploadParserPanel.tsx"
+    },
+    "study-history-upload-answer-select": {
+      "zone": "qgroup.study_history_quick_assign",
+      "label": "Ô chọn đáp án đúng cho câu hỏi trắc nghiệm từ đề tải lên",
+      "type": "select",
+      "selector": "[data-testid=\"study-history-upload-answer-select\"]",
+      "file": "src/components/qgroup/StudyExamUploadParserPanel.tsx"
+    },
+    "study-history-upload-remove-q-btn": {
+      "zone": "qgroup.study_history_quick_assign",
+      "label": "Nút xóa một câu hỏi khỏi danh sách đề vừa quét trước khi giao bài",
+      "type": "button",
+      "selector": "[data-testid=\"study-history-upload-remove-q-btn\"]",
+      "file": "src/components/qgroup/StudyExamUploadParserPanel.tsx"
+    },
+    "study-history-upload-qtext-textarea": {
+      "zone": "qgroup.study_history_quick_assign",
+      "label": "Ô chỉnh sửa nội dung câu hỏi vừa quét từ file đề có sẵn",
+      "type": "textarea",
+      "selector": "[data-testid=\"study-history-upload-qtext-textarea\"]",
+      "file": "src/components/qgroup/StudyExamUploadParserPanel.tsx",
+      "inputMode": "replace"
+    },
+    "study-history-upload-toggle-correct-btn": {
+      "zone": "qgroup.study_history_quick_assign",
+      "label": "Nút chọn hoặc đổi đáp án đúng cho phương án của câu hỏi vừa quét",
+      "type": "button",
+      "selector": "[data-testid=\"study-history-upload-toggle-correct-btn\"]",
+      "file": "src/components/qgroup/StudyExamUploadParserPanel.tsx"
+    },
+    "study-history-upload-option-input": {
+      "zone": "qgroup.study_history_quick_assign",
+      "label": "Ô chỉnh sửa nội dung phương án trả lời của câu hỏi vừa quét",
+      "type": "input",
+      "selector": "[data-testid=\"study-history-upload-option-input\"]",
+      "file": "src/components/qgroup/StudyExamUploadParserPanel.tsx",
+      "inputMode": "replace"
+    },
+    "study-history-upload-fillblank-input": {
+      "zone": "qgroup.study_history_quick_assign",
+      "label": "Ô nhập hoặc sửa đáp án đúng cho câu hỏi điền khuyết vừa quét",
+      "type": "input",
+      "selector": "[data-testid=\"study-history-upload-fillblank-input\"]",
+      "file": "src/components/qgroup/StudyExamUploadParserPanel.tsx",
+      "inputMode": "replace"
+    },
+    "study-history-upload-sample-textarea": {
+      "zone": "qgroup.study_history_quick_assign",
+      "label": "Ô nhập hoặc sửa đáp án mẫu cho câu hỏi tự luận vừa quét",
+      "type": "textarea",
+      "selector": "[data-testid=\"study-history-upload-sample-textarea\"]",
+      "file": "src/components/qgroup/StudyExamUploadParserPanel.tsx",
+      "inputMode": "replace"
+    },
     "study-history-quick-title-input": {
       "zone": "qgroup.study_history_quick_assign",
       "label": "Ô nhập tên bài kiểm tra hoặc ôn tập giao vào lớp học tập",
@@ -16067,6 +16157,129 @@
       "type": "button",
       "selector": "[data-testid=\"auth-locked-alert-confirm-btn\"]",
       "file": "src/components/shell/LockedAccountModal.tsx",
+      "aiCallable": false
+    },
+    "qbank-header-export-moodle-xml-btn": {
+      "zone": "qbank.export_menu",
+      "label": "Nút mở cấu hình xuất file Moodle XML chuẩn Question Bank UTH Courses",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-header-export-moodle-xml-btn\"]",
+      "file": "src/components/questionbank/ExamStudioHeader.tsx",
+      "aiCallable": false
+    },
+    "qbank-header-push-moodle-btn": {
+      "zone": "qbank.export_menu",
+      "label": "Nút mở hộp thoại đẩy trực tiếp bộ đề sang Moodle UTH Courses",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"qbank-header-push-moodle-btn\"]",
+      "file": "src/components/questionbank/ExamStudioHeader.tsx",
+      "aiCallable": false
+    },
+    "qbank-export-modal-moodle-tf-cloze-btn": {
+      "zone": "qbank.export_modal",
+      "label": "Nút chọn xuất câu Đúng Sai nhiều mệnh đề dạng Cloze giữ nguyên ngữ cảnh",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-export-modal-moodle-tf-cloze-btn\"]",
+      "file": "src/components/questionbank/ExportConfigModal.tsx",
+      "aiCallable": false
+    },
+    "qbank-export-modal-moodle-tf-split-btn": {
+      "zone": "qbank.export_modal",
+      "label": "Nút chọn tách từng mệnh đề Đúng Sai thành các câu True False riêng trong Moodle XML",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-export-modal-moodle-tf-split-btn\"]",
+      "file": "src/components/questionbank/ExportConfigModal.tsx",
+      "aiCallable": false
+    },
+    "qbank-saved-export-moodle-xml-item-btn": {
+      "id": "qbank-saved-export-moodle-xml-item-btn",
+      "zone": "qbank.saved_exams_modal",
+      "label": "Nút xuất nhanh file Moodle XML từ một đề thi đã lưu trong kho đề",
+      "type": "dynamic_item",
+      "selector": "button[data-testid^=\"qbank-saved-export-moodle-xml-\"]",
+      "file": "src/components/questionbank/SavedExamsModal.tsx",
+      "aiCallable": false
+    },
+    "qbank-moodle-push-modal": {
+      "zone": "qbank.moodle_push_modal",
+      "label": "Hộp thoại kết nối và đẩy đề thi trực tiếp sang Moodle UTH Courses",
+      "type": "heading",
+      "selector": "[data-testid=\"qbank-moodle-push-modal\"]",
+      "file": "src/components/questionbank/MoodlePushModal.tsx"
+    },
+    "qbank-moodle-push-close-btn": {
+      "zone": "qbank.moodle_push_modal",
+      "label": "Nút đóng hộp thoại đẩy đề sang Moodle UTH Courses",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-moodle-push-close-btn\"]",
+      "file": "src/components/questionbank/MoodlePushModal.tsx",
+      "aiCallable": false
+    },
+    "qbank-moodle-url-input": {
+      "zone": "qbank.moodle_push_modal",
+      "label": "Ô nhập đường dẫn Moodle URL của UTH Courses hoặc máy chủ Moodle thử nghiệm",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"qbank-moodle-url-input\"]",
+      "file": "src/components/questionbank/MoodlePushModal.tsx"
+    },
+    "qbank-moodle-token-input": {
+      "zone": "qbank.moodle_push_modal",
+      "label": "Ô nhập mã Web Service Token kết nối tới Moodle",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"qbank-moodle-token-input\"]",
+      "file": "src/components/questionbank/MoodlePushModal.tsx"
+    },
+    "qbank-moodle-fetch-courses-btn": {
+      "zone": "qbank.moodle_push_modal",
+      "label": "Nút kiểm tra kết nối và tải danh sách khóa học từ Moodle",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-moodle-fetch-courses-btn\"]",
+      "file": "src/components/questionbank/MoodlePushModal.tsx"
+    },
+    "qbank-moodle-course-select": {
+      "zone": "qbank.moodle_push_modal",
+      "label": "Ô chọn khóa học đích trên Moodle để nhận bộ câu hỏi",
+      "type": "select",
+      "selector": "[data-testid=\"qbank-moodle-course-select\"]",
+      "file": "src/components/questionbank/MoodlePushModal.tsx"
+    },
+    "qbank-moodle-category-select": {
+      "zone": "qbank.moodle_push_modal",
+      "label": "Ô chọn thư mục Question Category trong khóa học Moodle đích",
+      "type": "select",
+      "selector": "[data-testid=\"qbank-moodle-category-select\"]",
+      "file": "src/components/questionbank/MoodlePushModal.tsx"
+    },
+    "qbank-moodle-tf-mode-select": {
+      "zone": "qbank.moodle_push_modal",
+      "label": "Ô chọn cách chuyển đổi câu Đúng Sai nhiều mệnh đề khi đẩy sang Moodle",
+      "type": "select",
+      "selector": "[data-testid=\"qbank-moodle-tf-mode-select\"]",
+      "file": "src/components/questionbank/MoodlePushModal.tsx"
+    },
+    "qbank-moodle-explanation-checkbox": {
+      "zone": "qbank.moodle_push_modal",
+      "label": "Ô tích chọn đẩy kèm lời giải chi tiết câu hỏi sang Moodle",
+      "type": "checkbox",
+      "selector": "[data-testid=\"qbank-moodle-explanation-checkbox\"]",
+      "file": "src/components/questionbank/MoodlePushModal.tsx"
+    },
+    "qbank-moodle-push-cancel-btn": {
+      "zone": "qbank.moodle_push_modal",
+      "label": "Nút hủy bỏ và đóng cửa sổ đẩy đề sang Moodle",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-moodle-push-cancel-btn\"]",
+      "file": "src/components/questionbank/MoodlePushModal.tsx",
+      "aiCallable": false
+    },
+    "qbank-moodle-push-submit-btn": {
+      "zone": "qbank.moodle_push_modal",
+      "label": "Nút xác nhận đẩy toàn bộ câu hỏi sang Ngân hàng câu hỏi Moodle",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-moodle-push-submit-btn\"]",
+      "file": "src/components/questionbank/MoodlePushModal.tsx",
       "aiCallable": false
     }
   }

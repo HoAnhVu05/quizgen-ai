@@ -1,9 +1,10 @@
 import json
+import os
 import threading
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel
 from sqlalchemy import desc, or_, select
 from sqlalchemy.orm import Session
@@ -12,7 +13,15 @@ from .groups import _emit_study_group_realtime
 from ..assignment_notifier import send_assignment_scheduled_emails
 from ..auth import assert_email_owner, assert_group_owner, require_actor, require_staff_actor
 from ..database import get_db
-from ..models import StudentAttemptDB, StudyAssignmentDB, StudyGroupDB, StudyGroupMemberDB, StudyGroupMessageDB
+from ..exam_file_parser import parse_uploaded_exam_file
+from ..models import (
+    StudentAttemptDB,
+    StudyAssignmentDB,
+    StudyGroupDB,
+    StudyGroupMemberDB,
+    StudyGroupMessageDB,
+    StudyUploadedExamDraftDB,
+)
 
 router = APIRouter(prefix="/student/assignments", tags=["StudyAssignments"])
 
@@ -121,6 +130,57 @@ class CreateAssignmentReq(BaseModel):
     result_policy: Optional[str] = "after_submit"  # after_submit | after_close | score_only
     essay_grading_mode: Optional[str] = "ai"  # ai | manual
     allow_ai_hint: Optional[bool] = True
+    draft_id: Optional[str] = None
+
+
+@router.post("/parse-uploaded-exam")
+async def parse_uploaded_exam(
+    group_id: str = Form(...),
+    file: UploadFile = File(...),
+    actor: Dict[str, str] = Depends(require_staff_actor),
+    db: Session = Depends(get_db),
+):
+    """Quét file đề thi có sẵn (.docx/.pdf/.txt/ảnh) bằng Quanta AI riêng cho Kênh học tập."""
+    grp = db.execute(select(StudyGroupDB).filter_by(id=group_id.strip())).scalar_one_or_none()
+    if not grp:
+        raise HTTPException(status_code=404, detail="Không tìm thấy nhóm học tập.")
+    assert_group_owner(actor, grp, db)
+
+    file_name = (file.filename or "de_thi_tai_len").strip()
+    raw_bytes = await file.read()
+    try:
+        parsed = await parse_uploaded_exam_file(file_name, raw_bytes)
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve)) from ve
+    except RuntimeError as re_err:
+        raise HTTPException(status_code=503, detail=str(re_err)) from re_err
+
+    draft_id = f"udraft-{uuid.uuid4().hex[:10]}"
+    lecturer_email = (actor.get("email") or grp.lecturer_email or "").strip().lower()
+    draft = StudyUploadedExamDraftDB(
+        id=draft_id,
+        group_id=grp.id,
+        lecturer_email=lecturer_email,
+        file_name=file_name[:255],
+        file_ext=os.path.splitext(file_name)[1].lower()[:16],
+        file_size=len(raw_bytes),
+        detected_title=str(parsed["detectedTitle"])[:255],
+        questions_json=json.dumps(parsed["questions"], ensure_ascii=False),
+        type_summary_json=json.dumps(parsed["typeSummary"], ensure_ascii=False),
+        question_count=int(parsed["questionCount"]),
+        status="parsed",
+    )
+    db.add(draft)
+    db.commit()
+    return {
+        "success": True,
+        "draftId": draft_id,
+        "fileName": file_name,
+        "detectedTitle": parsed["detectedTitle"],
+        "questionCount": parsed["questionCount"],
+        "typeSummary": parsed["typeSummary"],
+        "questions": parsed["questions"],
+    }
 
 
 @router.post("")

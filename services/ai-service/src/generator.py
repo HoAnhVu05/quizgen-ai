@@ -1402,7 +1402,7 @@ YÊU CẦU SỐ LƯỢNG NGHIÊM NGẶT:
                         batch_slices.append(take)
                         rem -= take
 
-                    sem_bp = asyncio.Semaphore(3)
+                    sem_bp = asyncio.Semaphore(5)
                     batch_ctx_slices = build_batch_context_slices(
                         chunks, len(batch_slices), max_chars_per_batch=14000
                     )
@@ -1769,7 +1769,7 @@ LƯU Ý QUAN TRỌNG:
             _add_sub_tasks("Vận dụng", req_van_dung)
             _add_sub_tasks("Phân tích", req_phan_tich)
 
-            sub_sem = asyncio.Semaphore(4)
+            sub_sem = asyncio.Semaphore(6)
             std_ctx_slices = build_batch_context_slices(
                 chunks, len(sub_tasks_matrix), max_chars_per_batch=14000
             )
