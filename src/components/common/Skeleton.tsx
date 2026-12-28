@@ -1,4 +1,17 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import type { ScreenId } from '../../types';
+import {
+  BankVariantSkeleton,
+  DashboardVariantSkeleton,
+  ForumVariantSkeleton,
+  GenerateVariantSkeleton,
+  QGroupVariantSkeleton,
+  resolveSkeletonVariant,
+  ReviewVariantSkeleton,
+  SupportVariantSkeleton,
+  UploadVariantSkeleton,
+  type SkeletonVariant,
+} from './ScreenSkeletons';
 
 export const SkeletonBlock: React.FC<{ className?: string }> = ({ className = '' }) => (
   <div
@@ -53,18 +66,50 @@ export const SkeletonTable: React.FC<{ rows?: number; cols?: number; className?:
   </div>
 );
 
-export const ScreenFallbackSkeleton: React.FC = () => (
-  <div className="flex-1 p-5 sm:p-6 space-y-4 overflow-y-auto" role="status" aria-label="Đang tải màn hình">
-    <div className="flex items-center justify-between gap-4">
-      <SkeletonBlock className="h-8 w-56 rounded-xl" />
-      <SkeletonBlock className="h-9 w-36 rounded-xl" />
+const VARIANT_MAP: Record<SkeletonVariant, React.FC> = {
+  dashboard: DashboardVariantSkeleton,
+  qgroup: QGroupVariantSkeleton,
+  forum: ForumVariantSkeleton,
+  upload: UploadVariantSkeleton,
+  generate: GenerateVariantSkeleton,
+  review: ReviewVariantSkeleton,
+  bank: BankVariantSkeleton,
+  support: SupportVariantSkeleton,
+};
+
+export interface ScreenFallbackSkeletonProps {
+  screen?: ScreenId | 'student';
+  delayMs?: number;
+}
+
+export const ScreenFallbackSkeleton: React.FC<ScreenFallbackSkeletonProps> = ({
+  screen,
+  delayMs = 120,
+}) => {
+  const [visible, setVisible] = useState(delayMs <= 0);
+  const variant = resolveSkeletonVariant(screen);
+
+  useEffect(() => {
+    if (delayMs <= 0) {
+      setVisible(true);
+      return;
+    }
+    setVisible(false);
+    const timer = window.setTimeout(() => setVisible(true), delayMs);
+    return () => window.clearTimeout(timer);
+  }, [screen, delayMs]);
+
+  if (!visible) return null;
+
+  const VariantBody = VARIANT_MAP[variant];
+  return (
+    <div
+      className="flex-1 flex flex-col min-h-0 overflow-hidden"
+      role="status"
+      aria-label="Đang tải màn hình"
+      data-skeleton-variant={variant}
+    >
+      <VariantBody />
     </div>
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-      <SkeletonCard lines={2} />
-      <SkeletonCard lines={2} />
-      <SkeletonCard lines={2} />
-      <SkeletonCard lines={2} />
-    </div>
-    <SkeletonTable rows={5} cols={4} />
-  </div>
-);
+  );
+};

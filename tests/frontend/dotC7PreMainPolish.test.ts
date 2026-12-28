@@ -15,6 +15,19 @@ function readRepoFile(relPath: string): string {
   return fs.readFileSync(path.join(ROOT, relPath), 'utf8');
 }
 
+function readFileAndSubdir(mainRelPath: string, subdirRelPath: string): string {
+  const parts = [readRepoFile(mainRelPath)];
+  const dir = path.join(ROOT, subdirRelPath);
+  if (fs.existsSync(dir)) {
+    for (const entry of fs.readdirSync(dir).sort()) {
+      if (entry.endsWith('.ts') || entry.endsWith('.tsx')) {
+        parts.push(fs.readFileSync(path.join(dir, entry), 'utf8'));
+      }
+    }
+  }
+  return parts.join('\n');
+}
+
 describe('Dot C7 — Pre-main polish & Diagram Studio re-edit', () => {
   beforeEach(() => {
     clearDiagramSourceCacheForTests();
@@ -91,33 +104,33 @@ describe('Dot C7 — Pre-main polish & Diagram Studio re-edit', () => {
     const review = readRepoFile('src/components/ReviewWorkspaceScreen.tsx');
     expect(review).not.toContain('(Amber)');
 
-    const forum = readRepoFile('src/components/ForumScreen.tsx');
+    const forum = readFileAndSubdir('src/components/ForumScreen.tsx', 'src/components/forum');
     expect(forum).toMatch(/catch\s*\(err\)\s*\{[\s\S]*?savePosts\(previousPosts\);[\s\S]*?onShowToast\('error'/);
 
-    const login = readRepoFile('src/components/LoginScreen.tsx');
+    const login = readFileAndSubdir('src/components/LoginScreen.tsx', 'src/components/auth');
     expect(login).not.toContain('{!isLocked && errors.general && failedAttempts < 3 && (');
     expect(login).toContain('data-testid="login-locked-support-btn"');
 
-    const reg = readRepoFile('src/components/RegisterScreen.tsx');
+    const reg = readFileAndSubdir('src/components/RegisterScreen.tsx', 'src/components/auth');
     expect(reg).not.toContain("[&_input:not([type='checkbox'])]:border-[var(--auth-input-border)]");
 
-    const support = readRepoFile('src/components/SupportCenterScreen.tsx');
+    const support = readFileAndSubdir('src/components/SupportCenterScreen.tsx', 'src/components/support');
     expect(support).not.toContain('alert(');
     expect(support).toContain('/support/faq/articles/${encodeURIComponent(artId)}/vote');
     expect(support).not.toContain('selectedArticle.helpful_count + 1})');
 
-    const admin = readRepoFile('src/components/AdminPortalScreen.tsx');
+    const admin = readFileAndSubdir('src/components/AdminPortalScreen.tsx', 'src/components/admin/portal');
     expect(admin).not.toContain("useState('Admin@123456')");
     expect(admin).not.toContain('p-5 sm:p-6 space-y-5 sm:space-y-6 select-none');
 
-    const secretAdmin = readRepoFile('src/components/admin/AdminSecretCommandCenterScreen.tsx');
+    const secretAdmin = readFileAndSubdir('src/components/admin/AdminSecretCommandCenterScreen.tsx', 'src/components/admin/secret');
     expect(secretAdmin).toContain('fixed inset-0 z-[260]');
 
     const gateView = readRepoFile('src/components/admin/quanta/QuantaGateAndEvolutionView.tsx');
     expect(gateView).toContain("gate?.overallStatus || 'UNKNOWN'");
     expect(gateView).toContain('CHƯA CÓ DỮ LIỆU CỔNG PHÁT HÀNH');
 
-    const payments = readRepoFile('src/components/admin/AdminPaymentsTab.tsx');
+    const payments = readFileAndSubdir('src/components/admin/AdminPaymentsTab.tsx', 'src/components/admin/payments');
     expect(payments).not.toContain('06020501360812');
     expect(payments).not.toContain('HO ANH VU');
 
@@ -127,7 +140,7 @@ describe('Dot C7 — Pre-main polish & Diagram Studio re-edit', () => {
     expect(seb).toContain('Quay lại làm tiếp');
     expect(seb).toContain('Xác nhận nộp bài');
 
-    const overview = readRepoFile('src/components/student/StudentOverviewDashboard.tsx');
+    const overview = readFileAndSubdir('src/components/student/StudentOverviewDashboard.tsx', 'src/components/student/overview');
     expect(overview).toContain('quanta:study-groups-sync');
 
     const portal = readRepoFile('src/components/student/StudentPortalScreen.tsx');

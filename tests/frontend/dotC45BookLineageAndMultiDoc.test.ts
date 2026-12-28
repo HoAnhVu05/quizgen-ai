@@ -1,5 +1,5 @@
 import React from 'react';
-import { readFileSync } from 'fs';
+import { readFileSync, readdirSync } from 'fs';
 import { resolve } from 'path';
 import { createRoot, Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
@@ -554,7 +554,10 @@ describe('Đợt C4.5 — Book Lineage, Multi-Doc UX & Copilot Feedback', () => 
     expect(read('src/components/textbook/TextbookOcrConfirmModal.tsx')).toContain('fixed inset-0 z-[65]');
     expect(read('src/components/textbook/DeleteTextbookModal.tsx')).toContain('fixed inset-0 z-[70]');
 
-    const previewSrc = read('src/components/DocumentPreviewModal.tsx');
+    const previewFiles = readdirSync(resolve(process.cwd(), 'src/components/docpreview'))
+      .filter((f) => f.endsWith('.tsx'))
+      .map((f) => read(`src/components/docpreview/${f}`));
+    const previewSrc = [read('src/components/DocumentPreviewModal.tsx'), ...previewFiles].join('\n');
     expect(previewSrc).not.toContain('fixed inset-0 z-50');
     expect(previewSrc).toContain('fixed inset-0 z-[65]');
     expect(previewSrc).toContain('z-[66]');

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { Sidebar } from './components/Sidebar';
 import { TopHeader } from './components/TopHeader';
+import { AuthSplashFallback } from './components/common/AuthSplashFallback';
 import { AppScreenRouter, LazyHuddleCallModal } from './components/shell/AppScreenRouter';
 import { LockedAccountModal } from './components/shell/LockedAccountModal';
 import { ToastContainer } from './components/ToastContainer';
@@ -181,7 +182,7 @@ const AppContent: React.FC = () => {
         <ThemeParticleOverlay themeId={activeThemeId} particleType={currentTheme.particleType} showParticles={showParticles} onToggleParticles={toggleParticles} />
         <ToastContainer toasts={toasts} onDismiss={handleDismissToast} />
         <LockedAccountModal lockedAlert={auth.lockedAlert} onDismiss={() => auth.setLockedAlert(null)} />
-        <React.Suspense fallback={<div className="flex-1 flex items-center justify-center p-8 text-xs text-slate-500">Đang tải cổng đăng nhập...</div>}>
+        <React.Suspense fallback={<AuthSplashFallback />}>
           {auth.authScreen === 'login' ? (
             <LoginScreen onLogin={auth.handleLogin} onNavigateRegister={() => auth.setAuthScreen('register')} />
           ) : (
