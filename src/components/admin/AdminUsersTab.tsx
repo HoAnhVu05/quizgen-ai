@@ -9,7 +9,6 @@ import {
   Download,
   Upload,
   X,
-  Layers,
 } from 'lucide-react';
 import { UserProfile, UserRole } from '../../types';
 import { AdminGrantPlanModal } from './AdminGrantPlanModal';
@@ -22,6 +21,7 @@ import { AdminPaginationBar } from './AdminPaginationBar';
 import { useAdminUsersActions } from './users/useAdminUsersActions';
 import { AdminUsersTable } from './users/AdminUsersTable';
 import { AdminUsersBulkModals } from './users/AdminUsersBulkModals';
+import { computeAdminUsersAnalytics } from './users/adminUsersAnalytics';
 
 export interface AdminUsersTabProps {
   usersList: UserProfile[];
@@ -59,7 +59,6 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
   handlePermanentDeleteUser,
   handleViewUserDetails,
   onReloadUsers,
-  onSwitchToRbac,
   onShowToast,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -98,24 +97,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
     usersList, currentUser, filteredUsers, handleDeleteUser, handleRestoreUser, onReloadUsers, onShowToast,
   });
 
-  const userAnalytics = useMemo(() => {
-    const tierCounts: Record<string, number> = { FREE: 0, PRO_MONTH: 0, PRO_YEAR: 0, ENTERPRISE: 0 };
-    const roleCounts: Record<string, number> = { admin: 0, head_of_department: 0, lecturer: 0 };
-    let activeCnt = 0;
-    let lockedCnt = 0;
-    for (const u of usersList) {
-      if ((u as any).status === 'deleted') continue;
-      const rawTier = String((u as any).planTier || (u as any).plan_tier || 'FREE').toUpperCase();
-      const normTier = rawTier === 'PRO' || rawTier === 'STANDARD' ? 'PRO_MONTH' : rawTier in tierCounts ? rawTier : 'FREE';
-      tierCounts[normTier] = (tierCounts[normTier] || 0) + 1;
-      const r = u.role || 'lecturer';
-      if (r in roleCounts) roleCounts[r] += 1;
-      else roleCounts.lecturer += 1;
-      if ((u as any).status === 'locked' || (u as any).isActive === false) lockedCnt += 1;
-      else activeCnt += 1;
-    }
-    return { tierCounts, roleCounts, activeCnt, lockedCnt };
-  }, [usersList]);
+  const userAnalytics = useMemo(() => computeAdminUsersAnalytics(usersList), [usersList]);
 
   const directoryTotal = userAnalytics.activeCnt + userAnalytics.lockedCnt;
   const activePct = directoryTotal > 0 ? Math.round((userAnalytics.activeCnt / directoryTotal) * 100) : 0;
@@ -136,9 +118,6 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <div className="inline-flex items-center bg-white border border-slate-200/90 rounded-xl p-1 gap-0.5 shadow-sm">
-            {onSwitchToRbac && (
-              <button type="button" data-testid="admin-users-rbac-btn" onClick={onSwitchToRbac} title="Ma trận phân quyền RBAC" className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-[#008689] hover:bg-teal-50/70 transition-colors cursor-pointer"><Layers className="w-4 h-4" /></button>
-            )}
             <button type="button" data-testid="admin-users-import-btn" onClick={() => act.setIsImportModalOpen(true)} title="Nạp danh sách từ file Excel" className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-[#008689] hover:bg-teal-50/70 transition-colors cursor-pointer"><Upload className="w-4 h-4" /></button>
             <button type="button" data-testid="admin-users-export-btn" onClick={act.handleExportExcel} title={`Xuất danh sách Excel${act.selectedUserIds.size > 0 ? ` (${act.selectedUserIds.size} đã chọn)` : ''}`} className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-emerald-600 hover:bg-emerald-50/70 transition-colors cursor-pointer relative">
               <Download className="w-4 h-4" />
@@ -150,9 +129,9 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
-        <VerticalBarChartCard title="Phân Bổ Theo Gói Cước" subtitle="Tỷ trọng tài khoản thực tế trong auth.db" data={[{ label: 'FREE', value: userAnalytics.tierCounts.FREE, color: '#94a3b8' }, { label: 'PRO Tháng', value: userAnalytics.tierCounts.PRO_MONTH, color: '#008689' }, { label: 'PRO Năm', value: userAnalytics.tierCounts.PRO_YEAR, color: '#f59e0b' }, { label: 'Enterprise', value: userAnalytics.tierCounts.ENTERPRISE, color: '#6366f1' }]} valueFormatter={(v) => `${v} TK`} />
+        <VerticalBarChartCard title="Phân Bổ Theo Gói Cước" subtitle="Tỷ trọng tài khoản thực tế từ hệ thống PostgreSQL" data={[{ label: 'FREE', value: userAnalytics.tierCounts.FREE, color: '#94a3b8' }, { label: 'PRO Tháng', value: userAnalytics.tierCounts.PRO_MONTH, color: '#008689' }, { label: 'PRO Năm', value: userAnalytics.tierCounts.PRO_YEAR, color: '#f59e0b' }, { label: 'Enterprise', value: userAnalytics.tierCounts.ENTERPRISE, color: '#6366f1' }]} valueFormatter={(v) => `${v} TK`} />
         <SemiGaugeCard title="Sức Khỏe Tài Khoản" subtitle="Tỷ lệ tài khoản đang hoạt động & trả phí" percent={activePct} displayValue={`${activePct}%`} displaySub={`${userAnalytics.activeCnt}/${directoryTotal} hoạt động`} color="#10b981" footerStats={[{ label: 'Gói trả phí', value: `${paidCnt} TK`, tone: 'text-[#008689]' }, { label: 'Đang bị khóa', value: `${userAnalytics.lockedCnt} TK`, tone: userAnalytics.lockedCnt > 0 ? 'text-rose-600' : 'text-slate-600' }]} />
-        <RadialRingsCard title="Cơ Cấu Vai Trò Hệ Thống" subtitle="Phân quyền thực tế theo chức danh" centerLabel="Tài khoản" data={[{ label: 'Giảng viên', value: userAnalytics.roleCounts.lecturer, color: '#008689' }, { label: 'Trưởng bộ môn', value: userAnalytics.roleCounts.head_of_department, color: '#6366f1' }, { label: 'Quản trị viên', value: userAnalytics.roleCounts.admin, color: '#dc2626' }]} valueFormatter={(v) => `${v}`} />
+        <RadialRingsCard title="Cơ Cấu Vai Trò Hệ Thống" subtitle="Phân quyền thực tế theo 4 vai trò" centerLabel="Tài khoản" data={[{ label: 'Giảng viên', value: userAnalytics.roleCounts.lecturer, color: '#008689' }, { label: 'Học sinh / Sinh viên', value: userAnalytics.roleCounts.student, color: '#0ea5e9' }, { label: 'Trưởng bộ môn', value: userAnalytics.roleCounts.head_of_department, color: '#6366f1' }, { label: 'Quản trị viên', value: userAnalytics.roleCounts.admin, color: '#dc2626' }]} valueFormatter={(v) => `${v}`} />
       </div>
 
       <div className="bg-white border border-slate-200/80 rounded-2xl shadow-sm overflow-hidden">
@@ -180,7 +159,7 @@ export const AdminUsersTab: React.FC<AdminUsersTabProps> = ({
 
         {statusFilter === 'deleted' && (
           <div className="mx-4 mt-3 flex items-center justify-between gap-3 bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5 text-xs text-amber-900">
-            <div><strong>Thùng rác tài khoản (Xóa mềm — Cách 1):</strong> Toàn bộ đề thi, ngân hàng câu hỏi, giáo trình, RAG và gói cước của các tài khoản này vẫn được <strong>bảo lưu nguyên vẹn</strong>. Bấm <strong>Khôi phục</strong> để kích hoạt lại tài khoản ngay.</div>
+            <div><strong>Thùng rác tài khoản (Đã ẩn mềm):</strong> Toàn bộ đề thi, ngân hàng câu hỏi, giáo trình, RAG và gói cước của các tài khoản này vẫn được <strong>bảo lưu nguyên vẹn</strong>. Bấm <strong>Khôi phục</strong> để kích hoạt lại tài khoản ngay.</div>
             <button type="button" data-testid="admin-users-trash-back-btn" onClick={() => setStatusFilter('all')} className="shrink-0 px-3 py-1 rounded-lg bg-white hover:bg-amber-100 border border-amber-300 text-amber-900 font-bold text-[11px] transition-colors cursor-pointer">Quay lại</button>
           </div>
         )}

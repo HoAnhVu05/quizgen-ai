@@ -243,17 +243,31 @@ def _check_r2_storage_infra() -> Dict[str, Any]:
     }
 
 
+def _is_valid_backup_file(path: Path) -> bool:
+    name_lower = path.name.lower()
+    return path.is_file() and name_lower.endswith((".dump", ".sql.gz"))
+
+
 def _check_latest_backup_infra() -> Dict[str, Any]:
     backup_dir = Path((os.getenv("BACKUP_DIR") or "/opt/quizgen-backups").strip())
     empty = {"exists": False, "fileName": "", "updatedAt": "", "sizeMb": 0}
     if not backup_dir.is_dir():
         return empty
     try:
-        files = [p for p in backup_dir.iterdir() if p.is_file()]
-        if not files:
+        candidates: List[Tuple[float, Path, os.stat_result]] = []
+        for entry in backup_dir.iterdir():
+            if not _is_valid_backup_file(entry):
+                continue
+            try:
+                st = entry.stat()
+            except OSError as err:
+                logger.debug("Backup entry stat skipped (%s): %s", entry.name, type(err).__name__)
+                continue
+            if st.st_size > 0:
+                candidates.append((st.st_mtime, entry, st))
+        if not candidates:
             return empty
-        newest = max(files, key=lambda p: p.stat().st_mtime)
-        st = newest.stat()
+        _, newest, st = max(candidates, key=lambda item: item[0])
         updated_iso = datetime.fromtimestamp(st.st_mtime, tz=timezone.utc).isoformat()
         return {
             "exists": True,

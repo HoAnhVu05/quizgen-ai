@@ -218,7 +218,7 @@ export const AdminExamPreviewModal: React.FC<AdminExamPreviewModalProps> = ({
                 <span>Các Biến Thể Mã Đề Hoán Vị &amp; Đáp Án Khảo Thí</span>
               </h4>
               <span className="text-[11px] text-slate-400">
-                Dữ liệu đồng bộ trực tiếp từ CSDL exam.db
+                Dữ liệu đồng bộ trực tiếp từ CSDL PostgreSQL
               </span>
             </div>
 

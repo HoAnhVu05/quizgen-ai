@@ -12,7 +12,7 @@ export const AdminUserDetailOverviewAndSub: React.FC<{ details: any; tab: 'overv
       <div className="space-y-4">
         <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
           <h4 className="font-bold text-slate-900 uppercase tracking-wide text-[11px]">
-            Thông Tin Hồ Sơ Học Thuật (auth.db)
+            Thông Tin Hồ Sơ Học Thuật (PostgreSQL)
           </h4>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div><span className="text-slate-400 block text-[11px]">Họ và tên:</span><span className="font-bold text-slate-800 break-words">{details.user.fullName}</span></div>
@@ -44,7 +44,7 @@ export const AdminUserDetailOverviewAndSub: React.FC<{ details: any; tab: 'overv
         )}
 
         <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
-          <h4 className="font-bold text-slate-900 uppercase tracking-wide text-[11px]">Phân Bổ Câu Hỏi Theo Mức Độ Tư Duy Bloom (exam.db)</h4>
+          <h4 className="font-bold text-slate-900 uppercase tracking-wide text-[11px]">Phân Bổ Câu Hỏi Theo Mức Độ Tư Duy Bloom (PostgreSQL)</h4>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
             <div className="p-2.5 rounded-lg bg-white border border-slate-200 text-center"><span className="text-[11px] text-sky-700 font-bold block">Nhận biết (L1)</span><span className="text-lg font-black text-sky-600">{details.stats.bloomBreakdown['Nhận biết'] || 0}</span></div>
             <div className="p-2.5 rounded-lg bg-white border border-slate-200 text-center"><span className="text-[11px] text-emerald-700 font-bold block">Thông hiểu (L2)</span><span className="text-lg font-black text-emerald-600">{details.stats.bloomBreakdown['Thông hiểu'] || 0}</span></div>
@@ -88,7 +88,7 @@ export const AdminUserDetailOverviewAndSub: React.FC<{ details: any; tab: 'overv
       <div className="space-y-2">
         <h4 className="font-bold text-slate-900 uppercase tracking-wide text-[11px] flex items-center justify-between">
           <span>Lịch Sử Đơn Hàng &amp; Giao Dịch ({details.payments?.length || 0})</span>
-          <span className="text-[10px] text-slate-400 font-normal font-mono">payment.db</span>
+          <span className="text-[10px] text-slate-400 font-normal font-mono">PostgreSQL</span>
         </h4>
         {!details.payments || details.payments.length === 0 ? (
           <div className="py-10 text-center text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">

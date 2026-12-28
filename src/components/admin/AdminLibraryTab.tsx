@@ -295,7 +295,7 @@ export const AdminLibraryTab: React.FC<AdminLibraryTabProps> = ({
       ) : (
         <>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
-            <DonutChartCard title="Phân Bổ Phạm Vi Lưu Trữ Giáo Trình" subtitle="Số liệu thực tế từ documents.db" centerLabel="Giáo trình" data={[{ label: 'Kho Dùng Chung (Public)', value: totalShared, color: '#10b981' }, { label: 'Kho Riêng Tư (Private)', value: totalPrivate, color: '#008689' }]} />
+            <DonutChartCard title="Phân Bổ Phạm Vi Lưu Trữ Giáo Trình" subtitle="Số liệu thực tế từ hệ thống PostgreSQL" centerLabel="Giáo trình" data={[{ label: 'Kho Dùng Chung (Public)', value: totalShared, color: '#10b981' }, { label: 'Kho Riêng Tư (Private)', value: totalPrivate, color: '#008689' }]} />
             <LollipopChartCard title="Quy Mô Trang Giáo Trình" subtitle="Tổng số trang đã phân tích của từng tài liệu" data={lib.documents.slice(0, 6).map((d, i) => ({ id: d.id, label: d.name, value: d.totalPages || 0, color: ['#008689', '#6366f1', '#f59e0b', '#10b981', '#ec4899', '#0ea5e9'][i % 6] }))} valueFormatter={(v) => `${v} trang`} />
           </div>
 

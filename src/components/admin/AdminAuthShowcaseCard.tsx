@@ -498,7 +498,7 @@ export const AdminAuthShowcaseCard: React.FC<{ currentUserEmail?: string }> = ({
                 type="text"
                 value={activeSlide.footerNote}
                 onChange={(e) => updateActiveField('footerNote', e.target.value)}
-                placeholder="VD: Đồng bộ trực tiếp với ChromaDB Vector Search"
+                placeholder="VD: Đồng bộ trực tiếp với chỉ mục vector RAG"
                 className="w-full px-3 py-1.5 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
               />
             </div>

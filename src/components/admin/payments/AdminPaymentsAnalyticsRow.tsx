@@ -78,7 +78,7 @@ export const AdminPaymentsAnalyticsRow: React.FC<AdminPaymentsAnalyticsRowProps>
       />
       <DonutChartCard
         title="Cơ Cấu Doanh Thu Theo Gói"
-        subtitle="Phân bổ tỷ trọng doanh thu thực tế (payment.db)"
+        subtitle="Phân bổ tỷ trọng doanh thu thực tế (PostgreSQL)"
         centerLabel="Doanh thu"
         data={revSlices}
         valueFormatter={(v) => `${v.toLocaleString('vi-VN')}đ`}

@@ -176,7 +176,7 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
             />
             <LollipopChartCard
               title="Bộ Đề Theo Môn Học"
-              subtitle="Thống kê thực tế từ exam.db"
+              subtitle="Thống kê thực tế từ hệ thống PostgreSQL"
               data={courseLollipops}
               valueFormatter={(v) => `${v} bộ đề`}
             />
@@ -241,7 +241,7 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
               {filteredExams.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-slate-400 text-xs">
-                    {searchTerm ? 'Không tìm thấy bộ đề phù hợp với từ khóa.' : 'Chưa có đề thi nào trong CSDL exam.db.'}
+                    {searchTerm ? 'Không tìm thấy bộ đề phù hợp với từ khóa.' : 'Chưa có đề thi nào trong hệ thống PostgreSQL.'}
                   </td>
                 </tr>
               ) : (
