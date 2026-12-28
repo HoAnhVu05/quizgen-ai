@@ -8,6 +8,18 @@ import { normalizeAllowlistedAscii } from '../../utils/safeStorageValue';
 
 const MOODLE_URL_STORAGE_KEY = 'quizgen_moodle_url';
 
+export function resolveDefaultMoodleUrl(hostname?: string): string {
+  const host =
+    typeof hostname === 'string'
+      ? hostname
+      : typeof window !== 'undefined'
+        ? window.location.hostname
+        : '';
+  return ['localhost', '127.0.0.1'].includes(host.toLowerCase())
+    ? 'http://localhost:8088'
+    : '';
+}
+
 interface MoodleCategory {
   id: number;
   name: string;
@@ -39,7 +51,7 @@ export const MoodlePushModal: React.FC<MoodlePushModalProps> = ({
   questions,
   onShowToast,
 }) => {
-  const [moodleUrl, setMoodleUrl] = useState('http://localhost:8088');
+  const [moodleUrl, setMoodleUrl] = useState(() => resolveDefaultMoodleUrl());
   const [wsToken, setWsToken] = useState('');
   const [courses, setCourses] = useState<MoodleCourse[]>([]);
   const [selectedCourseId, setSelectedCourseId] = useState<number>(0);
@@ -53,16 +65,21 @@ export const MoodlePushModal: React.FC<MoodlePushModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     setPushResult(null);
+    let loadedSavedUrl = false;
     try {
       const savedUrl = localStorage.getItem(MOODLE_URL_STORAGE_KEY);
       if (savedUrl) {
         const clean = normalizeAllowlistedAscii(savedUrl, 512);
         if (clean.startsWith('http://') || clean.startsWith('https://')) {
           setMoodleUrl(clean);
+          loadedSavedUrl = true;
         }
       }
     } catch {
       // Ignore storage access errors
+    }
+    if (!loadedSavedUrl) {
+      setMoodleUrl(resolveDefaultMoodleUrl());
     }
   }, [isOpen]);
 
@@ -215,7 +232,7 @@ export const MoodlePushModal: React.FC<MoodlePushModalProps> = ({
                 data-testid="qbank-moodle-url-input"
                 value={moodleUrl}
                 onChange={(e) => setMoodleUrl(e.target.value)}
-                placeholder="https://courses.ut.edu.vn hoặc http://localhost:8088"
+                placeholder="https://courses.ut.edu.vn hoặc https://moodle-demo.hoanhvu.id.vn"
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 outline-none focus:border-indigo-500"
               />
             </div>

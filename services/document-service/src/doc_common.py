@@ -90,16 +90,16 @@ def get_user_plan_tier(user_id: str, email: Optional[str] = None) -> str:
                         exp_time = exp if isinstance(exp, datetime) else datetime.fromisoformat(str(exp).replace("Z", "").replace("+00:00", ""))
                         if now_naive > exp_time.replace(tzinfo=None):
                             not_expired = False
-                    except Exception:
-                        pass
+                    except (ValueError, TypeError) as exc:
+                        logger.debug("Invalid subscription expires_at '%s': %s", exp, exc)
                 if not_expired:
                     code = (row["plan_code"] or "").strip().upper()
                     if code in ["PRO", "STANDARD"]:
                         return "PRO_MONTH"
                     if code:
                         return code
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Subscription tier lookup failed for %s: %s", user_id, exc)
 
     # 2. Kiểm tra plan_tier trong bảng auth.users theo canonical_uid
     try:
@@ -133,8 +133,8 @@ def get_user_plan_tier(user_id: str, email: Optional[str] = None) -> str:
                     exp_time = exp if isinstance(exp, datetime) else datetime.fromisoformat(str(exp).replace("Z", "").replace("+00:00", ""))
                     if now_naive > exp_time.replace(tzinfo=None):
                         return "FREE"
-                except Exception:
-                    pass
+                except (ValueError, TypeError) as exc:
+                    logger.debug("Invalid plan_expires_at '%s': %s", exp, exc)
             if raw_tier:
                 try:
                     p_conn = open_db_connection(PAYMENT_DB_PATH, search_path="payments,public", readonly=True, timeout=2.0)
@@ -148,11 +148,11 @@ def get_user_plan_tier(user_id: str, email: Optional[str] = None) -> str:
                                 return str(p_row[0]).strip().upper()
                         finally:
                             p_conn.close()
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.debug("Plan code validation lookup skipped for %s: %s", raw_tier, exc)
                 return raw_tier
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Auth user plan_tier lookup failed for %s: %s", user_id, exc)
 
     return "FREE"
 

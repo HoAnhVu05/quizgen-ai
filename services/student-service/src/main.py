@@ -1,10 +1,14 @@
 import asyncio
 from contextlib import asynccontextmanager, suppress
+import logging
 import os
 from datetime import datetime, timezone
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+
+logger = logging.getLogger("student-service")
 
 from .database import Base, engine
 from .assignment_notifier import run_30m_reminder_sweep
@@ -31,16 +35,16 @@ def _ensure_attempt_columns():
                 except Exception:
                     try:
                         conn.execute(text(f"ALTER TABLE student_attempts ADD COLUMN {col_name} {col_def}"))
-                    except Exception:
-                        pass
+                    except SQLAlchemyError as exc:
+                        logger.debug("Column student_attempts.%s skipped: %s", col_name, exc)
             for col_name, col_def in [("member_role", "VARCHAR(24) NOT NULL DEFAULT 'student'")]:
                 try:
                     conn.execute(text(f"ALTER TABLE study_group_members ADD COLUMN IF NOT EXISTS {col_name} {col_def}"))
                 except Exception:
                     try:
                         conn.execute(text(f"ALTER TABLE study_group_members ADD COLUMN {col_name} {col_def}"))
-                    except Exception:
-                        pass
+                    except SQLAlchemyError as exc:
+                        logger.debug("Column study_group_members.%s skipped: %s", col_name, exc)
             for col_name, col_def in [
                 ("essay_grading_mode", "VARCHAR(20) NOT NULL DEFAULT 'ai'"),
                 ("is_pinned", "BOOLEAN NOT NULL DEFAULT FALSE"),
@@ -51,8 +55,8 @@ def _ensure_attempt_columns():
                 except Exception:
                     try:
                         conn.execute(text(f"ALTER TABLE study_assignments ADD COLUMN {col_name} {col_def}"))
-                    except Exception:
-                        pass
+                    except SQLAlchemyError as exc:
+                        logger.debug("Column study_assignments.%s skipped: %s", col_name, exc)
             for col_name, col_def in [
                 ("reactions_json", "TEXT NULL"),
                 ("reply_to_json", "TEXT NULL"),
@@ -63,10 +67,10 @@ def _ensure_attempt_columns():
                 except Exception:
                     try:
                         conn.execute(text(f"ALTER TABLE study_group_messages ADD COLUMN {col_name} {col_def}"))
-                    except Exception:
-                        pass
-    except Exception:
-        pass
+                    except SQLAlchemyError as exc:
+                        logger.debug("Column study_group_messages.%s skipped: %s", col_name, exc)
+    except SQLAlchemyError as exc:
+        logger.warning("Schema column ensure warning: %s", exc)
 
 
 _ensure_attempt_columns()

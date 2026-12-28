@@ -10,7 +10,9 @@ export async function throwHttpError(res: Response): Promise<never> {
     } else if (typeof payload?.message === 'string' && payload.message.trim()) {
       detail = payload.message.trim();
     }
-  } catch {}
+  } catch (err) {
+    console.warn('[apiClientTransport] Failed to parse HTTP error body:', err);
+  }
   throw new Error(detail ? `HTTP ${res.status}: ${detail}` : `HTTP ${res.status}`);
 }
 
@@ -62,7 +64,9 @@ export async function executeUploadWithProgress(
           if (u?.id) xhr.setRequestHeader('X-User-Id', u.id);
           if (u?.role) xhr.setRequestHeader('X-User-Role', u.role);
         }
-      } catch {}
+      } catch (err) {
+        console.warn('[apiClientTransport] Failed to read user identity headers from storage:', err);
+      }
 
       xhr.upload.onprogress = (ev) => {
         if (ev.lengthComputable && ev.total > 0) {
