@@ -7443,7 +7443,7 @@
       "label": "Mở hộp thoại tạo bài viết/thảo luận mới trên Diễn đàn",
       "type": "modal_trigger",
       "selector": "[data-testid=\"create-post-btn\"]",
-      "file": "src/components/ForumScreen.tsx"
+      "file": "src/components/forum/ForumHeaderAndFilters.tsx"
     },
     "dashboard-bank-shortcut-btn": {
       "zone": "dashboard.main",
@@ -7619,49 +7619,49 @@
       "label": "Nút X đóng Modal Xem trước Excel",
       "type": "button",
       "selector": "[data-testid=\"docpreview-excel-close-btn\"]",
-      "file": "src/components/DocumentPreviewModal.tsx"
+      "file": "src/components/docpreview/ExcelPreviewView.tsx"
     },
     "docpreview-excel-download-btn": {
       "zone": "docpreview.excel_modal",
       "label": "Nút Tải tệp Excel về máy",
       "type": "button",
       "selector": "[data-testid=\"docpreview-excel-download-btn\"]",
-      "file": "src/components/DocumentPreviewModal.tsx"
+      "file": "src/components/docpreview/ExcelPreviewView.tsx"
     },
     "docpreview-excel-error-download-btn": {
       "zone": "docpreview.excel_modal",
       "label": "Nút Tải tệp Excel về mở trên máy khi lỗi đọc trực tuyến",
       "type": "button",
       "selector": "[data-testid=\"docpreview-excel-error-download-btn\"]",
-      "file": "src/components/DocumentPreviewModal.tsx"
+      "file": "src/components/docpreview/ExcelPreviewView.tsx"
     },
     "docpreview-excel-load-all-btn": {
       "zone": "docpreview.excel_modal",
       "label": "Nút Xem toàn bộ các hàng trong bảng Excel",
       "type": "button",
       "selector": "[data-testid=\"docpreview-excel-load-all-btn\"]",
-      "file": "src/components/DocumentPreviewModal.tsx"
+      "file": "src/components/docpreview/ExcelPreviewView.tsx"
     },
     "docpreview-excel-load-more-btn": {
       "zone": "docpreview.excel_modal",
       "label": "Nút Xem thêm 100 hàng trong bảng Excel",
       "type": "button",
       "selector": "[data-testid=\"docpreview-excel-load-more-btn\"]",
-      "file": "src/components/DocumentPreviewModal.tsx"
+      "file": "src/components/docpreview/ExcelPreviewView.tsx"
     },
     "docpreview-excel-modal": {
       "zone": "docpreview.excel_modal",
       "label": "Khung Modal Xem trước bảng tính Excel",
       "type": "heading",
       "selector": "[data-testid=\"docpreview-excel-modal\"]",
-      "file": "src/components/DocumentPreviewModal.tsx"
+      "file": "src/components/docpreview/ExcelPreviewView.tsx"
     },
     "docpreview-excel-search-clear-btn": {
       "zone": "docpreview.excel_modal",
       "label": "Nút X xóa từ khóa tìm kiếm trong bảng Excel",
       "type": "button",
       "selector": "[data-testid=\"docpreview-excel-search-clear-btn\"]",
-      "file": "src/components/DocumentPreviewModal.tsx"
+      "file": "src/components/docpreview/ExcelPreviewView.tsx"
     },
     "docpreview-excel-search-input": {
       "zone": "docpreview.excel_modal",
@@ -7669,189 +7669,189 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"docpreview-excel-search-input\"]",
-      "file": "src/components/DocumentPreviewModal.tsx"
+      "file": "src/components/docpreview/ExcelPreviewView.tsx"
     },
     "docpreview-excel-sheet-tab-item-btn": {
       "zone": "docpreview.excel_modal",
       "label": "Tab chuyển trang tính trong hộp thoại xem trước tệp Excel",
       "type": "dynamic_item",
       "selector": "[data-testid^=\"docpreview-excel-sheet-tab-\"]",
-      "file": "src/components/DocumentPreviewModal.tsx"
+      "file": "src/components/docpreview/ExcelPreviewView.tsx"
     },
     "docpreview-image-back-btn": {
       "zone": "docpreview.image_modal",
       "label": "Nút Quay lại đóng trình xem ảnh",
       "type": "button",
       "selector": "[data-testid=\"docpreview-image-back-btn\"]",
-      "file": "src/components/DocumentPreviewModal.tsx"
+      "file": "src/components/docpreview/ImageLightboxView.tsx"
     },
     "docpreview-image-close-btn": {
       "zone": "docpreview.image_modal",
       "label": "Nút X đóng trình xem ảnh ở góc trên phải",
       "type": "button",
       "selector": "[data-testid=\"docpreview-image-close-btn\"]",
-      "file": "src/components/DocumentPreviewModal.tsx"
+      "file": "src/components/docpreview/ImageLightboxView.tsx"
     },
     "docpreview-image-download-btn": {
       "zone": "docpreview.image_modal",
       "label": "Nút Tải ảnh về máy",
       "type": "button",
       "selector": "[data-testid=\"docpreview-image-download-btn\"]",
-      "file": "src/components/DocumentPreviewModal.tsx"
+      "file": "src/components/docpreview/ImageLightboxView.tsx"
     },
     "docpreview-image-footer-close-btn": {
       "zone": "docpreview.image_modal",
       "label": "Nút Đóng trình xem ảnh ở thanh nổi dưới cùng",
       "type": "button",
       "selector": "[data-testid=\"docpreview-image-footer-close-btn\"]",
-      "file": "src/components/DocumentPreviewModal.tsx"
+      "file": "src/components/docpreview/ImageLightboxView.tsx"
     },
     "docpreview-image-modal": {
       "zone": "docpreview.image_modal",
       "label": "Khung Modal Xem trước ảnh Lightbox",
       "type": "heading",
       "selector": "[data-testid=\"docpreview-image-modal\"]",
-      "file": "src/components/DocumentPreviewModal.tsx"
+      "file": "src/components/docpreview/ImageLightboxView.tsx"
     },
     "docpreview-image-reset-btn": {
       "zone": "docpreview.image_modal",
       "label": "Nút Khôi phục tỷ lệ thu phóng ảnh về 100%",
       "type": "button",
       "selector": "[data-testid=\"docpreview-image-reset-btn\"]",
-      "file": "src/components/DocumentPreviewModal.tsx"
+      "file": "src/components/docpreview/ImageLightboxView.tsx"
     },
     "docpreview-image-rotate-btn": {
       "zone": "docpreview.image_modal",
       "label": "Nút Xoay ảnh 90 độ",
       "type": "button",
       "selector": "[data-testid=\"docpreview-image-rotate-btn\"]",
-      "file": "src/components/DocumentPreviewModal.tsx"
+      "file": "src/components/docpreview/ImageLightboxView.tsx"
     },
     "docpreview-image-zoom-in-btn": {
       "zone": "docpreview.image_modal",
       "label": "Nút Phóng to ảnh đang xem trước",
       "type": "button",
       "selector": "[data-testid=\"docpreview-image-zoom-in-btn\"]",
-      "file": "src/components/DocumentPreviewModal.tsx"
+      "file": "src/components/docpreview/ImageLightboxView.tsx"
     },
     "docpreview-image-zoom-out-btn": {
       "zone": "docpreview.image_modal",
       "label": "Nút Thu nhỏ ảnh đang xem trước",
       "type": "button",
       "selector": "[data-testid=\"docpreview-image-zoom-out-btn\"]",
-      "file": "src/components/DocumentPreviewModal.tsx"
+      "file": "src/components/docpreview/ImageLightboxView.tsx"
     },
     "docpreview-office-back-btn": {
       "zone": "docpreview.office_modal",
       "label": "Nút Quay lại thẻ xem nhanh tài liệu",
       "type": "button",
       "selector": "[data-testid=\"docpreview-office-back-btn\"]",
-      "file": "src/components/DocumentPreviewModal.tsx"
+      "file": "src/components/docpreview/OfficeAndQuicklookView.tsx"
     },
     "docpreview-office-close-btn": {
       "zone": "docpreview.office_modal",
       "label": "Nút X đóng trình xem tài liệu Office",
       "type": "button",
       "selector": "[data-testid=\"docpreview-office-close-btn\"]",
-      "file": "src/components/DocumentPreviewModal.tsx"
+      "file": "src/components/docpreview/OfficeAndQuicklookView.tsx"
     },
     "docpreview-office-download-btn": {
       "zone": "docpreview.office_modal",
       "label": "Nút Tải tệp tài liệu Office về máy",
       "type": "button",
       "selector": "[data-testid=\"docpreview-office-download-btn\"]",
-      "file": "src/components/DocumentPreviewModal.tsx"
+      "file": "src/components/docpreview/OfficeAndQuicklookView.tsx"
     },
     "docpreview-office-modal": {
       "zone": "docpreview.office_modal",
       "label": "Khung Modal Xem tài liệu Office trực tuyến",
       "type": "heading",
       "selector": "[data-testid=\"docpreview-office-modal\"]",
-      "file": "src/components/DocumentPreviewModal.tsx"
+      "file": "src/components/docpreview/OfficeAndQuicklookView.tsx"
     },
     "docpreview-office-open-newtab-link": {
       "zone": "docpreview.office_modal",
       "label": "Liên kết Mở trình xem Office toàn màn hình ở tab mới",
       "type": "button",
       "selector": "[data-testid=\"docpreview-office-open-newtab-link\"]",
-      "file": "src/components/DocumentPreviewModal.tsx"
+      "file": "src/components/docpreview/OfficeAndQuicklookView.tsx"
     },
     "docpreview-pdf-close-btn": {
       "zone": "docpreview.pdf_modal",
       "label": "Nút X đóng Modal Xem trước PDF",
       "type": "button",
       "selector": "[data-testid=\"docpreview-pdf-close-btn\"]",
-      "file": "src/components/DocumentPreviewModal.tsx"
+      "file": "src/components/docpreview/PdfPreviewView.tsx"
     },
     "docpreview-pdf-download-btn": {
       "zone": "docpreview.pdf_modal",
       "label": "Nút Tải tệp PDF về máy",
       "type": "button",
       "selector": "[data-testid=\"docpreview-pdf-download-btn\"]",
-      "file": "src/components/DocumentPreviewModal.tsx"
+      "file": "src/components/docpreview/PdfPreviewView.tsx"
     },
     "docpreview-pdf-error-close-btn": {
       "zone": "docpreview.pdf_modal",
       "label": "Nút Đóng Modal khi lỗi hiển thị PDF",
       "type": "button",
       "selector": "[data-testid=\"docpreview-pdf-error-close-btn\"]",
-      "file": "src/components/DocumentPreviewModal.tsx"
+      "file": "src/components/docpreview/PdfPreviewView.tsx"
     },
     "docpreview-pdf-error-download-btn": {
       "zone": "docpreview.pdf_modal",
       "label": "Nút Tải tệp PDF về máy khi không thể hiển thị nhúng",
       "type": "button",
       "selector": "[data-testid=\"docpreview-pdf-error-download-btn\"]",
-      "file": "src/components/DocumentPreviewModal.tsx"
+      "file": "src/components/docpreview/PdfPreviewView.tsx"
     },
     "docpreview-pdf-modal": {
       "zone": "docpreview.pdf_modal",
       "label": "Khung Modal Xem trước tệp PDF",
       "type": "heading",
       "selector": "[data-testid=\"docpreview-pdf-modal\"]",
-      "file": "src/components/DocumentPreviewModal.tsx"
+      "file": "src/components/docpreview/PdfPreviewView.tsx"
     },
     "docpreview-pdf-open-newtab-link": {
       "zone": "docpreview.pdf_modal",
       "label": "Liên kết Mở tệp PDF trong tab trình duyệt mới",
       "type": "button",
       "selector": "[data-testid=\"docpreview-pdf-open-newtab-link\"]",
-      "file": "src/components/DocumentPreviewModal.tsx"
+      "file": "src/components/docpreview/PdfPreviewView.tsx"
     },
     "docpreview-quicklook-close-btn": {
       "zone": "docpreview.quicklook_modal",
       "label": "Nút X đóng Thẻ xem nhanh tài liệu",
       "type": "button",
       "selector": "[data-testid=\"docpreview-quicklook-close-btn\"]",
-      "file": "src/components/DocumentPreviewModal.tsx"
+      "file": "src/components/docpreview/OfficeAndQuicklookView.tsx"
     },
     "docpreview-quicklook-download-btn": {
       "zone": "docpreview.quicklook_modal",
       "label": "Nút Tải về máy từ Thẻ xem nhanh",
       "type": "button",
       "selector": "[data-testid=\"docpreview-quicklook-download-btn\"]",
-      "file": "src/components/DocumentPreviewModal.tsx"
+      "file": "src/components/docpreview/OfficeAndQuicklookView.tsx"
     },
     "docpreview-quicklook-modal": {
       "zone": "docpreview.quicklook_modal",
       "label": "Khung Thẻ xem nhanh tài liệu",
       "type": "heading",
       "selector": "[data-testid=\"docpreview-quicklook-modal\"]",
-      "file": "src/components/DocumentPreviewModal.tsx"
+      "file": "src/components/docpreview/OfficeAndQuicklookView.tsx"
     },
     "docpreview-quicklook-open-newtab-link": {
       "zone": "docpreview.quicklook_modal",
       "label": "Liên kết Mở tệp trong tab mới từ Thẻ xem nhanh",
       "type": "button",
       "selector": "[data-testid=\"docpreview-quicklook-open-newtab-link\"]",
-      "file": "src/components/DocumentPreviewModal.tsx"
+      "file": "src/components/docpreview/OfficeAndQuicklookView.tsx"
     },
     "docpreview-quicklook-preview-btn": {
       "zone": "docpreview.quicklook_modal",
       "label": "Nút Xem trực tuyến tài liệu qua Google Docs",
       "type": "modal_trigger",
       "selector": "[data-testid=\"docpreview-quicklook-preview-btn\"]",
-      "file": "src/components/DocumentPreviewModal.tsx"
+      "file": "src/components/docpreview/OfficeAndQuicklookView.tsx"
     },
     "emoji-picker-cat-activities-btn": {
       "zone": "qgroup.emoji_picker",
@@ -7957,28 +7957,28 @@
       "label": "Tab lọc tất cả chuyên mục bài viết Diễn đàn",
       "type": "button",
       "selector": "[data-testid=\"forum-category-all-btn\"]",
-      "file": "src/components/ForumScreen.tsx"
+      "file": "src/components/forum/ForumHeaderAndFilters.tsx"
     },
     "forum-category-exam-btn": {
       "zone": "forum.main",
       "label": "Tab lọc chuyên mục Đề thi & Ma trận Bloom",
       "type": "button",
       "selector": "[data-testid=\"forum-category-exam-btn\"]",
-      "file": "src/components/ForumScreen.tsx"
+      "file": "src/components/forum/ForumHeaderAndFilters.tsx"
     },
     "forum-category-qa-btn": {
       "zone": "forum.main",
       "label": "Tab lọc chuyên mục Hỏi đáp Khảo thí",
       "type": "button",
       "selector": "[data-testid=\"forum-category-qa-btn\"]",
-      "file": "src/components/ForumScreen.tsx"
+      "file": "src/components/forum/ForumHeaderAndFilters.tsx"
     },
     "forum-category-textbook-btn": {
       "zone": "forum.main",
       "label": "Tab lọc chuyên mục Giáo trình & Học liệu",
       "type": "button",
       "selector": "[data-testid=\"forum-category-textbook-btn\"]",
-      "file": "src/components/ForumScreen.tsx"
+      "file": "src/components/forum/ForumHeaderAndFilters.tsx"
     },
     "forum-comment-author-item-btn": {
       "zone": "forum.post_comments",
@@ -8176,14 +8176,14 @@
       "label": "Nút Hủy bỏ trong Modal xác nhận xóa chủ đề Diễn đàn",
       "type": "button",
       "selector": "[data-testid=\"forum-confirm-cancel-btn\"]",
-      "file": "src/components/ForumScreen.tsx"
+      "file": "src/components/forum/ForumDeleteConfirmModal.tsx"
     },
     "forum-confirm-delete-btn": {
       "zone": "forum.delete_confirm_modal",
       "label": "Nút đỏ xác nhận xóa bài viết trên Modal",
       "type": "button",
       "selector": "[data-testid=\"forum-confirm-delete-btn\"]",
-      "file": "src/components/ForumScreen.tsx",
+      "file": "src/components/forum/ForumDeleteConfirmModal.tsx",
       "aiCallable": false
     },
     "forum-edit-add-tag-btn": {
@@ -8316,7 +8316,7 @@
       "label": "Nút lọc chỉ xem các bài viết có đính kèm tệp",
       "type": "button",
       "selector": "[data-testid=\"forum-filter-file-btn\"]",
-      "file": "src/components/ForumScreen.tsx"
+      "file": "src/components/forum/ForumHeaderAndFilters.tsx"
     },
     "forum-main-feed": {
       "zone": "forum.main",
@@ -8416,7 +8416,7 @@
       "label": "Nút xóa từ khóa tìm kiếm trên Diễn đàn",
       "type": "button",
       "selector": "[data-testid=\"forum-search-clear-btn\"]",
-      "file": "src/components/ForumScreen.tsx"
+      "file": "src/components/forum/ForumHeaderAndFilters.tsx"
     },
     "forum-search-input": {
       "zone": "forum.main",
@@ -8424,7 +8424,7 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"forum-search-input\"]",
-      "file": "src/components/ForumScreen.tsx"
+      "file": "src/components/forum/ForumHeaderAndFilters.tsx"
     },
     "forum-share-cancel-btn": {
       "zone": "forum.share_modal",

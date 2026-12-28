@@ -104,7 +104,7 @@ describe('Dot C7 — Pre-main polish & Diagram Studio re-edit', () => {
     const review = readRepoFile('src/components/ReviewWorkspaceScreen.tsx');
     expect(review).not.toContain('(Amber)');
 
-    const forum = readRepoFile('src/components/ForumScreen.tsx');
+    const forum = readFileAndSubdir('src/components/ForumScreen.tsx', 'src/components/forum');
     expect(forum).toMatch(/catch\s*\(err\)\s*\{[\s\S]*?savePosts\(previousPosts\);[\s\S]*?onShowToast\('error'/);
 
     const login = readFileAndSubdir('src/components/LoginScreen.tsx', 'src/components/auth');
