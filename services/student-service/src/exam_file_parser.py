@@ -15,10 +15,12 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 
-try:
-    from defusedxml import ElementTree as ET
-except ImportError:
-    import xml.etree.ElementTree as ET  # nosec B405
+from .exam_image_extractor import (
+    crop_normalized_box,
+    extract_docx_text_and_images,
+    render_pdf_pages,
+    save_draft_image,
+)
 
 ALLOWED_EXAM_EXTS = {".docx", ".pdf", ".txt", ".md", ".png", ".jpg", ".jpeg", ".webp"}
 MAX_UPLOAD_EXAM_BYTES = 15 * 1024 * 1024  # 15 MB
@@ -46,59 +48,6 @@ def _load_gemini_keys() -> List[str]:
     if single and single not in keys:
         keys.append(single)
     return keys
-
-
-def _extract_docx_text(raw_bytes: bytes) -> str:
-    """Trích xuất văn bản & bảng từ .docx bằng stdlib zipfile + defusedxml/ElementTree an toàn."""
-    w_ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
-    lines: List[str] = []
-    with zipfile.ZipFile(io.BytesIO(raw_bytes)) as zf:
-        if "word/document.xml" not in zf.namelist():
-            raise ValueError("Tệp .docx không hợp lệ (thiếu word/document.xml).")
-        xml_bytes = zf.read("word/document.xml")
-        xml_lower = xml_bytes.lower()
-        if b"<!doctype" in xml_lower or b"<!entity" in xml_lower:
-            raise ValueError("Tệp .docx chứa khai báo XML không an toàn.")
-        root = ET.fromstring(xml_bytes)
-        body = root.find(f"{w_ns}body")
-        if body is None:
-            return ""
-        for child in body:
-            if child.tag == f"{w_ns}p":
-                p_parts: List[str] = []
-                for run in child.findall(f".//{w_ns}r"):
-                    rpr = run.find(f"{w_ns}rPr")
-                    is_marked = False
-                    if rpr is not None:
-                        u_el = rpr.find(f"{w_ns}u")
-                        color_el = rpr.find(f"{w_ns}color")
-                        hl_el = rpr.find(f"{w_ns}highlight")
-                        if u_el is not None and u_el.attrib.get(f"{w_ns}val", "single") != "none":
-                            is_marked = True
-                        if hl_el is not None:
-                            is_marked = True
-                        if color_el is not None:
-                            val = (color_el.attrib.get(f"{w_ns}val") or "").upper()
-                            if val and val not in ("000000", "AUTO"):
-                                is_marked = True
-                    t_txt = "".join(t.text or "" for t in run.findall(f".//{w_ns}t"))
-                    if t_txt:
-                        p_parts.append(f"[ĐÁNH DẤU: {t_txt}]" if is_marked else t_txt)
-                line = "".join(p_parts).strip()
-                if line:
-                    lines.append(line)
-            elif child.tag == f"{w_ns}tbl":
-                for row in child.findall(f".//{w_ns}tr"):
-                    cells: List[str] = []
-                    for tc in row.findall(f".//{w_ns}tc"):
-                        cell_txt = " ".join(
-                            (t.text or "").strip() for t in tc.findall(f".//{w_ns}t") if (t.text or "").strip()
-                        ).strip()
-                        if cell_txt:
-                            cells.append(cell_txt)
-                    if cells:
-                        lines.append(" | ".join(cells))
-    return "\n".join(lines)
 
 
 def _extract_plain_text(raw_bytes: bytes) -> str:
@@ -137,8 +86,10 @@ def _build_parser_prompt(file_name: str, extracted_text: Optional[str]) -> str:
         "5. MATCHING: Câu hỏi ghép đôi / nối cột A - B.\n"
         "6. ORDERING: Câu hỏi sắp xếp đúng thứ tự các bước/sự kiện.\n"
         "7. ESSAY: Câu hỏi tự luận / bài tập trình bày lời giải.\n\n"
-        "QUY TẮC CHUẨN HÓA:\n"
+        "QUY TẮC CHUẨN HÓA & TRÍCH XUẤT HÌNH ẢNH / SƠ ĐỒ:\n"
         "- Nếu file có đánh dấu đáp án đúng (bảng đáp án cuối đề, chữ in đậm/gạch chân/[ĐÁNH DẤU: ...], tô màu), hãy gán đúng đáp án; nếu không tìm thấy đáp án thì đặt needsAnswerReview=true.\n"
+        "- Nếu trong văn bản .docx có thẻ [IMAGE_REF: img_X] đi kèm câu hỏi nào, hãy điền đúng \"imageRef\": \"img_X\" cho câu hỏi đó (bỏ qua nếu không có).\n"
+        "- Nếu đề thi là PDF/ảnh và câu hỏi có hình vẽ, sơ đồ, đồ thị hoặc bảng hình minh họa: hãy trả thêm \"diagramBox\": {\"pageIndex\": 0, \"box2d\": [ymin, xmin, ymax, xmax]} (tọa độ chuẩn hóa 0..1000 bao trọn hình/sơ đồ và chú thích của câu đó trên trang pageIndex tương ứng).\n"
         "- Giữ nguyên nội dung câu hỏi và chuẩn hóa công thức toán sang LaTeX ($...$) nếu có.\n"
         "- Trả về JSON thuần theo đúng schema:\n"
         "{\n"
@@ -149,6 +100,8 @@ def _build_parser_prompt(file_name: str, extracted_text: Optional[str]) -> str:
         '      "question": "Nội dung câu hỏi",\n'
         '      "sectionTitle": "Tên phần nếu có (VD: PHẦN I: TRẮC NGHIỆM)",\n'
         '      "maxScore": 1.0,\n'
+        '      "imageRef": "img_1 (chỉ điền nếu có [IMAGE_REF: ...])",\n'
+        '      "diagramBox": {"pageIndex": 0, "box2d": [100, 150, 420, 850]},\n'
         '      "options": [{"id": "opt-a", "label": "A", "text": "..."}],\n'
         '      "correctAnswerId": "opt-a",\n'
         '      "correctAnswerIds": ["opt-a"],\n'
@@ -173,6 +126,17 @@ def _strip_json_fences(raw: str) -> str:
     return s.strip()
 
 
+def _repair_latex_escapes(val: Any) -> str:
+    """Khôi phục các ký tự điều khiển bị JSON unescape làm hỏng trong lệnh LaTeX (vd \\f -> \\frac)."""
+    s = str(val or "").strip()
+    if not s:
+        return ""
+    s = s.replace("\x0c", "\\f").replace("\x08", "\\b").replace("\x07", "\\a")
+    s = re.sub(r"\t(?=(?:ext|imes|heta|au|riangle|op)\b)", r"\\t", s)
+    s = re.sub(r"\r(?=(?:ight|ho)\b)", r"\\r", s)
+    return s
+
+
 def _normalize_parsed_questions(raw_questions: Any) -> Tuple[List[Dict[str, Any]], Dict[str, int]]:
     normalized: List[Dict[str, Any]] = []
     type_summary: Dict[str, int] = {}
@@ -182,7 +146,7 @@ def _normalize_parsed_questions(raw_questions: Any) -> Tuple[List[Dict[str, Any]
     for idx, q in enumerate(raw_questions, 1):
         if not isinstance(q, dict):
             continue
-        q_text = str(q.get("question") or q.get("question_text") or "").strip()
+        q_text = _repair_latex_escapes(q.get("question") or q.get("question_text") or "")
         if not q_text:
             continue
         raw_type = str(q.get("questionType") or q.get("question_type") or "SINGLE_CHOICE").strip().upper()
@@ -239,6 +203,8 @@ def _normalize_parsed_questions(raw_questions: Any) -> Tuple[List[Dict[str, Any]
             "explanation": str(q.get("explanation") or "").strip(),
             "needsAnswerReview": needs_review,
             "bloomLevel": "Thông hiểu",
+            "_imageRef": str(q.get("imageRef") or "").strip(),
+            "_diagramBox": q.get("diagramBox") if isinstance(q.get("diagramBox"), dict) else None,
         }
         normalized.append(item)
         type_summary[q_type] = type_summary.get(q_type, 0) + 1
@@ -246,8 +212,62 @@ def _normalize_parsed_questions(raw_questions: Any) -> Tuple[List[Dict[str, Any]
     return normalized, type_summary
 
 
-async def parse_uploaded_exam_file(file_name: str, raw_bytes: bytes) -> Dict[str, Any]:
-    """Quét file đề thi có sẵn và dùng Quanta AI nhận dạng loại câu hỏi."""
+async def _attach_extracted_images(
+    questions: List[Dict[str, Any]],
+    draft_id: str,
+    docx_images: Dict[str, bytes],
+    page_images: List[bytes],
+) -> List[Dict[str, str]]:
+    """Lưu ảnh bóc từ .docx hoặc cắt từ PDF/ảnh theo diagramBox rồi gán imageUrl vào câu hỏi."""
+    image_pool: List[Dict[str, str]] = []
+    saved_docx_urls: Dict[str, str] = {}
+
+    if docx_images:
+        for idx, (ref_key, img_bytes) in enumerate(docx_images.items(), 1):
+            url = await asyncio.to_thread(save_draft_image, draft_id, ref_key, img_bytes)
+            if url:
+                saved_docx_urls[ref_key] = url
+                image_pool.append({"id": ref_key, "url": url, "label": f"Hình {idx} ({ref_key})"})
+
+    crop_idx = 0
+    for q_idx, q in enumerate(questions, 1):
+        ref_key = str(q.pop("_imageRef", "") or "").strip()
+        dbox = q.pop("_diagramBox", None)
+
+        if ref_key and ref_key in saved_docx_urls:
+            q["imageUrl"] = saved_docx_urls[ref_key]
+            q["hasImage"] = True
+            continue
+
+        if isinstance(dbox, dict) and page_images:
+            try:
+                p_idx = int(dbox.get("pageIndex", 0))
+            except (TypeError, ValueError):
+                p_idx = 0
+            box_2d = dbox.get("box2d")
+            if 0 <= p_idx < len(page_images) and isinstance(box_2d, list):
+                cropped_bytes = await asyncio.to_thread(crop_normalized_box, page_images[p_idx], box_2d)
+                if cropped_bytes:
+                    crop_idx += 1
+                    url = await asyncio.to_thread(save_draft_image, draft_id, f"q{q_idx}", cropped_bytes)
+                    if url:
+                        q["imageUrl"] = url
+                        q["hasImage"] = True
+                        image_pool.append({
+                            "id": f"crop_{crop_idx}",
+                            "url": url,
+                            "label": f"Hình câu {q_idx} (Trang {p_idx + 1})",
+                        })
+
+    return image_pool
+
+
+async def parse_uploaded_exam_file(
+    file_name: str,
+    raw_bytes: bytes,
+    draft_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Quét file đề thi có sẵn và dùng Quanta AI nhận dạng loại câu hỏi + tách/cắt ảnh minh họa."""
     ext = os.path.splitext(file_name or "")[1].lower()
     if ext not in ALLOWED_EXAM_EXTS:
         raise ValueError(f"Định dạng '{ext or 'không rõ'}' chưa được hỗ trợ. Vui lòng chọn .docx, .pdf, .txt hoặc ảnh đề thi.")
@@ -260,10 +280,13 @@ async def parse_uploaded_exam_file(file_name: str, raw_bytes: bytes) -> Dict[str
     if not keys:
         raise RuntimeError("Thiếu cấu hình GEMINI_API_KEY cho student-service để Quanta quét đề thi.")
 
+    resolved_draft_id = (draft_id or f"udraft-{uuid.uuid4().hex[:10]}").strip()
     parts: List[Dict[str, Any]] = []
-    extracted_text: Optional[str] = None
+    docx_images: Dict[str, bytes] = {}
+    page_images: List[bytes] = []
+
     if ext == ".docx":
-        extracted_text = await asyncio.to_thread(_extract_docx_text, raw_bytes)
+        extracted_text, docx_images = await asyncio.to_thread(extract_docx_text_and_images, raw_bytes)
         if not extracted_text.strip():
             raise ValueError("Không đọc được nội dung chữ trong tệp .docx này.")
         parts.append({"text": _build_parser_prompt(file_name, extracted_text)})
@@ -272,15 +295,23 @@ async def parse_uploaded_exam_file(file_name: str, raw_bytes: bytes) -> Dict[str
         if not extracted_text.strip():
             raise ValueError("Tệp văn bản không có nội dung.")
         parts.append({"text": _build_parser_prompt(file_name, extracted_text)})
+    elif ext == ".pdf":
+        page_images = await asyncio.to_thread(render_pdf_pages, raw_bytes)
+        parts.append({"text": _build_parser_prompt(file_name, None)})
+        if page_images:
+            for p_i, p_bytes in enumerate(page_images):
+                parts.append({"text": f"--- TRANG {p_i + 1} (pageIndex={p_i}) ---"})
+                p_b64 = await asyncio.to_thread(lambda b: base64.b64encode(b).decode("ascii"), p_bytes)
+                parts.append({"inline_data": {"mime_type": "image/png", "data": p_b64}})
+        else:
+            encoded_b64 = await asyncio.to_thread(lambda b: base64.b64encode(b).decode("ascii"), raw_bytes)
+            parts.append({"inline_data": {"mime_type": _mime_for_ext(ext), "data": encoded_b64}})
     else:
+        page_images = [raw_bytes]
         encoded_b64 = await asyncio.to_thread(lambda b: base64.b64encode(b).decode("ascii"), raw_bytes)
         parts.append({"text": _build_parser_prompt(file_name, None)})
-        parts.append({
-            "inline_data": {
-                "mime_type": _mime_for_ext(ext),
-                "data": encoded_b64,
-            }
-        })
+        parts.append({"text": "--- TRANG 1 (pageIndex=0) ---"})
+        parts.append({"inline_data": {"mime_type": _mime_for_ext(ext), "data": encoded_b64}})
 
     model_name = (os.getenv("AI_MODEL") or "gemini-2.5-flash").strip()
     last_err = ""
@@ -310,11 +341,19 @@ async def parse_uploaded_exam_file(file_name: str, raw_bytes: bytes) -> Dict[str
                 if not questions:
                     raise ValueError("Quanta chưa nhận dạng được câu hỏi nào trong tệp đề thi này.")
                 detected_title = str(parsed.get("detectedTitle") or "").strip() or os.path.splitext(file_name)[0]
+                image_pool = await _attach_extracted_images(
+                    questions,
+                    resolved_draft_id,
+                    docx_images,
+                    page_images,
+                )
                 return {
+                    "draftId": resolved_draft_id,
                     "detectedTitle": detected_title,
                     "questions": questions,
                     "questionCount": len(questions),
                     "typeSummary": type_summary,
+                    "imagePool": image_pool,
                 }
             except ValueError:
                 raise

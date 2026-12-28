@@ -16143,6 +16143,21 @@
       "selector": "[data-testid=\"auth-locked-alert-confirm-btn\"]",
       "file": "src/components/shell/LockedAccountModal.tsx",
       "aiCallable": false
+    },
+    "study-history-upload-remove-img-btn": {
+      "zone": "qgroup.study_history_modal",
+      "label": "Nút gỡ hình minh họa khỏi câu hỏi đã quét từ đề tải lên",
+      "type": "button",
+      "selector": "[data-testid=\"study-history-upload-remove-img-btn\"]",
+      "file": "src/components/qgroup/StudyExamQuestionImagePicker.tsx",
+      "aiCallable": false
+    },
+    "study-history-upload-img-select": {
+      "zone": "qgroup.study_history_modal",
+      "label": "Ô chọn hoặc đổi hình minh họa đã cắt cho câu hỏi tải lên",
+      "type": "select",
+      "selector": "[data-testid=\"study-history-upload-img-select\"]",
+      "file": "src/components/qgroup/StudyExamQuestionImagePicker.tsx"
     }
   }
 }
