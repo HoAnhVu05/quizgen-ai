@@ -7,6 +7,7 @@ import os
 import re
 import threading
 import time
+import weakref
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -44,8 +45,27 @@ from .quanta_observatory_engine_stats import (
     is_backfill_trace,
 )
 
-_LAST_BACKFILL_TS_BY_BIND: Dict[int, float] = {}
+_LAST_BACKFILL_TS_BY_BIND: "weakref.WeakKeyDictionary[Any, float]" = weakref.WeakKeyDictionary()
+_LAST_BACKFILL_TS_BY_URL: Dict[str, float] = {}
 _BACKFILL_TTL_SECONDS = 600.0
+
+
+def _get_backfill_ts(bind: Any) -> float:
+    if bind is None:
+        return 0.0
+    try:
+        return float(_LAST_BACKFILL_TS_BY_BIND.get(bind, 0.0))
+    except TypeError:
+        return float(_LAST_BACKFILL_TS_BY_URL.get(str(getattr(bind, "url", id(bind))), 0.0))
+
+
+def _set_backfill_ts(bind: Any, ts: float) -> None:
+    if bind is None:
+        return
+    try:
+        _LAST_BACKFILL_TS_BY_BIND[bind] = ts
+    except TypeError:
+        _LAST_BACKFILL_TS_BY_URL[str(getattr(bind, "url", id(bind)))] = ts
 
 _OBS_FACADE_MOD = None
 def _obs():
@@ -127,9 +147,9 @@ def backfill_traces_from_history(db: Session, max_messages: int = 10000, force: 
     """
     _obs().ensure_observatory_schema()
     with _BACKFILL_LOCK:
-        bind_key = id(db.get_bind())
+        bind = db.get_bind()
         now_mono = time.monotonic()
-        if not force and (now_mono - _LAST_BACKFILL_TS_BY_BIND.get(bind_key, 0.0)) < _BACKFILL_TTL_SECONDS:
+        if not force and (now_mono - _get_backfill_ts(bind)) < _BACKFILL_TTL_SECONDS:
             return 0
         try:
             asst_ids = {
@@ -137,7 +157,7 @@ def backfill_traces_from_history(db: Session, max_messages: int = 10000, force: 
                 for r in db.query(CopilotChatMessageDB.id).filter(CopilotChatMessageDB.role == "assistant").all()
             }
             if not asst_ids:
-                _LAST_BACKFILL_TS_BY_BIND[bind_key] = time.monotonic()
+                _set_backfill_ts(bind, time.monotonic())
                 return 0
             existing_rows = db.query(
                 QuantaTurnTraceDB.id,
@@ -148,7 +168,7 @@ def backfill_traces_from_history(db: Session, max_messages: int = 10000, force: 
             existing_ids = {str(r[0]) for r in existing_rows}
             expected_hist_ids = {f"hist-{aid}"[:80] for aid in asst_ids}
             if expected_hist_ids.issubset(existing_ids):
-                _LAST_BACKFILL_TS_BY_BIND[bind_key] = time.monotonic()
+                _set_backfill_ts(bind, time.monotonic())
                 return 0
             live_signatures = {
                 (str(r[1]), re.sub(r"\s+", " ", str(r[2] or "")).strip()[:120], (r[3] or _utc_now()).strftime("%Y%m%d%H%M"))
@@ -265,7 +285,7 @@ def backfill_traces_from_history(db: Session, max_messages: int = 10000, force: 
             if new_rows:
                 db.add_all(new_rows)
                 db.commit()
-            _LAST_BACKFILL_TS_BY_BIND[bind_key] = time.monotonic()
+            _set_backfill_ts(bind, time.monotonic())
             return len(new_rows)
         except Exception as exc:
             db.rollback()
