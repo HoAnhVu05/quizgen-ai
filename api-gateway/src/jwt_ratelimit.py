@@ -46,8 +46,8 @@ def _is_session_revoked_sync(payload: dict) -> bool:
                 and token_iat <= revoked_before
             ):
                 return True
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Redis session barrier check failed for %s: %s", cand_uid, exc)
     return False
 
 
@@ -112,8 +112,8 @@ def _prepare_jwt_headers_sync(request: Request, headers: dict) -> Optional[dict]
                 exp = payload.get("exp")
                 if exp is None or time.time() <= exp:
                     return payload
-    except Exception:
-        pass
+    except (ValueError, TypeError, KeyError, UnicodeDecodeError) as exc:
+        logger.debug("Invalid JWT format/payload in gateway: %s", exc)
     return None
 
 
@@ -257,8 +257,8 @@ def _check_gateway_rate_limit(identity: str, path: str) -> tuple[bool, int]:
             if count == 1:
                 r_client.expire(key, window + 2)
             return count <= limit, max(0, limit - count)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Gateway Redis rate-limit fallback to memory: %s", exc)
 
     now = time.time()
     with _LOCAL_RATE_LOCK:

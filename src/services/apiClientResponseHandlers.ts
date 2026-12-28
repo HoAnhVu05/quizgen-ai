@@ -17,7 +17,9 @@ export async function handleHttpStatusSideEffects(
       if (quotaInfo?.code === 'TOKEN_QUOTA_EXCEEDED' && typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('quizgen:token-quota-exceeded', { detail: quotaInfo }));
       }
-    } catch {}
+    } catch (err) {
+      console.warn('[apiClientResponseHandlers] Failed to parse 429 response JSON:', err);
+    }
   }
 
   if (res.status === 403 && !isAuthEndpoint) {
@@ -34,7 +36,9 @@ export async function handleHttpStatusSideEffects(
           window.dispatchEvent(new CustomEvent('quizgen:account-locked', { detail: msg }));
         }
       }
-    } catch {}
+    } catch (err) {
+      console.warn('[apiClientResponseHandlers] Failed to parse 403 response JSON:', err);
+    }
   }
 
   if (res.status >= 400 && res.status !== 401 && !isAuthEndpoint && !isSilentQuanta) {
@@ -58,7 +62,9 @@ export async function handleHttpStatusSideEffects(
       } else if (errJson?.message) {
         detailMsg = String(errJson.message);
       }
-    } catch {}
+    } catch (err) {
+      console.warn('[apiClientResponseHandlers] Failed to parse error response JSON:', err);
+    }
 
     const isTokenQuota429 = res.status === 429 && detailCode === 'TOKEN_QUOTA_EXCEEDED';
 
@@ -90,6 +96,8 @@ export async function isRevoked401Message(res: Response): Promise<string | null>
     ) {
       return msg;
     }
-  } catch {}
+  } catch (err) {
+    console.warn('[apiClientResponseHandlers] Failed to parse 401 response JSON:', err);
+  }
   return null;
 }

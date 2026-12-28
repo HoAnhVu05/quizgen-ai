@@ -92,10 +92,10 @@ def _cleanup_stale_sessions_sync(root: Path, now_ts: float) -> None:
                 mtime = entry.stat().st_mtime
                 if (now_ts - mtime) > CHUNK_SESSION_TTL_SECONDS:
                     shutil.rmtree(entry, ignore_errors=True)
-            except Exception:
-                continue
-    except Exception:
-        pass
+            except OSError as exc:
+                logger.debug("Skipped stale chunk entry %s: %s", entry, exc)
+    except OSError as exc:
+        logger.warning("Failed to scan chunk sessions dir %s: %s", root, exc)
 
 
 def _resolve_session_dir(tmp_dir: Path, upload_id: str, user_id: str) -> tuple[Path, Dict[str, Any]]:
@@ -171,16 +171,16 @@ def _assemble_chunks_sync(
         if tmp_path.exists():
             try:
                 tmp_path.unlink()
-            except Exception:
-                pass
+            except OSError as exc:
+                logger.warning("Failed to unlink temp file %s: %s", tmp_path, exc)
         raise
 
     if total_bytes != expected_size:
         if tmp_path.exists():
             try:
                 tmp_path.unlink()
-            except Exception:
-                pass
+            except OSError as exc:
+                logger.warning("Failed to unlink mismatched temp file %s: %s", tmp_path, exc)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Kích thước tệp ghép ({total_bytes} bytes) không khớp kích thước ban đầu ({expected_size} bytes).",
@@ -313,8 +313,8 @@ async def complete_chunk_upload(
         if tmp_path is not None and tmp_path.exists():
             try:
                 await asyncio.to_thread(tmp_path.unlink)
-            except Exception:
-                pass
+            except OSError as exc:
+                logger.warning("Failed to remove assembled temp file %s: %s", tmp_path, exc)
 
     if fin.get("duplicate_response") is not None:
         return fin["duplicate_response"]
@@ -383,8 +383,8 @@ async def upload_chunk_part(
         if part_tmp.exists():
             try:
                 await asyncio.to_thread(part_tmp.unlink)
-            except Exception:
-                pass
+            except OSError as exc:
+                logger.warning("Failed to remove partial chunk %s: %s", part_tmp, exc)
         raise
 
     return {"status": "ok", "chunkIndex": chunk_index, "receivedBytes": received}
