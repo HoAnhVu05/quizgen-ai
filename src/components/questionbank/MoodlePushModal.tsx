@@ -246,6 +246,9 @@ export const MoodlePushModal: React.FC<MoodlePushModalProps> = ({
                 placeholder="Nhập Moodle wstoken..."
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 outline-none focus:border-indigo-500"
               />
+              <p className="text-[11px] text-slate-500 mt-1 leading-snug">
+                Cách lấy trên UTH Courses: Ảnh đại diện → Tùy chọn (Preferences) → Khóa bảo mật (Security keys) → QuizGen AI Bridge Service
+              </p>
             </div>
           </div>
 

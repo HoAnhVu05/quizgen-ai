@@ -275,6 +275,22 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = (props) => {
                   <span>Tải Bảng Đáp Án</span>
                 </button>
                 <button
+                  data-testid="qbank-header-export-qti-btn"
+                  role="menuitem"
+                  type="button"
+                  disabled={isExporting !== null || targetQuestionsCount === 0}
+                  title={targetQuestionsCount === 0 ? 'Chưa có câu hỏi để xuất gói LMS' : undefined}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    onExport('qti');
+                  }}
+                  className="w-full h-9 px-3 rounded-lg text-left text-xs font-semibold text-slate-800 hover:bg-teal-50 hover:text-[#006d70] flex items-center gap-2.5 disabled:opacity-40 cursor-pointer"
+                >
+                  <Archive className="w-4 h-4 text-slate-600" />
+                  <span>Xuất Gói LMS (QTI 2.1)</span>
+                </button>
+                <div className="my-1 border-t border-slate-200" role="separator" />
+                <button
                   data-testid="qbank-header-export-moodle-xml-btn"
                   role="menuitem"
                   type="button"
@@ -306,21 +322,6 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = (props) => {
                     <span>Đẩy lên UTH Courses</span>
                   </button>
                 )}
-                <button
-                  data-testid="qbank-header-export-qti-btn"
-                  role="menuitem"
-                  type="button"
-                  disabled={isExporting !== null || targetQuestionsCount === 0}
-                  title={targetQuestionsCount === 0 ? 'Chưa có câu hỏi để xuất gói LMS' : undefined}
-                  onClick={() => {
-                    setOpenMenu(null);
-                    onExport('qti');
-                  }}
-                  className="w-full h-9 px-3 rounded-lg text-left text-xs font-semibold text-slate-800 hover:bg-teal-50 hover:text-[#006d70] flex items-center gap-2.5 disabled:opacity-40 cursor-pointer"
-                >
-                  <Archive className="w-4 h-4 text-slate-600" />
-                  <span>Xuất Gói LMS (QTI 2.1)</span>
-                </button>
               </div>
             )}
           </div>
