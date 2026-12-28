@@ -67,7 +67,7 @@ DEFAULT_UPLOAD_POLICY: Dict[str, Any] = {
 
 DEFAULT_SYSTEM_CONFIG: Dict[str, Any] = {
     "allow_registration": True,
-    "default_ai_model": "gemini-2.5-flash",
+    "default_ai_model": "gemini-3-flash-preview",
     "max_upload_mb": 50,
     "peak_exam_mode": False,
     "vat_rate_percent": 8,
@@ -88,11 +88,10 @@ DEFAULT_SYSTEM_CONFIG: Dict[str, Any] = {
 
 ALLOWED_UPLOAD_LIMITS_MB = {15, 25, 50, 80, 100}
 ALLOWED_AI_MODELS = {
+    "gemini-3-flash-preview",
     "gemini-2.5-flash",
     "gemini-2.5-pro",
-    "gemini-1.5-pro",
-    "claude-3-5-sonnet",
-    "local-ollama",
+    "gemini-3.1-flash-lite-preview",
 }
 
 
@@ -221,7 +220,10 @@ def _merge_with_defaults(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     if isinstance(raw.get("allow_registration"), bool):
         merged["allow_registration"] = raw["allow_registration"]
     if isinstance(raw.get("default_ai_model"), str) and raw["default_ai_model"].strip():
-        merged["default_ai_model"] = raw["default_ai_model"].strip()
+        candidate_model = raw["default_ai_model"].strip()
+        merged["default_ai_model"] = (
+            candidate_model if candidate_model in ALLOWED_AI_MODELS else "gemini-3-flash-preview"
+        )
     if raw.get("max_upload_mb") is not None:
         try:
             mb = int(raw["max_upload_mb"])

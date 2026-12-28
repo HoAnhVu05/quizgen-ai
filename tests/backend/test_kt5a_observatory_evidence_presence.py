@@ -245,7 +245,8 @@ class TestKT5AModerationVisualEvidence(unittest.TestCase):
             page.insert_image(fitz.Rect(20, 20, 380, 480), stream=jpg)
             pdf.save(str(pdf_path))
 
-        inline_pages = self.ev.extract_inline_preview_pages(pdf_path, "pdf", [], max_pages=3)
+        self.assertEqual(self.ev.extract_inline_preview_pages(pdf_path, "pdf", [], max_pages=3), [])
+        inline_pages = self.ev.extract_inline_preview_pages(pdf_path, "pdf", [1], max_pages=3)
         self.assertEqual(len(inline_pages), 1)
         self.assertEqual(inline_pages[0]["text"], "")
         self.assertTrue(inline_pages[0].get("imageBase64"))

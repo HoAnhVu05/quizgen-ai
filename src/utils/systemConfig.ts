@@ -96,7 +96,7 @@ export const DEFAULT_UPLOAD_POLICY: UploadPolicyConfig = {
 
 export const DEFAULT_SYSTEM_CONFIG: SystemOperationalConfig = {
   allow_registration: true,
-  default_ai_model: 'gemini-2.5-flash',
+  default_ai_model: 'gemini-3-flash-preview',
   max_upload_mb: 50,
   peak_exam_mode: false,
   feature_flags: {

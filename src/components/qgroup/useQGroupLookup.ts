@@ -261,7 +261,7 @@ export function useQGroupLookup({
       if (isAlreadyFriend) return { type: 'friend' as const };
 
       const isPendingSent = sentFriendRequests.some(
-        (r) => r.targetEmail?.trim().toLowerCase() === target && r.status === 'pending'
+        (r) => (r.targetEmail || (r as any).recipientEmail || '').trim().toLowerCase() === target && r.status === 'pending'
       );
       if (isPendingSent) return { type: 'sent_pending' as const };
 

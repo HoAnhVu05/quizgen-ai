@@ -16,6 +16,13 @@ export interface VmHardwareMetricPoint {
   diskPercent: number;
 }
 
+export interface VmCoreInfraStatus {
+  postgres: { ok: boolean; latencyMs: number };
+  redis: { ok: boolean; latencyMs: number };
+  r2Storage: { configured: boolean; bucketName: string };
+  latestBackup: { exists: boolean; fileName: string; updatedAt: string; sizeMb: number };
+}
+
 export interface VmHardwareMetrics {
   hostname: string;
   platform: string;
@@ -41,6 +48,7 @@ export interface VmHardwareMetrics {
   uptimeSeconds: number;
   uptimeFormatted: string;
   history: VmHardwareMetricPoint[];
+  coreInfra?: VmCoreInfraStatus;
   collectedAt: string;
 }
 

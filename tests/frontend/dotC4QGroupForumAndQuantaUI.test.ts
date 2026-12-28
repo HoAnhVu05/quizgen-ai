@@ -241,7 +241,9 @@ describe('Đợt C4 — Quanta Copilot UI, Multimodal, Unfriended DM & C3 Hotfix
     const qgSrc =
       readSrc('src/components/QGroupScreen.tsx') +
       '\n' +
-      readSrc('src/components/qgroup/screen/QGroupChatPane.tsx');
+      readSrc('src/components/qgroup/screen/QGroupChatPane.tsx') +
+      '\n' +
+      readSrc('src/components/qgroup/UnfriendedDmBanner.tsx');
     expect(qgSrc).toContain('data-testid="qgroup-dm-refriend-btn"');
     expect(qgSrc).toContain('data-testid="qgroup-dm-unfriended-banner"');
   });

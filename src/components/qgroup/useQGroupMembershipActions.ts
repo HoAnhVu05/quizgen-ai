@@ -239,7 +239,7 @@ export function useQGroupMembershipActions(params: {
     setIsDirectAddMemberOpen(false);
   }, [activeGroup, lookup, handleSendGroupInvitation, setIsAddingMember, setIsDirectAddMemberOpen]);
 
-  const handleSendFriendRequest = async (overrideEmail?: string, options?: { keepModalOpen?: boolean }) => {
+  const handleSendFriendRequest = async (overrideEmail?: string, options?: { keepModalOpen?: boolean }): Promise<boolean> => {
     const email = (overrideEmail || lookup.friendLookedUpUser?.email || lookup.friendEmailInput).trim().toLowerCase();
     const shouldKeepOpen = Boolean(overrideEmail) || Boolean(options?.keepModalOpen);
     const isValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -251,11 +251,11 @@ export function useQGroupMembershipActions(params: {
           ? 'Vui lòng nhập email giảng viên khác.'
           : 'Vui lòng chọn đồng nghiệp từ danh sách gợi ý hoặc nhập đúng địa chỉ email.'
       );
-      return;
+      return false;
     }
     if (isExcludedAdminAccount(email, lookup.friendLookedUpUser?.fullName, lookup.friendLookedUpUser?.academicTitle)) {
       onShowToast('warning', 'Không hợp lệ', 'Tài khoản Quản trị viên hệ thống được bảo mật và không kết bạn.');
-      return;
+      return false;
     }
 
     const reqId = `fr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -285,7 +285,7 @@ export function useQGroupMembershipActions(params: {
         if (resData?.status === 'already_friend') {
           setSentFriendRequests((prev) => prev.filter((r) => r.id !== reqId));
           onShowToast('info', 'Đã là bạn bè', resData.message || `${email} đã kết nối bạn bè trước đó.`);
-          return;
+          return true;
         }
         onShowToast('success', 'Đã gửi lời mời kết bạn', email);
         if (!overrideEmail) {
@@ -295,11 +295,17 @@ export function useQGroupMembershipActions(params: {
         }
         if (!shouldKeepOpen) lookup.handleCloseAddFriendModal();
         void fetchFriendRequests();
-      } else if (cmdRes.status === 'error') {
+        return true;
+      }
+      setSentFriendRequests((prev) => prev.filter((r) => r.id !== reqId));
+      if (cmdRes.status === 'error') {
         onShowToast('error', 'Lỗi', 'Không thể gửi lời mời.');
       }
+      return false;
     } catch {
+      setSentFriendRequests((prev) => prev.filter((r) => r.id !== reqId));
       onShowToast('error', 'Lỗi', 'Không thể gửi lời mời.');
+      return false;
     }
   };
 

@@ -32,8 +32,9 @@ router = APIRouter()
 
 
 @router.get("/vm/metrics")
+@router.get("/vm-metrics")
 async def get_vm_hardware_metrics():
-    """Trả về thông số CPU, RAM, Disk, Load Average & chuỗi thời gian thực của VM."""
+    """Trả về thông số CPU, RAM, Disk, Load Average, coreInfra & chuỗi thời gian thực của VM."""
     return await asyncio.to_thread(collect_vm_metrics_snapshot)
 
 

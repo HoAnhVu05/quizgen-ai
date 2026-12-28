@@ -146,8 +146,8 @@ def get_live_pipelines_endpoint():
             },
             "avgParsingVelocity": avg_parsing_vel,
             "avgEmbeddingVelocity": avg_embedding_vel,
-            "hardwareAcceleration": f"ONNX Green AI ({cpu_cores} Cores)",
-            "memoryMode": "ChromaDB Persistent (HNSW Cosine)"
+            "hardwareAcceleration": f"E5 Đa ngữ INT8 · ONNX ({cpu_cores} Cores)",
+            "memoryMode": "PostgreSQL + E5 Đa ngữ INT8"
         },
         "tasks": documents_list
     }

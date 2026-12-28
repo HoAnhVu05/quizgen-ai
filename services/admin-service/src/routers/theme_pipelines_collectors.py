@@ -166,7 +166,7 @@ def collect_document_pipelines(
                 elif status_val == "embedding":
                     if prog_val >= 80:
                         stage_text = f"Lập chỉ mục Vector RAG ({r['chapters_count'] or 0} chương)"
-                        diag_note = "Đang tính toán vector ngữ nghĩa ONNX MiniLM"
+                        diag_note = "Đang tính toán vector ngữ nghĩa E5 Đa ngữ INT8"
                     else:
                         stage_text = f"Hàng đợi điều phối AI ({r['chapters_count'] or 0} chương)"
                         diag_note = "Đang xếp hàng chờ tài nguyên nhúng vector"

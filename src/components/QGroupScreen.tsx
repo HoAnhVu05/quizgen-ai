@@ -270,6 +270,9 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
   }, [activeGroup, huddle.activeHuddleRooms]);
   const activeHuddleRoomIds = useMemo(() => new Set(Object.keys(huddle.activeHuddleRooms)), [huddle.activeHuddleRooms]);
   const totalInvitations = mergedFriendRequests.length + invitations.groupInvitations.length;
+  const activeFriendship = useMemo(() => (activeGroup?.isDirect && activeInfo?.partnerEmail ? lookup.getFriendshipState(activeInfo.partnerEmail) : { type: 'none' as const }), [activeGroup?.isDirect, activeInfo?.partnerEmail, lookup.getFriendshipState]);
+  const activeRefriendState: 'none' | 'sent_pending' | 'received_pending' = activeFriendship.type === 'sent_pending' || activeFriendship.type === 'received_pending' ? activeFriendship.type : 'none';
+  const activeIncomingFriendReq = activeFriendship.type === 'received_pending' ? activeFriendship.req : undefined;
 
   return (
     <div className="flex-1 flex h-full overflow-hidden bg-[#f7f9fb] select-none" onClick={() => setMenuGroupId(null)}>
@@ -351,10 +354,12 @@ export const QGroupScreen: React.FC<QGroupScreenProps> = ({
         onMutateStudentDmMessage={studentSocial.mutateStudentDmMessage}
         onTogglePinStudyMessage={study.handleTogglePinStudyMessage}
         onRespondJoinRequest={adminActions.handleRespondJoinRequest} onRetryMessage={handleRetryMessage}
-        onRefriend={(target, displayName, isStuDm) => {
-          if (isStuDm) void studentSocial.sendStudentFriendRequest(target, { fullName: displayName });
-          else void actions.handleSendFriendRequest(target, { keepModalOpen: true });
+        refriendState={activeRefriendState}
+        onRefriend={async (target, displayName, isStuDm) => {
+          const isStuTarget = isStuDm || isStudentTargetEmail(target);
+          return isStuTarget ? await studentSocial.sendStudentFriendRequest(target, { fullName: displayName }) : await actions.handleSendFriendRequest(target, { keepModalOpen: true });
         }}
+        onAcceptRefriend={activeIncomingFriendReq ? async () => { await ((activeIncomingFriendReq as any)?._isStudentSocial ? studentSocial.respondStudentFriendRequest(activeIncomingFriendReq, 'accept') : invitations.handleAcceptFriendRequest(activeIncomingFriendReq)); } : undefined}
         onSend={handleSend} onOpenTextbookModal={() => setIsTextbookModalOpen(true)}
         setPreviewMediaUrl={setPreviewMediaUrl} setPreviewFile={setPreviewFile}
         onStartStudyAssignment={study.handleStartSebAssignment}

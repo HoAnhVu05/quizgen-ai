@@ -7,12 +7,12 @@ import {
   Layers,
   CreditCard,
   Shield,
+  GraduationCap,
 } from 'lucide-react';
 import { UserProfile, SecurityAuditLog, UserRole } from '../../../types';
 import { SystemThemeId } from '../../../types/theme';
 import {
   AdminOverviewTab,
-  AdminPipelineTab,
   AdminUsersTab,
   AdminRbacTab,
   AdminServicesTab,
@@ -32,6 +32,8 @@ import {
   RevenueBreakdownData,
 } from '..';
 import { AdminCommunityTab } from '../AdminCommunityTab';
+import { AdminMoodleInstitutionsPanel } from '../AdminMoodleInstitutionsPanel';
+import { AdminPipelineAndWorkerView } from '../infra/AdminPipelineAndWorkerView';
 import { AdminQuantaObservatoryTab } from '../quanta/AdminQuantaObservatoryTab';
 import { AdminPortalAcademicSection } from './AdminPortalAcademicSection';
 import type { UserDetailsTabId } from './useAdminUserActions';
@@ -168,11 +170,16 @@ export const AdminPortalTabContent: React.FC<AdminPortalTabContentProps> = ({
           servicesLastUpdated={servicesLastUpdated}
           auditLogs={auditLogs}
           overviewKpis={overviewKpis}
+          quarantinePendingCount={quarantinePendingCount}
           isLoading={isLoading}
           loadAllRealData={loadAllRealData}
           setActiveTab={setActiveTab}
           onOpenLibraryPolicy={() => {
             setLibrarySubView('policy');
+            setActiveTab('library');
+          }}
+          onOpenQuarantine={() => {
+            setLibrarySubView('quarantine');
             setActiveTab('library');
           }}
           onOpenSecretCommand={() => setShowSecretAuthModal(true)}
@@ -185,27 +192,14 @@ export const AdminPortalTabContent: React.FC<AdminPortalTabContentProps> = ({
         <AdminQuantaObservatoryTab onShowToast={onShowToast} />
       )}
 
-      {(activeTab === 'services' || activeTab === 'pipeline_monitor') && (
+      {(activeTab === 'services' || activeTab === 'pipeline_monitor' || activeTab === 'lms_moodle') && (
         <div className="space-y-4">
           <AdminSubTabBar
+            sectionLabel="Hạ tầng & Tác vụ"
             items={[
-              {
-                id: 'services',
-                label: 'VM & 9 Microservices',
-                testId: 'admin-subtab-services-infra-btn',
-                icon: Server,
-                active: activeTab === 'services',
-                onClick: () => setActiveTab('services'),
-              },
-              {
-                id: 'pipeline_monitor',
-                label: 'Hàng đợi Tác vụ nền (OCR / AI)',
-                testId: 'admin-subtab-services-pipeline-btn',
-                icon: Activity,
-                badge: pipelineSummary?.activePipelines || 0,
-                active: activeTab === 'pipeline_monitor',
-                onClick: () => setActiveTab('pipeline_monitor'),
-              },
+              { id: 'services', label: 'Máy chủ & Dịch vụ', testId: 'admin-subtab-services-infra-btn', icon: Server, active: activeTab === 'services', onClick: () => setActiveTab('services') },
+              { id: 'pipeline_monitor', label: 'Tiến trình & Worker GPU', testId: 'admin-subtab-services-pipeline-btn', icon: Activity, badge: pipelineSummary?.activePipelines || 0, active: activeTab === 'pipeline_monitor', onClick: () => setActiveTab('pipeline_monitor') },
+              { id: 'lms_moodle', label: 'Tích hợp LMS (Moodle)', testId: 'admin-subtab-services-lms-btn', icon: GraduationCap, active: activeTab === 'lms_moodle', onClick: () => setActiveTab('lms_moodle') },
             ]}
           />
           {activeTab === 'services' ? (
@@ -222,8 +216,8 @@ export const AdminPortalTabContent: React.FC<AdminPortalTabContentProps> = ({
               pipelineTasks={pipelineTasks}
               onShowToast={onShowToast}
             />
-          ) : (
-            <AdminPipelineTab
+          ) : activeTab === 'pipeline_monitor' ? (
+            <AdminPipelineAndWorkerView
               pipelineTasks={pipelineTasks}
               pipelineSummary={pipelineSummary}
               isLoadingPipelines={isLoadingPipelines}
@@ -236,7 +230,10 @@ export const AdminPortalTabContent: React.FC<AdminPortalTabContentProps> = ({
                 setLibrarySubView('library');
                 setActiveTab('library');
               }}
+              onShowToast={onShowToast}
             />
+          ) : (
+            <AdminMoodleInstitutionsPanel onShowToast={onShowToast} />
           )}
         </div>
       )}

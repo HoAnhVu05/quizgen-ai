@@ -1,16 +1,22 @@
-"""Lightweight real-time host/VM resource telemetry (CPU, RAM, Disk, Load, Uptime + sliding history)."""
+"""Lightweight real-time host/VM resource telemetry & core infrastructure probes."""
 
 from __future__ import annotations
 
 import ctypes
+import logging
 import os
 import platform
 import shutil
+import socket
 import threading
 import time
 from collections import deque
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Deque, Dict, List, Optional, Tuple
+from urllib.parse import urlparse
+
+logger = logging.getLogger("admin-service.vm_metrics")
 
 _LOCK = threading.Lock()
 _PREV_CPU_SAMPLE: Optional[Tuple[int, int]] = None
@@ -67,7 +73,6 @@ def _compute_cpu_percent() -> float:
 
 
 def _read_memory_stats() -> Dict[str, Any]:
-    # Linux container /proc/meminfo (+ cgroup limit check if capped)
     try:
         if os.path.exists("/proc/meminfo"):
             mem_map: Dict[str, int] = {}
@@ -78,7 +83,7 @@ def _read_memory_stats() -> Dict[str, Any]:
                     k, v = line.split(":", 1)
                     nums = v.strip().split()
                     if nums and nums[0].isdigit():
-                        mem_map[k] = int(nums[0]) * 1024  # bytes
+                        mem_map[k] = int(nums[0]) * 1024
             total_b = mem_map.get("MemTotal", 0)
             avail_b = mem_map.get("MemAvailable")
             if avail_b is None:
@@ -99,7 +104,6 @@ def _read_memory_stats() -> Dict[str, Any]:
     except Exception:
         pass
 
-    # Windows fallback via kernel32 GlobalMemoryStatusEx
     if os.name == "nt":
         try:
             class _MemStatus(ctypes.Structure):
@@ -185,8 +189,95 @@ def format_uptime_vi(seconds: int) -> str:
     return f"{mins}m"
 
 
+def _probe_postgres_infra() -> Dict[str, Any]:
+    start = time.perf_counter()
+    try:
+        from .shared import get_auth_connection
+        with get_auth_connection() as conn:
+            conn.execute("SELECT 1").fetchone()
+        return {"ok": True, "latencyMs": round((time.perf_counter() - start) * 1000, 1)}
+    except Exception as err:
+        logger.debug("Postgres coreInfra probe failed: %s", type(err).__name__)
+        return {"ok": False, "latencyMs": 0}
+
+
+def _probe_redis_infra() -> Dict[str, Any]:
+    redis_url = (os.getenv("REDIS_URL") or "").strip()
+    redis_host_env = (os.getenv("REDIS_HOST") or "").strip()
+    if not redis_url and not redis_host_env:
+        return {"ok": False, "latencyMs": 0}
+    host = redis_host_env or "127.0.0.1"
+    port = 6379
+    password = None
+    if redis_url:
+        parsed = urlparse(redis_url)
+        host = parsed.hostname or host
+        port = int(parsed.port or 6379)
+        password = parsed.password
+    start = time.perf_counter()
+    try:
+        with socket.create_connection((host, port), timeout=1.5) as sock:
+            sock.settimeout(1.5)
+            if password:
+                pw_bytes = password.encode("utf-8")
+                sock.sendall(b"*2\r\n$4\r\nAUTH\r\n$" + str(len(pw_bytes)).encode("ascii") + b"\r\n" + pw_bytes + b"\r\n")
+                sock.recv(128)
+            sock.sendall(b"*1\r\n$4\r\nPING\r\n")
+            resp = sock.recv(128)
+        ok = b"PONG" in resp.upper()
+        return {"ok": ok, "latencyMs": round((time.perf_counter() - start) * 1000, 1) if ok else 0}
+    except Exception as err:
+        logger.debug("Redis coreInfra probe failed: %s", type(err).__name__)
+        return {"ok": False, "latencyMs": 0}
+
+
+def _check_r2_storage_infra() -> Dict[str, Any]:
+    account_id = (os.getenv("R2_ACCOUNT_ID") or "").strip()
+    access_key = (os.getenv("R2_ACCESS_KEY_ID") or "").strip()
+    secret_key = (os.getenv("R2_SECRET_ACCESS_KEY") or "").strip()
+    bucket = (os.getenv("R2_BUCKET_NAME") or "").strip()
+    configured = bool(account_id and access_key and secret_key and bucket)
+    return {
+        "configured": configured,
+        "bucketName": bucket if configured else "",
+    }
+
+
+def _check_latest_backup_infra() -> Dict[str, Any]:
+    backup_dir = Path((os.getenv("BACKUP_DIR") or "/opt/quizgen-backups").strip())
+    empty = {"exists": False, "fileName": "", "updatedAt": "", "sizeMb": 0}
+    if not backup_dir.is_dir():
+        return empty
+    try:
+        files = [p for p in backup_dir.iterdir() if p.is_file()]
+        if not files:
+            return empty
+        newest = max(files, key=lambda p: p.stat().st_mtime)
+        st = newest.stat()
+        updated_iso = datetime.fromtimestamp(st.st_mtime, tz=timezone.utc).isoformat()
+        return {
+            "exists": True,
+            "fileName": newest.name,
+            "updatedAt": updated_iso,
+            "sizeMb": round(st.st_size / (1024 * 1024), 2),
+        }
+    except Exception as err:
+        logger.debug("Backup dir check skipped: %s", type(err).__name__)
+        return empty
+
+
+def collect_core_infra_status() -> Dict[str, Any]:
+    """Return real status of PostgreSQL, Redis, Cloudflare R2 (no secrets), and DB backups."""
+    return {
+        "postgres": _probe_postgres_infra(),
+        "redis": _probe_redis_infra(),
+        "r2Storage": _check_r2_storage_infra(),
+        "latestBackup": _check_latest_backup_infra(),
+    }
+
+
 def collect_vm_metrics_snapshot() -> Dict[str, Any]:
-    """Thu thập chỉ số phần cứng VM hiện tại + lịch sử 36 điểm gần nhất."""
+    """Thu thập chỉ số phần cứng VM hiện tại + lịch sử gần nhất + trạng thái hạ tầng lõi."""
     global _LAST_HISTORY_AT
 
     cpu_pct = _compute_cpu_percent()
@@ -229,5 +320,6 @@ def collect_vm_metrics_snapshot() -> Dict[str, Any]:
         "uptimeSeconds": uptime_sec,
         "uptimeFormatted": format_uptime_vi(uptime_sec),
         "history": history_list,
+        "coreInfra": collect_core_infra_status(),
         "collectedAt": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
     }

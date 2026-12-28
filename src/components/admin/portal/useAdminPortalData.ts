@@ -20,6 +20,7 @@ export type AdminPortalTab =
   | 'tokens'
   | 'library'
   | 'services'
+  | 'lms_moodle'
   | 'security'
   | 'audit'
   | 'exams'
