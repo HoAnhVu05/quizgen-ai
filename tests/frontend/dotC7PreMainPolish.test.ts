@@ -140,7 +140,7 @@ describe('Dot C7 — Pre-main polish & Diagram Studio re-edit', () => {
     expect(seb).toContain('Quay lại làm tiếp');
     expect(seb).toContain('Xác nhận nộp bài');
 
-    const overview = readRepoFile('src/components/student/StudentOverviewDashboard.tsx');
+    const overview = readFileAndSubdir('src/components/student/StudentOverviewDashboard.tsx', 'src/components/student/overview');
     expect(overview).toContain('quanta:study-groups-sync');
 
     const portal = readRepoFile('src/components/student/StudentPortalScreen.tsx');

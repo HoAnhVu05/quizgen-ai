@@ -11361,14 +11361,14 @@
       "label": "Nút Đã hiểu đóng Modal Tóm tắt nội dung trao đổi AI",
       "type": "button",
       "selector": "[data-testid=\"qgroup-ai-summary-ack-btn\"]",
-      "file": "src/components/qgroup/HuddleAndAiModals.tsx"
+      "file": "src/components/qgroup/huddle/AiSummarizeModal.tsx"
     },
     "qgroup-ai-summary-close-btn": {
       "zone": "qgroup.ai_summary_modal",
       "label": "Nút đóng Modal Tóm tắt nội dung trao đổi AI",
       "type": "button",
       "selector": "[data-testid=\"qgroup-ai-summary-close-btn\"]",
-      "file": "src/components/qgroup/HuddleAndAiModals.tsx"
+      "file": "src/components/qgroup/huddle/AiSummarizeModal.tsx"
     },
     "qgroup-att-download-file-item-btn": {
       "zone": "qgroup.chat_stream",
@@ -11621,7 +11621,7 @@
       "label": "Nút thêm ngay đồng nghiệp tìm thấy theo email vào kênh Q-Group",
       "type": "button",
       "selector": "[data-testid=\"qgroup-details-add-lookedup-btn\"]",
-      "file": "src/components/qgroup/ChannelDetailsModal.tsx",
+      "file": "src/components/qgroup/details/ChannelDetailsMembersTab.tsx",
       "aiCallable": false
     },
     "qgroup-details-close-btn": {
@@ -11636,21 +11636,21 @@
       "label": "Ô hiển thị mã liên kết phòng học thuật",
       "type": "input",
       "selector": "[data-testid=\"qgroup-details-code-input\"]",
-      "file": "src/components/qgroup/ChannelDetailsModal.tsx"
+      "file": "src/components/qgroup/details/ChannelDetailsAboutTab.tsx"
     },
     "qgroup-details-copy-code-btn": {
       "zone": "qgroup.details_modal",
       "label": "Nút Sao chép mã phòng trong Modal Chi tiết",
       "type": "button",
       "selector": "[data-testid=\"qgroup-details-copy-code-btn\"]",
-      "file": "src/components/qgroup/ChannelDetailsModal.tsx"
+      "file": "src/components/qgroup/details/ChannelDetailsAboutTab.tsx"
     },
     "qgroup-details-delete-dm-btn": {
       "zone": "qgroup.details_modal",
       "label": "Nút Xóa toàn bộ tin nhắn đoạn chat 1-1",
       "type": "modal_trigger",
       "selector": "[data-testid=\"qgroup-details-delete-dm-btn\"]",
-      "file": "src/components/qgroup/ChannelDetailsModal.tsx",
+      "file": "src/components/qgroup/details/ChannelDetailsAboutTab.tsx",
       "aiCallable": false
     },
     "qgroup-details-dept-input": {
@@ -11659,7 +11659,7 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"qgroup-details-dept-input\"]",
-      "file": "src/components/qgroup/ChannelDetailsModal.tsx"
+      "file": "src/components/qgroup/details/ChannelDetailsAboutTab.tsx"
     },
     "qgroup-details-desc-input": {
       "zone": "qgroup.details_modal",
@@ -11667,14 +11667,14 @@
       "type": "textarea",
       "inputMode": "replace",
       "selector": "[data-testid=\"qgroup-details-desc-input\"]",
-      "file": "src/components/qgroup/ChannelDetailsModal.tsx"
+      "file": "src/components/qgroup/details/ChannelDetailsAboutTab.tsx"
     },
     "qgroup-details-disband-btn": {
       "zone": "qgroup.details_modal",
       "label": "Nút Giải tán nhóm vĩnh viễn trong Modal Chi tiết",
       "type": "modal_trigger",
       "selector": "[data-testid=\"qgroup-details-disband-btn\"]",
-      "file": "src/components/qgroup/ChannelDetailsModal.tsx",
+      "file": "src/components/qgroup/details/ChannelDetailsAboutTab.tsx",
       "aiCallable": false
     },
     "qgroup-details-invite-btn": {
@@ -11682,7 +11682,7 @@
       "label": "Nút Mời đồng nghiệp vào kênh trong tab Thành viên",
       "type": "button",
       "selector": "[data-testid=\"qgroup-details-invite-btn\"]",
-      "file": "src/components/qgroup/ChannelDetailsModal.tsx",
+      "file": "src/components/qgroup/details/ChannelDetailsMembersTab.tsx",
       "aiCallable": false
     },
     "qgroup-details-invite-email-input": {
@@ -11691,14 +11691,14 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"qgroup-details-invite-email-input\"]",
-      "file": "src/components/qgroup/ChannelDetailsModal.tsx"
+      "file": "src/components/qgroup/details/ChannelDetailsMembersTab.tsx"
     },
     "qgroup-details-leave-btn": {
       "zone": "qgroup.details_modal",
       "label": "Nút Rời khỏi kênh trong Modal Chi tiết",
       "type": "modal_trigger",
       "selector": "[data-testid=\"qgroup-details-leave-btn\"]",
-      "file": "src/components/qgroup/ChannelDetailsModal.tsx",
+      "file": "src/components/qgroup/details/ChannelDetailsAboutTab.tsx",
       "aiCallable": false
     },
     "qgroup-details-name-input": {
@@ -11707,28 +11707,28 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"qgroup-details-name-input\"]",
-      "file": "src/components/qgroup/ChannelDetailsModal.tsx"
+      "file": "src/components/qgroup/details/ChannelDetailsAboutTab.tsx"
     },
     "qgroup-details-owner-input": {
       "zone": "qgroup.details_modal",
       "label": "Ô hiển thị Trưởng nhóm trong Modal Chi tiết kênh",
       "type": "input",
       "selector": "[data-testid=\"qgroup-details-owner-input\"]",
-      "file": "src/components/qgroup/ChannelDetailsModal.tsx"
+      "file": "src/components/qgroup/details/ChannelDetailsAboutTab.tsx"
     },
     "qgroup-details-policy-select": {
       "zone": "qgroup.details_modal",
       "label": "Ô chọn chế độ tham gia kênh trong Modal Chi tiết",
       "type": "select",
       "selector": "[data-testid=\"qgroup-details-policy-select\"]",
-      "file": "src/components/qgroup/ChannelDetailsModal.tsx"
+      "file": "src/components/qgroup/details/ChannelDetailsAboutTab.tsx"
     },
     "qgroup-details-quick-invite-btn": {
       "zone": "qgroup.details_modal",
       "label": "Nút chọn nhanh bạn bè Q-Group để mời trực tiếp vào kênh",
       "type": "button",
       "selector": "[data-testid^=\"qgroup-details-quick-invite-\"]",
-      "file": "src/components/qgroup/ChannelDetailsModal.tsx",
+      "file": "src/components/qgroup/details/ChannelDetailsMembersTab.tsx",
       "isDynamic": true
     },
     "qgroup-details-save-btn": {
@@ -11736,7 +11736,7 @@
       "label": "Nút Lưu thay đổi cài đặt kênh trong Modal Chi tiết",
       "type": "button",
       "selector": "[data-testid=\"qgroup-details-save-btn\"]",
-      "file": "src/components/qgroup/ChannelDetailsModal.tsx",
+      "file": "src/components/qgroup/details/ChannelDetailsAboutTab.tsx",
       "aiCallable": false
     },
     "qgroup-details-tab-about-btn": {
@@ -11758,7 +11758,7 @@
       "label": "Nút Hủy kết bạn với đồng nghiệp trong Modal Chi tiết",
       "type": "modal_trigger",
       "selector": "[data-testid=\"qgroup-details-unfriend-btn\"]",
-      "file": "src/components/qgroup/ChannelDetailsModal.tsx",
+      "file": "src/components/qgroup/details/ChannelDetailsAboutTab.tsx",
       "aiCallable": false
     },
     "qgroup-direct-add-batch-add-btn": {
@@ -11848,7 +11848,7 @@
       "label": "Nút gửi lời mời kết bạn lại trên biểu ngữ hội thoại đã hủy kết bạn",
       "type": "button",
       "selector": "[data-testid=\"qgroup-dm-refriend-btn\"]",
-      "file": "src/components/QGroupScreen.tsx",
+      "file": "src/components/qgroup/screen/QGroupChatPane.tsx",
       "aiCallable": false
     },
     "qgroup-dm-unfriended-banner": {
@@ -11856,7 +11856,7 @@
       "label": "Biểu ngữ thông báo hai tài khoản hiện chưa kết bạn trên hội thoại 1-1",
       "type": "container",
       "selector": "[data-testid=\"qgroup-dm-unfriended-banner\"]",
-      "file": "src/components/QGroupScreen.tsx"
+      "file": "src/components/qgroup/screen/QGroupChatPane.tsx"
     },
     "qgroup-filter-all-btn": {
       "zone": "qgroup.sidebar",
@@ -12029,42 +12029,42 @@
       "label": "Nút Rời Huddle kết thúc cuộc gọi thoại",
       "type": "button",
       "selector": "[data-testid=\"qgroup-huddle-leave-btn\"]",
-      "file": "src/components/qgroup/HuddleAndAiModals.tsx"
+      "file": "src/components/qgroup/huddle/HuddleControlsDock.tsx"
     },
     "qgroup-huddle-mic-select": {
       "zone": "qgroup.huddle_call_modal",
       "label": "Ô chọn thiết bị Microphone đầu vào trong cuộc gọi Huddle",
       "type": "select",
       "selector": "[data-testid=\"qgroup-huddle-mic-select\"]",
-      "file": "src/components/qgroup/HuddleAndAiModals.tsx"
+      "file": "src/components/qgroup/huddle/HuddleControlsDock.tsx"
     },
     "qgroup-huddle-mini-expand-btn": {
       "zone": "qgroup.huddle_mini_bar",
       "label": "Nút Mở rộng lại cửa sổ đàm thoại Huddle từ thanh thu nhỏ",
       "type": "button",
       "selector": "[data-testid=\"qgroup-huddle-mini-expand-btn\"]",
-      "file": "src/components/qgroup/HuddleAndAiModals.tsx"
+      "file": "src/components/qgroup/huddle/HuddleMiniBar.tsx"
     },
     "qgroup-huddle-mini-leave-btn": {
       "zone": "qgroup.huddle_mini_bar",
       "label": "Nút Rời Huddle trên thanh thu nhỏ để ngắt cuộc gọi",
       "type": "button",
       "selector": "[data-testid=\"qgroup-huddle-mini-leave-btn\"]",
-      "file": "src/components/qgroup/HuddleAndAiModals.tsx"
+      "file": "src/components/qgroup/huddle/HuddleMiniBar.tsx"
     },
     "qgroup-huddle-mini-mute-btn": {
       "zone": "qgroup.huddle_mini_bar",
       "label": "Nút Bật / Tắt micro trên thanh điều khiển cuộc gọi Huddle thu nhỏ",
       "type": "button",
       "selector": "[data-testid=\"qgroup-huddle-mini-mute-btn\"]",
-      "file": "src/components/qgroup/HuddleAndAiModals.tsx"
+      "file": "src/components/qgroup/huddle/HuddleMiniBar.tsx"
     },
     "qgroup-huddle-mini-unlock-audio-btn": {
       "zone": "qgroup.huddle_mini_bar",
       "label": "Nút mở khóa âm thanh loa trên thanh Huddle thu nhỏ khi trình duyệt chặn",
       "type": "button",
       "selector": "[data-testid=\"qgroup-huddle-mini-unlock-audio-btn\"]",
-      "file": "src/components/qgroup/HuddleAndAiModals.tsx"
+      "file": "src/components/qgroup/huddle/HuddleMiniBar.tsx"
     },
     "qgroup-huddle-minimize-btn": {
       "zone": "qgroup.huddle_call_modal",
@@ -12078,7 +12078,7 @@
       "label": "Nút Bật / Tắt micro trong cuộc gọi Huddle",
       "type": "button",
       "selector": "[data-testid=\"qgroup-huddle-toggle-mute-btn\"]",
-      "file": "src/components/qgroup/HuddleAndAiModals.tsx"
+      "file": "src/components/qgroup/huddle/HuddleControlsDock.tsx"
     },
     "qgroup-huddle-unlock-audio-btn": {
       "zone": "qgroup.huddle_call_modal",
@@ -14347,42 +14347,42 @@
       "label": "Nút xem tất cả lớp học tập đang tham gia của sinh viên",
       "type": "button",
       "selector": "[data-testid=\"student-overview-all-groups-btn\"]",
-      "file": "src/components/student/StudentOverviewDashboard.tsx"
+      "file": "src/components/student/overview/StudentTasksAndSidebar.tsx"
     },
     "student-overview-all-history-btn": {
       "zone": "student.portal",
       "label": "Nút mở lịch sử làm bài đầy đủ từ trang tổng quan sinh viên",
       "type": "button",
       "selector": "[data-testid=\"student-overview-all-history-btn\"]",
-      "file": "src/components/student/StudentOverviewDashboard.tsx"
+      "file": "src/components/student/overview/StudentTasksAndSidebar.tsx"
     },
     "student-overview-goto-group-btn": {
       "zone": "student.portal",
       "label": "Nút vào nhóm học tập từ danh sách bài đang mở",
       "type": "button",
       "selector": "[data-testid=\"student-overview-goto-group-btn\"]",
-      "file": "src/components/student/StudentOverviewDashboard.tsx"
+      "file": "src/components/student/overview/StudentTasksAndSidebar.tsx"
     },
     "student-overview-group-card-btn": {
       "zone": "student.portal",
       "label": "Thẻ mở nhanh lớp học tập từ trang tổng quan sinh viên",
       "type": "button",
       "selector": "[data-testid=\"student-overview-group-card-btn\"]",
-      "file": "src/components/student/StudentOverviewDashboard.tsx"
+      "file": "src/components/student/overview/StudentTasksAndSidebar.tsx"
     },
     "student-overview-join-btn": {
       "zone": "student.portal",
       "label": "Nút xác nhận tham gia nhóm học tập bằng mã lớp",
       "type": "button",
       "selector": "[data-testid=\"student-overview-join-btn\"]",
-      "file": "src/components/student/StudentOverviewDashboard.tsx"
+      "file": "src/components/student/overview/StudentTasksAndSidebar.tsx"
     },
     "student-overview-join-code-input": {
       "zone": "student.portal",
       "label": "Ô nhập mã lớp học tập ở trang tổng quan sinh viên",
       "type": "input",
       "selector": "[data-testid=\"student-overview-join-code-input\"]",
-      "file": "src/components/student/StudentOverviewDashboard.tsx",
+      "file": "src/components/student/overview/StudentTasksAndSidebar.tsx",
       "inputMode": "replace"
     },
     "student-overview-quick-ai-btn": {
@@ -14411,21 +14411,21 @@
       "label": "Nút xem chi tiết kết quả lượt làm bài gần nhất",
       "type": "button",
       "selector": "[data-testid=\"student-overview-review-attempt-btn\"]",
-      "file": "src/components/student/StudentOverviewDashboard.tsx"
+      "file": "src/components/student/overview/StudentTasksAndSidebar.tsx"
     },
     "student-overview-start-asg-btn": {
       "zone": "student.portal",
       "label": "Nút bắt đầu làm bài ôn tập hoặc thi thử từ trang tổng quan sinh viên",
       "type": "button",
       "selector": "[data-testid=\"student-overview-start-asg-btn\"]",
-      "file": "src/components/student/StudentOverviewDashboard.tsx"
+      "file": "src/components/student/overview/StudentTasksAndSidebar.tsx"
     },
     "student-overview-upcoming-group-btn": {
       "zone": "student.portal",
       "label": "Nút vào nhóm học tập từ danh sách bài kiểm tra sắp mở",
       "type": "button",
       "selector": "[data-testid=\"student-overview-upcoming-group-btn\"]",
-      "file": "src/components/student/StudentOverviewDashboard.tsx"
+      "file": "src/components/student/overview/StudentTasksAndSidebar.tsx"
     },
     "student-qgroup-empty-friend-btn": {
       "zone": "student.portal",
@@ -14474,7 +14474,7 @@
       "label": "Nút icon xem toàn bộ bảng điểm lớp từ danh sách lịch sử lớp",
       "type": "button",
       "selector": "[data-testid=\"study-history-class-scores-btn\"]",
-      "file": "src/components/qgroup/StudyHistoryModal.tsx"
+      "file": "src/components/qgroup/history/StudyHistoryAssignmentsList.tsx"
     },
     "study-history-close-btn": {
       "zone": "qgroup.study_history_modal",
@@ -14488,42 +14488,42 @@
       "label": "Nút xuất bảng điểm lịch sử làm bài ra file PDF",
       "type": "button",
       "selector": "[data-testid=\"study-history-export-pdf-btn\"]",
-      "file": "src/components/qgroup/StudyHistoryModal.tsx"
+      "file": "src/components/qgroup/history/StudyHistoryAnalyticsPanel.tsx"
     },
     "study-history-export-word-btn": {
       "zone": "qgroup.study_history_modal",
       "label": "Nút xuất bảng điểm lịch sử làm bài ra file Word",
       "type": "button",
       "selector": "[data-testid=\"study-history-export-word-btn\"]",
-      "file": "src/components/qgroup/StudyHistoryModal.tsx"
+      "file": "src/components/qgroup/history/StudyHistoryAnalyticsPanel.tsx"
     },
     "study-history-filter-all-btn": {
       "zone": "qgroup.study_history_modal",
       "label": "Nút lọc xem tất cả bài giao trong lịch sử lớp học tập",
       "type": "button",
       "selector": "[data-testid=\"study-history-filter-all-btn\"]",
-      "file": "src/components/qgroup/StudyHistoryModal.tsx"
+      "file": "src/components/qgroup/history/StudyHistoryAssignmentsList.tsx"
     },
     "study-history-filter-mock_exam-btn": {
       "zone": "qgroup.study_history_modal",
       "label": "Nút lọc chỉ xem bài Thi thử trong lịch sử lớp học tập",
       "type": "button",
       "selector": "[data-testid=\"study-history-filter-mock_exam-btn\"]",
-      "file": "src/components/qgroup/StudyHistoryModal.tsx"
+      "file": "src/components/qgroup/history/StudyHistoryAssignmentsList.tsx"
     },
     "study-history-filter-practice-btn": {
       "zone": "qgroup.study_history_modal",
       "label": "Nút lọc chỉ xem bài Ôn tập trong lịch sử lớp học tập",
       "type": "button",
       "selector": "[data-testid=\"study-history-filter-practice-btn\"]",
-      "file": "src/components/qgroup/StudyHistoryModal.tsx"
+      "file": "src/components/qgroup/history/StudyHistoryAssignmentsList.tsx"
     },
     "study-history-manual-comment-input": {
       "zone": "qgroup.study_history_modal",
       "label": "Ô nhập nhận xét góp ý của Giảng viên cho câu Tự luận khi chấm tay",
       "type": "input",
       "selector": "[data-testid=\"study-history-manual-comment-input\"]",
-      "file": "src/components/qgroup/StudyHistoryModal.tsx",
+      "file": "src/components/qgroup/history/StudyHistoryReviewPanel.tsx",
       "inputMode": "replace"
     },
     "study-history-manual-score-input": {
@@ -14531,7 +14531,7 @@
       "label": "Ô nhập điểm chấm tay theo thang điểm cho từng câu Tự luận trong Lịch sử",
       "type": "input",
       "selector": "[data-testid=\"study-history-manual-score-input\"]",
-      "file": "src/components/qgroup/StudyHistoryModal.tsx",
+      "file": "src/components/qgroup/history/StudyHistoryReviewPanel.tsx",
       "inputMode": "replace"
     },
     "study-history-modal": {
@@ -14546,14 +14546,14 @@
       "label": "Nút icon mở giám sát làm bài trực tiếp từ danh sách lịch sử lớp",
       "type": "button",
       "selector": "[data-testid=\"study-history-monitor-btn\"]",
-      "file": "src/components/qgroup/StudyHistoryModal.tsx"
+      "file": "src/components/qgroup/history/StudyHistoryAssignmentsList.tsx"
     },
     "study-history-my-review-btn": {
       "zone": "qgroup.sidebar",
       "label": "Nút icon xem lại bài làm và câu đúng sai của cá nhân học sinh sinh viên",
       "type": "button",
       "selector": "[data-testid=\"study-history-my-review-btn\"]",
-      "file": "src/components/qgroup/StudyHistoryModal.tsx"
+      "file": "src/components/qgroup/history/StudyHistoryAssignmentsList.tsx"
     },
     "study-history-quick-cancel-btn": {
       "zone": "qgroup.study_history_quick_assign",
@@ -14768,70 +14768,70 @@
       "label": "Nút lọc xem tất cả câu hỏi khi duyệt bài làm trong lịch sử lớp học tập",
       "type": "button",
       "selector": "[data-testid=\"study-history-review-filter-all-btn\"]",
-      "file": "src/components/qgroup/StudyHistoryModal.tsx"
+      "file": "src/components/qgroup/history/StudyHistoryReviewPanel.tsx"
     },
     "study-history-review-filter-correct-btn": {
       "zone": "qgroup.study_history_modal",
       "label": "Nút lọc chỉ xem câu trả lời đúng khi duyệt bài làm trong lịch sử lớp",
       "type": "button",
       "selector": "[data-testid=\"study-history-review-filter-correct-btn\"]",
-      "file": "src/components/qgroup/StudyHistoryModal.tsx"
+      "file": "src/components/qgroup/history/StudyHistoryReviewPanel.tsx"
     },
     "study-history-review-filter-essay-btn": {
       "zone": "qgroup.study_history_modal",
       "label": "Nút lọc chỉ xem câu tự luận khi duyệt bài làm trong lịch sử lớp học tập",
       "type": "button",
       "selector": "[data-testid=\"study-history-review-filter-essay-btn\"]",
-      "file": "src/components/qgroup/StudyHistoryModal.tsx"
+      "file": "src/components/qgroup/history/StudyHistoryReviewPanel.tsx"
     },
     "study-history-review-filter-pending-btn": {
       "zone": "qgroup.study_history_modal",
       "label": "Nút lọc chỉ xem câu chờ chấm điểm tay khi duyệt bài làm trong lịch sử",
       "type": "button",
       "selector": "[data-testid=\"study-history-review-filter-pending-btn\"]",
-      "file": "src/components/qgroup/StudyHistoryModal.tsx"
+      "file": "src/components/qgroup/history/StudyHistoryReviewPanel.tsx"
     },
     "study-history-review-filter-wrong-btn": {
       "zone": "qgroup.study_history_modal",
       "label": "Nút lọc chỉ xem câu trả lời sai khi duyệt bài làm trong lịch sử lớp",
       "type": "button",
       "selector": "[data-testid=\"study-history-review-filter-wrong-btn\"]",
-      "file": "src/components/qgroup/StudyHistoryModal.tsx"
+      "file": "src/components/qgroup/history/StudyHistoryReviewPanel.tsx"
     },
     "study-history-review-question-select": {
       "zone": "qgroup.study_history_modal",
       "label": "Ô chọn lọc nhanh theo số thứ tự từng câu hỏi trong chi tiết bài làm",
       "type": "select",
       "selector": "[data-testid=\"study-history-review-question-select\"]",
-      "file": "src/components/qgroup/StudyHistoryModal.tsx"
+      "file": "src/components/qgroup/history/StudyHistoryReviewPanel.tsx"
     },
     "study-history-save-manual-grade-btn": {
       "zone": "qgroup.study_history_modal",
       "label": "Nút lưu điểm chấm Tự luận và tự động cập nhật bảng điểm bài làm",
       "type": "button",
       "selector": "[data-testid=\"study-history-save-manual-grade-btn\"]",
-      "file": "src/components/qgroup/StudyHistoryModal.tsx"
+      "file": "src/components/qgroup/history/StudyHistoryReviewPanel.tsx"
     },
     "study-history-start-btn": {
       "zone": "qgroup.sidebar",
       "label": "Nút icon bắt đầu làm bài từ danh sách lịch sử ôn tập và thi thử",
       "type": "button",
       "selector": "[data-testid=\"study-history-start-btn\"]",
-      "file": "src/components/qgroup/StudyHistoryModal.tsx"
+      "file": "src/components/qgroup/history/StudyHistoryAssignmentsList.tsx"
     },
     "study-history-toggle-close-btn": {
       "zone": "qgroup.study_history_modal",
       "label": "Nút đóng hoặc mở lại đề ôn tập thi thử trong lịch sử lớp",
       "type": "button",
       "selector": "[data-testid=\"study-history-toggle-close-btn\"]",
-      "file": "src/components/qgroup/StudyHistoryModal.tsx"
+      "file": "src/components/qgroup/history/StudyHistoryAssignmentsList.tsx"
     },
     "study-history-view-student-attempt-btn": {
       "zone": "qgroup.study_history_modal",
       "label": "Nút icon xem chi tiết bài làm đúng sai của từng sinh viên",
       "type": "button",
       "selector": "[data-testid=\"study-history-view-student-attempt-btn\"]",
-      "file": "src/components/qgroup/StudyHistoryModal.tsx"
+      "file": "src/components/qgroup/history/StudyHistoryAnalyticsPanel.tsx"
     },
     "study-inspect-back-btn": {
       "zone": "qgroup.live_monitor_modal",
