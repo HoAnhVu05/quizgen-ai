@@ -72,7 +72,9 @@ class RealtimeClient {
         this.ws.onerror = null;
         this.ws.onclose = null;
         this.ws.close();
-      } catch {}
+      } catch (err) {
+        console.warn('[realtimeClient] Failed to close WebSocket cleanly:', err);
+      }
       this.ws = null;
     }
   }
@@ -97,7 +99,9 @@ class RealtimeClient {
     this.statusListeners.forEach((cb) => {
       try {
         cb(next);
-      } catch {}
+      } catch (err) {
+        console.warn('[realtimeClient] Status listener threw an error:', err);
+      }
     });
   }
 
@@ -133,7 +137,8 @@ class RealtimeClient {
         const sentAt = Date.now();
         try {
           this.ws.send(JSON.stringify({ type: 'ping' }));
-        } catch {
+        } catch (err) {
+          console.warn('[realtimeClient] Failed sending wake-up ping:', err);
           this.reconnectDelayMs = 500;
           this.openSocket();
           return;
@@ -144,7 +149,9 @@ class RealtimeClient {
           if (this.lastActivityAt < sentAt && !this.intentionalClose && this.email) {
             try {
               this.ws?.close();
-            } catch {}
+            } catch (err) {
+              console.warn('[realtimeClient] Failed closing stale half-open socket:', err);
+            }
             this.reconnectDelayMs = 500;
             this.openSocket();
           }
@@ -175,7 +182,9 @@ class RealtimeClient {
           if (this.ws === ws && ws.readyState === WebSocket.OPEN) {
             try {
               ws.send(JSON.stringify({ type: 'ping' }));
-            } catch {}
+            } catch (err) {
+              console.warn('[realtimeClient] Failed sending heartbeat ping:', err);
+            }
           }
         }, 20000);
       };
@@ -197,9 +206,13 @@ class RealtimeClient {
           this.eventListeners.forEach((cb) => {
             try {
               cb(parsed);
-            } catch {}
+            } catch (err) {
+              console.warn('[realtimeClient] Event listener threw an error:', err);
+            }
           });
-        } catch {}
+        } catch (err) {
+          console.warn('[realtimeClient] Failed to handle incoming WebSocket message:', err);
+        }
       };
 
       ws.onerror = () => {
@@ -223,7 +236,8 @@ class RealtimeClient {
           }, delay);
         }
       };
-    } catch {
+    } catch (err) {
+      console.warn('[realtimeClient] Failed to open WebSocket connection:', err);
       this.setConnected(false);
     }
   }

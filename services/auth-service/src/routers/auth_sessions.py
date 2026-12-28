@@ -15,9 +15,10 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 try:
-    from jose import jwt
+    from jose import JWTError, jwt
 except ImportError:
     import jwt
+    JWTError = Exception
 
 from ..auth_profiles import _ensure_role_profile, _resolve_user_from_token_payload, serialize_user
 from ..auth_security import _emit_session_revoked_realtime, _is_token_blocked_by_barrier, _is_trusted_gateway_secret, check_user_lock_or_raise
@@ -80,8 +81,8 @@ def revoke_other_sessions(
                 user = db.execute(select(UserDB).filter(func.lower(UserDB.email) == email.strip().lower())).scalar_one_or_none()
             if not user and uid:
                 user = db.execute(select(UserDB).filter_by(id=uid)).scalar_one_or_none()
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("JWT resolve fallback in revoke_other_sessions: %s", exc)
 
     if not user and x_user_email and x_user_email.strip():
         user = db.execute(select(UserDB).filter(func.lower(UserDB.email) == x_user_email.strip().lower())).scalar_one_or_none()
@@ -102,8 +103,8 @@ def revoke_other_sessions(
             try:
                 rf_payload = jwt.decode(req.refresh_token, _main().SECRET_KEY, algorithms=[_main().ALGORITHM])
                 current_sid = str(rf_payload.get("sid") or "")
-            except Exception:
-                pass
+            except (JWTError, ValueError, TypeError) as exc:
+                logger.debug("Refresh token sid decode skipped: %s", exc)
 
     all_tokens = db.execute(select(UserTokenDB).filter_by(user_id=user.id, revoked=False)).scalars().all()
     revoked_count = 0
@@ -180,8 +181,10 @@ def get_me(
             user = _resolve_user_from_token_payload(db, payload)
         except jwt.ExpiredSignatureError:
             raise HTTPException(status_code=401, detail="Token đã hết hạn. Vui lòng đăng nhập lại.")
-        except Exception:
-            pass
+        except (JWTError, ValueError, TypeError) as exc:
+            logger.debug("JWT decode failed in /me: %s", exc)
+        except Exception as exc:
+            logger.warning("Unexpected error resolving /me token: %s", exc)
 
     if user and decoded_payload and _is_token_blocked_by_barrier(user, decoded_payload):
         raise HTTPException(

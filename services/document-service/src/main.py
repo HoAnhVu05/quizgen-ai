@@ -12,14 +12,15 @@ from typing import Any, Dict, Optional
 from fastapi import FastAPI
 from sqlalchemy import or_, select, text
 
+logger = logging.getLogger("document-service")
 try:
     from dotenv import load_dotenv
     load_dotenv()
     root_env = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../.env"))
     if os.path.exists(root_env):
         load_dotenv(root_env)
-except Exception:
-    pass
+except (ImportError, OSError) as exc:
+    logger.debug("Skipped .env preload: %s", exc)
 
 from .abuse_guard import EXEMPT_ROLES, check_upload_allowed, record_violation_and_enforce
 from .auth import _is_trusted_gateway, get_current_user_id, get_optional_user_id, get_optional_user_info
@@ -72,7 +73,6 @@ from .visual_scan_gate import (
     screen_visual_document_with_gemini,
 )
 
-logger = logging.getLogger("document-service")
 _ORIGINAL_CHECK_STRUCTURAL_GATE = check_structural_gate
 
 app = FastAPI(
@@ -177,8 +177,8 @@ def startup_db():
             try:
                 with engine.begin() as conn:
                     conn.execute(text(f"ALTER TABLE {tbl} ADD COLUMN {col} {col_def}"))
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("Schema column %s.%s skipped: %s", tbl, col, exc)
 
         # Đợt C2: đảm bảo cột status trên PostgreSQL đủ dài cho `awaiting_lineage_confirm` (24 ký tự)
         if DATABASE_URL.startswith("postgresql"):
@@ -214,8 +214,8 @@ def startup_db():
                     if qp and os.path.exists(qp):
                         try:
                             os.remove(qp)
-                        except Exception:
-                            pass
+                        except OSError as exc:
+                            logger.warning("Failed to remove expired quarantine file %s: %s", qp, exc)
                     eq.quarantine_path = None
                     if eq.status == "quarantined":
                         eq.status = "rejected_final"
@@ -240,8 +240,8 @@ def startup_db():
                     if sw.file_path and os.path.exists(sw.file_path):
                         try:
                             os.remove(sw.file_path)
-                        except Exception:
-                            pass
+                        except OSError as exc:
+                            logger.warning("Failed to remove stale awaiting file %s: %s", sw.file_path, exc)
                     db_rec.delete(sw)
                 if stale_waits:
                     db_rec.commit()
@@ -271,8 +271,8 @@ def startup_db():
                 o_doc.updated_at = now_utc
                 try:
                     cache.clear_document_cache(o_doc.id)
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.warning("Failed to clear doc cache for %s: %s", o_doc.id, exc)
                 recovered_count += 1
             if recovered_count > 0:
                 db_rec.commit()

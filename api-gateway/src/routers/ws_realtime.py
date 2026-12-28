@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import sys
 import time
 from typing import Optional
@@ -34,6 +35,7 @@ from .huddle_calls import get_active_huddle_rooms
 from .presence import _presence_store
 
 router = APIRouter()
+logger = logging.getLogger("api-gateway.ws_realtime")
 
 
 def _main():
@@ -90,14 +92,14 @@ async def realtime_events_socket(
                         if isinstance(parsed, dict) and parsed.get("type") == "ping":
                             await _presence_store.set_online_async(resolved_email)
                             await websocket.send_text(json.dumps({"type": "pong", "ts": int(time.time() * 1000)}))
-                    except Exception:
-                        pass
+                    except (ValueError, TypeError) as exc:
+                        logger.debug("Ignored malformed ws/events payload for %s: %s", resolved_email, exc)
             except asyncio.TimeoutError:
                 await websocket.send_text(json.dumps({"type": "ping", "ts": int(time.time() * 1000)}))
-    except WebSocketDisconnect:
-        pass
-    except Exception:
-        pass
+    except (WebSocketDisconnect, RuntimeError) as exc:
+        logger.debug("Events socket closed for %s: %s", resolved_email, exc)
+    except Exception as exc:
+        logger.warning("Events socket error for %s: %s", resolved_email, exc)
     finally:
         bucket = _EVENT_CLIENTS.get(resolved_email)
         if bucket and websocket in bucket:
@@ -190,8 +192,8 @@ async def huddle_signaling(
             dead_email = huddle_rooms[clean_room][dead_id].get("email", "")
             try:
                 await huddle_rooms[clean_room][dead_id]["ws"].close()
-            except Exception:
-                pass
+            except (WebSocketDisconnect, RuntimeError, OSError) as exc:
+                logger.debug("Failed closing stale huddle socket %s: %s", dead_id, exc)
             del huddle_rooms[clean_room][dead_id]
             if dead_id != session_id:
                 for rem_id, rem_info in list(huddle_rooms[clean_room].items()):
@@ -201,8 +203,8 @@ async def huddle_signaling(
                             "peerId": dead_id,
                             "email": dead_email,
                         })
-                    except Exception:
-                        pass
+                    except (WebSocketDisconnect, RuntimeError, OSError) as exc:
+                        logger.debug("Failed notifying peer_left to %s: %s", rem_id, exc)
 
     huddle_rooms[clean_room][session_id] = {
         "ws": websocket,
@@ -244,8 +246,8 @@ async def huddle_signaling(
                     "email": clean_email,
                     "name": clean_name,
                 })
-            except Exception:
-                pass
+            except (WebSocketDisconnect, RuntimeError, OSError) as exc:
+                logger.debug("Failed notifying peer_joined to %s: %s", s_id, exc)
 
     join_targets = _extract_huddle_targets(huddle_room_meta.get(clean_room), huddle_rooms.get(clean_room))
     _schedule_realtime_event(
@@ -294,8 +296,8 @@ async def huddle_signaling(
                 target_ws = huddle_rooms[clean_room][target_peer]["ws"]
                 try:
                     await target_ws.send_json(data)
-                except Exception:
-                    pass
+                except (WebSocketDisconnect, RuntimeError, OSError) as exc:
+                    logger.debug("Failed relaying huddle message to %s: %s", target_peer, exc)
             elif msg_type in ("speaking", "mute_state", "broadcast", "audio_chunk", "audio_relay", "voice_data", "huddle_ring", "huddle_reject"):
                 dead_peers = []
                 for s_id, info in list(huddle_rooms.get(clean_room, {}).items()):
@@ -316,12 +318,12 @@ async def huddle_signaling(
                                     "peerId": dead_id,
                                     "email": dead_email,
                                 })
-                            except Exception:
-                                pass
-    except WebSocketDisconnect:
-        pass
-    except Exception:
-        pass
+                            except (WebSocketDisconnect, RuntimeError, OSError) as exc:
+                                logger.debug("Failed sending dead peer notice to %s: %s", rem_id, exc)
+    except (WebSocketDisconnect, RuntimeError) as exc:
+        logger.debug("Huddle socket disconnected room=%s peer=%s: %s", clean_room, session_id, exc)
+    except Exception as exc:
+        logger.warning("Huddle socket error room=%s peer=%s: %s", clean_room, session_id, exc)
     finally:
         snapshot_meta = huddle_room_meta.get(clean_room)
         snapshot_peers = dict(huddle_rooms.get(clean_room, {}))
@@ -351,8 +353,8 @@ async def huddle_signaling(
                         "email": clean_email,
                         "callEnded": bool(had_answered and clean_room.startswith("dm_") and len(huddle_rooms[clean_room]) <= 1),
                     })
-                except Exception:
-                    pass
+                except (WebSocketDisconnect, RuntimeError, OSError) as exc:
+                    logger.debug("Failed notifying peer_left on exit to %s: %s", s_id, exc)
         _schedule_realtime_event(
             {
                 "type": "huddle.updated",
