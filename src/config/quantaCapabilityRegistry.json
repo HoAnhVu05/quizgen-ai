@@ -1107,7 +1107,17 @@
         "study-history-quick-submit-btn",
         "study-history-quick-tab-ai-btn",
         "study-history-quick-tab-bank-btn",
-        "study-history-quick-title-input"
+        "study-history-quick-tab-upload-btn",
+        "study-history-quick-title-input",
+        "study-history-upload-file-input",
+        "study-history-upload-fillblank-input",
+        "study-history-upload-option-input",
+        "study-history-upload-qtext-textarea",
+        "study-history-upload-qtype-select",
+        "study-history-upload-remove-q-btn",
+        "study-history-upload-sample-textarea",
+        "study-history-upload-scan-btn",
+        "study-history-upload-toggle-correct-btn"
       ],
       "verifiedByRunner": true
     },

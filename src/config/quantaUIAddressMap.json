@@ -14680,6 +14680,81 @@
       "selector": "[data-testid=\"study-history-quick-tab-bank-btn\"]",
       "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx"
     },
+    "study-history-quick-tab-upload-btn": {
+      "zone": "qgroup.study_history_quick_assign",
+      "label": "Nút chuyển sang chế độ tải lên file đề thi có sẵn để Quanta nhận dạng trong kênh học tập",
+      "type": "button",
+      "selector": "[data-testid=\"study-history-quick-tab-upload-btn\"]",
+      "file": "src/components/qgroup/StudyHistoryQuickAssignPanel.tsx"
+    },
+    "study-history-upload-file-input": {
+      "zone": "qgroup.study_history_quick_assign",
+      "label": "Ô chọn file đề thi có sẵn (.docx, .pdf, .txt, ảnh) để Quanta quét trong kênh học tập",
+      "type": "input",
+      "selector": "[data-testid=\"study-history-upload-file-input\"]",
+      "file": "src/components/qgroup/StudyExamUploadParserPanel.tsx",
+      "inputMode": "replace"
+    },
+    "study-history-upload-scan-btn": {
+      "zone": "qgroup.study_history_quick_assign",
+      "label": "Nút yêu cầu Quanta AI quét và nhận dạng dạng câu hỏi từ file đề thi tải lên",
+      "type": "button",
+      "selector": "[data-testid=\"study-history-upload-scan-btn\"]",
+      "file": "src/components/qgroup/StudyExamUploadParserPanel.tsx"
+    },
+    "study-history-upload-qtype-select": {
+      "zone": "qgroup.study_history_quick_assign",
+      "label": "Ô chọn điều chỉnh loại câu hỏi sau khi Quanta nhận dạng từ đề tải lên",
+      "type": "select",
+      "selector": "[data-testid=\"study-history-upload-qtype-select\"]",
+      "file": "src/components/qgroup/StudyExamUploadParserPanel.tsx"
+    },
+    "study-history-upload-remove-q-btn": {
+      "zone": "qgroup.study_history_quick_assign",
+      "label": "Nút xóa một câu hỏi khỏi danh sách đề vừa quét trước khi giao bài",
+      "type": "button",
+      "selector": "[data-testid=\"study-history-upload-remove-q-btn\"]",
+      "file": "src/components/qgroup/StudyExamUploadParserPanel.tsx"
+    },
+    "study-history-upload-qtext-textarea": {
+      "zone": "qgroup.study_history_quick_assign",
+      "label": "Ô chỉnh sửa nội dung câu hỏi vừa quét từ file đề có sẵn",
+      "type": "textarea",
+      "selector": "[data-testid=\"study-history-upload-qtext-textarea\"]",
+      "file": "src/components/qgroup/StudyExamUploadParserPanel.tsx",
+      "inputMode": "replace"
+    },
+    "study-history-upload-toggle-correct-btn": {
+      "zone": "qgroup.study_history_quick_assign",
+      "label": "Nút chọn hoặc đổi đáp án đúng cho phương án của câu hỏi vừa quét",
+      "type": "button",
+      "selector": "[data-testid=\"study-history-upload-toggle-correct-btn\"]",
+      "file": "src/components/qgroup/StudyExamUploadParserPanel.tsx"
+    },
+    "study-history-upload-option-input": {
+      "zone": "qgroup.study_history_quick_assign",
+      "label": "Ô chỉnh sửa nội dung phương án trả lời của câu hỏi vừa quét",
+      "type": "input",
+      "selector": "[data-testid=\"study-history-upload-option-input\"]",
+      "file": "src/components/qgroup/StudyExamUploadParserPanel.tsx",
+      "inputMode": "replace"
+    },
+    "study-history-upload-fillblank-input": {
+      "zone": "qgroup.study_history_quick_assign",
+      "label": "Ô nhập hoặc sửa đáp án đúng cho câu hỏi điền khuyết vừa quét",
+      "type": "input",
+      "selector": "[data-testid=\"study-history-upload-fillblank-input\"]",
+      "file": "src/components/qgroup/StudyExamUploadParserPanel.tsx",
+      "inputMode": "replace"
+    },
+    "study-history-upload-sample-textarea": {
+      "zone": "qgroup.study_history_quick_assign",
+      "label": "Ô nhập hoặc sửa đáp án mẫu cho câu hỏi tự luận vừa quét",
+      "type": "textarea",
+      "selector": "[data-testid=\"study-history-upload-sample-textarea\"]",
+      "file": "src/components/qgroup/StudyExamUploadParserPanel.tsx",
+      "inputMode": "replace"
+    },
     "study-history-quick-title-input": {
       "zone": "qgroup.study_history_quick_assign",
       "label": "Ô nhập tên bài kiểm tra hoặc ôn tập giao vào lớp học tập",

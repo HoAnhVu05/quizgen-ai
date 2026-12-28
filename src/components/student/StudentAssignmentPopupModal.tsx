@@ -41,11 +41,11 @@ export const StudentAssignmentPopupModal: React.FC<StudentAssignmentPopupModalPr
   return (
     <div
       data-testid="student-assignment-popup-modal"
-      className="fixed inset-0 z-[260] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in"
+      className="fixed inset-0 z-[9980] bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-2.5 sm:p-4 animate-fade-in"
     >
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-lg w-full overflow-hidden">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-lg w-full max-h-[90dvh] flex flex-col overflow-hidden">
         <div
-          className={`px-5 py-4 text-white flex items-center justify-between gap-3 ${
+          className={`px-4 py-3.5 sm:px-5 sm:py-4 text-white flex items-center justify-between gap-3 shrink-0 ${
             isMock
               ? 'bg-gradient-to-r from-indigo-700 to-slate-900'
               : 'bg-gradient-to-r from-[#008689] to-teal-700'
@@ -73,9 +73,9 @@ export const StudentAssignmentPopupModal: React.FC<StudentAssignmentPopupModalPr
           </button>
         </div>
 
-        <div className="p-5 space-y-4">
+        <div className="p-4 sm:p-5 space-y-3.5 sm:space-y-4 overflow-y-auto flex-1">
           <div
-            className={`px-3.5 py-2.5 rounded-xl border flex items-center justify-between gap-2 text-xs font-bold ${
+            className={`px-3 py-2.5 sm:px-3.5 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-xs font-bold ${
               isUpcoming
                 ? 'bg-amber-50 border-amber-200 text-amber-900'
                 : 'bg-emerald-50 border-emerald-200 text-emerald-800'
@@ -137,19 +137,19 @@ export const StudentAssignmentPopupModal: React.FC<StudentAssignmentPopupModalPr
               </div>
             </div>
           </div>
+        </div>
 
-          <div className="flex items-center justify-end gap-2 pt-1">
-            <button
-              type="button"
-              data-testid="student-assignment-popup-goto-group-btn"
-              onClick={() => onGoToGroup(data.groupId)}
-              className="w-full py-2.5 px-4 rounded-xl bg-[#008689] hover:bg-[#007073] text-white text-xs font-extrabold inline-flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-colors"
-            >
-              <GraduationCap className="w-4 h-4" />
-              <span>Đi tới nhóm {data.groupName}</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
+        <div className="px-4 py-3 sm:px-5 sm:py-4 border-t border-slate-100 bg-white shrink-0">
+          <button
+            type="button"
+            data-testid="student-assignment-popup-goto-group-btn"
+            onClick={() => onGoToGroup(data.groupId)}
+            className="w-full py-2.5 px-4 rounded-xl bg-[#008689] hover:bg-[#007073] text-white text-xs font-extrabold inline-flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-colors"
+          >
+            <GraduationCap className="w-4 h-4 shrink-0" />
+            <span className="truncate">Đi tới nhóm {data.groupName}</span>
+            <ArrowRight className="w-4 h-4 shrink-0" />
+          </button>
         </div>
       </div>
     </div>

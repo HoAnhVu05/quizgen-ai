@@ -1,13 +1,11 @@
-import json
-import threading
-import uuid
+import json, threading, uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import desc, or_, select
 from sqlalchemy.orm import Session
-
+from .assignments_upload import mark_uploaded_draft_assigned
 from .groups import _emit_study_group_realtime
 from ..assignment_notifier import send_assignment_scheduled_emails
 from ..auth import assert_email_owner, assert_group_owner, require_actor, require_staff_actor
@@ -121,6 +119,7 @@ class CreateAssignmentReq(BaseModel):
     result_policy: Optional[str] = "after_submit"  # after_submit | after_close | score_only
     essay_grading_mode: Optional[str] = "ai"  # ai | manual
     allow_ai_hint: Optional[bool] = True
+    draft_id: Optional[str] = None
 
 
 @router.post("")
@@ -225,6 +224,7 @@ def create_study_assignments(
             "openDt": open_dt,
             "closeDt": close_dt,
         })
+    mark_uploaded_draft_assigned(db, req.draft_id, target_group_ids)
     db.commit()
     for nt in notify_tasks:
         _emit_study_group_realtime(
