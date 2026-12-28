@@ -364,6 +364,7 @@ from .routers import (  # noqa: E402
     lineage_dedup as lineage_dedup_router,
     qgroups as qgroups_router,
     quarantine as quarantine_router,
+    r2_upload as r2_upload_router,
     reports as reports_router,
     worker_queue as worker_queue_router,
 )
@@ -391,21 +392,20 @@ lineage_dedup_router.bind_handlers(
     quarantine_dir=QUARANTINE_DIR,
     parse_ocr_meta=_parse_ocr_meta,
 )
-chunk_upload_router.bind_upload_handlers(
-    tmp_upload_dir=TMP_UPLOAD_DIR,
-    precheck_upload_sync=_precheck_upload_sync,
-    create_temp_upload_file=_create_temp_upload_file,
-    finalize_upload_from_disk_sync=_finalize_upload_from_disk_sync,
-    build_accepted_payload=_build_upload_accepted_payload,
-    process_document_pipeline=_dispatch_pipeline,
-    cache_client=cache,
+_upload_deps = dict(
+    tmp_upload_dir=TMP_UPLOAD_DIR, precheck_upload_sync=_precheck_upload_sync,
+    create_temp_upload_file=_create_temp_upload_file, finalize_upload_from_disk_sync=_finalize_upload_from_disk_sync,
+    build_accepted_payload=_build_upload_accepted_payload, process_document_pipeline=_dispatch_pipeline, cache_client=cache,
 )
+chunk_upload_router.bind_upload_handlers(**_upload_deps)
+r2_upload_router.bind_r2_upload_handlers(**_upload_deps)
 app.include_router(quarantine_router.router)
 app.include_router(lineage_router.router)
 app.include_router(lineage_dedup_router.router)
 app.include_router(reports_router.router)
 app.include_router(worker_queue_router.router)
 app.include_router(chunk_upload_router.router)
+app.include_router(r2_upload_router.router)
 
 app.include_router(doc_media_internal_router.router)
 app.include_router(doc_read_detail_router.router)

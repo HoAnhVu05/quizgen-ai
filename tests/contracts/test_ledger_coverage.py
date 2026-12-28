@@ -154,7 +154,7 @@ _EXEMPT_SPEC: Dict[str, Dict[str, Tuple[Tuple[str, str], ...]]] = {
             ("POST", "/upload"), ("GET", "/images/{file_name}"), ("POST", "/questions/upload-image"),
             ("GET", "/{document_id}/download"), ("GET", "/{document_id}/stream"), ("POST", "/upload/chunk/init"),
             ("POST", "/upload/chunk/{upload_id}/complete"), ("POST", "/upload/chunk/{upload_id}/{chunk_index}"),
-            ("DELETE", "/upload/chunk/{upload_id}"), ("GET", "/forum/stream"), ("POST", "/forum/upload"),
+            ("DELETE", "/upload/chunk/{upload_id}"), ("POST", "/upload/r2/init"), ("POST", "/upload/r2/complete"), ("GET", "/forum/stream"), ("POST", "/forum/upload"),
             ("GET", "/forum/attachments/{file_name}"), ("POST", "/documents/qgroups/upload-attachment"), ("GET", "/documents/qgroups/attachments/{filename}"),
         ),
         "admin_staff_only": (

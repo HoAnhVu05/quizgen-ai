@@ -11,6 +11,7 @@ import {
   UploadPolicyConfig,
 } from '../../utils/systemConfig';
 import { formatUploadProgressStage, uploadFileSmart } from './chunkedUploadClient';
+import { R2_UPLOAD_THRESHOLD_BYTES, tryUploadDocumentViaR2 } from './r2DirectUploadClient';
 import {
   API_BASE,
   clearAiGenDocsCache,
@@ -154,14 +155,14 @@ export function useTextbookUploadQueue({
         });
 
         uploadAbortedRef.current = false;
-        const resData = await uploadFileSmart({
+        const uploadParams = {
           apiBase: API_BASE,
           file,
           headers,
           scanLanguage: scanLanguage || 'auto',
           parentDocumentId: opts?.parentDocumentId,
           versionNote: opts?.versionNote,
-          onRegisterAbort: (abortFn) => {
+          onRegisterAbort: (abortFn: () => void) => {
             activeXhrRef.current = { abort: abortFn };
           },
           refreshAuthHeaders: async () => {
@@ -170,7 +171,7 @@ export function useTextbookUploadQueue({
             headers.Authorization = `Bearer ${refreshedToken}`;
             return { ...headers };
           },
-          onProgress: (progressInfo) => {
+          onProgress: (progressInfo: any) => {
             const overallPercent = computeBatchUploadProgress(idx, totalFiles, progressInfo.percent, batchMaxPct);
             batchMaxPct = overallPercent;
             setUploadProgressState({
@@ -180,13 +181,27 @@ export function useTextbookUploadQueue({
               stage: formatUploadProgressStage(progressInfo),
             });
           },
-        }).catch((err: any) => {
-          const msg = String(err?.message || '');
-          if (!isMockAuthAllowedClient() && msg.toLowerCase().includes('mock token')) {
-            apiClient.notifyAuthRevoked(msg);
-          }
-          throw err;
-        });
+        };
+        const r2Attempt =
+          file.size >= R2_UPLOAD_THRESHOLD_BYTES
+            ? await tryUploadDocumentViaR2(uploadParams).catch((err: any) => {
+                if (err?.message === 'UPLOAD_ABORTED_BY_USER') throw err;
+                const msg = String(err?.message || '');
+                if (!isMockAuthAllowedClient() && msg.toLowerCase().includes('mock token')) {
+                  apiClient.notifyAuthRevoked(msg);
+                }
+                throw err;
+              })
+            : { fallback: true as const };
+        const resData = r2Attempt.fallback
+          ? await uploadFileSmart(uploadParams).catch((err: any) => {
+              const msg = String(err?.message || '');
+              if (!isMockAuthAllowedClient() && msg.toLowerCase().includes('mock token')) {
+                apiClient.notifyAuthRevoked(msg);
+              }
+              throw err;
+            })
+          : r2Attempt.data;
 
         activeXhrRef.current = null;
         let isDupUpload = false;

@@ -171,6 +171,7 @@ _DOC_LONG_ROUTES = (
     "/upload",
     "/upload/chunk/init",
     "/upload/chunk/complete",
+    "/upload/r2/complete",
     "/reprocess",
     "/reprocess-corrupted",
     "/retry-scan",
