@@ -1432,28 +1432,28 @@
       "label": "Xem biểu đồ xu hướng theo Tổng hoạt động",
       "type": "button",
       "selector": "[data-testid=\"admin-charts-metric-actions-btn\"]",
-      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+      "file": "src/components/admin/charts/ExecutiveTrendAndDeptRow.tsx"
     },
     "admin-charts-metric-questions-btn": {
       "zone": "admin.overview",
       "label": "Xem biểu đồ xu hướng theo Câu hỏi",
       "type": "button",
       "selector": "[data-testid=\"admin-charts-metric-questions-btn\"]",
-      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+      "file": "src/components/admin/charts/ExecutiveTrendAndDeptRow.tsx"
     },
     "admin-charts-metric-revenue-btn": {
       "zone": "admin.overview",
       "label": "Xem biểu đồ xu hướng theo Doanh thu",
       "type": "button",
       "selector": "[data-testid=\"admin-charts-metric-revenue-btn\"]",
-      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+      "file": "src/components/admin/charts/ExecutiveTrendAndDeptRow.tsx"
     },
     "admin-charts-metric-tokens-btn": {
       "zone": "admin.overview",
       "label": "Xem biểu đồ xu hướng theo Token AI",
       "type": "button",
       "selector": "[data-testid=\"admin-charts-metric-tokens-btn\"]",
-      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+      "file": "src/components/admin/charts/ExecutiveTrendAndDeptRow.tsx"
     },
     "admin-community-tab-forum-btn": {
       "zone": "admin.portal",
@@ -1993,35 +1993,35 @@
       "label": "Chuyển biểu đồ Heatmap sang chế độ lịch theo Tháng",
       "type": "button",
       "selector": "[data-testid=\"admin-heatmap-mode-month-btn\"]",
-      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+      "file": "src/components/admin/charts/ExecutiveHeatmapCard.tsx"
     },
     "admin-heatmap-mode-week-btn": {
       "zone": "admin.overview",
       "label": "Chuyển biểu đồ Heatmap sang chế độ Tuần 7 ngày x 24 giờ",
       "type": "button",
       "selector": "[data-testid=\"admin-heatmap-mode-week-btn\"]",
-      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+      "file": "src/components/admin/charts/ExecutiveHeatmapCard.tsx"
     },
     "admin-heatmap-mode-year-btn": {
       "zone": "admin.overview",
       "label": "Chuyển biểu đồ Heatmap sang chế độ Cả Năm 12 tháng x 31 ngày",
       "type": "button",
       "selector": "[data-testid=\"admin-heatmap-mode-year-btn\"]",
-      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+      "file": "src/components/admin/charts/ExecutiveHeatmapCard.tsx"
     },
     "admin-heatmap-next-btn": {
       "zone": "admin.overview",
       "label": "Nút tiến tới Tháng hoặc Năm sau trên Heatmap",
       "type": "button",
       "selector": "[data-testid=\"admin-heatmap-next-btn\"]",
-      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+      "file": "src/components/admin/charts/ExecutiveHeatmapCard.tsx"
     },
     "admin-heatmap-prev-btn": {
       "zone": "admin.overview",
       "label": "Nút lùi về Tháng hoặc Năm trước trên Heatmap",
       "type": "button",
       "selector": "[data-testid=\"admin-heatmap-prev-btn\"]",
-      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+      "file": "src/components/admin/charts/ExecutiveHeatmapCard.tsx"
     },
     "admin-import-users-cancel-btn": {
       "zone": "admin.import_users_modal",
@@ -2831,28 +2831,28 @@
       "label": "Nút duyệt đơn thanh toán VietQR thủ công",
       "type": "button",
       "selector": "[data-testid=\"admin-order-approve-btn\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx"
+      "file": "src/components/admin/payments/AdminPaymentsOrdersTable.tsx"
     },
     "admin-order-reject-btn": {
       "zone": "admin.payments",
       "label": "Nút mở hộp thoại từ chối đơn thanh toán VietQR",
       "type": "button",
       "selector": "[data-testid=\"admin-order-reject-btn\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx"
+      "file": "src/components/admin/payments/AdminPaymentsOrdersTable.tsx"
     },
     "admin-orders-next-page-btn": {
       "zone": "admin.payments",
       "label": "Nút chuyển sang trang tiếp theo trong Lịch sử giao dịch và Đơn hàng",
       "type": "button",
       "selector": "[data-testid=\"admin-orders-next-page-btn\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx"
+      "file": "src/components/admin/payments/AdminPaymentsOrdersTable.tsx"
     },
     "admin-orders-page-number-btn": {
       "zone": "admin.payments",
       "label": "Nút nhảy tới số trang cụ thể trong bảng lịch sử đơn hàng",
       "type": "button",
       "selector": "[data-testid^=\"admin-orders-page-\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx",
+      "file": "src/components/admin/payments/AdminPaymentsOrdersTable.tsx",
       "isDynamic": true
     },
     "admin-orders-page-size-select": {
@@ -2860,14 +2860,14 @@
       "label": "Ô chọn số dòng mỗi trang bảng Lịch sử giao dịch và Đơn hàng",
       "type": "select",
       "selector": "[data-testid=\"admin-orders-page-size-select\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx"
+      "file": "src/components/admin/payments/AdminPaymentsOrdersTable.tsx"
     },
     "admin-orders-prev-page-btn": {
       "zone": "admin.payments",
       "label": "Nút chuyển về trang trước trong Lịch sử giao dịch và Đơn hàng",
       "type": "button",
       "selector": "[data-testid=\"admin-orders-prev-page-btn\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx"
+      "file": "src/components/admin/payments/AdminPaymentsOrdersTable.tsx"
     },
     "admin-overview-ai-model-select": {
       "zone": "admin.overview",
@@ -3014,7 +3014,7 @@
       "label": "Nút mở xác nhận xóa một gói cước không có thuê bao",
       "type": "button",
       "selector": "[data-testid^=\"admin-payments-plan-delete-\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx",
+      "file": "src/components/admin/payments/AdminPaymentsPlansTable.tsx",
       "isDynamic": true
     },
     "admin-payments-plan-edit-row-btn": {
@@ -3022,7 +3022,7 @@
       "label": "Nút mở chỉnh sửa thông tin, đơn giá và hạn mức của một gói cước",
       "type": "button",
       "selector": "[data-testid^=\"admin-payments-plan-edit-\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx",
+      "file": "src/components/admin/payments/AdminPaymentsPlansTable.tsx",
       "isDynamic": true
     },
     "admin-payments-refresh-btn": {
@@ -3037,14 +3037,14 @@
       "label": "Nút xóa nhanh từ khóa tìm kiếm đơn hàng thanh toán",
       "type": "button",
       "selector": "[data-testid=\"admin-payments-search-clear-btn\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx"
+      "file": "src/components/admin/payments/AdminPaymentsOrdersTable.tsx"
     },
     "admin-payments-search-input": {
       "zone": "admin.payments",
       "label": "Ô tìm kiếm đơn hàng thanh toán theo mã đơn, email hoặc mã giao dịch",
       "type": "input",
       "selector": "[data-testid=\"admin-payments-search-input\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx",
+      "file": "src/components/admin/payments/AdminPaymentsOrdersTable.tsx",
       "inputMode": "replace"
     },
     "admin-payments-status-all-btn": {
@@ -3052,42 +3052,42 @@
       "label": "Nút lọc danh sách giao dịch theo trạng thái Tất cả đơn",
       "type": "button",
       "selector": "[data-testid=\"admin-payments-status-all-btn\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx"
+      "file": "src/components/admin/payments/AdminPaymentsOrdersTable.tsx"
     },
     "admin-payments-status-cancelled-btn": {
       "zone": "admin.payments",
       "label": "Nút lọc danh sách giao dịch theo trạng thái Đã hủy",
       "type": "button",
       "selector": "[data-testid=\"admin-payments-status-cancelled-btn\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx"
+      "file": "src/components/admin/payments/AdminPaymentsOrdersTable.tsx"
     },
     "admin-payments-status-completed-btn": {
       "zone": "admin.payments",
       "label": "Nút lọc danh sách giao dịch theo trạng thái Đã hoàn tất",
       "type": "button",
       "selector": "[data-testid=\"admin-payments-status-completed-btn\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx"
+      "file": "src/components/admin/payments/AdminPaymentsOrdersTable.tsx"
     },
     "admin-payments-status-expired-btn": {
       "zone": "admin.payments",
       "label": "Nút lọc danh sách giao dịch theo trạng thái Hết hạn",
       "type": "button",
       "selector": "[data-testid=\"admin-payments-status-expired-btn\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx"
+      "file": "src/components/admin/payments/AdminPaymentsOrdersTable.tsx"
     },
     "admin-payments-status-pending-btn": {
       "zone": "admin.payments",
       "label": "Nút lọc danh sách giao dịch theo trạng thái Đang chờ QR",
       "type": "button",
       "selector": "[data-testid=\"admin-payments-status-pending-btn\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx"
+      "file": "src/components/admin/payments/AdminPaymentsOrdersTable.tsx"
     },
     "admin-payments-table-add-plan-btn": {
       "zone": "admin.payments",
       "label": "Nút dấu cộng thêm gói cước mới ngay trên bảng danh mục gói",
       "type": "button",
       "selector": "[data-testid=\"admin-payments-table-add-plan-btn\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx"
+      "file": "src/components/admin/payments/AdminPaymentsPlansTable.tsx"
     },
     "admin-permanent-delete-cancel-btn": {
       "zone": "admin.users",
@@ -3224,14 +3224,14 @@
       "label": "Ô đánh dấu mở bán ngay gói cước mới trên bảng giá",
       "type": "checkbox",
       "selector": "[data-testid=\"admin-plan-create-active-checkbox\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx"
+      "file": "src/components/admin/payments/AdminPaymentsCreatePlanModal.tsx"
     },
     "admin-plan-create-burst-2m-input": {
       "zone": "admin.plan_modals",
       "label": "Ô nhập số lần tải lên tối đa mỗi 2 phút khi tạo gói cước mới",
       "type": "input",
       "selector": "[data-testid=\"admin-plan-create-burst-2m-input\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx",
+      "file": "src/components/admin/payments/AdminPaymentsCreatePlanModal.tsx",
       "inputMode": "replace"
     },
     "admin-plan-create-cancel-btn": {
@@ -3239,21 +3239,21 @@
       "label": "Nút hủy bỏ tạo gói cước mới",
       "type": "button",
       "selector": "[data-testid=\"admin-plan-create-cancel-btn\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx"
+      "file": "src/components/admin/payments/AdminPaymentsCreatePlanModal.tsx"
     },
     "admin-plan-create-close-btn": {
       "zone": "admin.plan_modals",
       "label": "Nút đóng hộp thoại tạo gói cước mới",
       "type": "button",
       "selector": "[data-testid=\"admin-plan-create-close-btn\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx"
+      "file": "src/components/admin/payments/AdminPaymentsCreatePlanModal.tsx"
     },
     "admin-plan-create-code-input": {
       "zone": "admin.plan_modals",
       "label": "Ô nhập mã định danh duy nhất cho gói cước mới",
       "type": "input",
       "selector": "[data-testid=\"admin-plan-create-code-input\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx",
+      "file": "src/components/admin/payments/AdminPaymentsCreatePlanModal.tsx",
       "inputMode": "replace"
     },
     "admin-plan-create-duration-input": {
@@ -3261,7 +3261,7 @@
       "label": "Ô nhập chu kỳ sử dụng tính theo ngày của gói cước mới",
       "type": "input",
       "selector": "[data-testid=\"admin-plan-create-duration-input\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx",
+      "file": "src/components/admin/payments/AdminPaymentsCreatePlanModal.tsx",
       "inputMode": "replace"
     },
     "admin-plan-create-features-textarea": {
@@ -3269,7 +3269,7 @@
       "label": "Ô nhập danh sách quyền lợi nổi bật của gói cước mới",
       "type": "textarea",
       "selector": "[data-testid=\"admin-plan-create-features-textarea\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx",
+      "file": "src/components/admin/payments/AdminPaymentsCreatePlanModal.tsx",
       "inputMode": "replace"
     },
     "admin-plan-create-hourly-input": {
@@ -3277,7 +3277,7 @@
       "label": "Ô nhập số lần tải lên tối đa mỗi giờ khi tạo gói cước mới",
       "type": "input",
       "selector": "[data-testid=\"admin-plan-create-hourly-input\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx",
+      "file": "src/components/admin/payments/AdminPaymentsCreatePlanModal.tsx",
       "inputMode": "replace"
     },
     "admin-plan-create-max-docs-input": {
@@ -3285,7 +3285,7 @@
       "label": "Ô nhập số lượng giáo trình tối đa của gói cước mới",
       "type": "input",
       "selector": "[data-testid=\"admin-plan-create-max-docs-input\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx",
+      "file": "src/components/admin/payments/AdminPaymentsCreatePlanModal.tsx",
       "inputMode": "replace"
     },
     "admin-plan-create-max-exams-input": {
@@ -3293,7 +3293,7 @@
       "label": "Ô nhập số đề thi tối đa mỗi tháng của gói cước mới",
       "type": "input",
       "selector": "[data-testid=\"admin-plan-create-max-exams-input\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx",
+      "file": "src/components/admin/payments/AdminPaymentsCreatePlanModal.tsx",
       "inputMode": "replace"
     },
     "admin-plan-create-max-questions-input": {
@@ -3301,7 +3301,7 @@
       "label": "Ô nhập số câu hỏi sinh AI mỗi tháng của gói cước mới",
       "type": "input",
       "selector": "[data-testid=\"admin-plan-create-max-questions-input\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx",
+      "file": "src/components/admin/payments/AdminPaymentsCreatePlanModal.tsx",
       "inputMode": "replace"
     },
     "admin-plan-create-max-upload-mb-input": {
@@ -3309,7 +3309,7 @@
       "label": "Ô nhập dung lượng tệp tối đa theo MB khi tạo gói cước mới",
       "type": "input",
       "selector": "[data-testid=\"admin-plan-create-max-upload-mb-input\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx",
+      "file": "src/components/admin/payments/AdminPaymentsCreatePlanModal.tsx",
       "inputMode": "replace"
     },
     "admin-plan-create-name-input": {
@@ -3317,7 +3317,7 @@
       "label": "Ô nhập tên hiển thị của gói cước mới",
       "type": "input",
       "selector": "[data-testid=\"admin-plan-create-name-input\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx",
+      "file": "src/components/admin/payments/AdminPaymentsCreatePlanModal.tsx",
       "inputMode": "replace"
     },
     "admin-plan-create-popular-checkbox": {
@@ -3325,14 +3325,14 @@
       "label": "Ô đánh dấu gắn nhãn Phổ biến cho gói cước mới",
       "type": "checkbox",
       "selector": "[data-testid=\"admin-plan-create-popular-checkbox\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx"
+      "file": "src/components/admin/payments/AdminPaymentsCreatePlanModal.tsx"
     },
     "admin-plan-create-price-input": {
       "zone": "admin.plan_modals",
       "label": "Ô nhập đơn giá niêm yết VNĐ cho gói cước mới",
       "type": "input",
       "selector": "[data-testid=\"admin-plan-create-price-input\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx",
+      "file": "src/components/admin/payments/AdminPaymentsCreatePlanModal.tsx",
       "inputMode": "replace"
     },
     "admin-plan-create-submit-btn": {
@@ -3340,14 +3340,14 @@
       "label": "Nút xác nhận tạo gói cước mới vào payment.db",
       "type": "button",
       "selector": "[data-testid=\"admin-plan-create-submit-btn\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx"
+      "file": "src/components/admin/payments/AdminPaymentsCreatePlanModal.tsx"
     },
     "admin-plan-create-token-limit-input": {
       "zone": "admin.plan_modals",
       "label": "Ô nhập hạn mức Token AI khi tạo gói cước mới",
       "type": "input",
       "selector": "[data-testid=\"admin-plan-create-token-limit-input\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx",
+      "file": "src/components/admin/payments/AdminPaymentsCreatePlanModal.tsx",
       "inputMode": "replace"
     },
     "admin-plan-create-token-preset-1000000-btn": {
@@ -3355,70 +3355,70 @@
       "label": "Nút chọn nhanh hạn mức token 1.000.000 khi tạo gói mới",
       "type": "button",
       "selector": "[data-testid=\"admin-plan-create-token-preset-1000000-btn\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx"
+      "file": "src/components/admin/payments/AdminPaymentsCreatePlanModal.tsx"
     },
     "admin-plan-create-token-preset-15000000-btn": {
       "zone": "admin.plan_modals",
       "label": "Nút chọn nhanh hạn mức token 15.000.000 khi tạo gói mới",
       "type": "button",
       "selector": "[data-testid=\"admin-plan-create-token-preset-15000000-btn\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx"
+      "file": "src/components/admin/payments/AdminPaymentsCreatePlanModal.tsx"
     },
     "admin-plan-create-token-preset-200000-btn": {
       "zone": "admin.plan_modals",
       "label": "Nút chọn nhanh hạn mức token 200.000 khi tạo gói mới",
       "type": "button",
       "selector": "[data-testid=\"admin-plan-create-token-preset-200000-btn\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx"
+      "file": "src/components/admin/payments/AdminPaymentsCreatePlanModal.tsx"
     },
     "admin-plan-create-token-preset-2000000-btn": {
       "zone": "admin.plan_modals",
       "label": "Nút chọn nhanh hạn mức token 2.000.000 khi tạo gói mới",
       "type": "button",
       "selector": "[data-testid=\"admin-plan-create-token-preset-2000000-btn\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx"
+      "file": "src/components/admin/payments/AdminPaymentsCreatePlanModal.tsx"
     },
     "admin-plan-create-token-preset-500000-btn": {
       "zone": "admin.plan_modals",
       "label": "Nút chọn nhanh hạn mức token 500.000 khi tạo gói mới",
       "type": "button",
       "selector": "[data-testid=\"admin-plan-create-token-preset-500000-btn\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx"
+      "file": "src/components/admin/payments/AdminPaymentsCreatePlanModal.tsx"
     },
     "admin-plan-create-token-preset-5000000-btn": {
       "zone": "admin.plan_modals",
       "label": "Nút chọn nhanh hạn mức token 5.000.000 khi tạo gói mới",
       "type": "button",
       "selector": "[data-testid=\"admin-plan-create-token-preset-5000000-btn\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx"
+      "file": "src/components/admin/payments/AdminPaymentsCreatePlanModal.tsx"
     },
     "admin-plan-create-token-preset-999999999-btn": {
       "zone": "admin.plan_modals",
       "label": "Nút chọn nhanh hạn mức token vô hạn khi tạo gói mới",
       "type": "button",
       "selector": "[data-testid=\"admin-plan-create-token-preset-999999999-btn\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx"
+      "file": "src/components/admin/payments/AdminPaymentsCreatePlanModal.tsx"
     },
     "admin-plan-delete-cancel-btn": {
       "zone": "admin.plan_modals",
       "label": "Nút hủy bỏ thao tác xóa gói cước",
       "type": "button",
       "selector": "[data-testid=\"admin-plan-delete-cancel-btn\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx"
+      "file": "src/components/admin/payments/AdminPaymentsDeletePlanModal.tsx"
     },
     "admin-plan-delete-close-btn": {
       "zone": "admin.plan_modals",
       "label": "Nút đóng hộp thoại xác nhận xóa gói cước",
       "type": "button",
       "selector": "[data-testid=\"admin-plan-delete-close-btn\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx"
+      "file": "src/components/admin/payments/AdminPaymentsDeletePlanModal.tsx"
     },
     "admin-plan-delete-submit-btn": {
       "zone": "admin.plan_modals",
       "label": "Nút xác nhận xóa gói cước khỏi danh mục niêm yết",
       "type": "button",
       "selector": "[data-testid=\"admin-plan-delete-submit-btn\"]",
-      "file": "src/components/admin/AdminPaymentsTab.tsx"
+      "file": "src/components/admin/payments/AdminPaymentsDeletePlanModal.tsx"
     },
     "admin-plan-edit-active-checkbox": {
       "zone": "admin.plan_modals",
@@ -5594,28 +5594,28 @@
       "label": "Sắp xếp Top Giáo trình theo tổng số trang",
       "type": "button",
       "selector": "[data-testid=\"admin-top-books-sort-pages-btn\"]",
-      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+      "file": "src/components/admin/charts/ExecutiveTopListsAndBloomRow.tsx"
     },
     "admin-top-books-sort-questions-btn": {
       "zone": "admin.overview",
       "label": "Sắp xếp Top Giáo trình theo số câu hỏi đã sinh",
       "type": "button",
       "selector": "[data-testid=\"admin-top-books-sort-questions-btn\"]",
-      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+      "file": "src/components/admin/charts/ExecutiveTopListsAndBloomRow.tsx"
     },
     "admin-top-books-sort-usage-btn": {
       "zone": "admin.overview",
       "label": "Sắp xếp Top Giáo trình theo lượt dùng nhiều nhất",
       "type": "button",
       "selector": "[data-testid=\"admin-top-books-sort-usage-btn\"]",
-      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+      "file": "src/components/admin/charts/ExecutiveTopListsAndBloomRow.tsx"
     },
     "admin-top-user-inspect-btn": {
       "zone": "admin.overview",
       "label": "Nút mở xem chi tiết 360 độ giảng viên tiêu biểu trên bảng xếp hạng",
       "type": "button",
       "selector": "[data-testid^=\"admin-top-user-inspect-\"]",
-      "file": "src/components/admin/AdminExecutiveCharts.tsx",
+      "file": "src/components/admin/charts/ExecutiveTopListsAndBloomRow.tsx",
       "isDynamic": true
     },
     "admin-top-users-sort-docs-btn": {
@@ -5623,28 +5623,28 @@
       "label": "Sắp xếp Top Giảng viên theo số giáo trình đã nạp",
       "type": "button",
       "selector": "[data-testid=\"admin-top-users-sort-docs-btn\"]",
-      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+      "file": "src/components/admin/charts/ExecutiveTopListsAndBloomRow.tsx"
     },
     "admin-top-users-sort-exams-btn": {
       "zone": "admin.overview",
       "label": "Sắp xếp Top Giảng viên theo số đề thi và câu hỏi đã tạo",
       "type": "button",
       "selector": "[data-testid=\"admin-top-users-sort-exams-btn\"]",
-      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+      "file": "src/components/admin/charts/ExecutiveTopListsAndBloomRow.tsx"
     },
     "admin-top-users-sort-score-btn": {
       "zone": "admin.overview",
       "label": "Sắp xếp Top Giảng viên theo điểm hoạt động tổng hợp",
       "type": "button",
       "selector": "[data-testid=\"admin-top-users-sort-score-btn\"]",
-      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+      "file": "src/components/admin/charts/ExecutiveTopListsAndBloomRow.tsx"
     },
     "admin-top-users-sort-sessions-btn": {
       "zone": "admin.overview",
       "label": "Sắp xếp Top Giảng viên theo số phiên đăng nhập",
       "type": "button",
       "selector": "[data-testid=\"admin-top-users-sort-sessions-btn\"]",
-      "file": "src/components/admin/AdminExecutiveCharts.tsx"
+      "file": "src/components/admin/charts/ExecutiveTopListsAndBloomRow.tsx"
     },
     "admin-upload-policy-save-btn": {
       "zone": "admin.library_policy",

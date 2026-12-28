@@ -130,7 +130,7 @@ describe('Dot C7 — Pre-main polish & Diagram Studio re-edit', () => {
     expect(gateView).toContain("gate?.overallStatus || 'UNKNOWN'");
     expect(gateView).toContain('CHƯA CÓ DỮ LIỆU CỔNG PHÁT HÀNH');
 
-    const payments = readRepoFile('src/components/admin/AdminPaymentsTab.tsx');
+    const payments = readFileAndSubdir('src/components/admin/AdminPaymentsTab.tsx', 'src/components/admin/payments');
     expect(payments).not.toContain('06020501360812');
     expect(payments).not.toContain('HO ANH VU');
 
