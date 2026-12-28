@@ -50,13 +50,13 @@ _LAST_BACKFILL_TS_BY_URL: Dict[str, float] = {}
 _BACKFILL_TTL_SECONDS = 600.0
 
 
-def _get_backfill_ts(bind: Any) -> float:
+def _get_backfill_ts(bind: Any) -> Optional[float]:
     if bind is None:
-        return 0.0
+        return None
     try:
-        return float(_LAST_BACKFILL_TS_BY_BIND.get(bind, 0.0))
+        return _LAST_BACKFILL_TS_BY_BIND.get(bind)
     except TypeError:
-        return float(_LAST_BACKFILL_TS_BY_URL.get(str(getattr(bind, "url", id(bind))), 0.0))
+        return _LAST_BACKFILL_TS_BY_URL.get(str(getattr(bind, "url", id(bind))))
 
 
 def _set_backfill_ts(bind: Any, ts: float) -> None:
@@ -149,7 +149,8 @@ def backfill_traces_from_history(db: Session, max_messages: int = 10000, force: 
     with _BACKFILL_LOCK:
         bind = db.get_bind()
         now_mono = time.monotonic()
-        if not force and (now_mono - _get_backfill_ts(bind)) < _BACKFILL_TTL_SECONDS:
+        last_ts = _get_backfill_ts(bind)
+        if not force and last_ts is not None and (now_mono - last_ts) < _BACKFILL_TTL_SECONDS:
             return 0
         try:
             asst_ids = {

@@ -160,14 +160,23 @@ class TestKT5AObservatoryAnalytics(unittest.TestCase):
 
     def test_backfill_ttl_cache_skips_repeat_scan_within_window(self) -> None:
         self.analytics._LAST_BACKFILL_TS_BY_BIND.clear()
-        with mock.patch.object(self.obs, "ensure_observatory_schema"):
+        self.analytics._LAST_BACKFILL_TS_BY_URL.clear()
+        self.db.add(self.models.CopilotChatMessageDB(
+            id="m-ttl-0", user_id="u1", role="assistant", content="first msg on fresh vm",
+        ))
+        self.db.commit()
+        with mock.patch.object(self.obs, "ensure_observatory_schema"), \
+             mock.patch.object(self.analytics.time, "monotonic", return_value=42.0):
+            # Fresh VM uptime < 600s MUST still execute initial backfill (not falsely hit TTL=0.0)
             first = self.analytics.backfill_traces_from_history(self.db)
-            self.assertEqual(first, 0)
-            # Add a real assistant message — within 600s TTL it should skip scanning
+            self.assertEqual(first, 1)
+            # Add another message — within 600s TTL (t=100.0) it skips scanning
             self.db.add(self.models.CopilotChatMessageDB(
                 id="m-ttl-1", user_id="u1", role="assistant", content="hello",
             ))
             self.db.commit()
+        with mock.patch.object(self.obs, "ensure_observatory_schema"), \
+             mock.patch.object(self.analytics.time, "monotonic", return_value=100.0):
             cached = self.analytics.backfill_traces_from_history(self.db)
             self.assertEqual(cached, 0)
             # force=True bypasses TTL and creates the backfilled trace
