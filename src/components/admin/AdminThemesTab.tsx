@@ -13,6 +13,7 @@ import {
 import { SYSTEM_THEMES, SystemThemeId } from '../../types/theme';
 import { AdminBrandingLogosCard } from './AdminBrandingLogosCard';
 import { AdminAuthShowcaseCard } from './AdminAuthShowcaseCard';
+import { AdminSpringGiftSettingsCard } from './AdminSpringGiftSettingsCard';
 
 export interface AdminThemesTabProps {
   currentTheme: any;
@@ -188,6 +189,7 @@ export const AdminThemesTab: React.FC<AdminThemesTabProps> = ({
           </div>
 
           {/* 7 Themes Interactive Grid */}
+          {activeThemeId === 'spring' && <AdminSpringGiftSettingsCard />}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <h4 className="text-sm font-bold text-slate-900 uppercase tracking-wide flex items-center gap-2">

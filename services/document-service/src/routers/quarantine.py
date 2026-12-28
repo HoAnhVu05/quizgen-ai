@@ -31,6 +31,8 @@ try:
     from ..models import DocumentAbuseLogDB, DocumentDB
     from ..storage_helpers import AUTH_DB_PATH, EXTRACTED_IMAGES_DIR, QUARANTINE_DIR, STORAGE_DIR
     from . import quarantine_review as _review
+    from . import quarantine_evidence as _evidence
+    from ..moderation_evidence import extract_location_chips
 except ImportError:
     from abuse_guard import (
         _open_compat_conn,
@@ -44,6 +46,8 @@ except ImportError:
     from models import DocumentAbuseLogDB, DocumentDB
     from storage_helpers import AUTH_DB_PATH, EXTRACTED_IMAGES_DIR, QUARANTINE_DIR, STORAGE_DIR
     import quarantine_review as _review
+    import quarantine_evidence as _evidence
+    from moderation_evidence import extract_location_chips
 
 logger = logging.getLogger("document-service.quarantine")
 
@@ -301,6 +305,7 @@ def list_quarantine_queue(
             "moderationCategory": getattr(d, "moderation_category", None) or "unrelated_junk",
             "moderationReason": getattr(d, "moderation_reason", None) or d.error_message or "",
             "moderationConfidence": getattr(d, "moderation_confidence", None),
+            "evidenceLocations": extract_location_chips(d),
             "appealStatus": getattr(d, "appeal_status", None),
             "appealReason": getattr(d, "appeal_reason", None),
             "appealedAt": d.appealed_at.strftime("%d/%m/%Y %H:%M") if getattr(d, "appealed_at", None) else None,
@@ -362,3 +367,4 @@ _review.bind_facade(sys.modules[__name__])
 review_quarantined_document = _review.review_quarantined_document
 admin_clear_user_cooldown_strikes = _review.admin_clear_user_cooldown_strikes
 router.include_router(_review.router)
+router.include_router(_evidence.router)

@@ -202,7 +202,7 @@ describe('[SCRUM-277] StudyExamUploadParserPanel & Mobile UI', () => {
     expect(container.textContent).not.toContain('Thông báo 2');
     expect(container.textContent).toContain('Thông báo 3');
     expect(container.textContent).toContain('Thông báo 5');
-    expect(container.firstElementChild?.className).toContain('bottom-5 right-5');
+    expect(container.firstElementChild?.className).toContain('top-[68px] right-3 sm:top-[76px] sm:right-4');
     expect(container.firstElementChild?.className).toContain('z-[9998]');
   });
 

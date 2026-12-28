@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { UserProfile, ScreenId } from '../types';
 import { apiClient, API_BASE } from '../services/apiClient';
 import { AdminQuantaCopilot } from './admin/copilot/AdminQuantaCopilot';
@@ -118,6 +119,28 @@ export const AdminPortalScreen: React.FC<AdminPortalScreenProps> = ({
           : undefined
       }
     >
+      {data.loadError && (
+        <div
+          data-testid="admin-portal-load-error-banner"
+          className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800"
+        >
+          <span className="inline-flex items-center gap-2 font-medium">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>{data.loadError}</span>
+          </span>
+          <button
+            type="button"
+            data-testid="admin-portal-retry-load-btn"
+            disabled={data.isLoading}
+            onClick={() => void data.loadAllRealData()}
+            className="inline-flex items-center gap-1.5 h-7 px-3 rounded-lg bg-white hover:bg-amber-100 border border-amber-300 text-[11px] font-bold text-amber-900 cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3 h-3 ${data.isLoading ? 'animate-spin' : ''}`} />
+            <span>Thử lại ngay</span>
+          </button>
+        </div>
+      )}
+
       <AdminPortalTabContent
         activeTab={activeTab}
         setActiveTab={setActiveTab}

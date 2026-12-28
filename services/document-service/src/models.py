@@ -47,6 +47,7 @@ class DocumentDB(Base):
     moderation_category = Column(String(60), nullable=True)
     moderation_reason = Column(Text, nullable=True)
     moderation_confidence = Column(Integer, nullable=True)
+    moderation_evidence_json = Column(Text, nullable=True)
     quarantine_path = Column(String(500), nullable=True)
     appeal_status = Column(String(30), nullable=True)
     appeal_reason = Column(Text, nullable=True)

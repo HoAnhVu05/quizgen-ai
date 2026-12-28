@@ -122,6 +122,7 @@ export function useAdminPortalData({
   };
 
   const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [usersList, setUsersList] = useState<UserProfile[]>([]);
   const [auditLogs, setAuditLogs] = useState<SecurityAuditLog[]>([]);
   const [overviewKpis, setOverviewKpis] = useState<RealOverviewKPIs | null>(null);
@@ -131,40 +132,44 @@ export function useAdminPortalData({
 
   const loadAllRealData = async () => {
     setIsLoading(true);
+    const failedLabels: string[] = [];
+    const fetchSlice = async (label: string, url: string, onOk: (data: any) => void) => {
+      try {
+        const res = await apiClient.fetch(url);
+        if (!res.ok) {
+          failedLabels.push(label);
+          return;
+        }
+        onOk(await res.json());
+      } catch {
+        failedLabels.push(label);
+      }
+    };
     try {
       const tasks = [
-        apiClient.fetch(`${API_BASE}/admin/overview`).then(async (res) => {
-          if (res.ok) {
-            const oData = await res.json();
-            if (oData?.kpis) setOverviewKpis(oData.kpis);
-          }
-        }).catch(() => null),
-        apiClient.fetch(`${API_BASE}/admin/users`).then(async (res) => {
-          if (res.ok) {
-            const uData = await res.json();
-            if (Array.isArray(uData)) setUsersList(uData);
-          }
-        }).catch(() => null),
-        apiClient.fetch(`${API_BASE}/admin/audit/logs`).then(async (res) => {
-          if (res.ok) {
-            const lData = await res.json();
-            if (Array.isArray(lData)) setAuditLogs(lData);
-          }
-        }).catch(() => null),
-        apiClient.fetch(`${API_BASE}/admin/exams/compliance`).then(async (res) => {
-          if (res.ok) setComplianceData(await res.json());
-        }).catch(() => null),
-        apiClient.fetch(`${API_BASE}/payment/admin/overview`).then(async (res) => {
-          if (res.ok) setPaymentData(await res.json());
-        }).catch(() => null),
-        apiClient.fetch(`${API_BASE}/payment/admin/revenue-breakdown`).then(async (res) => {
-          if (res.ok) setRevenueBreakdown(await res.json());
-        }).catch(() => null),
+        fetchSlice('Tổng quan', `${API_BASE}/admin/overview`, (oData) => {
+          if (oData?.kpis) setOverviewKpis(oData.kpis);
+        }),
+        fetchSlice('Người dùng', `${API_BASE}/admin/users`, (uData) => {
+          if (Array.isArray(uData)) setUsersList(uData);
+        }),
+        fetchSlice('Nhật ký', `${API_BASE}/admin/audit/logs`, (lData) => {
+          if (Array.isArray(lData)) setAuditLogs(lData);
+        }),
+        fetchSlice('Đề thi', `${API_BASE}/admin/exams/compliance`, (cData) => setComplianceData(cData)),
+        fetchSlice('Thanh toán', `${API_BASE}/payment/admin/overview`, (pData) => setPaymentData(pData)),
+        fetchSlice('Doanh thu', `${API_BASE}/payment/admin/revenue-breakdown`, (rData) => setRevenueBreakdown(rData)),
         health.refreshServicesHealth(true).catch(() => null),
       ];
       await Promise.allSettled(tasks);
+      setLoadError(
+        failedLabels.length > 0
+          ? `Không thể cập nhật: ${failedLabels.join(', ')}. Đang giữ dữ liệu cũ gần nhất.`
+          : null
+      );
     } catch (err) {
       console.error('[ADMIN PORTAL] Lỗi tải dữ liệu thực tế:', err);
+      setLoadError('Mạng tạm gián đoạn khi đồng bộ dữ liệu quản trị. Vui lòng thử lại.');
     } finally {
       setIsLoading(false);
     }
@@ -214,6 +219,7 @@ export function useAdminPortalData({
     activatingThemeId,
     handleActivateTheme,
     isLoading,
+    loadError,
     usersList,
     auditLogs,
     overviewKpis,

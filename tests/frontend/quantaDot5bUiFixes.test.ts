@@ -14,7 +14,8 @@ describe('Đợt 5B — Toast overlap & ChannelSettings reachability fixes', () 
       })
     );
     expect(html).not.toContain('top-5 right-5');
-    expect(html).toContain('bottom-5 right-5');
+    // KT-4E: top-right below TopHeader with safe-area padding
+    expect(html).toContain('top-[68px] right-3 sm:top-[76px] sm:right-4');
     expect(html).toContain('pointer-events-none');
   });
 

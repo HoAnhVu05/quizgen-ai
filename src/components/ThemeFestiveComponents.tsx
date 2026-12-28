@@ -101,15 +101,29 @@ export const ThemeKpiFlowerCorner: React.FC<ThemeComponentProps> = ({ themeId, c
   );
 };
 
+export interface SpringGiftModalConfig {
+  campaignId?: string;
+  title?: string;
+  message?: string;
+  bonusTokens?: number;
+  voucherCode?: string;
+  isClaiming?: boolean;
+}
+
 /**
- * Popup lì xì khai xuân đầu năm.
+ * Popup lì xì khai xuân đầu năm (hiển thị quà thật từ backend).
  */
 export const ThemeLuckyMoneyModal: React.FC<{
   isOpen: boolean;
   onClose: () => void;
-  onClaim?: () => void;
-}> = ({ isOpen, onClose, onClaim }) => {
+  onClaim?: () => void | Promise<void>;
+  giftConfig?: SpringGiftModalConfig | null;
+}> = ({ isOpen, onClose, onClaim, giftConfig }) => {
   if (!isOpen) return null;
+
+  const bonusTokens = Math.max(0, Number(giftConfig?.bonusTokens ?? 0));
+  const voucherCode = (giftConfig?.voucherCode || '').trim();
+  const isClaiming = Boolean(giftConfig?.isClaiming);
 
   return (
     <div className="fixed inset-0 z-[270] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm select-none">
@@ -133,24 +147,39 @@ export const ThemeLuckyMoneyModal: React.FC<{
         </span>
 
         <h3 className="text-xl font-black text-amber-100 mt-2.5">
-          Lì Xì Khai Xuân Như Ý
+          {giftConfig?.title || 'Lì Xì Khai Xuân Như Ý'}
         </h3>
 
         <p className="text-xs text-rose-100 mt-2 leading-relaxed">
-          Kính chúc Quý Thầy Cô năm mới <b className="text-amber-200">Vạn Sự Khởi Sắc - Giảng Đường Hân Hoan - Thi Cử Thắng Lợi!</b>
+          {giftConfig?.message || 'Kính chúc Quý Thầy Cô năm mới Vạn Sự Khởi Sắc - Giảng Đường Hân Hoan - Thi Cử Thắng Lợi!'}
         </p>
+
+        {(bonusTokens > 0 || voucherCode) && (
+          <div className="mt-3 rounded-2xl bg-black/20 border border-[#E7B947]/40 px-3 py-2 text-xs space-y-1">
+            {bonusTokens > 0 && (
+              <p className="font-black text-amber-200">
+                🎁 +{bonusTokens.toLocaleString('vi-VN')} Token AI
+              </p>
+            )}
+            {voucherCode && (
+              <p className="text-[11px] text-amber-100">
+                Mã ưu đãi: <span className="font-mono font-bold tracking-wider">{voucherCode}</span>
+              </p>
+            )}
+          </div>
+        )}
 
         <div className="mt-5 flex gap-2">
           <button
             type="button"
             data-testid="theme-luckymoney-claim-btn"
+            disabled={isClaiming}
             onClick={() => {
-              onClaim?.();
-              onClose();
+              void onClaim?.();
             }}
-            className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-[#E7B947] to-[#F59E0B] text-[#8F171C] font-black text-xs shadow-md hover:brightness-105 active:scale-95 transition-all cursor-pointer"
+            className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-[#E7B947] to-[#F59E0B] text-[#8F171C] font-black text-xs shadow-md hover:brightness-105 active:scale-95 transition-all cursor-pointer disabled:opacity-60"
           >
-            🌸 Nhận Lộc Đầu Xuân
+            {isClaiming ? 'Đang nhận Lộc...' : '🌸 Nhận Lộc Đầu Xuân'}
           </button>
         </div>
       </div>

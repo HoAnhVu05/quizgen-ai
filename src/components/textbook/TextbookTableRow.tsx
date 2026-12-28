@@ -46,6 +46,7 @@ export interface TextbookTableRowProps {
   onCancelProcessing?: (book: TextbookFile) => void | Promise<void>;
   onRetryScan?: (book: TextbookFile) => void | Promise<void>;
   onOpenAppeal?: (book: TextbookFile) => void;
+  onInspectViolation?: (doc: { id: string; name?: string }) => void;
   onRequestDelete?: (book: TextbookFile, fixedVersionOnly?: boolean) => void;
   onDeleteFallback: (id: string, name: string) => void | Promise<void>;
   onOpenSimilarConfirm?: (
@@ -69,6 +70,7 @@ export const TextbookTableRow: React.FC<TextbookTableRowProps> = ({
   onCancelProcessing,
   onRetryScan,
   onOpenAppeal,
+  onInspectViolation,
   onRequestDelete,
   onDeleteFallback,
   onOpenSimilarConfirm,
@@ -158,7 +160,7 @@ export const TextbookTableRow: React.FC<TextbookTableRowProps> = ({
           </button>
         )}
       </td>
-      <td className="py-3.5 px-5 min-w-[170px]"><TextbookStatusCell item={book} /></td>
+      <td className="py-3.5 px-5 min-w-[170px]"><TextbookStatusCell item={book} onInspectViolation={onInspectViolation} /></td>
       <td className="py-3.5 px-5 text-right space-x-1 whitespace-nowrap">
         {similarTarget && onOpenSimilarConfirm && (
           <button

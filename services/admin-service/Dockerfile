@@ -7,6 +7,7 @@ RUN pip install --no-cache-dir --default-timeout=1000 --retries 5 --require-hash
 
 COPY shared/ ./shared/
 COPY services/admin-service/src/ ./src/
+COPY moodle-demo/plugin/local/quizgen_bridge/ ./assets/quizgen_bridge/
 
 RUN groupadd -r -g 10001 appgroup \
     && useradd -r -u 10001 -g appgroup -m -d /home/appuser appuser \

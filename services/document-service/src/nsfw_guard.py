@@ -79,6 +79,49 @@ def _safe_get_moderation_policy() -> Dict[str, Any]:
     return {}
 
 
+def _build_violating_thumbs(items: List[Dict[str, Any]], scores: Dict[str, float], cells: Optional[List[Any]] = None) -> List[Dict[str, Any]]:
+    thumbs: List[Dict[str, Any]] = []
+    picks: List[tuple[int, Dict[str, Any]]] = []
+    if cells:
+        for c in cells[:4]:
+            try:
+                idx = int(c) - 1
+            except (TypeError, ValueError):
+                continue
+            if 0 <= idx < len(items):
+                picks.append((idx + 1, items[idx]))
+    if not picks:
+        picks = [(i + 1, it) for i, it in enumerate(items[:4])]
+    for tile_no, it in picks[:4]:
+        raw_jpeg = it.get("jpeg_bytes")
+        b64_thumb = ""
+        if isinstance(raw_jpeg, (bytes, bytearray)) and raw_jpeg:
+            try:
+                if Image is not None:
+                    import io
+                    with Image.open(io.BytesIO(raw_jpeg)) as im:
+                        im_small = im.convert("RGB")
+                        im_small.thumbnail((220, 220))
+                        out = io.BytesIO()
+                        im_small.save(out, format="JPEG", quality=62)
+                        b64_thumb = base64.b64encode(out.getvalue()).decode("ascii")
+                else:
+                    b64_thumb = base64.b64encode(bytes(raw_jpeg)[:40_000]).decode("ascii")
+            except Exception:
+                b64_thumb = ""
+        page_hint = None
+        m_page = re.search(r"p(\d+)", str(it.get("source") or it.get("id") or ""), re.IGNORECASE)
+        if m_page:
+            page_hint = int(m_page.group(1))
+        thumbs.append({
+            "tileIndex": tile_no,
+            "page": page_hint,
+            "score": int(min(99, max(50, float(scores.get(it["id"], 0.85) or 0.85) * 100))),
+            "thumbnailBase64": b64_thumb,
+        })
+    return thumbs
+
+
 def _screen_prepared_items(
     items: List[Dict[str, Any]],
     filename: str = "",
@@ -137,6 +180,8 @@ def _screen_prepared_items(
                 "skip_strike": False,
                 "totalScanned": len(items),
                 "suspiciousCount": len(suspect_items),
+                "violatingCells": [1],
+                "violatingImageThumbs": _build_violating_thumbs(suspect_items, combined_scores, [1]),
                 "engine": engine,
                 "moderation_status": "quarantined",
                 "moderation_category": "nsfw_explicit",
@@ -233,6 +278,7 @@ def _screen_prepared_items(
                         "totalScanned": len(items),
                         "suspiciousCount": len(suspect_items),
                         "violatingCells": cells,
+                        "violatingImageThumbs": _build_violating_thumbs(suspect_items, combined_scores, cells),
                         "engine": f"{engine}+gemini_contact_sheet",
                         "moderation_status": "quarantined",
                         "moderation_category": str(parsed.get("category") or "nsfw_explicit"),

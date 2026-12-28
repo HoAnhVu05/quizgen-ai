@@ -8,6 +8,9 @@ import logging
 import os
 import secrets
 import ssl
+import sys
+import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -21,11 +24,20 @@ from sqlalchemy.orm import Session
 from ..auth_security import hash_password
 from ..models import UserDB
 
+_REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
 logger = logging.getLogger("auth-service.moodle_domain_auth")
 router = APIRouter()
 
 _DEFAULT_SERVICE = "quizgen_bridge"
 _ADMIN_ROLES = {"admin", "super_admin", "superadmin"}
+_MOODLE_CONFIG_KEY = "moodle_linked_institutions"
+_CACHE_TTL_SECONDS = 15.0
+_CACHE_LOCK = threading.Lock()
+_CACHE_DATA: Optional[List[Dict[str, str]]] = None
+_CACHE_EXPIRES_AT = 0.0
 
 
 def _normalize_base_url(raw_url: str) -> str:
@@ -38,33 +50,69 @@ def _normalize_base_url(raw_url: str) -> str:
     return f"{parsed.scheme}://{parsed.netloc}{parsed.path.rstrip('/')}"
 
 
-def load_moodle_institutions() -> List[Dict[str, str]]:
-    """Load linked Moodle/Courses institutions from env.
+def clear_moodle_institutions_cache() -> None:
+    """Clear in-memory TTL cache for linked Moodle institutions."""
+    global _CACHE_DATA, _CACHE_EXPIRES_AT
+    with _CACHE_LOCK:
+        _CACHE_DATA = None
+        _CACHE_EXPIRES_AT = 0.0
 
-    Reads ``MOODLE_INSTITUTION_DOMAINS_JSON`` first, falling back to
-    ``UTH_MOODLE_BASE_URL`` mapped to ``ut.edu.vn`` (UTH Courses).
-    """
+
+def _parse_institution_list(raw_items: Any, *, filter_enabled: bool = True) -> List[Dict[str, str]]:
+    items: List[Any] = []
+    if isinstance(raw_items, list):
+        items = raw_items
+    elif isinstance(raw_items, dict):
+        items = [{"domain": k, **(v if isinstance(v, dict) else {"moodleUrl": v})} for k, v in raw_items.items()]
+    out: List[Dict[str, str]] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        if filter_enabled and item.get("enabled") is False:
+            continue
+        domain = str(item.get("domain") or "").strip().lower().lstrip("@")
+        moodle_url = _normalize_base_url(str(item.get("moodleUrl") or item.get("url") or ""))
+        name = str(item.get("name") or domain).strip() or domain
+        service = str(item.get("service") or _DEFAULT_SERVICE).strip() or _DEFAULT_SERVICE
+        if domain and moodle_url:
+            out.append({"domain": domain, "name": name, "moodleUrl": moodle_url, "service": service})
+    return out
+
+
+def _read_institutions_from_admin_db() -> Optional[List[Dict[str, str]]]:
+    conn = None
+    try:
+        from shared.db_compat import open_db_connection
+
+        admin_sqlite = os.path.abspath(
+            os.path.join(os.path.dirname(__file__), "..", "..", "..", "admin-service", "data", "admin.db")
+        )
+        conn = open_db_connection(admin_sqlite, search_path="admin,public", readonly=True, timeout=2.0)
+        if not conn:
+            return None
+        row = conn.execute("SELECT value FROM admin_configs WHERE key = ? LIMIT 1", (_MOODLE_CONFIG_KEY,)).fetchone()
+        if not row or not row[0]:
+            return None
+        parsed = json.loads(str(row[0]))
+        if isinstance(parsed, list):
+            return _parse_institution_list(parsed, filter_enabled=True)
+    except Exception as err:
+        logger.debug("Admin DB moodle_linked_institutions fallback to env: %s", type(err).__name__)
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception as close_err:
+                logger.debug("Failed closing admin DB conn: %s", type(close_err).__name__)
+    return None
+
+
+def _load_institutions_from_env() -> List[Dict[str, str]]:
     raw_json = (os.getenv("MOODLE_INSTITUTION_DOMAINS_JSON") or "").strip()
     institutions: List[Dict[str, str]] = []
     if raw_json:
         try:
-            parsed = json.loads(raw_json)
-            items = []
-            if isinstance(parsed, list):
-                items = parsed
-            elif isinstance(parsed, dict):
-                items = [{"domain": k, **(v if isinstance(v, dict) else {"moodleUrl": v})} for k, v in parsed.items()]
-            for item in items:
-                if not isinstance(item, dict):
-                    continue
-                domain = str(item.get("domain") or "").strip().lower().lstrip("@")
-                moodle_url = _normalize_base_url(str(item.get("moodleUrl") or item.get("url") or ""))
-                name = str(item.get("name") or domain).strip() or domain
-                service = str(item.get("service") or _DEFAULT_SERVICE).strip() or _DEFAULT_SERVICE
-                if domain and moodle_url:
-                    institutions.append(
-                        {"domain": domain, "name": name, "moodleUrl": moodle_url, "service": service}
-                    )
+            institutions = _parse_institution_list(json.loads(raw_json), filter_enabled=True)
         except Exception as err:
             logger.warning("Invalid MOODLE_INSTITUTION_DOMAINS_JSON: %s", err)
 
@@ -74,6 +122,22 @@ def load_moodle_institutions() -> List[Dict[str, str]]:
             {"domain": "ut.edu.vn", "name": "UTH Courses", "moodleUrl": uth_url, "service": _DEFAULT_SERVICE}
         )
     return institutions
+
+
+def load_moodle_institutions() -> List[Dict[str, str]]:
+    """Load linked Moodle/Courses institutions from admin_configs (15s TTL cache), falling back to env."""
+    global _CACHE_DATA, _CACHE_EXPIRES_AT
+    now = time.monotonic()
+    with _CACHE_LOCK:
+        if _CACHE_DATA is not None and now < _CACHE_EXPIRES_AT:
+            return list(_CACHE_DATA)
+
+    from_db = _read_institutions_from_admin_db()
+    resolved = from_db if from_db is not None else _load_institutions_from_env()
+    with _CACHE_LOCK:
+        _CACHE_DATA = list(resolved)
+        _CACHE_EXPIRES_AT = time.monotonic() + _CACHE_TTL_SECONDS
+    return resolved
 
 
 def find_institution_by_email(email: str) -> Optional[Dict[str, str]]:

@@ -56,6 +56,7 @@ _ATOMIC_SPEC: Dict[str, Dict[Tuple[str, str], Tuple[Tuple[str, Optional[str]], .
         ("GET", "/{document_id}/versions"): (("doc.list", "versions"),),
         ("POST", "/{document_id}/set-default-version"): (("doc.manage", "set_default_version"),), ("POST", "/{document_id}/report"): (("doc.manage", "report"),),
         ("POST", "/{document_id}/appeal"): (("doc.manage", "appeal"),),
+        ("GET", "/{document_id}/moderation-evidence"): (("doc.list", None), ("doc.manage", "preview")),
         ("POST", "/{document_id}/resolve-similar"): (("doc.manage", "resolve_similar"),),
         ("GET", "/forum/posts"): (("forum.listPosts", None),),
         ("POST", "/forum/posts"): (("forum.managePost", "create"),), ("PUT", "/forum/posts/{post_id}"): (("forum.managePost", "edit"),),
@@ -153,7 +154,7 @@ _EXEMPT_SPEC: Dict[str, Dict[str, Tuple[Tuple[str, str], ...]]] = {
     "document": {
         "binary_or_stream": (
             ("POST", "/upload"), ("GET", "/images/{file_name}"), ("POST", "/questions/upload-image"),
-            ("GET", "/{document_id}/download"), ("GET", "/{document_id}/stream"), ("POST", "/upload/chunk/init"),
+            ("GET", "/{document_id}/download"), ("GET", "/{document_id}/stream"), ("GET", "/{document_id}/quarantine-preview"), ("POST", "/upload/chunk/init"),
             ("POST", "/upload/chunk/{upload_id}/complete"), ("POST", "/upload/chunk/{upload_id}/{chunk_index}"),
             ("DELETE", "/upload/chunk/{upload_id}"), ("POST", "/upload/r2/init"), ("POST", "/upload/r2/complete"), ("GET", "/forum/stream"), ("POST", "/forum/upload"),
             ("GET", "/forum/attachments/{file_name}"), ("POST", "/documents/qgroups/upload-attachment"), ("GET", "/documents/qgroups/attachments/{filename}"),
