@@ -7,11 +7,14 @@ import json
 import logging
 import os
 import secrets
+import ssl
+import urllib.error
+import urllib.parse
+import urllib.request
 import uuid
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
-import httpx
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -107,6 +110,36 @@ def _rewrite_local_docker_url(normalized_url: str) -> tuple[str, Optional[str]]:
     return normalized_url, None
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _post_form_json(
+    endpoint: str,
+    payload: Dict[str, str],
+    headers: Dict[str, str],
+    timeout: float,
+) -> Optional[Any]:
+    """POST form-encoded data using stdlib urllib (no redirects, never logs secrets)."""
+    req_headers = {"Content-Type": "application/x-www-form-urlencoded", **headers}
+    body = urllib.parse.urlencode(payload).encode("utf-8")
+    req = urllib.request.Request(endpoint, data=body, headers=req_headers, method="POST")
+    opener = urllib.request.build_opener(
+        _NoRedirectHandler(),
+        urllib.request.HTTPSHandler(context=ssl.create_default_context()),
+    )
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            status_code = getattr(resp, "status", 200)
+            if not (200 <= status_code < 300):
+                return None
+            return json.loads(resp.read().decode("utf-8"))
+    except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, ValueError, OSError) as err:
+        logger.debug("Moodle HTTP request failed for %s: %s", endpoint, type(err).__name__)
+        return None
+
+
 def _exchange_moodle_token(
     moodle_url: str,
     username_candidates: List[str],
@@ -118,24 +151,18 @@ def _exchange_moodle_token(
     target_base, host_header = _rewrite_local_docker_url(moodle_url)
     req_headers = {"Host": host_header} if host_header else {}
     endpoint = f"{target_base}/login/token.php"
-    try:
-        with httpx.Client(follow_redirects=False, timeout=timeout) as client:
-            for candidate in username_candidates:
-                if not candidate:
-                    continue
-                resp = client.post(
-                    endpoint,
-                    headers=req_headers,
-                    data={"username": candidate, "password": password, "service": service},
-                )
-                if 300 <= resp.status_code < 400 or resp.status_code >= 400:
-                    continue
-                data = resp.json()
-                token = str(data.get("token") or "").strip() if isinstance(data, dict) else ""
-                if token:
-                    return token, candidate
-    except Exception as err:
-        logger.debug("Moodle token exchange failed for %s: %s", moodle_url, type(err).__name__)
+    for candidate in username_candidates:
+        if not candidate:
+            continue
+        data = _post_form_json(
+            endpoint,
+            {"username": candidate, "password": password, "service": service},
+            req_headers,
+            timeout,
+        )
+        token = str(data.get("token") or "").strip() if isinstance(data, dict) else ""
+        if token:
+            return token, candidate
     return None
 
 
@@ -143,24 +170,18 @@ def _fetch_moodle_user_info(moodle_url: str, ws_token: str, timeout: float) -> O
     target_base, host_header = _rewrite_local_docker_url(moodle_url)
     req_headers = {"Host": host_header} if host_header else {}
     endpoint = f"{target_base}/webservice/rest/server.php"
-    try:
-        with httpx.Client(follow_redirects=False, timeout=timeout) as client:
-            resp = client.post(
-                endpoint,
-                headers=req_headers,
-                data={
-                    "wstoken": ws_token,
-                    "wsfunction": "local_quizgen_bridge_get_user_info",
-                    "moodlewsrestformat": "json",
-                },
-            )
-            if 300 <= resp.status_code < 400 or resp.status_code >= 400:
-                return None
-            data = resp.json()
-            if isinstance(data, dict) and not data.get("exception"):
-                return data
-    except Exception as err:
-        logger.debug("Moodle get_user_info failed for %s: %s", moodle_url, type(err).__name__)
+    data = _post_form_json(
+        endpoint,
+        {
+            "wstoken": ws_token,
+            "wsfunction": "local_quizgen_bridge_get_user_info",
+            "moodlewsrestformat": "json",
+        },
+        req_headers,
+        timeout,
+    )
+    if isinstance(data, dict) and not data.get("exception"):
+        return data
     return None
 
 
