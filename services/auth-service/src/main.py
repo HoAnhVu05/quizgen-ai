@@ -72,6 +72,7 @@ REFRESH_TOKEN_EXPIRE_DAYS = int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "30"))
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login", auto_error=False)
 
+from .routers import account_deletion as account_deletion_router  # noqa: E402
 from .routers import auth_core as auth_core_router  # noqa: E402
 from .routers import auth_sessions as auth_sessions_router  # noqa: E402
 from .routers import google_oauth as google_oauth_router  # noqa: E402
@@ -275,6 +276,7 @@ def health():
 
 
 app.include_router(register_router.router)
+app.include_router(account_deletion_router.router)
 app.include_router(auth_core_router.router)
 app.include_router(auth_sessions_router.router)
 app.include_router(google_oauth_router.router)
@@ -304,6 +306,7 @@ admin_2fa_send_otp = recovery_admin_router.admin_2fa_send_otp
 admin_2fa_verify_otp = recovery_admin_router.admin_2fa_verify_otp
 admin_reset_user_password = recovery_admin_router.admin_reset_user_password
 update_profile = users_router.update_profile
+self_delete_account = account_deletion_router.self_delete_account
 lookup_user_by_email = users_router.lookup_user_by_email
 search_users = users_router.search_users
 get_all_users_avatars = users_router.get_all_users_avatars

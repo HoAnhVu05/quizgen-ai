@@ -27,6 +27,9 @@ import { useWorkspaceQuestionsSync } from './hooks/useWorkspaceQuestionsSync';
 import { useGlobalHuddleController } from './hooks/useGlobalHuddleController';
 import { usePublicProfileActions } from './hooks/usePublicProfileActions';
 import { fetchPublicSystemConfig, getCachedSystemConfig, SYSTEM_CONFIG_EVENT, SystemOperationalConfig } from './utils/systemConfig';
+import { LegalDocumentPage } from './components/legal/LegalDocumentPage';
+import { resolveLegalPageFromPath, usePublicLegalRoute } from './components/legal/legalRoute';
+export { resolveLegalPageFromPath };
 
 const UserProfileModal = React.lazy(() => import('./components/UserProfileModal').then((m) => ({ default: m.UserProfileModal })));
 const PublicProfileModal = React.lazy(() => import('./components/PublicProfileModal').then((m) => ({ default: m.PublicProfileModal })));
@@ -39,6 +42,7 @@ const GroupInviteLinkModal = React.lazy(() => import('./components/qgroup/GroupI
 const VALID_SCREENS: ScreenId[] = ['dashboard', 'upload', 'generate', 'review', 'bank', 'qgroup', 'forum', 'support', 'admin_portal'];
 
 const AppContent: React.FC = () => {
+  const legal = usePublicLegalRoute();
   const { currentTheme, activeThemeId, showParticles, toggleParticles, themeLastUpdated } = useTheme();
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [isPricingModalOpen, setIsPricingModalOpen] = useState(false);
@@ -86,19 +90,16 @@ const AppContent: React.FC = () => {
     onShowToast: handleShowToast,
   });
   clearQuestionsRef.current = () => ws.setQuestions([]);
-
   const huddle = useGlobalHuddleController({
     isAuthenticated: auth.isAuthenticated, currentUser: auth.currentUser, currentScreen,
     setCurrentScreen, setStudentTab, setIsMobileMenuOpen, onShowToast: handleShowToast,
   });
-
   const profile = usePublicProfileActions({
     currentUser: auth.currentUser, setCurrentUser: auth.setCurrentUser,
     setCurrentScreen, setStudentTab, setIsPricingModalOpen,
     setActivePaymentOrder, setIsProfileModalOpen,
     fetchSubscription: auth.fetchSubscription, onShowToast: handleShowToast,
   });
-
   // System config & deep-link effects
   useEffect(() => {
     let active = true;
@@ -186,7 +187,7 @@ const AppContent: React.FC = () => {
     setCurrentScreen(screen);
     setIsMobileMenuOpen(false);
   };
-
+  if (legal.legalPage) return <LegalDocumentPage activePage={legal.legalPage} onSelectPage={legal.selectLegalPage} onBack={legal.closeLegalPage} />;
   if (!auth.isAuthenticated) {
     return (
       <AuthGateView
@@ -387,11 +388,5 @@ const AppContent: React.FC = () => {
     </div>
   );
 };
-
-export const App: React.FC = () => (
-  <ThemeProvider>
-    <AppContent />
-  </ThemeProvider>
-);
-
+export const App: React.FC = () => (<ThemeProvider><AppContent /></ThemeProvider>);
 export default App;

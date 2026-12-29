@@ -1124,6 +1124,22 @@
       "containerSelector": "[data-testid=\"textbook-share-email-modal\"]",
       "openTriggerId": "textbook-my-share-email-item-btn",
       "openCheckSelector": "[data-testid=\"textbook-share-email-modal\"]"
+    },
+    "legal_public": {
+      "screen": "*",
+      "parentZone": null,
+      "label": "Trang Pháp lý & Chính sách công khai (Điều khoản, Bảo mật, Hoàn tiền)",
+      "containerSelector": "[data-testid=\"legal-back-home-btn\"]",
+      "openTriggerId": null,
+      "openCheckSelector": "[data-testid=\"legal-back-home-btn\"]"
+    },
+    "profile.delete_account_modal": {
+      "screen": "*",
+      "parentZone": "profile.modal",
+      "label": "Hộp thoại xác nhận tự xóa vĩnh viễn và ẩn danh tài khoản",
+      "containerSelector": "[data-testid=\"profile-delete-account-modal\"]",
+      "openTriggerId": "profile-security-delete-account-btn",
+      "openCheckSelector": "[data-testid=\"profile-delete-account-modal\"]"
     }
   },
   "elements": {
@@ -16720,6 +16736,128 @@
       "type": "button",
       "selector": "[data-testid=\"topheader-support-btn\"]",
       "file": "src/components/shell/TopHeaderLecturerActions.tsx"
+    },
+    "legal-back-home-btn": {
+      "id": "legal-back-home-btn",
+      "zone": "legal_public",
+      "label": "Nút quay lại trang chủ QuizGen AI từ trang pháp lý",
+      "type": "button",
+      "selector": "[data-testid=\"legal-back-home-btn\"]",
+      "file": "src/components/legal/LegalDocumentPage.tsx"
+    },
+    "legal-tab-terms-btn": {
+      "id": "legal-tab-terms-btn",
+      "zone": "legal_public",
+      "label": "Tab chuyển sang trang Điều khoản sử dụng dịch vụ",
+      "type": "button",
+      "selector": "[data-testid=\"legal-tab-terms-btn\"]",
+      "file": "src/components/legal/LegalDocumentPage.tsx"
+    },
+    "legal-tab-privacy-btn": {
+      "id": "legal-tab-privacy-btn",
+      "zone": "legal_public",
+      "label": "Tab chuyển sang trang Chính sách bảo mật dữ liệu cá nhân",
+      "type": "button",
+      "selector": "[data-testid=\"legal-tab-privacy-btn\"]",
+      "file": "src/components/legal/LegalDocumentPage.tsx"
+    },
+    "legal-tab-refund-btn": {
+      "id": "legal-tab-refund-btn",
+      "zone": "legal_public",
+      "label": "Tab chuyển sang trang Chính sách thanh toán và hoàn tiền",
+      "type": "button",
+      "selector": "[data-testid=\"legal-tab-refund-btn\"]",
+      "file": "src/components/legal/LegalDocumentPage.tsx"
+    },
+    "legal-toc-item-btn": {
+      "id": "legal-toc-item-btn",
+      "zone": "legal_public",
+      "label": "Mục lục cuộn nhanh đến từng điều khoản pháp lý",
+      "type": "dynamic_item",
+      "selector": "[data-testid=\"legal-toc-item-btn\"]",
+      "file": "src/components/legal/LegalDocumentPage.tsx"
+    },
+    "legal-contact-email-link": {
+      "id": "legal-contact-email-link",
+      "zone": "legal_public",
+      "label": "Liên kết gửi email hỗ trợ pháp lý QuizGen AI",
+      "type": "button",
+      "selector": "[data-testid=\"legal-contact-email-link\"]",
+      "file": "src/components/legal/LegalDocumentPage.tsx"
+    },
+    "login-legal-terms-link": {
+      "id": "login-legal-terms-link",
+      "zone": "auth.login",
+      "label": "Liên kết mở trang Điều khoản sử dụng ở chân trang đăng nhập",
+      "type": "button",
+      "selector": "[data-testid=\"login-legal-terms-link\"]",
+      "file": "src/components/LoginScreen.tsx"
+    },
+    "login-legal-privacy-link": {
+      "id": "login-legal-privacy-link",
+      "zone": "auth.login",
+      "label": "Liên kết mở trang Chính sách bảo mật ở chân trang đăng nhập",
+      "type": "button",
+      "selector": "[data-testid=\"login-legal-privacy-link\"]",
+      "file": "src/components/LoginScreen.tsx"
+    },
+    "login-legal-refund-link": {
+      "id": "login-legal-refund-link",
+      "zone": "auth.login",
+      "label": "Liên kết mở trang Chính sách hoàn tiền ở chân trang đăng nhập",
+      "type": "button",
+      "selector": "[data-testid=\"login-legal-refund-link\"]",
+      "file": "src/components/LoginScreen.tsx"
+    },
+    "profile-security-delete-account-btn": {
+      "id": "profile-security-delete-account-btn",
+      "zone": "profile.modal",
+      "label": "Nút mở hộp thoại tự xóa vĩnh viễn tài khoản cá nhân",
+      "type": "modal_trigger",
+      "selector": "[data-testid=\"profile-security-delete-account-btn\"]",
+      "file": "src/components/profile/ProfileSecurityTab.tsx"
+    },
+    "profile-delete-account-modal": {
+      "id": "profile-delete-account-modal",
+      "zone": "profile.delete_account_modal",
+      "label": "Hộp thoại xác nhận xóa vĩnh viễn và ẩn danh tài khoản",
+      "type": "heading",
+      "selector": "[data-testid=\"profile-delete-account-modal\"]",
+      "file": "src/components/profile/SelfDeleteAccountModal.tsx"
+    },
+    "profile-delete-confirm-email-input": {
+      "id": "profile-delete-confirm-email-input",
+      "zone": "profile.delete_account_modal",
+      "label": "Ô nhập lại email tài khoản để xác nhận xóa vĩnh viễn",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"profile-delete-confirm-email-input\"]",
+      "file": "src/components/profile/SelfDeleteAccountModal.tsx"
+    },
+    "profile-delete-password-input": {
+      "id": "profile-delete-password-input",
+      "zone": "profile.delete_account_modal",
+      "label": "Ô nhập mật khẩu hiện tại để xác thực trước khi xóa tài khoản",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"profile-delete-password-input\"]",
+      "file": "src/components/profile/SelfDeleteAccountModal.tsx"
+    },
+    "profile-delete-cancel-btn": {
+      "id": "profile-delete-cancel-btn",
+      "zone": "profile.delete_account_modal",
+      "label": "Nút hủy và đóng hộp thoại xóa tài khoản vĩnh viễn",
+      "type": "button",
+      "selector": "[data-testid=\"profile-delete-cancel-btn\"]",
+      "file": "src/components/profile/SelfDeleteAccountModal.tsx"
+    },
+    "profile-delete-confirm-btn": {
+      "id": "profile-delete-confirm-btn",
+      "zone": "profile.delete_account_modal",
+      "label": "Nút xác nhận xóa vĩnh viễn và ẩn danh dữ liệu tài khoản",
+      "type": "button",
+      "selector": "[data-testid=\"profile-delete-confirm-btn\"]",
+      "file": "src/components/profile/SelfDeleteAccountModal.tsx"
     }
   }
 }

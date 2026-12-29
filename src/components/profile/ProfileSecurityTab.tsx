@@ -1,7 +1,8 @@
-import React from 'react';
-import { CheckCircle2, Laptop, LogOut, ShieldCheck } from 'lucide-react';
+import React, { useState } from 'react';
+import { CheckCircle2, Laptop, LogOut, ShieldCheck, Trash2 } from 'lucide-react';
 import { UserProfile } from '../../types';
 import { ChangePasswordSection } from './ChangePasswordSection';
+import { SelfDeleteAccountModal } from './SelfDeleteAccountModal';
 
 export interface ProfileSecurityTabProps {
   currentUser: UserProfile | null;
@@ -17,7 +18,13 @@ export const ProfileSecurityTab: React.FC<ProfileSecurityTabProps> = ({
   isRevokingSessions,
   onRevokeOtherSessions,
   onShowToast,
-}) => (
+}) => {
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const isProtectedAdmin =
+    currentUser?.role === 'admin' ||
+    (currentUser?.email || '').trim().toLowerCase() === 'quizgen.ai.team@gmail.com';
+
+  return (
   <div className="space-y-4">
     <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
       <div className="flex items-center justify-between">
@@ -89,5 +96,36 @@ export const ProfileSecurityTab: React.FC<ProfileSecurityTabProps> = ({
         </button>
       </div>
     </div>
+
+    {!isProtectedAdmin && (
+      <div className="p-4 rounded-xl bg-rose-50/60 border border-rose-200 space-y-2.5">
+        <div className="flex items-center gap-2">
+          <Trash2 className="w-4 h-4 text-rose-600" />
+          <span className="text-xs font-bold text-rose-900">Xóa tài khoản vĩnh viễn</span>
+        </div>
+        <p className="text-[11px] text-rose-700 leading-relaxed">
+          Thực hiện quyền xóa dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP. Toàn bộ phiên đăng nhập bị thu hồi và thông tin định danh cá nhân sẽ bị ẩn danh hóa không thể hoàn tác.
+        </p>
+        <div className="flex justify-end pt-1">
+          <button
+            type="button"
+            data-testid="profile-security-delete-account-btn"
+            onClick={() => setIsDeleteModalOpen(true)}
+            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-white hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-300 transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Xóa tài khoản</span>
+          </button>
+        </div>
+      </div>
+    )}
+
+    <SelfDeleteAccountModal
+      isOpen={isDeleteModalOpen}
+      currentUser={currentUser}
+      onClose={() => setIsDeleteModalOpen(false)}
+      onShowToast={onShowToast}
+    />
   </div>
-);
+  );
+};

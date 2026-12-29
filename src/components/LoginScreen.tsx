@@ -8,6 +8,7 @@ import { LoginForgotPasswordModal } from './auth/LoginForgotPasswordModal';
 import { LoginAdmin2FAModal } from './auth/LoginAdmin2FAModal';
 import { LoginGoogleOnboardingModal } from './auth/LoginGoogleOnboardingModal';
 import { useLoginFlow } from './auth/useLoginFlow';
+import { navigateToLegalPage } from './legal/legalRoute';
 
 declare global {
   interface Window {
@@ -107,6 +108,39 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onNavigateReg
           </div>
         </div>
       </div>
+
+      <footer className="relative z-10 px-4 pb-3 pt-1 text-center text-[11px] text-slate-500">
+        <div className="inline-flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+          <a
+            href="/terms"
+            data-testid="login-legal-terms-link"
+            onClick={(e) => { e.preventDefault(); navigateToLegalPage('terms'); }}
+            className="hover:text-[#008689] font-medium transition-colors"
+          >
+            Điều khoản
+          </a>
+          <span className="text-slate-300" aria-hidden="true">·</span>
+          <a
+            href="/privacy"
+            data-testid="login-legal-privacy-link"
+            onClick={(e) => { e.preventDefault(); navigateToLegalPage('privacy'); }}
+            className="hover:text-[#008689] font-medium transition-colors"
+          >
+            Bảo mật
+          </a>
+          <span className="text-slate-300" aria-hidden="true">·</span>
+          <a
+            href="/refund"
+            data-testid="login-legal-refund-link"
+            onClick={(e) => { e.preventDefault(); navigateToLegalPage('refund'); }}
+            className="hover:text-[#008689] font-medium transition-colors"
+          >
+            Hoàn tiền
+          </a>
+          <span className="text-slate-300" aria-hidden="true">·</span>
+          <span>Hỗ trợ: quizgen.ai.team@gmail.com</span>
+        </div>
+      </footer>
 
       <LoginForgotPasswordModal
         show={forgotAnd2FA.showForgotModal}
