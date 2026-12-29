@@ -178,10 +178,23 @@ def _upload_from_dir(s3, bucket: str, prefix: str, data_dir: str, to_upload: Lis
     return len(to_upload), uploaded_bytes
 
 
+def _is_vanished_tar_stderr(stderr_text: str) -> bool:
+    """Return True only when every tar diagnostic is a live vanished/changed file."""
+    ignored = ("no such file or directory", "file removed before we read it", "file changed as we read it")
+    lines = [ln.strip() for ln in stderr_text.splitlines() if ln.strip()]
+    actionable = [ln for ln in lines if "exiting with failure status due to previous errors" not in ln.lower()]
+    if not actionable:
+        return False
+    return all(any(tok in ln.lower() for tok in ignored) for ln in actionable)
+
+
 def _upload_from_container(
     s3, bucket: str, prefix: str, container: str, container_data_dir: str, to_upload: List[str], workers: int
-) -> Tuple[int, int]:
-    cmd = ["docker", "exec", "-i", container, "tar", "-C", container_data_dir, "--null", "-T", "-", "-cf", "-"]
+) -> Tuple[int, int, List[str]]:
+    cmd = [
+        "docker", "exec", "-i", container, "tar",
+        "--ignore-failed-read", "-C", container_data_dir, "--null", "-T", "-", "-cf", "-",
+    ]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     write_errors: List[Exception] = []
 
@@ -198,7 +211,7 @@ def _upload_from_container(
     writer.start()
 
     max_inflight = max(2, workers * 2)
-    uploaded_files = 0
+    uploaded_keys: List[str] = []
     uploaded_bytes = 0
     pending = set()
 
@@ -227,6 +240,7 @@ def _upload_from_container(
                     continue
                 rel = member.name.lstrip("./").replace("\\", "/")
                 key = f"{prefix}{rel}"
+                uploaded_keys.append(rel)
                 if member.size > LARGE_FILE_THRESHOLD:
                     with tempfile.NamedTemporaryFile(delete=False) as tmp:
                         tmp_path = tmp.name
@@ -243,10 +257,8 @@ def _upload_from_container(
                     done, pending = wait(pending, return_when=FIRST_COMPLETED)
                     for fut in done:
                         uploaded_bytes += fut.result()
-                        uploaded_files += 1
         for fut in pending:
             uploaded_bytes += fut.result()
-            uploaded_files += 1
 
     writer.join(timeout=30)
     stderr_out = (proc.stderr.read() if proc.stderr else b"").decode("utf-8", errors="replace").strip()
@@ -254,8 +266,11 @@ def _upload_from_container(
     if write_errors:
         raise RuntimeError(f"Error streaming tar path list: {write_errors[0]}")
     if rc != 0:
-        raise RuntimeError(f"tar stream from {container} failed (rc={rc}): {stderr_out}")
-    return uploaded_files, uploaded_bytes
+        if rc in (1, 2) and _is_vanished_tar_stderr(stderr_out):
+            sys.stderr.write(f"[r2-sync] WARNING: Skipped vanished/changed live file(s): {stderr_out}\n")
+        else:
+            raise RuntimeError(f"tar stream from {container} failed (rc={rc}): {stderr_out}")
+    return len(uploaded_keys), uploaded_bytes, uploaded_keys
 
 
 def cmd_sync_data(args: argparse.Namespace, s3=None, bucket: Optional[str] = None) -> Dict:
@@ -278,13 +293,14 @@ def cmd_sync_data(args: argparse.Namespace, s3=None, bucket: Optional[str] = Non
     if to_upload:
         if args.data_dir:
             up_files, up_bytes = _upload_from_dir(s3, bucket, prefix, args.data_dir, to_upload, args.workers)
+            uploaded_rels = to_upload
         else:
-            up_files, up_bytes = _upload_from_container(
+            up_files, up_bytes, uploaded_rels = _upload_from_container(
                 s3, bucket, prefix, args.docker_container, args.container_data_dir, to_upload, args.workers
             )
     else:
-        up_files, up_bytes = 0, 0
-    total_remote = len(set(remote_map.keys()) | set(to_upload))
+        up_files, up_bytes, uploaded_rels = 0, 0, []
+    total_remote = len(set(remote_map.keys()) | set(uploaded_rels))
     return {
         "uploaded_files": up_files,
         "uploaded_bytes": up_bytes,

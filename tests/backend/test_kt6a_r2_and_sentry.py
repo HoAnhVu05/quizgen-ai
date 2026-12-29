@@ -208,6 +208,15 @@ class TestR2SyncHelper(unittest.TestCase):
         self.assertEqual(res["key"], "backups/postgres/newer.dump")
         self.assertEqual(out.read_bytes(), b"newer")
 
+    def test_vanished_tar_stderr_classifier(self):
+        vanished = (
+            "tar: uploads/tb-123.pdf: Cannot stat: No such file or directory\n"
+            "tar: Exiting with failure status due to previous errors"
+        )
+        self.assertTrue(self.r2._is_vanished_tar_stderr(vanished))
+        self.assertFalse(self.r2._is_vanished_tar_stderr("tar: uploads/secret.pdf: Cannot open: Permission denied"))
+        self.assertFalse(self.r2._is_vanished_tar_stderr(""))
+
 
 if __name__ == "__main__":
     unittest.main()
