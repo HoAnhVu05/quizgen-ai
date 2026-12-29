@@ -309,7 +309,14 @@ def refresh_token_endpoint(
             token_record.revoked = True
         _main().cache.revoke_token(token_hash, ttl=3600)
 
-        # Lưu refresh token mới
+        # Lưu refresh token mới (giữ nguyên nguồn xác thực SSO nếu phiên gốc là Google/Moodle/SSO)
+        prev_dev = str(getattr(token_record, "device_info", "") or "").strip() if token_record else ""
+        prev_dev_lower = prev_dev.lower()
+        next_device_info = (
+            prev_dev
+            if (prev_dev_lower == "google_oauth2" or prev_dev_lower.startswith(("moodle", "sso")))
+            else "web_rotated"
+        )
         new_hash = hashlib.sha256(new_refresh.encode()).hexdigest()
         new_tok_rec = UserTokenDB(
             id=f"tok-{uuid.uuid4().hex[:12]}",
@@ -317,7 +324,7 @@ def refresh_token_endpoint(
             token_hash=new_hash,
             token_type="refresh",
             session_id=sid,
-            device_info="web_rotated",
+            device_info=next_device_info,
             expires_at=new_exp,
             revoked=False
         )
