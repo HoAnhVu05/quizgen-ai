@@ -10990,6 +10990,13 @@
       "selector": "[data-testid=\"qbank-moodle-switch-account-btn\"]",
       "file": "src/components/questionbank/MoodleConnectionForm.tsx"
     },
+    "qbank-moodle-unlink-btn": {
+      "zone": "qbank.moodle_push_modal",
+      "label": "Nút hủy liên kết và xóa token kết nối Moodle đã lưu của tài khoản",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-moodle-unlink-btn\"]",
+      "file": "src/components/questionbank/MoodleConnectionForm.tsx"
+    },
     "qbank-moodle-tf-mode-select": {
       "zone": "qbank.moodle_push_modal",
       "label": "Ô chọn cách chuyển đổi câu Đúng Sai nhiều mệnh đề khi đẩy sang Moodle",

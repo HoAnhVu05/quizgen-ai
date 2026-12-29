@@ -20,8 +20,10 @@ class ExportMoodleXmlRequest(BaseModel):
 
 
 class MoodleCoursesRequest(BaseModel):
-    moodleUrl: str
-    wsToken: str
+    moodleUrl: Optional[str] = None
+    wsToken: Optional[str] = None
+    institutionName: Optional[str] = None
+    useSavedConnection: Optional[bool] = False
 
 
 class MoodleCredentialsConnectRequest(BaseModel):
@@ -29,11 +31,13 @@ class MoodleCredentialsConnectRequest(BaseModel):
     username: str
     password: str
     service: Optional[str] = "quizgen_bridge"
+    institutionName: Optional[str] = None
 
 
 class MoodlePushRequest(BaseModel):
-    moodleUrl: str
-    wsToken: str
+    moodleUrl: Optional[str] = None
+    wsToken: Optional[str] = None
+    useSavedConnection: Optional[bool] = False
     courseId: int
     categoryId: Optional[int] = 0
     title: str = "De_Thi_UTH_Courses"

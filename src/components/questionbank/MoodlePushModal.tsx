@@ -5,38 +5,18 @@ import { ExamStandardMode } from '../../types/examBlueprint';
 import apiClient, { API_BASE } from '../../services/apiClient';
 import { AccessibleModal } from '../common/AccessibleModal';
 import { normalizeAllowlistedAscii } from '../../utils/safeStorageValue';
-import {
-  LinkedMoodleInstitution,
-  LinkedMoodleSession,
-  MoodleConnectionForm,
-} from './MoodleConnectionForm';
+import { LinkedMoodleInstitution, LinkedMoodleSession, MoodleConnectionForm } from './MoodleConnectionForm';
 
 const MOODLE_URL_STORAGE_KEY = 'quizgen_moodle_url';
 const MOODLE_SESSION_STORAGE_KEY = 'quizgen_moodle_session_token';
 
 export function resolveDefaultMoodleUrl(hostname?: string): string {
-  const host =
-    typeof hostname === 'string'
-      ? hostname
-      : typeof window !== 'undefined'
-        ? window.location.hostname
-        : '';
-  return ['localhost', '127.0.0.1'].includes(host.toLowerCase())
-    ? 'http://localhost:8088'
-    : '';
+  const host = typeof hostname === 'string' ? hostname : typeof window !== 'undefined' ? window.location.hostname : '';
+  return ['localhost', '127.0.0.1'].includes(host.toLowerCase()) ? 'http://localhost:8088' : '';
 }
 
-interface MoodleCategory {
-  id: number;
-  name: string;
-}
-
-interface MoodleCourse {
-  id: number;
-  shortname: string;
-  fullname: string;
-  categories: MoodleCategory[];
-}
+interface MoodleCategory { id: number; name: string; }
+interface MoodleCourse { id: number; shortname: string; fullname: string; categories: MoodleCategory[]; }
 
 interface MoodlePushModalProps {
   isOpen: boolean;
@@ -48,7 +28,7 @@ interface MoodlePushModalProps {
   onShowToast: (type: 'success' | 'info' | 'warning' | 'error', title: string, message: string) => void;
 }
 
-function readStoredMoodleSession(): LinkedMoodleSession | null {
+function readLegacyMoodleSession(): LinkedMoodleSession | null {
   try {
     const raw = sessionStorage.getItem(MOODLE_SESSION_STORAGE_KEY);
     if (!raw) return null;
@@ -59,13 +39,22 @@ function readStoredMoodleSession(): LinkedMoodleSession | null {
         institutionName: String(parsed.institutionName || 'Moodle / Courses'),
         wsToken: String(parsed.wsToken),
         username: parsed.username ? String(parsed.username) : undefined,
+        authMethod: 'sso',
       };
     }
-  } catch {
-    // Ignore storage read errors
-  }
+  } catch { /* ignore storage errors */ }
   return null;
 }
+
+const clearLegacyMoodleSession = () => { try { sessionStorage.removeItem(MOODLE_SESSION_STORAGE_KEY); } catch { /* ignore */ } };
+const saveMoodleUrlHint = (url: string) => { try { localStorage.setItem(MOODLE_URL_STORAGE_KEY, normalizeAllowlistedAscii(url, 512)); } catch { /* ignore */ } };
+const toLinkedSession = (conn: any, fallbackUrl: string): LinkedMoodleSession | null =>
+  !conn?.connected && !conn?.moodleUrl ? null : {
+    moodleUrl: String(conn.moodleUrl || fallbackUrl),
+    institutionName: String(conn.institutionName || 'Moodle / Courses'),
+    username: conn.username ? String(conn.username) : undefined,
+    authMethod: conn.authMethod ? String(conn.authMethod) : undefined,
+  };
 
 export const MoodlePushModal: React.FC<MoodlePushModalProps> = ({
   isOpen, onClose, examTitle, subjectName, examStandard, questions, onShowToast,
@@ -84,17 +73,21 @@ export const MoodlePushModal: React.FC<MoodlePushModalProps> = ({
   const [trueFalseMode, setTrueFalseMode] = useState<'cloze' | 'split'>('cloze');
   const [includeExplanation, setIncludeExplanation] = useState(true);
   const [loadingCourses, setLoadingCourses] = useState(false);
+  const [unlinking, setUnlinking] = useState(false);
   const [pushing, setPushing] = useState(false);
   const [pushResult, setPushResult] = useState<{ importedCount: number; courseId: number; categoryId: number } | null>(null);
+
+  const selectedInstitutionName = useMemo(
+    () => (selectedInstKey !== '__custom__' ? institutions.find((i) => i.domain === selectedInstKey)?.name : undefined),
+    [institutions, selectedInstKey],
+  );
 
   const applyCourses = useCallback((list: MoodleCourse[], silentToast = false) => {
     setCourses(list);
     if (list.length > 0) {
       setSelectedCourseId(list[0].id);
       setSelectedCategoryId(list[0].categories?.[0]?.id || 0);
-      if (!silentToast) {
-        onShowToast('success', 'Đã kết nối Moodle thành công', `Tìm thấy ${list.length} khóa học có quyền thêm câu hỏi.`);
-      }
+      if (!silentToast) onShowToast('success', 'Đã kết nối Moodle thành công', `Tìm thấy ${list.length} khóa học có quyền thêm câu hỏi.`);
     } else {
       setSelectedCourseId(0);
       setSelectedCategoryId(0);
@@ -102,70 +95,106 @@ export const MoodlePushModal: React.FC<MoodlePushModalProps> = ({
     }
   }, [onShowToast]);
 
-  const fetchCoursesWithToken = useCallback(async (targetUrl: string, targetToken: string, silentToast = false) => {
+  const loadCoursesFromSavedConnection = useCallback(async (savedUrl: string, signal?: AbortSignal) => {
+    setLoadingCourses(true);
+    setPushResult(null);
+    try {
+      const res = await apiClient.fetch(`${API_BASE}/exams/moodle/courses`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ useSavedConnection: true }), signal,
+      });
+      if (signal?.aborted) return;
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401 || res.status === 404) {
+        setLinkedSession(null); setCourses([]); setSelectedCourseId(0); setSelectedCategoryId(0); setMoodleUrl(savedUrl);
+        if (res.status === 401) {
+          onShowToast('warning', 'Phiên liên kết Moodle hết hạn', 'Phiên liên kết Moodle đã hết hạn hoặc bị thu hồi. Vui lòng đăng nhập lại hoặc dán Token mới.');
+        }
+        return;
+      }
+      if (!res.ok) throw new Error(typeof data?.detail === 'string' ? data.detail : `Không thể tải khóa học Moodle (HTTP ${res.status}).`);
+      const nextSession = toLinkedSession(data?.connection, savedUrl);
+      if (nextSession) setLinkedSession(nextSession);
+      applyCourses(Array.isArray(data?.courses) ? data.courses : [], true);
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') onShowToast('error', 'Không thể tải danh sách môn', err?.message || 'Vui lòng kiểm tra kết nối Moodle và thử lại.');
+    } finally {
+      if (!signal?.aborted) setLoadingCourses(false);
+    }
+  }, [applyCourses, onShowToast]);
+
+  const fetchCoursesWithToken = useCallback(async (targetUrl: string, targetToken: string, silentToast = false, instName?: string) => {
     const cleanUrl = targetUrl.trim();
     const cleanToken = targetToken.trim();
     if (!cleanUrl || !cleanToken) {
       onShowToast('warning', 'Thiếu thông tin kết nối', 'Vui lòng nhập đầy đủ Moodle URL và Web Service Token.');
       return;
     }
-    setLoadingCourses(true);
-    setPushResult(null);
+    setLoadingCourses(true); setPushResult(null);
     try {
       const res = await apiClient.fetch(`${API_BASE}/exams/moodle/courses`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ moodleUrl: cleanUrl, wsToken: cleanToken }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ moodleUrl: cleanUrl, wsToken: cleanToken, institutionName: instName || selectedInstitutionName }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(typeof data?.detail === 'string' ? data.detail : `Không thể kết nối Moodle (HTTP ${res.status}).`);
-      try { localStorage.setItem(MOODLE_URL_STORAGE_KEY, normalizeAllowlistedAscii(data?.moodleUrl || cleanUrl, 512)); } catch {}
+      const resolvedUrl = String(data?.moodleUrl || cleanUrl);
+      saveMoodleUrlHint(resolvedUrl); clearLegacyMoodleSession();
+      setMoodleUrl(resolvedUrl); setWsToken(''); setLinkedSession(toLinkedSession(data?.connection, resolvedUrl));
       applyCourses(Array.isArray(data?.courses) ? data.courses : [], silentToast);
     } catch (err: any) {
       onShowToast('error', 'Kết nối Moodle thất bại', err?.message || 'Vui lòng kiểm tra lại URL, Token và plugin local_quizgen_bridge.');
-    } finally {
-      setLoadingCourses(false);
-    }
-  }, [applyCourses, onShowToast]);
+    } finally { setLoadingCourses(false); }
+  }, [applyCourses, onShowToast, selectedInstitutionName]);
 
   useEffect(() => {
     if (!isOpen) return;
     setPushResult(null);
-    const savedSess = readStoredMoodleSession();
-    setLinkedSession(savedSess);
-    if (savedSess) {
-      setMoodleUrl(savedSess.moodleUrl);
-      setWsToken(savedSess.wsToken);
-      void fetchCoursesWithToken(savedSess.moodleUrl, savedSess.wsToken, true);
-    } else {
-      let loadedSavedUrl = false;
+    const controller = new AbortController();
+    let active = true;
+    const hydrateUrlHint = () => {
       try {
-        const savedUrl = localStorage.getItem(MOODLE_URL_STORAGE_KEY);
-        if (savedUrl) {
-          const clean = normalizeAllowlistedAscii(savedUrl, 512);
-          if (clean.startsWith('http://') || clean.startsWith('https://')) {
-            setMoodleUrl(clean);
-            loadedSavedUrl = true;
+        const clean = normalizeAllowlistedAscii(localStorage.getItem(MOODLE_URL_STORAGE_KEY) || '', 512);
+        if (clean.startsWith('http://') || clean.startsWith('https://')) { setMoodleUrl(clean); return; }
+      } catch { /* ignore */ }
+      setMoodleUrl(resolveDefaultMoodleUrl());
+    };
+    (async () => {
+      let hasServerLink = false;
+      try {
+        const connRes = await apiClient.fetch(`${API_BASE}/exams/moodle/connection`, { signal: controller.signal });
+        if (active && connRes.ok) {
+          const connData = await connRes.json().catch(() => ({}));
+          if (connData?.connected && connData?.moodleUrl) {
+            hasServerLink = true;
+            setLinkedSession(toLinkedSession(connData, String(connData.moodleUrl)));
+            setMoodleUrl(String(connData.moodleUrl));
+            saveMoodleUrlHint(String(connData.moodleUrl));
+            clearLegacyMoodleSession();
+            await loadCoursesFromSavedConnection(String(connData.moodleUrl), controller.signal);
           }
         }
-      } catch {}
-      if (!loadedSavedUrl) setMoodleUrl(resolveDefaultMoodleUrl());
-    }
-    let active = true;
-    fetch(`${API_BASE}/auth/moodle-institutions`)
+      } catch { /* fall back below */ }
+      if (!active || hasServerLink) return;
+      const legacySess = readLegacyMoodleSession();
+      if (legacySess?.wsToken) {
+        setMoodleUrl(legacySess.moodleUrl);
+        await fetchCoursesWithToken(legacySess.moodleUrl, legacySess.wsToken, true, legacySess.institutionName);
+      } else { setLinkedSession(null); hydrateUrlHint(); }
+    })();
+    fetch(`${API_BASE}/auth/moodle-institutions`, { signal: controller.signal })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (!active || !Array.isArray(d?.institutions)) return;
         setInstitutions(d.institutions);
-        if (!savedSess && d.institutions.length > 0 && !localStorage.getItem(MOODLE_URL_STORAGE_KEY)) {
-          const first = d.institutions[0];
-          setSelectedInstKey(first.domain);
-          if (!resolveDefaultMoodleUrl()) setMoodleUrl(first.moodleUrl);
+        if (d.institutions.length > 0 && !localStorage.getItem(MOODLE_URL_STORAGE_KEY)) {
+          setSelectedInstKey(d.institutions[0].domain);
+          if (!resolveDefaultMoodleUrl()) setMoodleUrl(d.institutions[0].moodleUrl);
         }
       })
       .catch(() => {});
-    return () => { active = false; };
-  }, [isOpen, fetchCoursesWithToken]);
+    return () => { active = false; controller.abort(); };
+  }, [isOpen, fetchCoursesWithToken, loadCoursesFromSavedConnection]);
 
   const activeCourse = useMemo(() => courses.find((c) => c.id === selectedCourseId) || null, [courses, selectedCourseId]);
 
@@ -182,47 +211,50 @@ export const MoodlePushModal: React.FC<MoodlePushModalProps> = ({
       onShowToast('warning', 'Thiếu thông tin kết nối', 'Vui lòng nhập đầy đủ Moodle URL, tên đăng nhập và mật khẩu.');
       return;
     }
-    setLoadingCourses(true);
-    setPushResult(null);
+    setLoadingCourses(true); setPushResult(null);
     try {
       const res = await apiClient.fetch(`${API_BASE}/exams/moodle/connect-credentials`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ moodleUrl: cleanUrl, username: cleanUser, password }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ moodleUrl: cleanUrl, username: cleanUser, password, institutionName: selectedInstitutionName }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(typeof data?.detail === 'string' ? data.detail : `Không thể đăng nhập Moodle (HTTP ${res.status}).`);
       const nextUrl = String(data?.moodleUrl || cleanUrl);
-      const nextToken = String(data?.wsToken || '');
-      setMoodleUrl(nextUrl);
-      setWsToken(nextToken);
-      setPassword('');
-      try { localStorage.setItem(MOODLE_URL_STORAGE_KEY, normalizeAllowlistedAscii(nextUrl, 512)); } catch {}
+      setMoodleUrl(nextUrl); setPassword(''); setWsToken('');
+      saveMoodleUrlHint(nextUrl); clearLegacyMoodleSession();
+      setLinkedSession(toLinkedSession(data?.connection, nextUrl));
       applyCourses(Array.isArray(data?.courses) ? data.courses : []);
     } catch (err: any) {
       onShowToast('error', 'Đăng nhập Moodle thất bại', err?.message || 'Vui lòng kiểm tra lại tài khoản và URL.');
-    } finally {
-      setLoadingCourses(false);
-    }
+    } finally { setLoadingCourses(false); }
+  };
+
+  const handleUnlink = async () => {
+    setUnlinking(true);
+    try {
+      const res = await apiClient.fetch(`${API_BASE}/exams/moodle/connection`, { method: 'DELETE' });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(typeof data?.detail === 'string' ? data.detail : `Không thể hủy liên kết (HTTP ${res.status}).`);
+      }
+      clearLegacyMoodleSession();
+      setLinkedSession(null); setCourses([]); setSelectedCourseId(0); setSelectedCategoryId(0); setWsToken(''); setPushResult(null);
+      onShowToast('success', 'Đã hủy liên kết Moodle', 'Đã hủy liên kết tài khoản Moodle và xóa token lưu trữ bảo mật.');
+    } catch (err: any) {
+      onShowToast('error', 'Hủy liên kết thất bại', err?.message || 'Vui lòng thử lại sau.');
+    } finally { setUnlinking(false); }
   };
 
   const handlePushToMoodle = async () => {
     if (!selectedCourseId) return onShowToast('warning', 'Chưa chọn khóa học', 'Vui lòng tải và chọn khóa học đích trên Moodle trước.');
     if (questions.length === 0) return onShowToast('warning', 'Chưa có câu hỏi', 'Không có câu hỏi nào để đẩy sang Moodle.');
-    setPushing(true);
-    setPushResult(null);
+    setPushing(true); setPushResult(null);
     try {
+      const baseTitle = examTitle || subjectName || 'De_Thi_QuizGen_AI';
+      const common = { courseId: selectedCourseId, categoryId: selectedCategoryId, title: baseTitle, categoryName: examTitle || subjectName || 'QuizGen_AI', questions, includeExplanation, trueFalseMode, examStandard };
+      const payload = linkedSession ? { useSavedConnection: true, ...common } : { moodleUrl: moodleUrl.trim(), wsToken: wsToken.trim(), ...common };
       const res = await apiClient.fetch(`${API_BASE}/exams/moodle/push`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          moodleUrl: (linkedSession?.moodleUrl || moodleUrl).trim(),
-          wsToken: (linkedSession?.wsToken || wsToken).trim(),
-          courseId: selectedCourseId, categoryId: selectedCategoryId || 0,
-          title: examTitle || subjectName || 'De_Thi_QuizGen_AI',
-          categoryName: subjectName || examTitle || 'QuizGen_AI',
-          questions, includeExplanation, trueFalseMode, examStandard,
-        }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(typeof data?.detail === 'string' ? data.detail : `Đẩy đề thất bại (HTTP ${res.status}).`);
@@ -231,9 +263,7 @@ export const MoodlePushModal: React.FC<MoodlePushModalProps> = ({
       onShowToast('success', 'Đã đẩy đề lên Moodle / UTH Courses', `Đã nạp thành công ${importedCount} câu hỏi vào Ngân hàng câu hỏi khóa học.`);
     } catch (err: any) {
       onShowToast('error', 'Đẩy đề sang Moodle thất bại', err?.message || 'Không thể đồng bộ sang Moodle Question Bank.');
-    } finally {
-      setPushing(false);
-    }
+    } finally { setPushing(false); }
   };
 
   return (
@@ -252,6 +282,8 @@ export const MoodlePushModal: React.FC<MoodlePushModalProps> = ({
         <MoodleConnectionForm
           linkedSession={linkedSession}
           onSwitchAccount={() => { setLinkedSession(null); setCourses([]); setSelectedCourseId(0); setSelectedCategoryId(0); setWsToken(''); }}
+          onUnlink={() => void handleUnlink()}
+          unlinking={unlinking}
           institutions={institutions} selectedInstKey={selectedInstKey} onSelectInstitution={handleSelectInstitution}
           authMode={authMode} onAuthModeChange={setAuthMode} moodleUrl={moodleUrl} onMoodleUrlChange={setMoodleUrl}
           username={username} onUsernameChange={setUsername} password={password} onPasswordChange={setPassword}
@@ -271,7 +303,12 @@ export const MoodlePushModal: React.FC<MoodlePushModalProps> = ({
             <div>
               <label className="block text-[11px] font-bold text-slate-700 mb-1">Thư mục Question Category</label>
               <select data-testid="qbank-moodle-category-select" value={selectedCategoryId} onChange={(e) => setSelectedCategoryId(Number(e.target.value))} disabled={!activeCourse || activeCourse.categories.length === 0} className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 outline-none focus:border-[#008689] disabled:bg-slate-100">
-                {!activeCourse || activeCourse.categories.length === 0 ? <option value={0}>Thư mục mặc định của khóa học</option> : activeCourse.categories.map((cat) => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
+                {!activeCourse || activeCourse.categories.length === 0 ? <option value={0}>Thư mục mặc định của khóa học</option> : (
+                  <>
+                    {activeCourse.categories.map((cat) => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
+                    <option value={0}>+ Tạo thư mục mới theo tên đề thi</option>
+                  </>
+                )}
               </select>
             </div>
           </div>

@@ -5,31 +5,75 @@ from __future__ import annotations
 
 import io
 import json
+import logging
+import os
+import sys
 import zipfile
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
 
+_REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+from shared.moodle_connection_store import canonical_moodle_user_id, infer_institution_name, serialize_moodle_connection_public
+from shared.token_cipher import decrypt_secret_value, encrypt_secret_value
+
 from ..auth import get_current_user
 from ..database import get_db
-from ..exam_formatters import (
-    _assert_exam_staff_access,
-    _resolve_exam_owner_aliases,
-    _resolve_questions,
-    _vn_now,
-)
+from ..exam_formatters import _assert_exam_staff_access, _resolve_exam_owner_aliases, _resolve_questions, _vn_now
 from ..exporters.moodle_xml_exporter import MoodleXMLExporter
-from ..models import ExamDB
-from ..models_moodle_schemas import (
-    ExportMoodleXmlRequest,
-    MoodleCoursesRequest,
-    MoodleCredentialsConnectRequest,
-    MoodlePushRequest,
-)
+from ..models import ExamDB, UserMoodleConnectionDB, _utc_now
+from ..models_moodle_schemas import ExportMoodleXmlRequest, MoodleCoursesRequest, MoodleCredentialsConnectRequest, MoodlePushRequest
 from ..moodle_client import MoodleBridgeError, MoodleClient
 
+logger = logging.getLogger("exam-service.moodle")
 router = APIRouter()
+
+
+def _upsert_user_moodle_connection(
+    db: Session, *, user_id: str, moodle_url: str, ws_token: str,
+    institution_name: Optional[str], moodle_username: str, auth_method: str,
+) -> UserMoodleConnectionDB:
+    canonical_uid = canonical_moodle_user_id(user_id)
+    clean_url = str(moodle_url or "").strip().rstrip("/")[:512]
+    encrypted_token = encrypt_secret_value(str(ws_token).strip(), aad=canonical_uid)
+    inst_name, username_clean, method_clean, now_utc = (
+        infer_institution_name(clean_url, institution_name),
+        str(moodle_username or "").strip()[:150],
+        str(auth_method or "credentials").strip()[:30],
+        _utc_now(),
+    )
+    row = db.query(UserMoodleConnectionDB).filter(UserMoodleConnectionDB.user_id == canonical_uid).first()
+    if row is None:
+        row = UserMoodleConnectionDB(
+            user_id=canonical_uid, moodle_url=clean_url, institution_name=inst_name,
+            moodle_username=username_clean, auth_method=method_clean,
+            ws_token_encrypted=encrypted_token, created_at=now_utc, updated_at=now_utc,
+        )
+        db.add(row)
+    else:
+        row.moodle_url, row.institution_name = clean_url, inst_name
+        row.moodle_username, row.auth_method = username_clean, method_clean
+        row.ws_token_encrypted, row.updated_at = encrypted_token, now_utc
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+def _load_user_moodle_connection(db: Session, user_id: str) -> Optional[Tuple[UserMoodleConnectionDB, str]]:
+    canonical_uid = canonical_moodle_user_id(user_id)
+    row = db.query(UserMoodleConnectionDB).filter(UserMoodleConnectionDB.user_id == canonical_uid).first()
+    if row is None:
+        return None
+    try:
+        token = decrypt_secret_value(row.ws_token_encrypted, aad=canonical_uid)
+    except Exception as exc:
+        logger.warning("Failed to decrypt saved Moodle token for user_id=%s: %s", canonical_uid, type(exc).__name__)
+        return None
+    return row, token
 
 
 def _resolve_exam_snapshot_questions(
@@ -186,11 +230,41 @@ def export_moodle_xml(
     )
 
 
+@router.get("/exams/moodle/connection")
+@router.get("/api/v1/exams/moodle/connection")
+def get_moodle_connection(
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _assert_exam_staff_access(current_user, "xem liên kết Moodle / UTH Courses")
+    canonical_uid = canonical_moodle_user_id(current_user["user_id"])
+    row = db.query(UserMoodleConnectionDB).filter(UserMoodleConnectionDB.user_id == canonical_uid).first()
+    if row is None:
+        return {"connected": False}
+    return serialize_moodle_connection_public(row)
+
+
+@router.delete("/exams/moodle/connection")
+@router.delete("/api/v1/exams/moodle/connection")
+def delete_moodle_connection(
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _assert_exam_staff_access(current_user, "hủy liên kết Moodle / UTH Courses")
+    canonical_uid = canonical_moodle_user_id(current_user["user_id"])
+    row = db.query(UserMoodleConnectionDB).filter(UserMoodleConnectionDB.user_id == canonical_uid).first()
+    if row is not None:
+        db.delete(row)
+        db.commit()
+    return {"deleted": True, "connected": False}
+
+
 @router.post("/exams/moodle/connect-credentials")
 @router.post("/api/v1/exams/moodle/connect-credentials")
 async def moodle_connect_credentials(
     req: MoodleCredentialsConnectRequest,
     current_user: Dict[str, Any] = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
     _assert_exam_staff_access(current_user, "kết nối Moodle / UTH Courses")
     try:
@@ -198,10 +272,19 @@ async def moodle_connect_credentials(
             req.moodleUrl, req.username, req.password, req.service or "quizgen_bridge"
         )
         courses_res = await MoodleClient.fetch_courses(tok["moodleUrl"], tok["wsToken"])
+        saved_row = _upsert_user_moodle_connection(
+            db,
+            user_id=current_user["user_id"],
+            moodle_url=tok["moodleUrl"],
+            ws_token=tok["wsToken"],
+            institution_name=req.institutionName,
+            moodle_username=req.username,
+            auth_method="credentials",
+        )
         return {
             "moodleUrl": tok["moodleUrl"],
-            "wsToken": tok["wsToken"],
             "courses": courses_res.get("courses", []),
+            "connection": serialize_moodle_connection_public(saved_row),
         }
     except MoodleBridgeError as err:
         raise HTTPException(status_code=err.status_code, detail=err.message)
@@ -212,10 +295,44 @@ async def moodle_connect_credentials(
 async def moodle_get_courses(
     req: MoodleCoursesRequest,
     current_user: Dict[str, Any] = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
     _assert_exam_staff_access(current_user, "kết nối Moodle / UTH Courses")
+    explicit_token = (req.wsToken or "").strip()
+    if req.useSavedConnection or not explicit_token:
+        loaded = _load_user_moodle_connection(db, current_user["user_id"])
+        if loaded is None:
+            raise HTTPException(status_code=404, detail="Chưa có liên kết Moodle nào được lưu cho tài khoản này.")
+        saved_row, saved_token = loaded
+        try:
+            courses_res = await MoodleClient.fetch_courses(saved_row.moodle_url, saved_token)
+            return {
+                "moodleUrl": courses_res.get("moodleUrl", saved_row.moodle_url),
+                "courses": courses_res.get("courses", []),
+                "connection": serialize_moodle_connection_public(saved_row),
+            }
+        except MoodleBridgeError as err:
+            raise HTTPException(status_code=err.status_code, detail=err.message)
+
+    clean_url = (req.moodleUrl or "").strip()
+    if not clean_url:
+        raise HTTPException(status_code=400, detail="Vui lòng nhập đầy đủ Moodle URL và Web Service Token.")
     try:
-        return await MoodleClient.fetch_courses(req.moodleUrl, req.wsToken)
+        courses_res = await MoodleClient.fetch_courses(clean_url, explicit_token)
+        saved_row = _upsert_user_moodle_connection(
+            db,
+            user_id=current_user["user_id"],
+            moodle_url=courses_res.get("moodleUrl", clean_url),
+            ws_token=explicit_token,
+            institution_name=req.institutionName,
+            moodle_username="",
+            auth_method="token",
+        )
+        return {
+            "moodleUrl": courses_res.get("moodleUrl", clean_url),
+            "courses": courses_res.get("courses", []),
+            "connection": serialize_moodle_connection_public(saved_row),
+        }
     except MoodleBridgeError as err:
         raise HTTPException(status_code=err.status_code, detail=err.message)
 
@@ -228,10 +345,26 @@ async def moodle_push_exam(
     db: Session = Depends(get_db),
 ):
     _assert_exam_staff_access(current_user, "đẩy đề sang Moodle / UTH Courses")
+    explicit_url = (req.moodleUrl or "").strip()
+    explicit_token = (req.wsToken or "").strip()
+    if not req.useSavedConnection and explicit_url and explicit_token:
+        target_url, target_token = explicit_url, explicit_token
+    else:
+        loaded = _load_user_moodle_connection(db, current_user["user_id"])
+        if loaded is None:
+            raise HTTPException(
+                status_code=400,
+                detail="Vui lòng kết nối tài khoản Moodle ở Bước 1 trước khi đẩy đề.",
+            )
+        saved_row, target_token = loaded
+        target_url = saved_row.moodle_url
+
     resolved = _resolve_exam_snapshot_questions(
         req.questions, req.examId, req.selectedQuestionIds, db, current_user
     )
     tf_mode = "split" if str(req.trueFalseMode or "cloze").lower() == "split" else "cloze"
+    target_cat_id = int(req.categoryId or 0)
+    include_category = target_cat_id <= 0
     xml_content = MoodleXMLExporter.export_moodle_xml(
         title=req.title,
         questions=resolved,
@@ -239,14 +372,15 @@ async def moodle_push_exam(
         exam_language=req.examLanguage,
         include_explanation=True if req.includeExplanation is None else bool(req.includeExplanation),
         true_false_mode=tf_mode,
-        category_name=req.categoryName or req.title,
+        category_name=(req.categoryName or req.title) if include_category else None,
+        include_category=include_category,
     )
     try:
         return await MoodleClient.push_moodle_xml(
-            moodle_url=req.moodleUrl,
-            ws_token=req.wsToken,
+            moodle_url=target_url,
+            ws_token=target_token,
             course_id=req.courseId,
-            category_id=req.categoryId or 0,
+            category_id=target_cat_id,
             xml_content=xml_content,
         )
     except MoodleBridgeError as err:

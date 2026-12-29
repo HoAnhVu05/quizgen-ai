@@ -227,6 +227,18 @@ def self_delete_account(
             detail="Không thể hoàn tất yêu cầu xóa tài khoản lúc này. Vui lòng thử lại sau.",
         )
 
+    try:
+        import os
+
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
+        if repo_root not in sys.path:
+            sys.path.insert(0, repo_root)
+        from shared.moodle_connection_store import delete_moodle_connection_cross_service
+
+        delete_moodle_connection_cross_service(user_id)
+    except Exception as exc:
+        logger.debug("[AUTH SELF-DELETE] Skipped Moodle connection cleanup: %s", type(exc).__name__)
+
     logger.info("[AUTH SELF-DELETE] Account anonymized: user_id=%s", user_id)
     return {
         "status": "deleted",

@@ -2,6 +2,7 @@ import base64
 import hashlib
 import html
 import json
+import re
 import xml.etree.ElementTree as ET
 from typing import Any, Dict, List, Optional, Tuple
 from xml.dom import minidom
@@ -16,16 +17,8 @@ from .blueprint_helpers import (
 
 # Exact Moodle-accepted positive fractions for multiple-response questions
 _MOODLE_FRACTIONS = {
-    1: "100",
-    2: "50",
-    3: "33.33333",
-    4: "25",
-    5: "20",
-    6: "16.66667",
-    7: "14.28571",
-    8: "12.5",
-    9: "11.11111",
-    10: "10",
+    1: "100", 2: "50", 3: "33.33333", 4: "25", 5: "20",
+    6: "16.66667", 7: "14.28571", 8: "12.5", 9: "11.11111", 10: "10",
 }
 
 
@@ -37,17 +30,37 @@ def _moodle_fraction_for_count(correct_count: int) -> str:
     return f"{100.0 / correct_count:.5f}".rstrip("0").rstrip(".")
 
 
-def _cdata_placeholder_text(raw_html: str) -> str:
-    """Wrap text in a marker converted to <![CDATA[...]]> during serialization."""
+_INLINE_LATEX_RE = re.compile(
+    r"(\$\$[\s\S]*?\$\$|\\\$)|(?<!\\)\$(?!\$)(?!\s)([^$\n]+?)(?<!\s)(?<!\\)\$(?!\$)"
+)
+
+
+def _normalize_latex_for_moodle(text: str) -> str:
+    """Convert inline $...$ delimiters to \\(...\\) for Moodle MathJax while preserving $$...$$ and \\$."""
+    def _replace(match: re.Match) -> str:
+        preserved = match.group(1)
+        if preserved is not None:
+            return preserved
+        inner = match.group(2)
+        return f"\\({inner}\\)"
+
+    return _INLINE_LATEX_RE.sub(_replace, text)
+
+
+def _register_cdata_slot(raw_html: str, cdata_slots: List[Tuple[str, str]]) -> str:
+    """Register raw HTML and return a pure-ASCII placeholder token replaced after XML escaping."""
     safe = str(raw_html or "").replace("]]>", "]]]]><![CDATA[>")
-    return f"__QUIZGEN_CDATA_START__{safe}__QUIZGEN_CDATA_END__"
+    token = f"__QUIZGEN_CDATA_SLOT_{len(cdata_slots)}__"
+    cdata_slots.append((token, safe))
+    return token
 
 
-def _serialize_quiz_xml(quiz_el: ET.Element) -> str:
+def _serialize_quiz_xml(quiz_el: ET.Element, cdata_slots: List[Tuple[str, str]]) -> str:
     rough = ET.tostring(quiz_el, encoding="utf-8").decode("utf-8")
     parsed = minidom.parseString(rough.encode("utf-8"))
     pretty = parsed.toprettyxml(indent="  ", encoding="utf-8").decode("utf-8")
-    pretty = pretty.replace("__QUIZGEN_CDATA_START__", "<![CDATA[").replace("__QUIZGEN_CDATA_END__", "]]>")
+    for token, safe_html in cdata_slots:
+        pretty = pretty.replace(token, f"<![CDATA[{safe_html}]]>")
     return pretty
 
 
@@ -61,7 +74,8 @@ class MoodleXMLExporter:
 
     @staticmethod
     def _clean_preserve_latex(text: Any) -> str:
-        return repair_latex_control_chars(str(text or "")).strip()
+        repaired = repair_latex_control_chars(str(text or "")).strip()
+        return _normalize_latex_for_moodle(repaired)
 
     @staticmethod
     def _resolve_media_file(img_source: Any) -> Optional[Tuple[str, str]]:
@@ -127,26 +141,22 @@ class MoodleXMLExporter:
 
     @staticmethod
     def _append_question_common(
-        q_node: ET.Element,
-        name_text: str,
-        q_html: str,
-        embedded_files: List[Tuple[str, str]],
-        default_grade: float,
-        general_feedback_html: str,
+        q_node: ET.Element, name_text: str, q_html: str, embedded_files: List[Tuple[str, str]],
+        default_grade: float, general_feedback_html: str, cdata_slots: List[Tuple[str, str]],
         include_files: bool = True,
     ) -> ET.Element:
         name_el = ET.SubElement(q_node, "name")
         ET.SubElement(name_el, "text").text = name_text
 
         qtext_el = ET.SubElement(q_node, "questiontext", format="html")
-        ET.SubElement(qtext_el, "text").text = _cdata_placeholder_text(q_html)
+        ET.SubElement(qtext_el, "text").text = _register_cdata_slot(q_html, cdata_slots)
         if include_files:
             for fname, b64 in embedded_files:
                 f_el = ET.SubElement(qtext_el, "file", name=fname, path="/", encoding="base64")
                 f_el.text = b64
 
         gf_el = ET.SubElement(q_node, "generalfeedback", format="html")
-        ET.SubElement(gf_el, "text").text = _cdata_placeholder_text(general_feedback_html) if general_feedback_html else ""
+        ET.SubElement(gf_el, "text").text = _register_cdata_slot(general_feedback_html, cdata_slots) if general_feedback_html else ""
 
         ET.SubElement(q_node, "defaultgrade").text = f"{default_grade:.7f}"
         ET.SubElement(q_node, "penalty").text = "0.3333333"
@@ -165,28 +175,27 @@ class MoodleXMLExporter:
 
     @classmethod
     def export_moodle_xml(
-        cls,
-        title: str,
-        questions: List[Dict[str, Any]],
-        exam_standard: Optional[str] = None,
-        exam_language: Optional[str] = None,
-        include_explanation: bool = True,
-        true_false_mode: str = "cloze",
-        category_name: Optional[str] = None,
+        cls, title: str, questions: List[Dict[str, Any]],
+        exam_standard: Optional[str] = None, exam_language: Optional[str] = None,
+        include_explanation: bool = True, true_false_mode: str = "cloze",
+        category_name: Optional[str] = None, include_category: bool = True,
     ) -> str:
         """
         Xuất bộ câu hỏi sang chuỗi Moodle Question XML UTF-8 hợp lệ 100%.
         - `true_false_mode`: 'cloze' (1 câu Cloze giữ đủ 4 ý a,b,c,d) hoặc 'split' (tách mỗi ý thành 1 câu truefalse).
+        - `include_category`: True để chèn <question type="category"> (tắt khi người dùng đã chọn categoryId cụ thể).
         """
         exam_lang = detect_exam_language(questions, title, title, explicit_lang=exam_language)
         is_en = exam_lang == "en"
         _, _, ordered_qs, _, _ = partition_exam_questions(questions, exam_standard)
 
         quiz = ET.Element("quiz")
-        cat_label = (category_name or title or "QuizGen_AI_Export").replace("/", " - ").strip()
-        cat_node = ET.SubElement(quiz, "question", type="category")
-        cat_el = ET.SubElement(cat_node, "category")
-        ET.SubElement(cat_el, "text").text = f"$course$/top/{cat_label}"
+        cdata_slots: List[Tuple[str, str]] = []
+        if include_category:
+            cat_label = (category_name or title or "QuizGen_AI_Export").replace("/", " - ").strip()
+            cat_node = ET.SubElement(quiz, "question", type="category")
+            cat_el = ET.SubElement(cat_node, "category")
+            ET.SubElement(cat_el, "text").text = f"$course$/top/{cat_label}"
 
         for idx, q in enumerate(ordered_qs, 1):
             q_type = get_question_type(q)
@@ -208,12 +217,7 @@ class MoodleXMLExporter:
                 if not options and not short_ans:
                     desc_node = ET.SubElement(quiz, "question", type="description")
                     cls._append_question_common(
-                        desc_node,
-                        f"Đoạn đọc {idx:02d} - [{bloom}]",
-                        q_html,
-                        embedded_files,
-                        0.0,
-                        gf_html,
+                        desc_node, f"Đoạn đọc {idx:02d} - [{bloom}]", q_html, embedded_files, 0.0, gf_html, cdata_slots,
                     )
                     continue
                 if short_ans and not options:
@@ -229,18 +233,14 @@ class MoodleXMLExporter:
                     for s_idx, st in enumerate(stmts):
                         s_label = str(st.get("label") or chr(97 + s_idx))
                         s_text = html.escape(cls._clean_preserve_latex(st.get("text") or "")).replace("\n", "<br/>")
-                        is_corr = bool(st.get("isCorrect"))
+                        is_corr = bool(st.get("isCorrect") if "isCorrect" in st else st.get("is_correct"))
                         s_exp = cls._clean_preserve_latex(st.get("explanation") or exp_clean)
                         s_gf = f"<p>{html.escape(s_exp)}</p>" if (include_explanation and s_exp) else ""
                         tf_node = ET.SubElement(quiz, "question", type="truefalse")
                         combined_html = f"{q_html}<p><strong>{html.escape(s_label)})</strong> {s_text}</p>"
                         cls._append_question_common(
-                            tf_node,
-                            f"Câu {idx:02d}{s_label} - [TRUE_FALSE] - {bloom}",
-                            combined_html,
-                            embedded_files,
-                            round(points / max(len(stmts), 1), 4),
-                            s_gf,
+                            tf_node, f"Câu {idx:02d}{s_label} - [TRUE_FALSE] - {bloom}", combined_html,
+                            embedded_files, round(points / max(len(stmts), 1), 4), s_gf, cdata_slots,
                         )
                         t_ans = ET.SubElement(tf_node, "answer", fraction="100" if is_corr else "0", format="moodle_auto_format")
                         ET.SubElement(t_ans, "text").text = "true"
@@ -248,9 +248,9 @@ class MoodleXMLExporter:
                         ET.SubElement(f_ans, "text").text = "false"
                         if s_exp and include_explanation:
                             fb_t = ET.SubElement(t_ans, "feedback", format="html")
-                            ET.SubElement(fb_t, "text").text = _cdata_placeholder_text(f"<p>{true_lbl}</p>")
+                            ET.SubElement(fb_t, "text").text = _register_cdata_slot(f"<p>{true_lbl}</p>", cdata_slots)
                             fb_f = ET.SubElement(f_ans, "feedback", format="html")
-                            ET.SubElement(fb_f, "text").text = _cdata_placeholder_text(f"<p>{false_lbl}</p>")
+                            ET.SubElement(fb_f, "text").text = _register_cdata_slot(f"<p>{false_lbl}</p>", cdata_slots)
                     continue
 
                 # Default: Cloze preserving all 4 statements inside 1 question
@@ -260,29 +260,21 @@ class MoodleXMLExporter:
                 for s_idx, st in enumerate(stmts):
                     s_label = html.escape(str(st.get("label") or chr(97 + s_idx)))
                     s_text = html.escape(cls._clean_preserve_latex(st.get("text") or "")).replace("\n", "<br/>")
-                    is_corr = bool(st.get("isCorrect"))
+                    is_corr = bool(st.get("isCorrect") if "isCorrect" in st else st.get("is_correct"))
                     cloze_token = f"{{1:MULTICHOICE:%100%{true_lbl}~%0%{false_lbl}}}" if is_corr else f"{{1:MULTICHOICE:%0%{true_lbl}~%100%{false_lbl}}}"
                     stmt_blocks.append(f"<p><strong>{s_label})</strong> {s_text} &rarr; {cloze_token}</p>")
                 cloze_node = ET.SubElement(quiz, "question", type="cloze")
                 cls._append_question_common(
-                    cloze_node,
-                    f"Câu {idx:02d} - [TRUE_FALSE_GROUP] - {bloom}",
-                    f"{q_html}{''.join(stmt_blocks)}",
-                    embedded_files,
-                    points,
-                    gf_html,
+                    cloze_node, f"Câu {idx:02d} - [TRUE_FALSE_GROUP] - {bloom}",
+                    f"{q_html}{''.join(stmt_blocks)}", embedded_files, points, gf_html, cdata_slots,
                 )
                 continue
 
             if q_type == "SHORT_ANSWER":
                 sa_node = ET.SubElement(quiz, "question", type="shortanswer")
                 cls._append_question_common(
-                    sa_node,
-                    f"Câu {idx:02d} - [SHORT_ANSWER] - {bloom}",
-                    q_html,
-                    embedded_files,
-                    points,
-                    gf_html,
+                    sa_node, f"Câu {idx:02d} - [SHORT_ANSWER] - {bloom}", q_html,
+                    embedded_files, points, gf_html, cdata_slots,
                 )
                 ET.SubElement(sa_node, "usecase").text = "0"
                 raw_ans = cls._clean_preserve_latex(q.get("shortAnswer") or q.get("short_answer") or q.get("sampleAnswer") or "")
@@ -295,12 +287,8 @@ class MoodleXMLExporter:
             if q_type == "MATCHING":
                 match_node = ET.SubElement(quiz, "question", type="matching")
                 cls._append_question_common(
-                    match_node,
-                    f"Câu {idx:02d} - [MATCHING] - {bloom}",
-                    q_html,
-                    embedded_files,
-                    points,
-                    gf_html,
+                    match_node, f"Câu {idx:02d} - [MATCHING] - {bloom}", q_html,
+                    embedded_files, points, gf_html, cdata_slots,
                 )
                 ET.SubElement(match_node, "shuffleanswers").text = "true"
                 pairs = q.get("matchingPairs") or q.get("matching_pairs") or []
@@ -308,7 +296,7 @@ class MoodleXMLExporter:
                     left_t = html.escape(cls._clean_preserve_latex(p.get("leftText") or p.get("left_text") or "")).replace("\n", "<br/>")
                     right_t = cls._clean_preserve_latex(p.get("rightText") or p.get("right_text") or "")
                     subq = ET.SubElement(match_node, "subquestion", format="html")
-                    ET.SubElement(subq, "text").text = _cdata_placeholder_text(f"<p>{left_t}</p>")
+                    ET.SubElement(subq, "text").text = _register_cdata_slot(f"<p>{left_t}</p>", cdata_slots)
                     ans_el = ET.SubElement(subq, "answer")
                     ET.SubElement(ans_el, "text").text = right_t
                 continue
@@ -316,12 +304,8 @@ class MoodleXMLExporter:
             if q_type == "ESSAY":
                 essay_node = ET.SubElement(quiz, "question", type="essay")
                 cls._append_question_common(
-                    essay_node,
-                    f"Câu {idx:02d} - [ESSAY] - {bloom}",
-                    q_html,
-                    embedded_files,
-                    points,
-                    gf_html,
+                    essay_node, f"Câu {idx:02d} - [ESSAY] - {bloom}", q_html,
+                    embedded_files, points, gf_html, cdata_slots,
                 )
                 ET.SubElement(essay_node, "responseformat").text = "editor"
                 ET.SubElement(essay_node, "responserequired").text = "1"
@@ -340,7 +324,7 @@ class MoodleXMLExporter:
                     ])
                     grader_parts.append(f"<p><strong>Thang điểm chấm (Rubric):</strong></p><ul>{rows}</ul>")
                 gi_el = ET.SubElement(essay_node, "graderinfo", format="html")
-                ET.SubElement(gi_el, "text").text = _cdata_placeholder_text("".join(grader_parts)) if grader_parts else ""
+                ET.SubElement(gi_el, "text").text = _register_cdata_slot("".join(grader_parts), cdata_slots) if grader_parts else ""
                 continue
 
             # SINGLE_CHOICE & MULTIPLE_RESPONSE
@@ -358,12 +342,8 @@ class MoodleXMLExporter:
 
             mc_node = ET.SubElement(quiz, "question", type="multichoice")
             cls._append_question_common(
-                mc_node,
-                f"Câu {idx:02d} - [{q_type}] - {bloom}",
-                q_html,
-                embedded_files,
-                points,
-                gf_html,
+                mc_node, f"Câu {idx:02d} - [{q_type}] - {bloom}", q_html,
+                embedded_files, points, gf_html, cdata_slots,
             )
             ET.SubElement(mc_node, "single").text = "false" if is_multi else "true"
             ET.SubElement(mc_node, "shuffleanswers").text = "true"
@@ -376,9 +356,9 @@ class MoodleXMLExporter:
                 frac = pos_fraction if is_corr else "0"
                 opt_text = html.escape(cls._clean_preserve_latex(opt.get("text") or "")).replace("\n", "<br/>")
                 ans_el = ET.SubElement(mc_node, "answer", fraction=frac, format="html")
-                ET.SubElement(ans_el, "text").text = _cdata_placeholder_text(f"<p>{opt_text}</p>")
+                ET.SubElement(ans_el, "text").text = _register_cdata_slot(f"<p>{opt_text}</p>", cdata_slots)
                 fb_el = ET.SubElement(ans_el, "feedback", format="html")
                 fb_msg = ("Correct!" if is_en else "Chính xác!") if is_corr else ("Incorrect." if is_en else "Chưa chính xác.")
-                ET.SubElement(fb_el, "text").text = _cdata_placeholder_text(f"<p>{fb_msg}</p>")
+                ET.SubElement(fb_el, "text").text = _register_cdata_slot(f"<p>{fb_msg}</p>", cdata_slots)
 
-        return _serialize_quiz_xml(quiz)
+        return _serialize_quiz_xml(quiz, cdata_slots)
