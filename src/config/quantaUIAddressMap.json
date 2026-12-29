@@ -1590,6 +1590,13 @@
       "file": "src/components/admin/AdminExamPreviewModal.tsx",
       "isDynamic": true
     },
+    "admin-exams-course-select": {
+      "zone": "admin.exams",
+      "label": "Ô chọn lọc danh sách bộ đề thi theo môn học",
+      "type": "select",
+      "selector": "[data-testid=\"admin-exams-course-select\"]",
+      "file": "src/components/admin/AdminExamsTab.tsx"
+    },
     "admin-exams-download-docx-row-btn": {
       "zone": "admin.exams",
       "label": "Nút tải về file Word đề thi và đáp án của một bộ đề",
@@ -1711,14 +1718,14 @@
       "label": "Nút hủy thao tác xóa bài viết Diễn đàn",
       "type": "button",
       "selector": "[data-testid=\"admin-forum-cancel-del-btn\"]",
-      "file": "src/components/admin/AdminForumTab.tsx"
+      "file": "src/components/admin/forum/AdminForumCreatePostModal.tsx"
     },
     "admin-forum-comment-input": {
       "zone": "admin.forum",
       "label": "Ô nhập bình luận với vai trò Ban Quản Trị trên Diễn đàn",
       "type": "input",
       "selector": "[data-testid=\"admin-forum-comment-input\"]",
-      "file": "src/components/admin/AdminForumTab.tsx",
+      "file": "src/components/admin/forum/AdminForumPostDetailPane.tsx",
       "inputMode": "replace"
     },
     "admin-forum-comment-send-btn": {
@@ -1726,35 +1733,35 @@
       "label": "Nút gửi bình luận Ban Quản Trị lên bài viết Diễn đàn",
       "type": "button",
       "selector": "[data-testid=\"admin-forum-comment-send-btn\"]",
-      "file": "src/components/admin/AdminForumTab.tsx"
+      "file": "src/components/admin/forum/AdminForumPostDetailPane.tsx"
     },
     "admin-forum-confirm-del-btn": {
       "zone": "admin.forum",
       "label": "Nút xác nhận xóa vĩnh viễn bài viết Diễn đàn",
       "type": "button",
       "selector": "[data-testid=\"admin-forum-confirm-del-btn\"]",
-      "file": "src/components/admin/AdminForumTab.tsx"
+      "file": "src/components/admin/forum/AdminForumCreatePostModal.tsx"
     },
     "admin-forum-create-cancel-btn": {
       "zone": "admin.forum",
       "label": "Nút đóng hộp thoại đăng bài Diễn đàn",
       "type": "button",
       "selector": "[data-testid=\"admin-forum-create-cancel-btn\"]",
-      "file": "src/components/admin/AdminForumTab.tsx"
+      "file": "src/components/admin/forum/AdminForumCreatePostModal.tsx"
     },
     "admin-forum-create-close-btn": {
       "zone": "admin.forum",
       "label": "Nút đóng góc trên hộp thoại đăng bài thông báo mới từ Admin",
       "type": "button",
       "selector": "[data-testid=\"admin-forum-create-close-btn\"]",
-      "file": "src/components/admin/AdminForumTab.tsx"
+      "file": "src/components/admin/forum/AdminForumCreatePostModal.tsx"
     },
     "admin-forum-create-content-input": {
       "zone": "admin.forum",
       "label": "Ô nhập nội dung thông báo hoặc bài viết mới từ Admin",
       "type": "textarea",
       "selector": "[data-testid=\"admin-forum-create-content-input\"]",
-      "file": "src/components/admin/AdminForumTab.tsx",
+      "file": "src/components/admin/forum/AdminForumCreatePostModal.tsx",
       "inputMode": "replace"
     },
     "admin-forum-create-modal": {
@@ -1762,28 +1769,28 @@
       "label": "Hộp thoại đăng bài hoặc thông báo chính thức lên Diễn đàn",
       "type": "container",
       "selector": "[data-testid=\"admin-forum-create-modal\"]",
-      "file": "src/components/admin/AdminForumTab.tsx"
+      "file": "src/components/admin/forum/AdminForumCreatePostModal.tsx"
     },
     "admin-forum-create-pin-checkbox": {
       "zone": "admin.forum",
       "label": "Ô chọn ghim bài viết mới lên đầu Diễn đàn",
       "type": "checkbox",
       "selector": "[data-testid=\"admin-forum-create-pin-checkbox\"]",
-      "file": "src/components/admin/AdminForumTab.tsx"
+      "file": "src/components/admin/forum/AdminForumCreatePostModal.tsx"
     },
     "admin-forum-create-submit-btn": {
       "zone": "admin.forum",
       "label": "Nút xác nhận đăng bài mới lên Diễn đàn",
       "type": "button",
       "selector": "[data-testid=\"admin-forum-create-submit-btn\"]",
-      "file": "src/components/admin/AdminForumTab.tsx"
+      "file": "src/components/admin/forum/AdminForumCreatePostModal.tsx"
     },
     "admin-forum-create-tag-input": {
       "zone": "admin.forum",
       "label": "Ô nhập chủ đề khi đăng bài Admin lên Diễn đàn",
       "type": "input",
       "selector": "[data-testid=\"admin-forum-create-tag-input\"]",
-      "file": "src/components/admin/AdminForumTab.tsx",
+      "file": "src/components/admin/forum/AdminForumCreatePostModal.tsx",
       "inputMode": "replace"
     },
     "admin-forum-del-comment-btn": {
@@ -1791,35 +1798,42 @@
       "label": "Nút xóa bình luận vi phạm trên bài viết Diễn đàn",
       "type": "button",
       "selector": "[data-testid=\"admin-forum-del-comment-btn\"]",
-      "file": "src/components/admin/AdminForumTab.tsx"
+      "file": "src/components/admin/forum/AdminForumPostDetailPane.tsx"
     },
     "admin-forum-delete-btn": {
       "zone": "admin.forum",
       "label": "Nút xóa vĩnh viễn bài viết trên Diễn đàn",
       "type": "button",
       "selector": "[data-testid=\"admin-forum-delete-btn\"]",
-      "file": "src/components/admin/AdminForumTab.tsx"
+      "file": "src/components/admin/forum/AdminForumPostDetailPane.tsx"
+    },
+    "admin-forum-delete-modal": {
+      "zone": "admin.forum",
+      "label": "Hộp thoại xác nhận xóa vĩnh viễn bài viết diễn đàn",
+      "type": "container",
+      "selector": "[data-testid=\"admin-forum-delete-modal\"]",
+      "file": "src/components/admin/forum/AdminForumCreatePostModal.tsx"
     },
     "admin-forum-edit-btn": {
       "zone": "admin.forum",
       "label": "Nút chỉnh sửa nội dung bài viết Diễn đàn",
       "type": "button",
       "selector": "[data-testid=\"admin-forum-edit-btn\"]",
-      "file": "src/components/admin/AdminForumTab.tsx"
+      "file": "src/components/admin/forum/AdminForumPostDetailPane.tsx"
     },
     "admin-forum-edit-cancel-btn": {
       "zone": "admin.forum",
       "label": "Nút hủy chỉnh sửa bài viết Diễn đàn",
       "type": "button",
       "selector": "[data-testid=\"admin-forum-edit-cancel-btn\"]",
-      "file": "src/components/admin/AdminForumTab.tsx"
+      "file": "src/components/admin/forum/AdminForumPostDetailPane.tsx"
     },
     "admin-forum-edit-content-input": {
       "zone": "admin.forum",
       "label": "Ô chỉnh sửa nội dung bài viết Diễn đàn",
       "type": "textarea",
       "selector": "[data-testid=\"admin-forum-edit-content-input\"]",
-      "file": "src/components/admin/AdminForumTab.tsx",
+      "file": "src/components/admin/forum/AdminForumPostDetailPane.tsx",
       "inputMode": "replace"
     },
     "admin-forum-edit-save-btn": {
@@ -1827,14 +1841,14 @@
       "label": "Nút lưu chỉnh sửa bài viết Diễn đàn",
       "type": "button",
       "selector": "[data-testid=\"admin-forum-edit-save-btn\"]",
-      "file": "src/components/admin/AdminForumTab.tsx"
+      "file": "src/components/admin/forum/AdminForumPostDetailPane.tsx"
     },
     "admin-forum-edit-tag-input": {
       "zone": "admin.forum",
       "label": "Ô chỉnh sửa chủ đề hoặc tag bài viết Diễn đàn",
       "type": "input",
       "selector": "[data-testid=\"admin-forum-edit-tag-input\"]",
-      "file": "src/components/admin/AdminForumTab.tsx",
+      "file": "src/components/admin/forum/AdminForumPostDetailPane.tsx",
       "inputMode": "replace"
     },
     "admin-forum-feature-toggle-btn": {
@@ -1849,21 +1863,28 @@
       "label": "Nút lọc bài viết diễn đàn theo trạng thái Tất cả bài viết",
       "type": "button",
       "selector": "[data-testid=\"admin-forum-filter-all-btn\"]",
-      "file": "src/components/admin/AdminForumTab.tsx"
+      "file": "src/components/admin/forum/AdminForumPostListPane.tsx"
     },
     "admin-forum-filter-hidden-btn": {
       "zone": "admin.forum",
       "label": "Nút lọc bài viết diễn đàn theo trạng thái Đã ẩn",
       "type": "button",
       "selector": "[data-testid=\"admin-forum-filter-hidden-btn\"]",
-      "file": "src/components/admin/AdminForumTab.tsx"
+      "file": "src/components/admin/forum/AdminForumPostListPane.tsx"
+    },
+    "admin-forum-filter-locked-btn": {
+      "zone": "admin.forum",
+      "label": "Nút lọc danh sách bài viết diễn đàn đang khóa bình luận",
+      "type": "button",
+      "selector": "[data-testid=\"admin-forum-filter-locked-btn\"]",
+      "file": "src/components/admin/forum/AdminForumPostListPane.tsx"
     },
     "admin-forum-filter-pinned-btn": {
       "zone": "admin.forum",
       "label": "Nút lọc bài viết diễn đàn theo trạng thái Đã ghim",
       "type": "button",
       "selector": "[data-testid=\"admin-forum-filter-pinned-btn\"]",
-      "file": "src/components/admin/AdminForumTab.tsx"
+      "file": "src/components/admin/forum/AdminForumPostListPane.tsx"
     },
     "admin-forum-filter-visible-btn": {
       "zone": "admin.forum",
@@ -1877,14 +1898,14 @@
       "label": "Nút ẩn hoặc hiện lại bài viết trên Diễn đàn",
       "type": "button",
       "selector": "[data-testid=\"admin-forum-hide-btn\"]",
-      "file": "src/components/admin/AdminForumTab.tsx"
+      "file": "src/components/admin/forum/AdminForumPostDetailPane.tsx"
     },
     "admin-forum-lock-comments-btn": {
       "zone": "admin.forum",
       "label": "Nút khóa hoặc mở khóa bình luận bài viết Diễn đàn",
       "type": "button",
       "selector": "[data-testid=\"admin-forum-lock-comments-btn\"]",
-      "file": "src/components/admin/AdminForumTab.tsx"
+      "file": "src/components/admin/forum/AdminForumPostDetailPane.tsx"
     },
     "admin-forum-new-post-btn": {
       "zone": "admin.forum",
@@ -1898,7 +1919,7 @@
       "label": "Nút ghim hoặc bỏ ghim bài viết trên Diễn đàn",
       "type": "button",
       "selector": "[data-testid=\"admin-forum-pin-btn\"]",
-      "file": "src/components/admin/AdminForumTab.tsx"
+      "file": "src/components/admin/forum/AdminForumPostDetailPane.tsx"
     },
     "admin-forum-refresh-btn": {
       "zone": "admin.forum",
@@ -1912,14 +1933,14 @@
       "label": "Nút xóa nhanh từ khóa tìm kiếm bài viết Diễn đàn Admin",
       "type": "button",
       "selector": "[data-testid=\"admin-forum-search-clear-btn\"]",
-      "file": "src/components/admin/AdminForumTab.tsx"
+      "file": "src/components/admin/forum/AdminForumPostListPane.tsx"
     },
     "admin-forum-search-input": {
       "zone": "admin.forum",
       "label": "Ô tìm kiếm bài viết Diễn đàn theo nội dung, tác giả hoặc tag",
       "type": "input",
       "selector": "[data-testid=\"admin-forum-search-input\"]",
-      "file": "src/components/admin/AdminForumTab.tsx",
+      "file": "src/components/admin/forum/AdminForumPostListPane.tsx",
       "inputMode": "replace"
     },
     "admin-grant-plan-cancel-btn": {
@@ -3831,7 +3852,7 @@
       "label": "Công tắc bật hoặc tắt lớp hậu kiểm ngữ cảnh học thuật bằng AI Gemini",
       "type": "checkbox",
       "selector": "[data-testid=\"admin-policy-ai-moderation-checkbox\"]",
-      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
+      "file": "src/components/admin/policy/AdminPolicyOcrAndAiSection.tsx"
     },
     "admin-policy-confirm-ocr-threshold-input": {
       "zone": "admin.library_policy",
@@ -3839,7 +3860,7 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"admin-policy-confirm-ocr-threshold-input\"]",
-      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
+      "file": "src/components/admin/policy/AdminPolicyOcrAndAiSection.tsx"
     },
     "admin-policy-cooldown-mins-input": {
       "zone": "admin.library_policy",
@@ -3847,7 +3868,7 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"admin-policy-cooldown-mins-input\"]",
-      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
+      "file": "src/components/admin/policy/AdminPolicyStrikeSection.tsx"
     },
     "admin-policy-cooldown-pts-input": {
       "zone": "admin.library_policy",
@@ -3855,14 +3876,14 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"admin-policy-cooldown-pts-input\"]",
-      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
+      "file": "src/components/admin/policy/AdminPolicyStrikeSection.tsx"
     },
     "admin-policy-goto-payments-btn": {
       "zone": "admin.library_policy",
       "label": "Nút chuyển sang Tài chính và Gói cước để chỉnh hạn mức upload theo gói",
       "type": "button",
       "selector": "[data-testid=\"admin-policy-goto-payments-btn\"]",
-      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
+      "file": "src/components/admin/policy/AdminPolicyPlanLimitsCard.tsx"
     },
     "admin-policy-lock-hrs-input": {
       "zone": "admin.library_policy",
@@ -3870,7 +3891,7 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"admin-policy-lock-hrs-input\"]",
-      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
+      "file": "src/components/admin/policy/AdminPolicyStrikeSection.tsx"
     },
     "admin-policy-lock-pts-input": {
       "zone": "admin.library_policy",
@@ -3878,7 +3899,7 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"admin-policy-lock-pts-input\"]",
-      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
+      "file": "src/components/admin/policy/AdminPolicyStrikeSection.tsx"
     },
     "admin-policy-max-ocr-pages-input": {
       "zone": "admin.library_policy",
@@ -3886,7 +3907,7 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"admin-policy-max-ocr-pages-input\"]",
-      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
+      "file": "src/components/admin/policy/AdminPolicyOcrAndAiSection.tsx"
     },
     "admin-policy-max-pdf-pages-input": {
       "zone": "admin.library_policy",
@@ -3894,7 +3915,7 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"admin-policy-max-pdf-pages-input\"]",
-      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
+      "file": "src/components/admin/policy/AdminPolicyStrikeSection.tsx"
     },
     "admin-policy-max-quarantine-input": {
       "zone": "admin.library_policy",
@@ -3902,14 +3923,14 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"admin-policy-max-quarantine-input\"]",
-      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
+      "file": "src/components/admin/policy/AdminPolicyStrikeSection.tsx"
     },
     "admin-policy-nsfw-guard-checkbox": {
       "zone": "admin.library_policy",
       "label": "Công tắc bật hoặc tắt bộ quét ảnh nhúng nhạy cảm 18+ bằng NudeNet ONNX và Gemini Vision",
       "type": "checkbox",
       "selector": "[data-testid=\"admin-policy-nsfw-guard-checkbox\"]",
-      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
+      "file": "src/components/admin/policy/AdminPolicyOcrAndAiSection.tsx"
     },
     "admin-policy-nsfw-onnx-threshold-input": {
       "zone": "admin.library_policy",
@@ -3917,7 +3938,7 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"admin-policy-nsfw-onnx-threshold-input\"]",
-      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
+      "file": "src/components/admin/policy/AdminPolicyOcrAndAiSection.tsx"
     },
     "admin-policy-ocr-max-seconds-input": {
       "zone": "admin.library_policy",
@@ -3925,7 +3946,7 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"admin-policy-ocr-max-seconds-input\"]",
-      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
+      "file": "src/components/admin/policy/AdminPolicyOcrAndAiSection.tsx"
     },
     "admin-policy-pending-ocr-limit-input": {
       "zone": "admin.library_policy",
@@ -3933,7 +3954,7 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"admin-policy-pending-ocr-limit-input\"]",
-      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
+      "file": "src/components/admin/policy/AdminPolicyOcrAndAiSection.tsx"
     },
     "admin-policy-shingle-pct-input": {
       "zone": "admin.library_policy",
@@ -3941,7 +3962,7 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"admin-policy-shingle-pct-input\"]",
-      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
+      "file": "src/components/admin/policy/AdminPolicyStrikeSection.tsx"
     },
     "admin-policy-simhash-pct-input": {
       "zone": "admin.library_policy",
@@ -3949,6 +3970,20 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"admin-policy-simhash-pct-input\"]",
+      "file": "src/components/admin/policy/AdminPolicyStrikeSection.tsx"
+    },
+    "admin-policy-sticky-reset-btn": {
+      "zone": "admin.library_policy",
+      "label": "Nút hủy thay đổi nháp và khôi phục chính sách bảo vệ đã lưu",
+      "type": "button",
+      "selector": "[data-testid=\"admin-policy-sticky-reset-btn\"]",
+      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
+    },
+    "admin-policy-sticky-save-btn": {
+      "zone": "admin.library_policy",
+      "label": "Nút lưu nhanh các thay đổi chính sách bảo vệ đang chỉnh sửa",
+      "type": "button",
+      "selector": "[data-testid=\"admin-policy-sticky-save-btn\"]",
       "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
     },
     "admin-policy-strike-critical-input": {
@@ -3957,7 +3992,7 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"admin-policy-strike-critical-input\"]",
-      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
+      "file": "src/components/admin/policy/AdminPolicyStrikeSection.tsx"
     },
     "admin-policy-strike-high-input": {
       "zone": "admin.library_policy",
@@ -3965,7 +4000,7 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"admin-policy-strike-high-input\"]",
-      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
+      "file": "src/components/admin/policy/AdminPolicyStrikeSection.tsx"
     },
     "admin-policy-strike-low-input": {
       "zone": "admin.library_policy",
@@ -3973,7 +4008,7 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"admin-policy-strike-low-input\"]",
-      "file": "src/components/admin/AdminUploadPolicyPanel.tsx"
+      "file": "src/components/admin/policy/AdminPolicyStrikeSection.tsx"
     },
     "admin-portal-load-error-banner": {
       "id": "admin-portal-load-error-banner",

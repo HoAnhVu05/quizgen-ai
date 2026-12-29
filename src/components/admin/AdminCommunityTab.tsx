@@ -26,7 +26,7 @@ export const AdminCommunityTab: React.FC<AdminCommunityTabProps> = ({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="bg-white border border-slate-200 rounded-2xl p-1.5 inline-flex items-center gap-1.5 shadow-sm">
+        <div className="bg-white border border-slate-200 rounded-2xl p-1.5 inline-flex items-center gap-1.5 shadow-sm max-w-full overflow-x-auto">
           <button
             type="button"
             data-testid="admin-community-tab-forum-btn"
