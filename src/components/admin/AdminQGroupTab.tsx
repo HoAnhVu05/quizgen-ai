@@ -103,7 +103,7 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
       )}
 
       <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[620px]">
-        <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col bg-slate-50/40">
+        <div className="lg:col-span-4 min-w-0 border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col bg-slate-50/40">
           <div className="p-3 bg-white border-b border-slate-100 space-y-2">
             <div className="relative">
               <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
@@ -179,7 +179,7 @@ export const AdminQGroupTab: React.FC<AdminQGroupTabProps> = ({
           </div>
         </div>
 
-        <div className="lg:col-span-8 flex flex-col bg-white">
+        <div className="lg:col-span-8 min-w-0 flex flex-col bg-white">
           {qg.filter === 'study' ? (
             <AdminStudyGroupWorkspace
               selectedStudyGroup={qg.selectedStudyGroup} studyAssignments={qg.studyAssignments} loadingStudyAssignments={qg.loadingStudyAssignments}

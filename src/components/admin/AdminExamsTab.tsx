@@ -17,6 +17,9 @@ import { AdminExamPreviewModal } from './AdminExamPreviewModal';
 import { AreaTrendChartCard, LollipopChartCard, RadarBloomCard } from './AdminMiniCharts';
 import { AdminPaginationBar } from './AdminPaginationBar';
 import { apiClient, API_BASE } from '../../services/apiClient';
+import { extractExamCourses, filterAdminExams } from './exams/adminExamsFilter';
+
+export { extractExamCourses, filterAdminExams };
 
 export interface AdminExamsTabProps {
   complianceData: ExamComplianceData | null;
@@ -37,29 +40,25 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
   onShowToast,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
+  const [courseFilter, setCourseFilter] = useState<string>('all');
   const [selectedExamForPreview, setSelectedExamForPreview] = useState<AdminExamItem | null>(null);
   const [downloadingExamId, setDownloadingExamId] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
+  const examsList = complianceData?.recentApprovals || [];
+  const courseOptions = useMemo(() => extractExamCourses(examsList), [examsList]);
+  const effectiveCourseFilter =
+    courseFilter !== 'all' && courseOptions.includes(courseFilter) ? courseFilter : 'all';
+
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm]);
+  }, [searchTerm, effectiveCourseFilter]);
 
-  const examsList = complianceData?.recentApprovals || [];
-
-  const filteredExams = useMemo(() => {
-    if (!searchTerm.trim()) return examsList;
-    const term = searchTerm.toLowerCase();
-    return examsList.filter(
-      (e) =>
-        e.examId.toLowerCase().includes(term) ||
-        e.courseName.toLowerCase().includes(term) ||
-        (e.title && e.title.toLowerCase().includes(term)) ||
-        (e.lecturer && e.lecturer.toLowerCase().includes(term)) ||
-        (e.faculty && e.faculty.toLowerCase().includes(term))
-    );
-  }, [examsList, searchTerm]);
+  const filteredExams = useMemo(
+    () => filterAdminExams(examsList, searchTerm, effectiveCourseFilter),
+    [examsList, searchTerm, effectiveCourseFilter]
+  );
 
   const totalExamPages = Math.max(1, Math.ceil(filteredExams.length / pageSize));
   const safeExamPage = Math.min(currentPage, totalExamPages);
@@ -202,26 +201,42 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
             </span>
           </div>
 
-          <div className="relative w-full sm:w-72">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              data-testid="admin-exams-search-input"
-              placeholder="Tìm môn, mã đề, giảng viên..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-7 py-1.5 bg-slate-50/80 border border-slate-200/80 rounded-xl text-xs text-slate-900 placeholder-slate-400 outline-none focus:bg-white focus:border-[#008689]"
-            />
-            {searchTerm && (
-              <button
-                type="button"
-                data-testid="admin-exams-search-clear-btn"
-                onClick={() => setSearchTerm('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-              >
-                <X className="w-3 h-3" />
-              </button>
-            )}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
+            <select
+              data-testid="admin-exams-course-select"
+              aria-label="Lọc theo môn học"
+              value={effectiveCourseFilter}
+              onChange={(e) => setCourseFilter(e.target.value)}
+              className="w-full sm:w-52 px-3 py-1.5 bg-slate-50/80 border border-slate-200/80 rounded-xl text-xs font-medium text-slate-800 outline-none focus:bg-white focus:border-[#008689] cursor-pointer"
+            >
+              <option value="all">Tất cả môn học</option>
+              {courseOptions.map((course) => (
+                <option key={course} value={course}>
+                  {course}
+                </option>
+              ))}
+            </select>
+            <div className="relative w-full sm:w-64">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                data-testid="admin-exams-search-input"
+                placeholder="Tìm môn, mã đề, giảng viên..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full pl-9 pr-7 py-1.5 bg-slate-50/80 border border-slate-200/80 rounded-xl text-xs text-slate-900 placeholder-slate-400 outline-none focus:bg-white focus:border-[#008689]"
+              />
+              {searchTerm && (
+                <button
+                  type="button"
+                  data-testid="admin-exams-search-clear-btn"
+                  onClick={() => setSearchTerm('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
@@ -241,7 +256,7 @@ export const AdminExamsTab: React.FC<AdminExamsTabProps> = ({
               {filteredExams.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-slate-400 text-xs">
-                    {searchTerm ? 'Không tìm thấy bộ đề phù hợp với từ khóa.' : 'Chưa có đề thi nào trong hệ thống PostgreSQL.'}
+                    {searchTerm || effectiveCourseFilter !== 'all' ? 'Không tìm thấy bộ đề phù hợp với bộ lọc hiện tại.' : 'Chưa có đề thi nào trong hệ thống PostgreSQL.'}
                   </td>
                 </tr>
               ) : (
