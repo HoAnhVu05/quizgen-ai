@@ -149,8 +149,9 @@ class TestDbMigrationRunner(unittest.TestCase):
         self.assertEqual(names[0], "01_auth_service.sql")
         self.assertIn("20_student_uploaded_exam_drafts.sql", names)
         self.assertIn("21_document_moderation_evidence.sql", names)
-        self.assertEqual(names[-1], "22_spring_gift_claims.sql")
-        self.assertGreaterEqual(len(names), 22)
+        self.assertIn("22_spring_gift_claims.sql", names)
+        self.assertEqual(names[-1], "23_user_moodle_connections.sql")
+        self.assertGreaterEqual(len(names), 23)
 
 
 if __name__ == "__main__":
