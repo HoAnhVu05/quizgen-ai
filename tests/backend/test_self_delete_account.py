@@ -10,6 +10,7 @@ import sys
 import tempfile
 import types
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -130,6 +131,12 @@ class TestSelfDeleteAccount(unittest.TestCase):
         )
         self.assertEqual(bad_email.status_code, 400, bad_email.text)
 
+        # Missing password on normal local session -> 400
+        missing_pw = self.client.request(
+            "DELETE", "/auth/me", json={"confirm_email": "gv_del@uth.edu.vn"}, headers=hdr
+        )
+        self.assertEqual(missing_pw.status_code, 400, missing_pw.text)
+
         # Wrong password -> 400
         bad_pw = self.client.request(
             "DELETE", "/auth/me", json={"confirm_email": "gv_del@uth.edu.vn", "password": "Wrong@999"}, headers=hdr
@@ -192,6 +199,113 @@ class TestSelfDeleteAccount(unittest.TestCase):
             u = db.query(self.models.UserDB).filter_by(id="u-sso-1").first()
             self.assertEqual(u.status, "deleted")
             self.assertIsNone(u.google_id)
+
+    def test_hybrid_local_user_on_google_oauth_session_can_self_delete_without_password(self):
+        self._seed_user("u-hybrid-1", "hybrid_google@gmail.com", "Strong@12345", auth_provider="local")
+        now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
+        with self.db_mod.SessionLocal() as db:
+            u = db.query(self.models.UserDB).filter_by(id="u-hybrid-1").first()
+            sid = "sid-hybrid-google"
+            access_tok = self.main.create_access_token(u, session_id=sid, db=db)
+            db.add(self.models.UserTokenDB(
+                id="tok-hybrid-google-1",
+                user_id=u.id,
+                token_hash="hash-hybrid-google-1",
+                token_type="refresh",
+                session_id=sid,
+                device_info="google_oauth2",
+                expires_at=now_naive + timedelta(days=7),
+                revoked=False,
+            ))
+            db.commit()
+
+        hdr = {"Authorization": f"Bearer {access_tok}"}
+        resp = self.client.request("DELETE", "/auth/me", json={"confirm_email": "hybrid_google@gmail.com"}, headers=hdr)
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assertEqual(resp.json()["status"], "deleted")
+
+        with self.db_mod.SessionLocal() as db:
+            u = db.query(self.models.UserDB).filter_by(id="u-hybrid-1").first()
+            self.assertIsNotNone(u)
+            self.assertTrue(u.email.startswith("deleted_u-hybrid-1_") and u.email.endswith("@anonymized.local"))
+            self.assertEqual(u.password_hash, "DELETED_SELF")
+            self.assertEqual(u.status, "deleted")
+            toks = db.query(self.models.UserTokenDB).filter_by(user_id="u-hybrid-1").all()
+            self.assertTrue(len(toks) >= 1 and all(t.revoked for t in toks))
+
+    def test_hybrid_local_user_on_rotated_google_session_can_self_delete_without_password(self):
+        import hashlib
+        self._seed_user("u-hybrid-rot", "hybrid_rot@gmail.com", "Strong@12345", auth_provider="local")
+        with self.db_mod.SessionLocal() as db:
+            u = db.query(self.models.UserDB).filter_by(id="u-hybrid-rot").first()
+            sid = "sid-hybrid-rot"
+            refresh_tok, exp = self.main.create_refresh_token(u, session_id=sid, db=db)
+            db.add(self.models.UserTokenDB(
+                id="tok-hybrid-rot-1",
+                user_id=u.id,
+                token_hash=hashlib.sha256(refresh_tok.encode()).hexdigest(),
+                token_type="refresh",
+                session_id=sid,
+                device_info="google_oauth2",
+                expires_at=exp,
+                revoked=False,
+            ))
+            db.commit()
+
+        ref_resp = self.client.post("/refresh", json={"refresh_token": refresh_tok})
+        self.assertEqual(ref_resp.status_code, 200, ref_resp.text)
+        new_access = ref_resp.json()["access_token"]
+
+        with self.db_mod.SessionLocal() as db:
+            active_tok = db.query(self.models.UserTokenDB).filter_by(
+                user_id="u-hybrid-rot", session_id="sid-hybrid-rot", revoked=False
+            ).first()
+            self.assertIsNotNone(active_tok)
+            self.assertEqual(active_tok.device_info, "google_oauth2")
+
+        hdr = {"Authorization": f"Bearer {new_access}"}
+        resp = self.client.request("DELETE", "/auth/me", json={"confirm_email": "hybrid_rot@gmail.com"}, headers=hdr)
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assertEqual(resp.json()["status"], "deleted")
+
+        with self.db_mod.SessionLocal() as db:
+            u = db.query(self.models.UserDB).filter_by(id="u-hybrid-rot").first()
+            self.assertEqual(u.status, "deleted")
+            self.assertTrue(u.email.startswith("deleted_u-hybrid-rot_") and u.email.endswith("@anonymized.local"))
+
+    def test_hybrid_local_user_on_legacy_web_rotated_from_google_can_self_delete(self):
+        self._seed_user("u-hybrid-leg", "hybrid_leg@gmail.com", "Strong@12345", auth_provider="local")
+        now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
+        with self.db_mod.SessionLocal() as db:
+            u = db.query(self.models.UserDB).filter_by(id="u-hybrid-leg").first()
+            sid = "sid-hybrid-leg"
+            access_tok = self.main.create_access_token(u, session_id=sid, db=db)
+            db.add(self.models.UserTokenDB(
+                id="tok-hybrid-leg-old",
+                user_id=u.id,
+                token_hash="hash-hybrid-leg-old",
+                token_type="refresh",
+                session_id=sid,
+                device_info="google_oauth2",
+                expires_at=now_naive + timedelta(days=7),
+                revoked=True,
+            ))
+            db.add(self.models.UserTokenDB(
+                id="tok-hybrid-leg-new",
+                user_id=u.id,
+                token_hash="hash-hybrid-leg-new",
+                token_type="refresh",
+                session_id=sid,
+                device_info="web_rotated",
+                expires_at=now_naive + timedelta(days=7),
+                revoked=False,
+            ))
+            db.commit()
+
+        hdr = {"Authorization": f"Bearer {access_tok}"}
+        resp = self.client.request("DELETE", "/auth/me", json={"confirm_email": "hybrid_leg@gmail.com"}, headers=hdr)
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assertEqual(resp.json()["status"], "deleted")
 
 
 if __name__ == "__main__":

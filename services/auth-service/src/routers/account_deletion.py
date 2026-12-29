@@ -44,6 +44,31 @@ def _is_sso_only_user(user: UserDB) -> bool:
     return provider in ("google", "moodle", "sso") or uid.startswith("usr-mdl-")
 
 
+def _is_sso_device_info(device_info: Optional[str]) -> bool:
+    dev = str(device_info or "").strip().lower()
+    return dev == "google_oauth2" or dev.startswith("moodle") or dev.startswith("sso")
+
+
+def _is_sso_authenticated_session(db: Session, user_id: str, payload: dict) -> bool:
+    sid = str(payload.get("sid") or "").strip()
+    if not sid:
+        return False
+    tok = db.execute(
+        select(UserTokenDB).filter_by(user_id=user_id, session_id=sid, revoked=False)
+    ).scalars().first()
+    if not tok:
+        return False
+    dev = str(getattr(tok, "device_info", "") or "").strip()
+    if _is_sso_device_info(dev):
+        return True
+    if dev.lower() == "web_rotated":
+        session_tokens = db.execute(
+            select(UserTokenDB).filter_by(user_id=user_id, session_id=sid)
+        ).scalars().all()
+        return any(_is_sso_device_info(getattr(t, "device_info", "")) for t in session_tokens)
+    return False
+
+
 @router.delete("/me")
 @router.delete("/auth/me")
 def self_delete_account(
@@ -105,9 +130,9 @@ def self_delete_account(
             detail="Email xác nhận không khớp với tài khoản hiện tại.",
         )
 
-    is_sso = _is_sso_only_user(user)
+    is_sso_verified = _is_sso_only_user(user) or _is_sso_authenticated_session(db, user.id, payload)
     provided_pw = req.password or ""
-    if not is_sso:
+    if not is_sso_verified:
         if not provided_pw or not verify_password(provided_pw, user.password_hash):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,

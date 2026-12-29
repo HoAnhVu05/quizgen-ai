@@ -16843,6 +16843,14 @@
       "selector": "[data-testid=\"profile-delete-password-input\"]",
       "file": "src/components/profile/SelfDeleteAccountModal.tsx"
     },
+    "profile-delete-close-btn": {
+      "id": "profile-delete-close-btn",
+      "zone": "profile.delete_account_modal",
+      "label": "Nút đóng hộp thoại xóa tài khoản ở góc trên phải",
+      "type": "button",
+      "selector": "[data-testid=\"profile-delete-close-btn\"]",
+      "file": "src/components/profile/SelfDeleteAccountModal.tsx"
+    },
     "profile-delete-cancel-btn": {
       "id": "profile-delete-cancel-btn",
       "zone": "profile.delete_account_modal",

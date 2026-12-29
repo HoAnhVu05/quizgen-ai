@@ -98,12 +98,12 @@ export const ProfileSecurityTab: React.FC<ProfileSecurityTabProps> = ({
     </div>
 
     {!isProtectedAdmin && (
-      <div className="p-4 rounded-xl bg-rose-50/60 border border-rose-200 space-y-2.5">
+      <div className="p-4 rounded-xl bg-white border border-slate-200 space-y-2.5">
         <div className="flex items-center gap-2">
-          <Trash2 className="w-4 h-4 text-rose-600" />
-          <span className="text-xs font-bold text-rose-900">Xóa tài khoản vĩnh viễn</span>
+          <Trash2 className="w-4 h-4 text-slate-400" />
+          <span className="text-xs font-bold text-slate-800">Xóa tài khoản vĩnh viễn</span>
         </div>
-        <p className="text-[11px] text-rose-700 leading-relaxed">
+        <p className="text-[11px] text-slate-500 leading-relaxed">
           Thực hiện quyền xóa dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP. Toàn bộ phiên đăng nhập bị thu hồi và thông tin định danh cá nhân sẽ bị ẩn danh hóa không thể hoàn tác.
         </p>
         <div className="flex justify-end pt-1">
@@ -111,7 +111,7 @@ export const ProfileSecurityTab: React.FC<ProfileSecurityTabProps> = ({
             type="button"
             data-testid="profile-security-delete-account-btn"
             onClick={() => setIsDeleteModalOpen(true)}
-            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-white hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-300 transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:border-red-300 hover:text-red-600 hover:bg-red-50/60 transition-colors inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Trash2 className="w-3.5 h-3.5" />
             <span>Xóa tài khoản</span>
