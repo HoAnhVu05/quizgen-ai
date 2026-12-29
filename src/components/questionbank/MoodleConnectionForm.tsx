@@ -1,5 +1,5 @@
 import React from 'react';
-import { CheckCircle2, KeyRound, Link2, Loader2, LogIn, RefreshCw } from 'lucide-react';
+import { CheckCircle2, KeyRound, Link2, Loader2, LogIn, RefreshCw, Unlink2 } from 'lucide-react';
 
 export interface LinkedMoodleInstitution {
   domain: string;
@@ -10,13 +10,16 @@ export interface LinkedMoodleInstitution {
 export interface LinkedMoodleSession {
   moodleUrl: string;
   institutionName: string;
-  wsToken: string;
+  wsToken?: string;
   username?: string;
+  authMethod?: string;
 }
 
 interface MoodleConnectionFormProps {
   linkedSession: LinkedMoodleSession | null;
   onSwitchAccount: () => void;
+  onUnlink: () => void;
+  unlinking?: boolean;
   institutions: LinkedMoodleInstitution[];
   selectedInstKey: string;
   onSelectInstitution: (key: string) => void;
@@ -38,6 +41,8 @@ interface MoodleConnectionFormProps {
 export const MoodleConnectionForm: React.FC<MoodleConnectionFormProps> = ({
   linkedSession,
   onSwitchAccount,
+  onUnlink,
+  unlinking = false,
   institutions,
   selectedInstKey,
   onSelectInstitution,
@@ -56,6 +61,12 @@ export const MoodleConnectionForm: React.FC<MoodleConnectionFormProps> = ({
   onFetchCoursesByToken,
 }) => {
   if (linkedSession) {
+    const methodLabel =
+      linkedSession.authMethod === 'token'
+        ? 'Token thủ công'
+        : linkedSession.authMethod === 'sso'
+          ? 'Đăng nhập trường (SSO)'
+          : 'Tài khoản Moodle';
     return (
       <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div className="flex items-start gap-2 min-w-0">
@@ -68,16 +79,32 @@ export const MoodleConnectionForm: React.FC<MoodleConnectionFormProps> = ({
               {linkedSession.username ? `${linkedSession.username} • ` : ''}
               {linkedSession.moodleUrl}
             </div>
+            <div className="text-[11px] text-emerald-700/90 mt-0.5 truncate">
+              Đã lưu bảo mật cho tài khoản của bạn ({methodLabel})
+            </div>
           </div>
         </div>
-        <button
-          type="button"
-          data-testid="qbank-moodle-switch-account-btn"
-          onClick={onSwitchAccount}
-          className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-emerald-200 text-emerald-900 text-[11px] font-bold shrink-0 cursor-pointer"
-        >
-          Đổi trường / tài khoản khác
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+          <button
+            type="button"
+            data-testid="qbank-moodle-switch-account-btn"
+            onClick={onSwitchAccount}
+            disabled={unlinking}
+            className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-emerald-200 text-emerald-900 text-[11px] font-bold shrink-0 cursor-pointer disabled:opacity-60"
+          >
+            Đổi trường / tài khoản khác
+          </button>
+          <button
+            type="button"
+            data-testid="qbank-moodle-unlink-btn"
+            onClick={onUnlink}
+            disabled={unlinking}
+            className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-60"
+          >
+            {unlinking ? <Loader2 className="w-3 h-3 animate-spin" /> : <Unlink2 className="w-3 h-3" />}
+            <span>Hủy liên kết</span>
+          </button>
+        </div>
       </div>
     );
   }

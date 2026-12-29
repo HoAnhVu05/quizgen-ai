@@ -249,6 +249,24 @@ def _fetch_moodle_user_info(moodle_url: str, ws_token: str, timeout: float) -> O
     return None
 
 
+def _persist_moodle_link_safe(user: Optional[UserDB], inst: Dict[str, str], ws_token: str, username: str) -> None:
+    if user is None or not ws_token:
+        return
+    try:
+        from shared.moodle_connection_store import save_moodle_connection_cross_service
+
+        save_moodle_connection_cross_service(
+            user_id=user.id,
+            moodle_url=inst["moodleUrl"],
+            ws_token=ws_token,
+            institution_name=inst["name"],
+            moodle_username=username,
+            auth_method="sso",
+        )
+    except Exception as exc:
+        logger.debug("Skipped saving Moodle SSO link: %s", type(exc).__name__)
+
+
 def _build_moodle_session(inst: Dict[str, str], ws_token: str, username: str) -> Dict[str, Any]:
     return {
         "moodleUrl": inst["moodleUrl"],
@@ -300,6 +318,7 @@ def try_authenticate_moodle_domain(
         return {"user": existing_user, "moodle_session": None} if local_password_verified else None
 
     if local_password_verified:
+        _persist_moodle_link_safe(existing_user, inst, ws_token, matched_username)
         return {"user": existing_user, "moodle_session": _build_moodle_session(inst, ws_token, matched_username)}
 
     teachable_count = int(info.get("teachable_courses_count") or 0)
@@ -339,4 +358,5 @@ def try_authenticate_moodle_domain(
             user.role = "lecturer"
     db.commit()
     db.refresh(user)
+    _persist_moodle_link_safe(user, inst, ws_token, matched_username)
     return {"user": user, "moodle_session": _build_moodle_session(inst, ws_token, matched_username)}

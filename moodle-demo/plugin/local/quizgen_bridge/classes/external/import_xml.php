@@ -101,7 +101,7 @@ class import_xml extends external_api {
             $qformat->setFilename($tmpfile);
             $qformat->setRealfilename('quizgen_import.xml');
             $qformat->setMatchgrades('nearest');
-            $qformat->setCatfromfile(true);
+            $qformat->setCatfromfile((int)$params['categoryid'] <= 0);
             $qformat->setContextfromfile(false);
             $qformat->setStoponerror(true);
 

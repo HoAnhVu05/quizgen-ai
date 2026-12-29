@@ -141,6 +141,99 @@ class TestMoodleXMLExporter(unittest.TestCase):
         tf_nodes = [q for q in root.findall("question") if q.attrib.get("type") == "truefalse"]
         self.assertEqual(len(tf_nodes), 2)
 
+    def test_no_cdata_double_escape_and_inline_latex_conversion(self):
+        questions = [
+            {
+                "id": "q-math",
+                "questionType": "SINGLE_CHOICE",
+                "bloomLevel": "Thông hiểu",
+                "question": (
+                    "Với $a, b$ thỏa mãn $a < b & c > 0$, tính $$\\int_0^1 x^2 dx$$ "
+                    "biết giá \\$50 và \"$100 và $200\" không phải công thức."
+                ),
+                "options": [
+                    {"id": "a", "label": "A", "text": "$\\cos(a + b) = \\cos a \\cos b - \\sin a \\sin b$"},
+                    {"id": "b", "label": "B", "text": "$\\cos(a + b) = \\cos a \\cos b + \\sin a \\sin b$"},
+                ],
+                "correctAnswerId": "a",
+                "explanation": "Áp dụng công thức cộng $\\cos(a+b)$.",
+            }
+        ]
+        xml_str = MoodleXMLExporter.export_moodle_xml(
+            title="Toán lượng giác",
+            questions=questions,
+            include_explanation=True,
+        )
+        self.assertIn("<![CDATA[<p>", xml_str)
+        self.assertNotIn("<![CDATA[&lt;p&gt;", xml_str)
+
+        root = ET.fromstring(xml_str.encode("utf-8"))
+        q_node = next(q for q in root.findall("question") if q.attrib.get("type") == "multichoice")
+        q_text = q_node.findtext("./questiontext/text")
+        self.assertTrue(q_text.startswith("<p>"))
+        self.assertIn("\\(a, b\\)", q_text)
+        self.assertIn("\\(a &lt; b &amp; c &gt; 0\\)", q_text)
+        self.assertIn("$$\\int_0^1 x^2 dx$$", q_text)
+        self.assertIn("\\$50", q_text)
+        self.assertIn("$100 và $200", q_text)
+
+        opt_a = q_node.findall("answer")[0].findtext("./text")
+        self.assertIn("\\(\\cos(a + b) = \\cos a \\cos b - \\sin a \\sin b\\)", opt_a)
+
+        gf_text = q_node.findtext("./generalfeedback/text")
+        self.assertIn("\\(\\cos(a+b)\\)", gf_text)
+
+    def test_include_category_false_omits_category_node(self):
+        xml_str = MoodleXMLExporter.export_moodle_xml(
+            title="Đề thi đích danh",
+            questions=[self._sample_questions()[0]],
+            include_category=False,
+        )
+        root = ET.fromstring(xml_str.encode("utf-8"))
+        types = [q.attrib.get("type") for q in root.findall("question")]
+        self.assertNotIn("category", types)
+        self.assertEqual(types, ["multichoice"])
+
+    def test_true_false_snake_case_and_no_explanation(self):
+        q_tf = {
+            "id": "q-tf-snake",
+            "questionType": "TRUE_FALSE_GROUP",
+            "bloomLevel": "Nhận biết",
+            "question": "Xét các mệnh đề:",
+            "statements": [
+                {"id": "s1", "label": "a", "text": "Ý đúng", "is_correct": True},
+                {"id": "s2", "label": "b", "text": "Ý sai", "is_correct": False},
+            ],
+            "explanation": "Lời giải ẩn đi.",
+        }
+        cloze_xml = MoodleXMLExporter.export_moodle_xml(
+            title="TF Snake Cloze",
+            questions=[q_tf],
+            true_false_mode="cloze",
+            include_explanation=False,
+        )
+        cloze_root = ET.fromstring(cloze_xml.encode("utf-8"))
+        cloze_node = cloze_root.find("./question[@type='cloze']")
+        cloze_text = cloze_node.findtext("./questiontext/text")
+        self.assertIn("%100%Đúng~%0%Sai", cloze_text)
+        self.assertIn("%0%Đúng~%100%Sai", cloze_text)
+        self.assertEqual(cloze_node.findtext("./generalfeedback/text") or "", "")
+
+        split_xml = MoodleXMLExporter.export_moodle_xml(
+            title="TF Snake Split",
+            questions=[q_tf],
+            true_false_mode="split",
+            include_explanation=False,
+        )
+        split_root = ET.fromstring(split_xml.encode("utf-8"))
+        tf_nodes = split_root.findall("./question[@type='truefalse']")
+        self.assertEqual(len(tf_nodes), 2)
+        a_true = next(a for a in tf_nodes[0].findall("answer") if a.findtext("text") == "true")
+        b_false = next(a for a in tf_nodes[1].findall("answer") if a.findtext("text") == "false")
+        self.assertEqual(a_true.attrib["fraction"], "100")
+        self.assertEqual(b_false.attrib["fraction"], "100")
+        self.assertEqual(tf_nodes[0].findtext("./generalfeedback/text") or "", "")
+
 
 if __name__ == "__main__":
     unittest.main()

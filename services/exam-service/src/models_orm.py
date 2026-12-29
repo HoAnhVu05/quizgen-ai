@@ -118,6 +118,21 @@ class UserWorkspaceSyncDB(Base):
     updated_at = Column(DateTime, default=_utc_now, onupdate=_utc_now)
 
 
+class UserMoodleConnectionDB(Base):
+    """Lưu token liên kết Moodle/Courses đã mã hóa theo từng tài khoản (không lưu mật khẩu Moodle)."""
+    __tablename__ = "user_moodle_connections"
+    __table_args__ = {"schema": SCHEMA_NAME} if SCHEMA_NAME else ()
+
+    user_id = Column(String(100), primary_key=True, index=True)
+    moodle_url = Column(String(512), nullable=False)
+    institution_name = Column(String(200), nullable=False, default="Moodle / Courses")
+    moodle_username = Column(String(150), nullable=False, default="")
+    auth_method = Column(String(30), nullable=False, default="credentials")
+    ws_token_encrypted = Column(Text, nullable=False)
+    created_at = Column(DateTime, nullable=False, default=_utc_now)
+    updated_at = Column(DateTime, nullable=False, default=_utc_now, onupdate=_utc_now)
+
+
 class ExamVariantDB(Base):
     __tablename__ = "exam_variants"
     __table_args__ = {"schema": SCHEMA_NAME} if SCHEMA_NAME else ()

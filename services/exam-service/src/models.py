@@ -12,6 +12,7 @@ from .models_orm import (
     QuestionDB,
     SubjectDB,
     SystemActivityDB,
+    UserMoodleConnectionDB,
     UserWorkspaceSyncDB,
     _utc_now,
 )
