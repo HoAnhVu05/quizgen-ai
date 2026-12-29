@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, Mail } from 'lucide-react';
 import {
   LEGAL_DOCUMENTS,
@@ -42,10 +42,22 @@ export const LegalDocumentPage: React.FC<LegalDocumentPageProps> = ({
     };
   }, [doc.title]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const nextFirst = LEGAL_DOCUMENTS[activePage].sections[0]?.id || '';
     setActiveSectionId(nextFirst);
-    scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'auto' });
+    const resetTop = () => {
+      const container = scrollContainerRef.current;
+      if (!container) return;
+      container.scrollTop = 0;
+      if (typeof container.scrollTo === 'function') {
+        container.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      }
+    };
+    resetTop();
+    const rafId = typeof window !== 'undefined' ? window.requestAnimationFrame(resetTop) : 0;
+    return () => {
+      if (rafId && typeof window !== 'undefined') window.cancelAnimationFrame(rafId);
+    };
   }, [activePage]);
 
   const handleScroll = () => {
@@ -82,7 +94,7 @@ export const LegalDocumentPage: React.FC<LegalDocumentPageProps> = ({
     <div
       ref={scrollContainerRef}
       onScroll={handleScroll}
-      className="h-[100dvh] w-full overflow-y-auto scroll-smooth bg-[#F8FAFC] text-slate-800 font-sans flex flex-col"
+      className="h-[100dvh] w-full overflow-y-auto [overflow-anchor:none] bg-[#F8FAFC] text-slate-800 font-sans flex flex-col"
     >
       <header className="sticky top-0 z-30 bg-white/85 backdrop-blur-md border-b border-slate-200/80 shrink-0">
         <div className="max-w-5xl mx-auto px-5 sm:px-8 min-h-[60px] py-2 flex flex-wrap md:flex-nowrap items-center justify-between gap-x-4 gap-y-2">
