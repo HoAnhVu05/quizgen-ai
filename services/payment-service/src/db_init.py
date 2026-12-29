@@ -185,7 +185,7 @@ def _init_db_impl(main_mod) -> None:
                     "Chia sẻ ngân hàng câu hỏi dùng chung cho toàn Bộ môn",
                     "Không giới hạn giáo trình, câu hỏi và lượt xuất đề thi",
                     "Phân tích ma trận độ phủ đề thi khảo thí cấp trường",
-                    "Hợp đồng, hóa đơn đỏ VAT và đào tạo chuyển giao trực tiếp",
+                    "Hợp đồng chuyển giao, chứng từ thanh toán điện tử và hỗ trợ đào tạo trực tiếp",
                 ], ensure_ascii=False),
                 False, True,
             ),
@@ -197,6 +197,15 @@ def _init_db_impl(main_mod) -> None:
 
     cursor.execute("UPDATE plans SET price_vnd = 2000 WHERE code = 'PRO_MONTH'")
     cursor.execute("UPDATE plans SET price_vnd = 5000 WHERE code = 'PRO_YEAR'")
+    cursor.execute(
+        "UPDATE plans SET features_json = REPLACE(features_json, ?, ?) "
+        "WHERE UPPER(code) = 'ENTERPRISE' AND features_json LIKE ?",
+        (
+            "Hợp đồng, hóa đơn đỏ VAT và đào tạo chuyển giao trực tiếp",
+            "Hợp đồng chuyển giao, chứng từ thanh toán điện tử và hỗ trợ đào tạo trực tiếp",
+            "%hóa đơn đỏ VAT%",
+        ),
+    )
 
     default_tokens = {"FREE": 200000, "PRO_MONTH": 2000000, "PRO_YEAR": 3000000, "ENTERPRISE": 15000000}
     has_explicit_admin_limits = False

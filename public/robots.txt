@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Allow: /terms
+Allow: /privacy
+Allow: /refund
+Disallow: /api/
+
+Sitemap: https://quizgenai.hoanhvu.id.vn/sitemap.xml
