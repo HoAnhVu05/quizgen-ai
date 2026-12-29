@@ -20,6 +20,8 @@ services:
       - LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET:-}
       - CORS_ORIGINS=${CORS_ORIGINS:-https://quizgenai.hoanhvu.id.vn,http://localhost:3000,http://127.0.0.1:3000}
       - RATE_LIMIT_ENABLED=${RATE_LIMIT_ENABLED:-true}
+      - SENTRY_DSN=${SENTRY_DSN:-}
+      - SENTRY_RELEASE=${IMAGE_TAG:-}
       - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-quizgen}:${POSTGRES_PASSWORD:-quizgen_secure_pass_2026}@postgres:5432/${POSTGRES_DB:-quizgen_db}
       - REDIS_HOST=redis
       - REDIS_PORT=6379
@@ -306,6 +308,7 @@ services:
       - SMTP_USER=${SMTP_USER:-}
       - SMTP_PASS=${SMTP_PASS:-}
       - SMTP_FROM_NAME=${SMTP_FROM_NAME:-QuizGen AI}
+      - SUPPORT_EMAIL=${SUPPORT_EMAIL:-quizgen.ai.team@gmail.com}
     depends_on:
       postgres:
         condition: service_healthy

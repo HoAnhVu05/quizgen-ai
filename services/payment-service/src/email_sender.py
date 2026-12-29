@@ -1,15 +1,27 @@
+import logging
 import os
 import smtplib
-from email.mime.text import MIMEText
+from datetime import datetime, timedelta, timezone
+from email.header import Header
 from email.mime.multipart import MIMEMultipart
-from datetime import datetime
+from email.mime.text import MIMEText
+from email.utils import formataddr
+
+logger = logging.getLogger(__name__)
 
 SMTP_HOST = (os.getenv("SMTP_HOST") or "smtp.gmail.com").strip()
 SMTP_PORT = int((os.getenv("SMTP_PORT") or "587").strip())
 SMTP_USER = (os.getenv("SMTP_USER") or "quizgen.ai.team@gmail.com").strip()
 SMTP_PASSWORD = (os.getenv("SMTP_PASSWORD") or os.getenv("SMTP_PASS") or "").strip()
 SENDER_NAME = (os.getenv("SMTP_FROM_NAME") or "QuizGen AI - Hệ Thống Khảo Thí Học Thuật").strip()
+SUPPORT_EMAIL = (os.getenv("SUPPORT_EMAIL") or "quizgen.ai.team@gmail.com").strip()
 FRONTEND_URL = (os.getenv("FRONTEND_URL") or "https://quizgenai.hoanhvu.id.vn").rstrip("/")
+
+_VN_TZ = timezone(timedelta(hours=7))
+
+
+def _safe_log_val(value: object) -> str:
+    return str(value).replace("\r", " ").replace("\n", " ")
 
 def send_payment_success_email(
     to_email: str,
@@ -25,7 +37,8 @@ def send_payment_success_email(
     Nếu SMTP chưa cấu hình mật khẩu ứng dụng, hàm sẽ ghi nhận log hóa đơn an toàn.
     """
     formatted_amount = f"{amount_vnd:,} VNĐ".replace(",", ".")
-    current_time_str = datetime.now().strftime("%H:%M:%S ngày %d/%m/%Y")
+    current_time_str = datetime.now(_VN_TZ).strftime("%H:%M:%S ngày %d/%m/%Y")
+    support_email = (os.getenv("SUPPORT_EMAIL") or SUPPORT_EMAIL).strip() or "quizgen.ai.team@gmail.com"
     
     html_content = f"""
     <!DOCTYPE html>
@@ -108,7 +121,7 @@ def send_payment_success_email(
             </div>
             <div class="footer">
                 <p>Email này được gửi tự động từ hệ thống QuizGen AI. Thầy/Cô vui lòng không trả lời thư này.</p>
-                <p>Hỗ trợ kỹ thuật: quizgen.ai.team@gmail.com | Hotline: 1900-QUIZGEN</p>
+                <p>Hỗ trợ kỹ thuật: {support_email}</p>
                 <p>&copy; 2026 QuizGen AI Team. All rights reserved.</p>
             </div>
         </div>
@@ -116,17 +129,33 @@ def send_payment_success_email(
     </html>
     """
 
-    print(f"[EMAIL INVOICE] Đang chuẩn bị gửi hóa đơn #{order_code} tới {to_email}...")
-    
+    logger.info(
+        "[EMAIL INVOICE] Đang chuẩn bị gửi hóa đơn #%s tới %s...",
+        _safe_log_val(order_code),
+        _safe_log_val(to_email),
+    )
+
     # Nếu không có SMTP Password cấu hình, ghi log mô phỏng thành công
     if not SMTP_PASSWORD:
-        print(f"[EMAIL INVOICE - SIMULATION] Đã ghi nhận hóa đơn điện tử #{order_code} gửi tới {to_email} (Gói: {plan_name}, {formatted_amount}).")
+        logger.info(
+            "[EMAIL INVOICE - SIMULATION] Đã ghi nhận hóa đơn điện tử #%s gửi tới %s (Gói: %s, %s).",
+            _safe_log_val(order_code),
+            _safe_log_val(to_email),
+            _safe_log_val(plan_name),
+            _safe_log_val(formatted_amount),
+        )
         return True
 
     try:
         msg = MIMEMultipart("alternative")
-        msg["Subject"] = f"[QuizGen AI] Hóa đơn điện tử & Kích hoạt {plan_name} #{order_code}"
-        msg["From"] = f"{SENDER_NAME} <{SMTP_USER}>"
+        msg["Subject"] = Header(
+            f"[QuizGen AI] Hóa đơn điện tử & Kích hoạt {plan_name} #{order_code}",
+            "utf-8",
+            maxlinelen=998,
+        ).encode(maxlinelen=998)
+        msg["From"] = formataddr(
+            (Header(SENDER_NAME, "utf-8", maxlinelen=998).encode(maxlinelen=998), SMTP_USER)
+        )
         msg["To"] = to_email
         msg.attach(MIMEText(html_content, "html", "utf-8"))
 
@@ -134,9 +163,12 @@ def send_payment_success_email(
             server.starttls()
             server.login(SMTP_USER, SMTP_PASSWORD)
             server.send_message(msg)
-            
-        print(f"[EMAIL INVOICE] Đã gửi thành công email hóa đơn tới {to_email} qua Gmail SMTP.")
+
+        logger.info("[EMAIL INVOICE] Đã gửi thành công email hóa đơn tới %s qua SMTP.", _safe_log_val(to_email))
         return True
     except Exception as e:
-        print(f"[EMAIL INVOICE - WARNING] Không thể gửi qua SMTP: {str(e)}. Giao dịch vẫn hợp lệ.")
+        logger.warning(
+            "[EMAIL INVOICE - WARNING] Không thể gửi qua SMTP: %s. Giao dịch vẫn hợp lệ.",
+            _safe_log_val(e),
+        )
         return False

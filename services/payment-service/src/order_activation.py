@@ -197,6 +197,11 @@ def _process_payment_webhook_sync(data: Dict[str, Any], headers_lower: Dict[str,
                         """, (idem_key, o["order_code"], "payos", "COMPLETED", json.dumps(resp)))
                         conn.commit()
                     return resp
+                return {
+                    "status": "ignored",
+                    "code": "00",
+                    "message": f"PayOS webhook verified nhưng không tìm thấy đơn #{order_code_num} (webhook test/ping).",
+                }
             except HTTPException:
                 raise
             except Exception as err:

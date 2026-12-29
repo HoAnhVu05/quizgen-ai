@@ -4,7 +4,10 @@
 import asyncio
 import json
 import logging
+import os
+import sys
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Optional
 
 import httpx
@@ -48,6 +51,18 @@ from .realtime_hub import (
 )
 
 logger = logging.getLogger("api-gateway")
+
+for _cand in (Path(__file__).resolve().parent.parent, Path(__file__).resolve().parent.parent.parent):
+    if (_cand / "shared").is_dir() and str(_cand) not in sys.path:
+        sys.path.insert(0, str(_cand))
+        break
+from shared.sentry_init import init_sentry  # noqa: E402
+
+init_sentry(
+    "api-gateway",
+    environment=settings.ENVIRONMENT,
+    release=os.getenv("SENTRY_RELEASE") or os.getenv("IMAGE_TAG") or None,
+)
 
 app = FastAPI(
     title="QuizGen AI - API Gateway",
