@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import io
 import json
 import logging
@@ -23,7 +24,7 @@ from shared.token_cipher import decrypt_secret_value, encrypt_secret_value
 
 from ..auth import get_current_user
 from ..database import get_db
-from ..exam_formatters import _assert_exam_staff_access, _resolve_exam_owner_aliases, _resolve_questions, _vn_now
+from ..exam_formatters import _assert_exam_staff_access, _resolve_exam_owner_aliases, _resolve_questions, _vn_now, build_attachment_headers
 from ..exporters.moodle_xml_exporter import MoodleXMLExporter
 from ..models import ExamDB, UserMoodleConnectionDB, _utc_now
 from ..models_moodle_schemas import ExportMoodleXmlRequest, MoodleCoursesRequest, MoodleCredentialsConnectRequest, MoodlePushRequest
@@ -92,7 +93,8 @@ def _resolve_exam_snapshot_questions(
             if not raw_qs:
                 raise HTTPException(status_code=404, detail="Không tìm thấy bản ghi đề thi theo exam_id.")
         else:
-            if role == "lecturer" and str(exam_row.user_id) not in owner_aliases:
+            owner_aliases_lower = {str(a).strip().lower() for a in owner_aliases if str(a).strip()}
+            if role == "lecturer" and str(exam_row.user_id or "").strip().lower() not in owner_aliases_lower:
                 raise HTTPException(status_code=403, detail="Bạn không có quyền xuất đề thi của giảng viên khác.")
             if not raw_qs:
                 snap = getattr(exam_row, "questions_snapshot", None)
@@ -103,7 +105,7 @@ def _resolve_exam_snapshot_questions(
                         snap = []
                 if isinstance(snap, list) and snap:
                     raw_qs = snap
-    resolved = _resolve_questions(raw_qs, selected_qids, db)
+    resolved = _resolve_questions(raw_qs, selected_qids, db, current_user=current_user)
     if not resolved:
         raise HTTPException(status_code=400, detail="Danh sách câu hỏi không được rỗng.")
     return resolved
@@ -143,22 +145,26 @@ def build_moodle_xml_response(
         return Response(
             content=zip_buf.getvalue(),
             media_type="application/zip",
-            headers={"Content-Disposition": f'attachment; filename="UTH_Courses_Moodle_{code_label}_{timestamp}.zip"'},
+            headers=build_attachment_headers(f"UTH_Courses_Moodle_{code_label}_{timestamp}.zip"),
         )
 
-    xml_str = MoodleXMLExporter.export_moodle_xml(
-        title=f"{exam_title} - Mã đề {selected_variants[0]['examCode']}",
-        questions=selected_variants[0]["questions"],
-        exam_standard=exam_standard,
-        exam_language=exam_language,
-        include_explanation=include_explanation,
-        true_false_mode=tf_mode,
-        category_name=subject_name or exam_title,
-    )
+    if len(selected_variants) > 1:
+        xml_str = MoodleXMLExporter.export_multi_variant_moodle_xml(
+            selected_variants, exam_title=exam_title, subject_name=subject_name or exam_title,
+            exam_standard=exam_standard, exam_language=exam_language,
+            include_explanation=include_explanation, true_false_mode=tf_mode,
+        )
+    else:
+        xml_str = MoodleXMLExporter.export_moodle_xml(
+            title=f"{exam_title} - Mã đề {selected_variants[0]['examCode']}",
+            questions=selected_variants[0]["questions"], exam_standard=exam_standard,
+            exam_language=exam_language, include_explanation=include_explanation,
+            true_false_mode=tf_mode, category_name=subject_name or exam_title,
+        )
     return Response(
         content=xml_str.encode("utf-8"),
         media_type="application/xml; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="UTH_Courses_Moodle_{code_label}_{timestamp}.xml"'},
+        headers=build_attachment_headers(f"UTH_Courses_Moodle_{code_label}_{timestamp}.xml"),
     )
 
 
@@ -226,7 +232,7 @@ def export_moodle_xml(
     return Response(
         content=xml_content.encode("utf-8"),
         media_type="application/xml; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers=build_attachment_headers(filename),
     )
 
 
@@ -365,10 +371,9 @@ async def moodle_push_exam(
     tf_mode = "split" if str(req.trueFalseMode or "cloze").lower() == "split" else "cloze"
     target_cat_id = int(req.categoryId or 0)
     include_category = target_cat_id <= 0
-    xml_content = MoodleXMLExporter.export_moodle_xml(
-        title=req.title,
-        questions=resolved,
-        exam_standard=req.examStandard,
+    xml_content = await asyncio.to_thread(
+        MoodleXMLExporter.export_moodle_xml,
+        title=req.title, questions=resolved, exam_standard=req.examStandard,
         exam_language=req.examLanguage,
         include_explanation=True if req.includeExplanation is None else bool(req.includeExplanation),
         true_false_mode=tf_mode,

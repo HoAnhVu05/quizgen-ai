@@ -121,11 +121,15 @@ class TestMoodleXMLExporter(unittest.TestCase):
         self.assertIsNotNone(file_el)
         self.assertGreater(len(base64.b64decode(file_el.text)), 10)
 
-        # Verify MULTIPLE_RESPONSE fractions sum to 100
+        # Verify MULTIPLE_RESPONSE positive fractions sum to +100 and wrong options penalize to -100
         q2_node = q_nodes[2]
         self.assertEqual(q2_node.findtext("single"), "false")
         fractions = [float(a.attrib["fraction"]) for a in q2_node.findall("answer")]
-        self.assertAlmostEqual(sum(fractions), 100.0, places=2)
+        pos_fracs = [f for f in fractions if f > 0]
+        neg_fracs = [f for f in fractions if f < 0]
+        self.assertAlmostEqual(sum(pos_fracs), 100.0, places=2)
+        self.assertAlmostEqual(sum(neg_fracs), -100.0, places=2)
+        self.assertAlmostEqual(sum(fractions), 0.0, places=2)
 
         # Verify ESSAY graderinfo rubric
         essay_node = next(q for q in q_nodes if q.attrib.get("type") == "essay")
