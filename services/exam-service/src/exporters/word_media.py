@@ -6,7 +6,6 @@ from __future__ import annotations
 import base64
 import io
 import os
-import urllib.request
 from typing import Any, Dict, Optional, Tuple
 
 from PIL import Image as PILImage
@@ -17,6 +16,7 @@ from docx.oxml.ns import nsdecls
 from docx.shared import Inches, Pt, RGBColor
 
 from .blueprint_helpers import resolve_image_layout, resolve_image_offset
+from .media_security import safe_fetch_image_bytes, safe_resolve_local_media_file
 
 
 class _WordMediaMixin:
@@ -30,6 +30,7 @@ class _WordMediaMixin:
             return None
 
         raw_bytes: Optional[bytes] = None
+        clean_fname = "diagram"
 
         try:
             # 1. Nếu là bytes hoặc BytesIO
@@ -53,55 +54,19 @@ class _WordMediaMixin:
                     except Exception:
                         pass
 
-                # 4. Web URL (http/https hoặc /api/ nội bộ)
+                # 4. Web URL (http/https hoặc path nội bộ trong allowlist, chống SSRF)
                 if not raw_bytes:
-                    target_url = img_source
-                    if img_source.startswith("/"):
-                        gw_base = os.getenv("API_GATEWAY_URL", "http://api-gateway:8000" if os.path.exists("/.dockerenv") else "http://127.0.0.1:8000").rstrip("/")
-                        target_url = f"{gw_base}{img_source}"
-                    if target_url.startswith("http://") or target_url.startswith("https://"):
-                        try:
-                            req = urllib.request.Request(
-                                target_url,
-                                headers={"User-Agent": "QuizGenAI-WordExporter/1.0"}
-                            )
-                            with urllib.request.urlopen(req, timeout=4) as resp:
-                                raw_bytes = resp.read()
-                        except Exception:
-                            pass
+                    clean_fname = os.path.basename(img_source.split("?")[0]) or "diagram"
+                    raw_bytes = safe_fetch_image_bytes(
+                        img_source,
+                        user_agent="QuizGenAI-WordExporter/1.0",
+                        timeout=4.0,
+                    )
 
-                # 5. File path cục bộ và media nội bộ của document-service
+                # 5. File path cục bộ nghiêm ngặt trong allowlist media của document-service
                 if not raw_bytes:
                     repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
-                    clean_fname = os.path.basename(img_source.split("?")[0])
-                    doc_data = os.path.join(repo_root, "services", "document-service", "data")
-                    candidates = [
-                        img_source,
-                        os.path.abspath(img_source),
-                        os.path.join(doc_data, "extracted_images", clean_fname),
-                        os.path.join(doc_data, "question_attachments", clean_fname),
-                        os.path.join(doc_data, "forum_attachments", clean_fname),
-                        os.path.join(doc_data, "uploads", clean_fname),
-                        os.path.join(repo_root, img_source.lstrip("/\\")),
-                        os.path.join(repo_root, "services", "document-service", img_source.lstrip("/\\")),
-                        os.path.join(repo_root, "services", "document-service", "data", img_source.lstrip("/\\")),
-                        os.path.join(repo_root, "services", "document-service", "uploads", img_source.lstrip("/\\")),
-                        os.path.join(repo_root, "uploads", img_source.lstrip("/\\")),
-                        os.path.join(os.getcwd(), img_source.lstrip("/\\")),
-                    ]
-                    # Thử thêm các đuôi mở rộng phổ biến
-                    stem = os.path.splitext(clean_fname)[0]
-                    for ext in [".png", ".jpg", ".jpeg", ".webp"]:
-                        candidates.append(os.path.join(doc_data, "extracted_images", f"{stem}{ext}"))
-                        candidates.append(os.path.join(doc_data, "question_attachments", f"{stem}{ext}"))
-                    for p in candidates:
-                        if os.path.isfile(p):
-                            try:
-                                with open(p, "rb") as f:
-                                    raw_bytes = f.read()
-                                break
-                            except Exception:
-                                continue
+                    raw_bytes = safe_resolve_local_media_file(img_source, repo_root)
 
             if not raw_bytes:
                 return None

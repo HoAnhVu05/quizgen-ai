@@ -46,6 +46,8 @@ def validate_moodle_url(raw_url: str) -> str:
     is_prod = _is_production_env()
     try:
         ip_obj = ipaddress.ip_address(host)
+        if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped:
+            ip_obj = ip_obj.ipv4_mapped
         if ip_obj.is_link_local or ip_obj.is_multicast or ip_obj.is_unspecified:
             raise MoodleBridgeError("Địa chỉ IP đích không được phép truy cập.", 400)
         if is_prod and (ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_reserved):

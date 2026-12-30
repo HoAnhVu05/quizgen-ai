@@ -22,12 +22,15 @@ from ..exam_formatters import (
     record_question_audit_log,
 )
 from ..models import (
+    QuestionAuditLogDB,
     QuestionCreateSchema,
     QuestionDB,
     QuestionUpdateSchema,
+    SystemActivityDB,
 )
 
 router = APIRouter()
+_VALID_Q_STATUSES = ("pending", "approved", "rejected")
 
 
 
@@ -262,6 +265,31 @@ def update_question(
         changes_desc.append("chú thích hình vẽ")
         q.image_caption = new_caption
 
+    if payload.status is not None:
+        if payload.status not in _VALID_Q_STATUSES:
+            raise HTTPException(status_code=400, detail=f"Trạng thái không hợp lệ. Chỉ chấp nhận: {', '.join(_VALID_Q_STATUSES)}.")
+        if payload.status != q.status:
+            field_changes["status"] = {"old": q.status, "new": payload.status}
+            changes_desc.append(f"trạng thái ({q.status} -> {payload.status})")
+            q.status = payload.status
+
+    new_tb = payload.textbookName if payload.textbookName is not None else payload.textbook_name
+    if new_tb is not None and new_tb != q.textbook_name:
+        field_changes["textbookName"] = {"old": q.textbook_name, "new": new_tb}
+        changes_desc.append("tên giáo trình")
+        q.textbook_name = new_tb
+
+    if payload.chapter is not None and payload.chapter != q.chapter:
+        field_changes["chapter"] = {"old": q.chapter, "new": payload.chapter}
+        changes_desc.append("chương mục")
+        q.chapter = payload.chapter
+
+    new_chunk = payload.sourceChunkId if payload.sourceChunkId is not None else payload.source_chunk_id
+    if new_chunk is not None and new_chunk != q.source_chunk_id:
+        field_changes["sourceChunkId"] = {"old": q.source_chunk_id, "new": new_chunk}
+        changes_desc.append("đoạn trích nguồn")
+        q.source_chunk_id = new_chunk
+
     old_meta = dict(q.extra_metadata) if isinstance(q.extra_metadata, dict) else {}
     merged_meta = _merge_question_extra_metadata(old_meta, payload)
     if merged_meta != old_meta:
@@ -316,3 +344,40 @@ def update_question(
     db.commit()
     db.refresh(q)
     return format_question_response(q)
+
+
+@router.delete(
+    "/questions/{question_id}",
+    tags=["quanta_tool"],
+    description="Xóa một câu hỏi khỏi Ngân hàng câu hỏi giảng viên (kiểm tra quyền sở hữu).",
+)
+def delete_question(
+    question_id: str,
+    request: Request,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _reject_if_student_request(request, "xóa câu hỏi Ngân hàng Giảng viên")
+    role = _assert_exam_staff_access(current_user, "xóa câu hỏi Ngân hàng Giảng viên")
+    q = db.query(QuestionDB).filter(QuestionDB.id == question_id).first()
+    if not q:
+        raise HTTPException(status_code=404, detail="Không tìm thấy câu hỏi cần xóa.")
+    if role == "lecturer" and q.created_by:
+        lower_aliases = {a.lower() for a in _resolve_exam_owner_aliases(current_user)}
+        if str(q.created_by).strip().lower() not in lower_aliases:
+            raise HTTPException(status_code=403, detail="Bạn không có quyền xóa câu hỏi của giảng viên khác.")
+
+    db.query(QuestionAuditLogDB).filter_by(question_id=q.id).delete(synchronize_session=False)
+    db.add(SystemActivityDB(
+        id=f"act-qdel-{uuid.uuid4().hex[:8]}",
+        user_id=str(current_user["user_id"]),
+        action_type="delete_question",
+        title="Xóa câu hỏi khỏi ngân hàng",
+        detail=f"{(q.question_text or '')[:60]} (ID: {question_id})",
+        icon_name="Trash2",
+        badge_color="text-rose-400 bg-rose-500/10 border-rose-500/20",
+        created_at=datetime.now(timezone.utc).replace(tzinfo=None),
+    ))
+    db.delete(q)
+    db.commit()
+    return {"status": "success", "deletedId": question_id}

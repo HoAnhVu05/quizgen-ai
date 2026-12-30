@@ -26,6 +26,7 @@ from .blueprint_helpers import (
     format_tf_option_text_for_lang,
     resolve_essay_line_config,
 )
+from .media_security import sanitize_raster_data_uri
 
 # Đảm bảo tối đa 1 tiến trình Chromium chạy đồng thời để an toàn dưới giới hạn RAM container
 _CHROMIUM_RENDER_SEM = threading.Semaphore(1)
@@ -56,7 +57,7 @@ def _resolve_image_data_uri(img_source: Any, resolve_stream_fn) -> Optional[str]
         return None
     src_str = str(img_source).strip()
     if src_str.startswith("data:image/"):
-        return src_str
+        return sanitize_raster_data_uri(src_str)
     res = resolve_stream_fn(src_str)
     if not res:
         return None
@@ -85,10 +86,6 @@ def _load_katex_head_tags() -> str:
     if not (css_path.exists() and js_path.exists() and ar_path.exists()):
         return ""
     css_text = css_path.read_text(encoding="utf-8", errors="ignore")
-    if fonts_dir.exists():
-        # Thay thế url(fonts/...) bằng URI tuyệt đối file:// để Chromium đọc ổn định trong /tmp
-        fonts_uri = fonts_dir.as_uri().rstrip("/")
-        css_text = css_text.replace("url(fonts/", f"url({fonts_uri}/")
     js_text = js_path.read_text(encoding="utf-8", errors="ignore")
     ar_text = ar_path.read_text(encoding="utf-8", errors="ignore")
     return (
@@ -236,7 +233,7 @@ def build_variant_body_html(
                 p_img_html = ""
                 p_img_uri = _resolve_image_data_uri(passage_data.get("imageUrl") or passage_data.get("image_url"), resolve_stream_fn)
                 if p_img_uri:
-                    p_img_html = f'<div class="passage-img-wrap"><img src="{p_img_uri}" alt="diagram"/></div>'
+                    p_img_html = f'<div class="passage-img-wrap"><img src="{html.escape(p_img_uri, quote=True)}" alt="diagram"/></div>'
                 blocks.append(
                     f"""
                     <div class="passage-box">
@@ -274,7 +271,7 @@ def build_variant_body_html(
             cap_html = f'<div class="q-img-caption">{_esc_text(cap)}</div>' if cap else ""
             q_inner.append(
                 f'<div class="q-img-row" style="{align_css}">'
-                f'<div class="q-img-box" style="width:{width_pct}%;{margin_left_css}"><img src="{img_uri}" alt="figure"/>{cap_html}</div>'
+                f'<div class="q-img-box" style="width:{width_pct}%;{margin_left_css}"><img src="{html.escape(img_uri, quote=True)}" alt="figure"/>{cap_html}</div>'
                 f"</div>"
             )
 
@@ -511,6 +508,8 @@ def render_html_to_pdf_bytes_chromium(html_doc: str, timeout_sec: int = 45) -> O
             html_path = Path(tmpdir) / "exam.html"
             pdf_path = Path(tmpdir) / "exam.pdf"
             user_data_dir = Path(tmpdir) / "profile"
+            if (_STATIC_KATEX_DIR / "fonts").exists():
+                shutil.copytree(_STATIC_KATEX_DIR / "fonts", Path(tmpdir) / "fonts", dirs_exist_ok=True)
             html_path.write_text(html_doc, encoding="utf-8")
             cmd = [
                 chrome_bin,
@@ -521,7 +520,8 @@ def render_html_to_pdf_bytes_chromium(html_doc: str, timeout_sec: int = 45) -> O
                 "--disable-dev-shm-usage",
                 "--disable-extensions",
                 "--no-first-run",
-                "--allow-file-access-from-files",
+                "--disable-background-networking",
+                "--host-resolver-rules=MAP * ~NOTFOUND",
                 f"--user-data-dir={user_data_dir}",
                 "--no-pdf-header-footer",
                 f"--print-to-pdf={pdf_path}",

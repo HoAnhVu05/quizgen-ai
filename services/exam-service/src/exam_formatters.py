@@ -70,7 +70,8 @@ _MULTI_FORMAT_META_KEYS = (
     "questionType", "answerMode", "points", "sectionTitle", "sectionId", "sectionOrder",
     "examStandard", "passageData", "sourceEvidence", "pageNumber", "correctAnswerIds",
     "shortAnswer", "sampleAnswer", "essayRubric", "statements", "matchingPairs",
-    "answerLines", "imageWidthPct", "imagePositionPct",
+    "answerLines", "answerLineSpacing", "answerLineWidthPct",
+    "imageWidthPct", "imagePositionPct", "imageAlign",
 )
 
 _EMPTY_CLEAR_SENTINELS = (None, "", [], 0)
@@ -341,10 +342,11 @@ def _resolve_exam_owner_aliases(
     aliases: List[str] = []
     trusted = _is_trusted_gateway(x_internal_gateway_secret)
     role = (current_user.get("role") or "").strip().lower()
-    raw_cands: List[str] = [
-        str(current_user.get("user_id") or "").strip(),
-        str(explicit_user_id or "").strip(),
-    ]
+    raw_cands: List[str] = [str(current_user.get("user_id") or "").strip()]
+    if trusted or role in ("admin", "super_admin", "head_of_department"):
+        exp_uid = str(explicit_user_id or "").strip()
+        if exp_uid:
+            raw_cands.append(exp_uid)
     uid0 = raw_cands[0]
     if uid0.endswith("__staff"):
         raw_cands.append(uid0[:-7])
