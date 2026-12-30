@@ -30,6 +30,7 @@ except ImportError:
             get_congested_models, get_generator_fallback_models, get_generator_model_map,
             get_model_timeouts, get_ram_cooldown_map, is_model_in_cooldown, record_gemini_error_cooldown)
 from .generator_blueprint_prompt import build_blueprint_section_prompt_fn
+from .generator_context import _select_slice_pil_images
 
 class _GeneratorBlueprintMixin:
     async def generate_questions_with_blueprint(
@@ -78,7 +79,7 @@ class _GeneratorBlueprintMixin:
                             all_images_meta.append(tagged)
 
         images_prompt_desc = ""
-        loaded_pil_images: List[Image.Image] = []
+        loaded_image_entries: List[Tuple[Dict[str, Any], Image.Image]] = []
         if all_images_meta:
             images_prompt_desc = "\n\nDANH SÁCH HÌNH ẢNH / SƠ ĐỒ / ĐỒ THỊ ĐÍNH KÈM TỪ GIÁO TRÌNH:\n"
             for idx, img_info in enumerate(all_images_meta):
@@ -91,7 +92,7 @@ class _GeneratorBlueprintMixin:
                     img_info.get("data") or img_info.get("path") or img_info.get("image_path") or img_info.get("base64")
                 )
                 if pil_img:
-                    loaded_pil_images.append(pil_img)
+                    loaded_image_entries.append((img_info, pil_img))
 
         guidance_text = ""
         if pedagogical_prompt and pedagogical_prompt.strip():
@@ -112,14 +113,17 @@ class _GeneratorBlueprintMixin:
 
         all_raw_blueprint_questions: List[Dict[str, Any]] = []
         exam_standard = blueprint.get("examStandard") or blueprint.get("exam_standard") or "UNIVERSITY_ABCD"
-        active_sections = [s for s in sections if int(s.get("totalQuestions") or s.get("total_questions") or 0) > 0]
+        active_sections = [
+            (s_idx, sec)
+            for s_idx, sec in enumerate(sections)
+            if int(sec.get("totalQuestions") or sec.get("total_questions") or 0) > 0
+        ]
         section_contexts = build_batch_context_slices(
             chunks, max(1, len(active_sections)), max_chars_per_batch=14000
         )
-        active_sec_ptr = 0
-        ai_sections_ok = 0
+        sem_bp = asyncio.Semaphore(5)
 
-        for s_idx, sec in enumerate(sections):
+        async def _generate_one_section(s_idx: int, sec: Dict[str, Any], sec_ctx_idx: int) -> Tuple[bool, List[Dict[str, Any]]]:
             q_type = sec.get("questionType") or sec.get("question_type") or "SINGLE_CHOICE"
             explicit_mode = sec.get("answerMode") or sec.get("answer_mode")
             answer_mode = self._resolve_section_answer_mode(q_type, explicit_mode, exam_standard)
@@ -131,18 +135,11 @@ class _GeneratorBlueprintMixin:
             sec_passage = sec.get("passageData") or sec.get("passage_data")
             sec_score = float(sec.get("scorePerQuestion") or sec.get("score_per_question") or 0.5)
             cloze_mode = bool(
-                sec.get("clozeMode")
-                or sec.get("cloze_mode")
+                sec.get("clozeMode") or sec.get("cloze_mode")
                 or any(k in f"{sec_title} {sec_instruction}".lower() for k in ("cloze", "đục lỗ", "chỗ trống", "điền từ vào đoạn"))
             )
-
-            if count <= 0:
-                continue
-
-            sec_context_window = section_contexts[active_sec_ptr % len(section_contexts)]
-            active_sec_ptr += 1
-
-            type_spec, sec_bloom_spec, sec_ratios, sec_bloom_counts, _build_sec_prompt = build_blueprint_section_prompt_fn(
+            sec_context_window = section_contexts[sec_ctx_idx % len(section_contexts)]
+            _, sec_bloom_spec, sec_ratios, _, _build_sec_prompt = build_blueprint_section_prompt_fn(
                 q_type=q_type, answer_mode=answer_mode, count=count, sec_score=sec_score, sec=sec,
                 default_ratios=default_ratios, textbook_name=textbook_name, sec_context_window=sec_context_window,
                 images_prompt_desc=images_prompt_desc, guidance_text=guidance_text, sec_title=sec_title,
@@ -151,10 +148,8 @@ class _GeneratorBlueprintMixin:
                 target_lang=target_lang, cloze_mode=cloze_mode, sec_id=sec_id, sec_passage=sec_passage,
             )
 
-
             sec_questions: List[Dict[str, Any]] = []
             if self.model:
-                # Nếu một phần có > 15 câu (VD 40 câu trắc nghiệm đơn trong đề 80 câu) và không phải GROUP_PASSAGE, chia batch nhỏ <= 15 câu
                 if count > 15 and q_type != "GROUP_PASSAGE":
                     rem = count
                     batch_slices: List[int] = []
@@ -162,38 +157,25 @@ class _GeneratorBlueprintMixin:
                         take = min(rem, 15)
                         batch_slices.append(take)
                         rem -= take
-
-                    sem_bp = asyncio.Semaphore(5)
-                    batch_ctx_slices = build_batch_context_slices(
-                        chunks, len(batch_slices), max_chars_per_batch=14000
-                    )
+                    batch_ctx_slices = build_batch_context_slices(chunks, len(batch_slices), max_chars_per_batch=14000)
 
                     async def _run_bp_slice(b_idx: int, s_cnt: int) -> List[Dict[str, Any]]:
                         sl_bloom = self._allocate_bloom_counts(s_cnt, sec_ratios)
                         sl_desc = "\n".join(
                             f"- {lbl}: {sl_bloom[k]} câu"
-                            for k, lbl in [
-                                ("nhanBiet", "Nhận biết"),
-                                ("thongHieu", "Thông hiểu"),
-                                ("vanDung", "Vận dụng"),
-                                ("phanTich", "Phân tích"),
-                            ]
+                            for k, lbl in [("nhanBiet", "Nhận biết"), ("thongHieu", "Thông hiểu"), ("vanDung", "Vận dụng"), ("phanTich", "Phân tích")]
                             if sl_bloom[k] > 0
                         )
-                        p_parts: List[Any] = [
-                            effective_system_prompt,
-                            _build_sec_prompt(s_cnt, sl_desc, ctx_override=batch_ctx_slices[b_idx]),
-                        ]
-                        if loaded_pil_images:
-                            p_parts.extend(loaded_pil_images)
+                        b_ctx = batch_ctx_slices[b_idx]
+                        p_parts: List[Any] = [effective_system_prompt, _build_sec_prompt(s_cnt, sl_desc, ctx_override=b_ctx)]
+                        p_parts.extend(_select_slice_pil_images(b_ctx, chunks, loaded_image_entries, max_images=6))
                         async with sem_bp:
                             r = await asyncio.to_thread(
                                 self._generate_with_fallback,
                                 contents=[{"role": "user", "parts": p_parts}],
                                 generation_config={"response_mime_type": "application/json"},
                             )
-                        parsed_sl = self._parse_json_safely(r.text)
-                        qs = parsed_sl.get("questions", [])
+                        qs = self._parse_json_safely(r.text).get("questions", [])
                         return qs[:s_cnt] if isinstance(qs, list) else []
 
                     try:
@@ -206,59 +188,43 @@ class _GeneratorBlueprintMixin:
                 else:
                     try:
                         parts: List[Any] = [effective_system_prompt, _build_sec_prompt(count, sec_bloom_spec)]
-                        if loaded_pil_images:
-                            parts.extend(loaded_pil_images)
-                        resp = await asyncio.to_thread(
-                            self._generate_with_fallback,
-                            contents=[{"role": "user", "parts": parts}],
-                            generation_config={"response_mime_type": "application/json"}
-                        )
-                        parsed = self._parse_json_safely(resp.text)
-                        raw_qs = parsed.get("questions", [])
+                        parts.extend(_select_slice_pil_images(sec_context_window, chunks, loaded_image_entries, max_images=6))
+                        async with sem_bp:
+                            resp = await asyncio.to_thread(
+                                self._generate_with_fallback,
+                                contents=[{"role": "user", "parts": parts}],
+                                generation_config={"response_mime_type": "application/json"},
+                            )
+                        raw_qs = self._parse_json_safely(resp.text).get("questions", [])
                         if isinstance(raw_qs, list) and len(raw_qs) > 0:
                             sec_questions = raw_qs[:count]
                     except Exception as call_err:
                         print(f"[AI-SERVICE] Gọi Gemini cho phần {sec_title}: {call_err}, dùng fallback...")
 
-                # Bù tự động tối đa 2 lượt nếu batch chính bị cắt cụt/thiếu câu (không để hụt 1/6 câu im lặng)
                 retry_round = 0
                 while q_type != "GROUP_PASSAGE" and len(sec_questions) < count and retry_round < 2:
                     retry_round += 1
                     missing_cnt = count - len(sec_questions)
-                    existing_stems = [
-                        str(q.get("question") or "")[:100].strip()
-                        for q in sec_questions
-                        if isinstance(q, dict) and q.get("question")
-                    ]
-                    avoid_hint = (
-                        "\nTRÁNH TRÙNG LẶP VỚI CÁC CÂU ĐÃ SINH:\n- " + "\n- ".join(existing_stems[:12])
-                        if existing_stems
-                        else ""
-                    )
+                    existing_stems = [str(q.get("question") or "")[:100].strip() for q in sec_questions if isinstance(q, dict) and q.get("question")]
+                    avoid_hint = ("\nTRÁNH TRÙNG LẶP VỚI CÁC CÂU ĐÃ SINH:\n- " + "\n- ".join(existing_stems[:12])) if existing_stems else ""
                     missing_bloom = self._allocate_bloom_counts(missing_cnt, sec_ratios)
                     missing_bloom_desc = "\n".join(
                         f"- {lbl}: {missing_bloom[k]} câu"
-                        for k, lbl in [
-                            ("nhanBiet", "Nhận biết"),
-                            ("thongHieu", "Thông hiểu"),
-                            ("vanDung", "Vận dụng"),
-                            ("phanTich", "Phân tích"),
-                        ]
+                        for k, lbl in [("nhanBiet", "Nhận biết"), ("thongHieu", "Thông hiểu"), ("vanDung", "Vận dụng"), ("phanTich", "Phân tích")]
                         if missing_bloom[k] > 0
                     ) or f"- Phân bổ hợp lý cho {missing_cnt} câu"
-                    retry_ctx = section_contexts[(active_sec_ptr + retry_round - 1) % len(section_contexts)]
+                    retry_ctx = section_contexts[(sec_ctx_idx + retry_round) % len(section_contexts)]
                     retry_prompt = _build_sec_prompt(missing_cnt, missing_bloom_desc, ctx_override=retry_ctx) + avoid_hint
                     try:
                         retry_parts: List[Any] = [effective_system_prompt, retry_prompt]
-                        if loaded_pil_images:
-                            retry_parts.extend(loaded_pil_images)
-                        retry_resp = await asyncio.to_thread(
-                            self._generate_with_fallback,
-                            contents=[{"role": "user", "parts": retry_parts}],
-                            generation_config={"response_mime_type": "application/json"},
-                        )
-                        retry_parsed = self._parse_json_safely(retry_resp.text)
-                        retry_qs = retry_parsed.get("questions", [])
+                        retry_parts.extend(_select_slice_pil_images(retry_ctx, chunks, loaded_image_entries, max_images=6))
+                        async with sem_bp:
+                            retry_resp = await asyncio.to_thread(
+                                self._generate_with_fallback,
+                                contents=[{"role": "user", "parts": retry_parts}],
+                                generation_config={"response_mime_type": "application/json"},
+                            )
+                        retry_qs = self._parse_json_safely(retry_resp.text).get("questions", [])
                         if isinstance(retry_qs, list) and retry_qs:
                             seen_norm = {re.sub(r"\s+", " ", s.lower()) for s in existing_stems}
                             for rq in retry_qs:
@@ -276,44 +242,36 @@ class _GeneratorBlueprintMixin:
                         print(f"[AI-SERVICE] Lượt bù phần {sec_title} (#{retry_round}) lỗi: {retry_err}")
                         break
 
-            if sec_questions:
-                ai_sections_ok += 1
-            else:
+            ai_ok = bool(sec_questions)
+            if not sec_questions:
                 sec_questions = self._generate_blueprint_fallback_section(
-                    q_type=q_type,
-                    count=count,
-                    sec_id=sec_id,
-                    sec_title=sec_title,
-                    sec_passage=sec_passage,
-                    chunks=chunks,
-                    textbook_name=textbook_name,
-                    chapter_name=chapter_name,
-                    cloze_mode=cloze_mode,
-                    answer_mode=answer_mode,
-                    exam_standard=exam_standard,
+                    q_type=q_type, count=count, sec_id=sec_id, sec_title=sec_title, sec_passage=sec_passage,
+                    chunks=chunks, textbook_name=textbook_name, chapter_name=chapter_name,
+                    cloze_mode=cloze_mode, answer_mode=answer_mode, exam_standard=exam_standard,
                 )
 
             for q in sec_questions:
-                q["sectionId"] = sec_id
-                q["section_id"] = sec_id
-                q["sectionTitle"] = sec_title
-                q["section_title"] = sec_title
-                q["sectionOrder"] = sec_order
-                q["section_order"] = sec_order
-                q["questionType"] = q_type
-                q["question_type"] = q_type
-                q["answerMode"] = answer_mode
-                q["answer_mode"] = answer_mode
-                q["examStandard"] = exam_standard
-                q["exam_standard"] = exam_standard
+                q["sectionId"], q["section_id"] = sec_id, sec_id
+                q["sectionTitle"], q["section_title"] = sec_title, sec_title
+                q["sectionOrder"], q["section_order"] = sec_order, sec_order
+                q["questionType"], q["question_type"] = q_type, q_type
+                q["answerMode"], q["answer_mode"] = answer_mode, answer_mode
+                q["examStandard"], q["exam_standard"] = exam_standard, exam_standard
                 if sec_passage and not q.get("passageData"):
-                    q["passageData"] = sec_passage
-                    q["passage_data"] = sec_passage
+                    q["passageData"], q["passage_data"] = sec_passage, sec_passage
                 if cloze_mode and isinstance(q.get("passageData"), dict):
                     q["passageData"]["isCloze"] = True
                     q["passage_data"] = q["passageData"]
+            return ai_ok, sec_questions
 
-            all_raw_blueprint_questions.extend(sec_questions)
+        section_results = await asyncio.gather(
+            *[_generate_one_section(s_idx, sec, ctx_i) for ctx_i, (s_idx, sec) in enumerate(active_sections)]
+        )
+        ai_sections_ok = 0
+        for ai_ok, sec_qs in section_results:
+            if ai_ok:
+                ai_sections_ok += 1
+            all_raw_blueprint_questions.extend(sec_qs)
 
         if ai_sections_ok == 0 and all_raw_blueprint_questions:
             raise RuntimeError(

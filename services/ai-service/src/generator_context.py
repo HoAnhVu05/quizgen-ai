@@ -30,6 +30,40 @@ except ImportError:
             get_congested_models, get_generator_fallback_models, get_generator_model_map,
             get_model_timeouts, get_ram_cooldown_map, is_model_in_cooldown, record_gemini_error_cooldown)
 
+def _select_slice_pil_images(
+    ctx_text: str,
+    chunks: List[Dict[str, Any]],
+    image_entries: List[Tuple[Dict[str, Any], Image.Image]],
+    max_images: int = 6,
+) -> List[Image.Image]:
+    """Select images belonging to chunks/pages inside ctx_text, capped to avoid bloated uploads."""
+    if not image_entries:
+        return []
+    if len(image_entries) <= max_images and not ctx_text:
+        return [im for _, im in image_entries]
+    slice_cids = {s.strip() for s in re.findall(r"\[CHUNK_ID:\s*([^\]]+)\]", ctx_text or "") if s.strip()}
+    slice_pages = {s.strip() for s in re.findall(r"\(Trang\s+(\d+)\)", ctx_text or "") if s.strip()}
+    allowed_keys = set()
+    for ch in chunks:
+        cid = str(ch.get("chunk_id") or ch.get("chunkId") or ch.get("id") or "").strip()
+        pg = str(ch.get("page_number") or ch.get("pageNumber") or "").strip()
+        if (slice_cids and cid in slice_cids) or (slice_pages and pg in slice_pages):
+            for im in (ch.get("associated_images") or ch.get("images") or []):
+                if isinstance(im, dict):
+                    k = str(im.get("url") or im.get("image_url") or im.get("id") or im.get("image_id") or "")
+                    if k:
+                        allowed_keys.add(k)
+    matched: List[Image.Image] = []
+    for meta, pil_img in image_entries:
+        mk = str(meta.get("url") or meta.get("image_url") or meta.get("id") or meta.get("image_id") or "")
+        mp = str(meta.get("page_number") or meta.get("pageNumber") or "").strip()
+        if (mk and mk in allowed_keys) or (slice_pages and mp in slice_pages):
+            matched.append(pil_img)
+            if len(matched) >= max_images:
+                break
+    return matched if matched else [im for _, im in image_entries[:4]]
+
+
 class _GeneratorContextMixin:
     async def generate_questions_from_context(
         self,
@@ -131,6 +165,7 @@ class _GeneratorContextMixin:
 
         images_prompt_desc = ""
         loaded_pil_images: List[Image.Image] = []
+        loaded_image_entries: List[Tuple[Dict[str, Any], Image.Image]] = []
         if all_images_meta:
             images_prompt_desc = "\n\nDANH SÁCH HÌNH ẢNH / SƠ ĐỒ / ĐỒ THỊ ĐÍNH KÈM TỪ GIÁO TRÌNH:\n"
             for idx, img_info in enumerate(all_images_meta):
@@ -146,6 +181,7 @@ class _GeneratorContextMixin:
                 )
                 if pil_img:
                     loaded_pil_images.append(pil_img)
+                    loaded_image_entries.append((img_info, pil_img))
 
         # Định hướng sư phạm bổ sung từ thầy cô
         guidance_text = ""
@@ -198,8 +234,8 @@ LƯU Ý QUAN TRỌNG:
 {lang_reminder}
 """
 
-        # ─── TĂNG TỐC ĐỘ & CHỐNG TIMEOUT: Chia nhỏ sub-tasks tối đa 12 câu/lượt ───
-        if total_questions > 4:
+        # ─── TĂNG TỐC ĐỘ & CHỐNG TIMEOUT: Gộp đề <= 10 câu vào 1 batch; > 10 câu chia sub-tasks song song <= 12 câu/lượt ───
+        if total_questions > 10:
             sub_tasks_matrix = []
 
             def _add_sub_tasks(level_name: str, count: int):
@@ -223,10 +259,12 @@ LƯU Ý QUAN TRỌNG:
             )
 
             async def _run_sub_batch(b_idx: int, matrix_desc: str, target_count: int) -> List[Dict[str, Any]]:
-                b_prompt = _build_batch_prompt(matrix_desc, target_count, ctx_override=std_ctx_slices[b_idx])
+                b_ctx = std_ctx_slices[b_idx]
+                b_prompt = _build_batch_prompt(matrix_desc, target_count, ctx_override=b_ctx)
                 b_parts: List[Any] = [effective_system_prompt, b_prompt]
-                if loaded_pil_images:
-                    b_parts.extend(loaded_pil_images)
+                batch_imgs = _select_slice_pil_images(b_ctx, chunks, loaded_image_entries, max_images=6)
+                if batch_imgs:
+                    b_parts.extend(batch_imgs)
                 async with sub_sem:
                     resp = await asyncio.to_thread(
                         self._generate_with_fallback,
@@ -279,8 +317,9 @@ LƯU Ý QUAN TRỌNG:
 
         try:
             parts: List[Any] = [effective_system_prompt, user_prompt]
-            if loaded_pil_images:
-                parts.extend(loaded_pil_images)
+            single_imgs = _select_slice_pil_images(context_str, chunks, loaded_image_entries, max_images=6)
+            if single_imgs:
+                parts.extend(single_imgs)
 
             response = await asyncio.to_thread(
                 self._generate_with_fallback,

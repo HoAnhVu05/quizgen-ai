@@ -79,29 +79,67 @@ async def _execute_generation_job(
         db.add(job)
         db.commit()
 
-    # 2. Lấy metadata thực tế cho toàn bộ giáo trình mục tiêu (Multi-Document Provenance)
+    # 2. Lấy metadata & chunks thực tế song song bằng 1 httpx.AsyncClient dùng chung (không gọi trùng chunks?limit=500!)
     target_docs = [str(d) for d in (document_ids or ([document_id] if document_id else [])) if d]
     doc_meta_map: Dict[str, Dict[str, Any]] = {}
     client_doc_name = getattr(req, "document_name", None) or getattr(req, "documentName", None) or ""
     if client_doc_name and document_id:
         doc_meta_map[str(document_id)] = {"name": str(client_doc_name), "versionNumber": 1}
-    for d_id in target_docs:
-        if d_id in doc_meta_map and doc_meta_map[d_id].get("name"):
-            continue
-        try:
-            from .quanta_v3.executors.common import build_internal_headers
-            hdrs = build_internal_headers(effective_user_id, "", "", None)
-            async with _main().httpx.AsyncClient(timeout=3.0) as client:
-                d_res = await client.get(f"{_main().DOCUMENT_SERVICE_URL}/documents/{d_id}", headers=hdrs)
+
+    from .quanta_v3.executors.common import build_internal_headers
+    doc_hdrs = build_internal_headers(effective_user_id, "", "", None)
+    query_text = " ".join(req.chapters) if req.chapters else (client_doc_name or "kiến thức học thuật")
+    primary_chapter = req.chapters[0] if req.chapters else "Nội dung trích xuất"
+    rag_top_k = 20 if total_req > 25 else max(10, min(18, total_req))
+    per_doc_quota = max(12, total_req // max(1, len(target_docs)))
+    doc_all_chunks_by_id: Dict[str, List[Dict[str, Any]]] = {}
+
+    async def _fetch_doc_bundle(shared_client: Any, d_id: str) -> Dict[str, Any]:
+        meta: Optional[Dict[str, Any]] = doc_meta_map.get(d_id) if doc_meta_map.get(d_id, {}).get("name") else None
+        async def _get_meta() -> None:
+            nonlocal meta
+            if meta is not None:
+                return
+            try:
+                d_res = await shared_client.get(f"{_main().DOCUMENT_SERVICE_URL}/documents/{d_id}", headers=doc_hdrs, timeout=3.0)
                 if d_res.status_code == 200:
                     d_json = d_res.json()
                     if isinstance(d_json, dict) and d_json.get("name"):
-                        doc_meta_map[d_id] = {
-                            "name": str(d_json.get("name")),
-                            "versionNumber": int(d_json.get("versionNumber") or d_json.get("version_number") or 1),
-                        }
-        except Exception:
-            pass
+                        meta = {"name": str(d_json.get("name")), "versionNumber": int(d_json.get("versionNumber") or d_json.get("version_number") or 1)}
+            except Exception:
+                pass
+        async def _get_rag() -> List[Dict[str, Any]]:
+            try:
+                res = await shared_client.post(
+                    f"{_main().RAG_SERVICE_URL}/query-context",
+                    json={"query": query_text, "document_id": d_id, "chapters": req.chapters, "top_k": rag_top_k},
+                    timeout=10.0,
+                )
+                if res.status_code == 200:
+                    return res.json().get("chunks", []) or []
+            except Exception as e:
+                print(f"[AI-SERVICE] Cảnh báo kết nối RAG Service cho {d_id}: {e}")
+            return []
+        async def _get_all_chunks() -> List[Dict[str, Any]]:
+            try:
+                c_res = await shared_client.get(f"{_main().DOCUMENT_SERVICE_URL}/documents/{d_id}/chunks?limit=500", timeout=6.0)
+                if c_res.status_code == 200:
+                    return c_res.json().get("chunks", []) or []
+            except Exception as e:
+                print(f"[AI-SERVICE] Cảnh báo kết nối Document Service cho {d_id}: {e}")
+            return []
+        _, rag_c, all_c = await asyncio.gather(_get_meta(), _get_rag(), _get_all_chunks())
+        return {"doc_id": d_id, "meta": meta, "rag_chunks": rag_c, "all_chunks": all_c}
+
+    bundles: List[Dict[str, Any]] = []
+    if target_docs:
+        async with _main().httpx.AsyncClient(timeout=10.0) as shared_http:
+            bundles = list(await asyncio.gather(*[_fetch_doc_bundle(shared_http, d_id) for d_id in target_docs]))
+    for b in bundles:
+        if b["meta"]:
+            doc_meta_map[b["doc_id"]] = b["meta"]
+        doc_all_chunks_by_id[b["doc_id"]] = b["all_chunks"]
+
     missing_meta_ids = [d_id for d_id in target_docs if not doc_meta_map.get(d_id, {}).get("name")]
     if missing_meta_ids:
         try:
@@ -110,57 +148,25 @@ async def _execute_generation_job(
             for dr in (doc_rows or []):
                 did_s = str(dr.get("id") or "")
                 if did_s and dr.get("name"):
-                    doc_meta_map[did_s] = {
-                        "name": str(dr["name"]),
-                        "versionNumber": int(dr.get("version_number") or 1),
-                    }
+                    doc_meta_map[did_s] = {"name": str(dr["name"]), "versionNumber": int(dr.get("version_number") or 1)}
         except Exception:
             pass
     textbook_name = doc_meta_map.get(str(document_id), {}).get("name") or client_doc_name or f"Tài liệu #{document_id}"
 
-    query_text = " ".join(req.chapters) if req.chapters else (textbook_name or "kiến thức học thuật")
-    primary_chapter = req.chapters[0] if req.chapters else "Nội dung trích xuất"
     retrieved_chunks: List[Dict[str, Any]] = []
     chunk_doc_map: Dict[str, Dict[str, Any]] = {}
-
-    # [SCRUM-145] Thu thập đoạn trích (chunks) từ tất cả tài liệu đã chọn (Multi-Document + Stratified Sampling)
-    rag_top_k = 20 if total_req > 25 else max(10, min(18, total_req))
     sampling_meta: Dict[str, Any] = {
         "samplingMode": "hybrid_rag",
         "sampledChaptersCount": len(req.chapters or []),
         "sampledChunksCount": 0,
     }
-    per_doc_quota = max(12, total_req // max(1, len(target_docs)))
 
-    for d_id in target_docs:
-        rag_chunks: List[Dict[str, Any]] = []
-        try:
-            async with _main().httpx.AsyncClient(timeout=10.0) as client:
-                res = await client.post(
-                    f"{_main().RAG_SERVICE_URL}/query-context",
-                    json={
-                        "query": query_text,
-                        "document_id": d_id,
-                        "chapters": req.chapters,
-                        "top_k": rag_top_k
-                    }
-                )
-                if res.status_code == 200:
-                    rag_chunks = res.json().get("chunks", [])
-        except Exception as e:
-            print(f"[AI-SERVICE] Cảnh báo kết nối RAG Service cho {d_id}: {e}")
-
-        doc_all_chunks: List[Dict[str, Any]] = []
-        if total_req > 25 or not rag_chunks:
-            try:
-                async with _main().httpx.AsyncClient(timeout=6.0) as client:
-                    c_res = await client.get(f"{_main().DOCUMENT_SERVICE_URL}/documents/{d_id}/chunks?limit=500")
-                    if c_res.status_code == 200:
-                        doc_all_chunks = c_res.json().get("chunks", [])
-            except Exception as e:
-                print(f"[AI-SERVICE] Cảnh báo kết nối Document Service cho {d_id}: {e}")
-
-        if doc_all_chunks:
+    # [SCRUM-145] Tổng hợp chunks từ các bundles đã tải song song (Stratified Sampling nếu >25 câu hoặc RAG rỗng)
+    for b in bundles:
+        d_id = b["doc_id"]
+        rag_chunks = b["rag_chunks"]
+        doc_all_chunks = b["all_chunks"]
+        if doc_all_chunks and (total_req > 25 or not rag_chunks):
             sampled_doc_chunks, doc_sampling_meta = sample_chunks_uniformly(
                 all_doc_chunks=doc_all_chunks,
                 selected_chapters=req.chapters or [],
@@ -188,20 +194,13 @@ async def _execute_generation_job(
             ch["version_number"] = d_ver
             cid = str(ch.get("chunkId") or ch.get("id") or ch.get("chunk_id") or "").strip()
             if cid:
-                chunk_doc_map[cid] = {
-                    "documentId": d_id,
-                    "textbookName": d_name,
-                    "versionNumber": d_ver,
-                }
+                chunk_doc_map[cid] = {"documentId": d_id, "textbookName": d_name, "versionNumber": d_ver}
         if d_chunks:
             retrieved_chunks.extend(d_chunks)
 
     # Lọc bỏ triệt để các chunk rác mục lục (chứa chuỗi dấu chấm .....) hoặc trang bìa xuất bản
     if retrieved_chunks:
-        valid_academic_chunks = [
-            c for c in retrieved_chunks
-            if is_valid_academic_chunk(c)
-        ]
+        valid_academic_chunks = [c for c in retrieved_chunks if is_valid_academic_chunk(c)]
         if valid_academic_chunks:
             retrieved_chunks = valid_academic_chunks
     sampling_meta["sampledChunksCount"] = len(retrieved_chunks)
@@ -215,40 +214,32 @@ async def _execute_generation_job(
             detail=f"Không tìm thấy nội dung văn bản nào từ tài liệu '{textbook_name}' để sinh câu hỏi. Vui lòng kiểm tra lại tài liệu đã tải lên."
         )
 
-    # Bổ sung danh sách hình ảnh bóc tách từ Document Service (khóa theo cặp (document_id, page_number), chống trộn ảnh đa sách!)
+    # Tái sử dụng doc_all_chunks_by_id đã cache để ghép hình ảnh (0 HTTP call trùng!)
     page_images_map: Dict[tuple, List[Dict[str, Any]]] = {}
     cid_images_map: Dict[str, List[Dict[str, Any]]] = {}
     for d_id in target_docs:
-        if retrieved_chunks:
-            try:
-                async with _main().httpx.AsyncClient(timeout=5.0) as client:
-                    c_res = await client.get(f"{_main().DOCUMENT_SERVICE_URL}/documents/{d_id}/chunks?limit=500")
-                    if c_res.status_code == 200:
-                        raw_chunks_data = c_res.json().get("chunks", [])
-                        for c in raw_chunks_data:
-                            c_imgs = c.get("images") or []
-                            if not c_imgs:
-                                continue
-                            tagged_imgs = [
-                                {**im, "document_id": d_id, "documentId": d_id} if isinstance(im, dict) else im
-                                for im in c_imgs
-                            ]
-                            c_cid = str(c.get("chunkId") or c.get("id") or "")
-                            if c_cid:
-                                cid_images_map[c_cid] = tagged_imgs
-                            c_pnum = c.get("pageNumber") or c.get("page_number")
-                            if c_pnum is not None:
-                                pk = (str(d_id), int(c_pnum)) if str(c_pnum).isdigit() else (str(d_id), str(c_pnum))
-                                existing = page_images_map.setdefault(pk, [])
-                                seen_u = {str(x.get("url") or x.get("image_url") or "") for x in existing if isinstance(x, dict)}
-                                for im in tagged_imgs:
-                                    u = str(im.get("url") or im.get("image_url") or "") if isinstance(im, dict) else ""
-                                    if not u or u not in seen_u:
-                                        existing.append(im)
-                                        if u:
-                                            seen_u.add(u)
-            except Exception as enrich_err:
-                print(f"[AI-SERVICE] Bỏ qua cảnh báo nạp ảnh đính kèm: {enrich_err}")
+        for c in (doc_all_chunks_by_id.get(d_id) or []):
+            c_imgs = c.get("images") or []
+            if not c_imgs:
+                continue
+            tagged_imgs = [
+                {**im, "document_id": d_id, "documentId": d_id} if isinstance(im, dict) else im
+                for im in c_imgs
+            ]
+            c_cid = str(c.get("chunkId") or c.get("id") or "")
+            if c_cid:
+                cid_images_map[c_cid] = tagged_imgs
+            c_pnum = c.get("pageNumber") or c.get("page_number")
+            if c_pnum is not None:
+                pk = (str(d_id), int(c_pnum)) if str(c_pnum).isdigit() else (str(d_id), str(c_pnum))
+                existing = page_images_map.setdefault(pk, [])
+                seen_u = {str(x.get("url") or x.get("image_url") or "") for x in existing if isinstance(x, dict)}
+                for im in tagged_imgs:
+                    u = str(im.get("url") or im.get("image_url") or "") if isinstance(im, dict) else ""
+                    if not u or u not in seen_u:
+                        existing.append(im)
+                        if u:
+                            seen_u.add(u)
 
     for r_chunk in retrieved_chunks:
         if r_chunk.get("images"):

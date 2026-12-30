@@ -97,7 +97,7 @@ def _parse_page_number(raw: Any) -> Optional[int]:
     if isinstance(raw, int):
         return raw if raw > 0 else None
     text = str(raw).strip()
-    m = re.match(r"(\d+)", text)
+    m = re.search(r"(\d+)", text)
     if m:
         val = int(m.group(1))
         return val if val > 0 else None
@@ -147,17 +147,21 @@ def build_moderation_evidence(
 
     violating_cells = list(res.get("violatingCells") or [])
     violating_thumbs = list(res.get("violatingImageThumbs") or [])
+    if not violating_cells and not any(isinstance(t, dict) and _parse_page_number(t.get("tileIndex")) for t in violating_thumbs):
+        violating_cells = [int(m) for m in _TILE_RE.findall(clean_summary) if int(m) > 0][:6]
     if violating_cells or violating_thumbs:
         count = max(len(violating_cells), len(violating_thumbs), 1)
         seen_tiles: set[int] = set()
         for idx in range(min(count, 6)):
+            thumb = violating_thumbs[idx] if idx < len(violating_thumbs) else None
             cell_raw = violating_cells[idx] if idx < len(violating_cells) else None
-            tile_num = _parse_page_number(cell_raw)
+            tile_num = _parse_page_number(cell_raw) or (
+                _parse_page_number(thumb.get("tileIndex")) if isinstance(thumb, dict) else None
+            )
             if tile_num is not None:
                 if tile_num in seen_tiles:
                     continue
                 seen_tiles.add(tile_num)
-            thumb = violating_thumbs[idx] if idx < len(violating_thumbs) else None
             page_num = _parse_page_number(thumb.get("page")) if isinstance(thumb, dict) else None
             thumb_b64 = thumb.get("thumbnailBase64") if isinstance(thumb, dict) else (thumb if isinstance(thumb, str) else None)
             item_score = int(thumb.get("score") or res.get("moderation_confidence") or 90) if isinstance(thumb, dict) else int(res.get("moderation_confidence") or 90)
@@ -270,9 +274,14 @@ def _is_cached_evidence_valid(parsed: Any, raw_reason: str, category: str) -> bo
         return False
     if int(parsed.get("evidenceVersion") or 0) < EVIDENCE_VERSION:
         return False
-    has_dup_item = any(isinstance(it, dict) and it.get("type") == "duplicate_hash" for it in parsed["items"])
-    if has_dup_item and not _is_duplicate_hash_reason(raw_reason, category):
+    items = parsed["items"]
+    if any(isinstance(it, dict) and it.get("type") == "duplicate_hash" for it in items) and not _is_duplicate_hash_reason(raw_reason, category):
         return False
+    reason_tiles = {int(m) for m in _TILE_RE.findall(str(raw_reason or "")) if int(m) > 0}
+    if reason_tiles:
+        visual_items = [it for it in items if isinstance(it, dict) and it.get("type") == "visual_image"]
+        if visual_items and all(_parse_page_number(it.get("tileIndex")) is None for it in visual_items):
+            return False
     return True
 
 
