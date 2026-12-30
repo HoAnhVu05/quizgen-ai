@@ -221,6 +221,7 @@ ATOMIC_HANDLED_ROUTES: Dict[str, Set[Tuple[str, str]]] = {
         ("GET", "/questions/{question_id}/audit-logs"),
         ("GET", "/audit-logs/questions"),
         ("PUT", "/questions/{question_id}"),
+        ("DELETE", "/questions/{question_id}"),
         ("PATCH", "/questions/{question_id}/status"),
         ("POST", "/questions/{question_id}/review"),
         ("POST", "/questions/batch-approve"),

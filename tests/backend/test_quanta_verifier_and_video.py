@@ -189,8 +189,8 @@ def _ensure_optional_stubs() -> None:
 
     if not _has_pkg("redis"):
         redis_mod = types.ModuleType("redis")
-        redis_mod.Redis = mock.MagicMock()  # type: ignore[attr-defined]
-        redis_mod.from_url = mock.MagicMock()  # type: ignore[attr-defined]
+        redis_mod.Redis = mock.MagicMock(side_effect=ConnectionError("redis unavailable"))  # type: ignore[attr-defined]
+        redis_mod.from_url = mock.MagicMock(side_effect=ConnectionError("redis unavailable"))  # type: ignore[attr-defined]
         sys.modules.setdefault("redis", redis_mod)
 
     if not _has_pkg("fitz"):
