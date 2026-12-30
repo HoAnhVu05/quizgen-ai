@@ -77,9 +77,10 @@ def _to_genai_part(part: Any) -> types.Part:
         return types.Part.model_validate(part)
     if hasattr(part, "save") and hasattr(part, "mode"):
         buf = io.BytesIO()
-        img_to_save = part if part.mode in ("RGB", "RGBA", "L", "LA") else part.convert("RGB")
-        img_to_save.save(buf, format="PNG")
-        return types.Part.from_bytes(data=buf.getvalue(), mime_type="image/png")
+        img_to_save = part.convert("RGB") if part.mode != "RGB" else part.copy()
+        img_to_save.thumbnail((1024, 1024))
+        img_to_save.save(buf, format="JPEG", quality=85)
+        return types.Part.from_bytes(data=buf.getvalue(), mime_type="image/jpeg")
     return types.Part.from_text(text=str(part))
 
 def _normalize_genai_contents(contents: Any) -> Any:

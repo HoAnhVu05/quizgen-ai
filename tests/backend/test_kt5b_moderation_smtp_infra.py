@@ -192,6 +192,75 @@ class TestKt5bModerationEvidence(unittest.TestCase):
         finally:
             tmp_path.unlink(missing_ok=True)
 
+    def test_cell_number_parsing_paper_heuristic_and_poisoned_cache(self):
+        import io
+        from PIL import Image
+        src_pkg = sys.modules.get("src")
+        prev_guard = sys.modules.get("src.nsfw_guard")
+        prev_vision = sys.modules.get("src.nsfw_guard_vision")
+        prev_attr_g = getattr(src_pkg, "nsfw_guard", None) if src_pkg else None
+        prev_attr_v = getattr(src_pkg, "nsfw_guard_vision", None) if src_pkg else None
+        try:
+            guard = importlib.import_module("src.nsfw_guard")
+            vision = importlib.import_module("src.nsfw_guard_vision")
+            vision.bind_facade(guard)
+
+            # 1. Parse "#10", "Ô #10", and empty cells with reason fallback
+            self.assertEqual(guard._parse_cell_numbers(["#10"]), [10])
+            self.assertEqual(guard._parse_cell_numbers(["Ô #10", "tile 4"]), [10, 4])
+            self.assertEqual(guard._parse_cell_numbers([], "Ô #10 chứa hình ảnh nhạy cảm"), [10])
+            self.assertEqual(self.ev._parse_page_number("#10"), 10)
+
+            # 2. _build_violating_thumbs does NOT dump 4 unrelated images on unparseable cells
+            items = [{"id": f"img_{i}", "jpeg_bytes": b"", "origin": f"page_{i}_xref_{i}"} for i in range(1, 12)]
+            scores = {it["id"]: 0.5 for it in items}
+            picked_10 = guard._build_violating_thumbs(items, scores, ["#10"])
+            self.assertEqual(len(picked_10), 1)
+            self.assertEqual(picked_10[0]["tileIndex"], 10)
+            self.assertEqual(picked_10[0]["page"], 10)
+            picked_fallback = guard._build_violating_thumbs(items, scores, [], "")
+            self.assertEqual(len(picked_fallback), 1)
+            self.assertEqual(picked_fallback[0]["tileIndex"], 1)
+
+            # 3. Warm indoor-lit notebook paper must NOT score 0.88 as anime skin
+            paper_img = Image.new("RGB", (64, 64), (242, 232, 206))
+            buf = io.BytesIO()
+            paper_img.save(buf, format="PNG")
+            skin_sc, anime_sc = vision._compute_visual_skin_and_scene_scores(buf.getvalue())
+            self.assertLess(skin_sc, 0.35)
+            self.assertLess(anime_sc, 0.35)
+
+            # 4. Poisoned cache (reason mentions Ô #10, visual items all have tileIndex=None) is invalidated
+            poisoned = {
+                "evidenceVersion": 2,
+                "summary": "Ô #10 chứa hình ảnh nhạy cảm",
+                "items": [{"type": "visual_image", "page": None, "tileIndex": None, "score": 88, "note": "Ảnh nhúng"}],
+            }
+            self.assertFalse(self.ev._is_cached_evidence_valid(poisoned, "Ô #10 chứa hình ảnh nhạy cảm", "nsfw_explicit"))
+            valid = {
+                "evidenceVersion": 2,
+                "summary": "Ô #10 chứa hình ảnh nhạy cảm",
+                "items": [{"type": "visual_image", "page": None, "tileIndex": 10, "score": 74, "note": "Ô #10"}],
+            }
+            self.assertTrue(self.ev._is_cached_evidence_valid(valid, "Ô #10 chứa hình ảnh nhạy cảm", "nsfw_explicit"))
+        finally:
+            if prev_guard is None:
+                sys.modules.pop("src.nsfw_guard", None)
+                if src_pkg and hasattr(src_pkg, "nsfw_guard"):
+                    delattr(src_pkg, "nsfw_guard")
+            else:
+                sys.modules["src.nsfw_guard"] = prev_guard
+                if src_pkg and prev_attr_g is not None:
+                    setattr(src_pkg, "nsfw_guard", prev_attr_g)
+            if prev_vision is None:
+                sys.modules.pop("src.nsfw_guard_vision", None)
+                if src_pkg and hasattr(src_pkg, "nsfw_guard_vision"):
+                    delattr(src_pkg, "nsfw_guard_vision")
+            else:
+                sys.modules["src.nsfw_guard_vision"] = prev_vision
+                if src_pkg and prev_attr_v is not None:
+                    setattr(src_pkg, "nsfw_guard_vision", prev_attr_v)
+
 
 class TestKt5bAdminCoreInfraAndModels(unittest.TestCase):
     @classmethod

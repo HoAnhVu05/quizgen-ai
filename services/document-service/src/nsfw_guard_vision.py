@@ -94,16 +94,19 @@ def _compute_visual_skin_and_scene_scores(pil_img: Any) -> Tuple[float, float]:
         sat = mx - mn
         lum = (r * 77 + g * 150 + b * 29) >> 8
 
+        is_paper = (lum >= 225 and sat <= 24) or (
+            lum >= 205 and sat <= 58 and abs(r - g) <= 24 and g >= 185
+        )
         if sat >= 24:
             saturated_px += 1
-        if lum >= 225 and sat <= 24:
+        if is_paper:
             white_paper_px += 1
         elif lum <= 72:
             dark_fill_px += 1
 
         if r > 95 and g > 40 and b > 20 and sat > 15 and abs(r - g) > 15 and r > g and r > b:
             skin_px += 1
-        if (
+        if not is_paper and (
             (r >= 195 and g >= 145 and b >= 120 and r >= g and (r - b) >= 6 and sat <= 115)
             or (r >= 205 and g >= 140 and b >= 145 and r > g and 8 <= sat <= 105)
         ):

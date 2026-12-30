@@ -372,11 +372,11 @@ async def run_ai_critic_pass(
     questions: List[Dict[str, Any]],
     generate_fn: Callable[..., Any],
     parse_json_fn: Callable[[str], Dict[str, Any]],
-    batch_size: int = 15,
+    batch_size: int = 20,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     """
-    Vòng phản biện độc lập sau khi sinh (AI Critic): rà soát lại độ chính xác đáp án,
-    phép tính và bẫy phương án nhiễu mà không tự ý sửa đề — chỉ gắn cờ cảnh báo cho Bước 3.
+    Vòng phản biện độc lập sau khi sinh (AI Critic — Sparse Output): rà soát lại độ chính xác
+    đáp án, phép tính và bẫy phương án nhiễu; chỉ trả các câu có lỗi hoặc lời giải sơ sài để tăng tốc.
     """
     questions, det_flagged = run_deterministic_exam_checks(questions)
     review_targets = [
@@ -391,7 +391,7 @@ async def run_ai_critic_pass(
             "criticError": None,
         }
 
-    sem = asyncio.Semaphore(3)
+    sem = asyncio.Semaphore(5)
     critic_error: Optional[str] = None
     batches = [review_targets[i:i + batch_size] for i in range(0, len(review_targets), batch_size)]
 
@@ -429,7 +429,7 @@ async def run_ai_critic_pass(
             "Nhiệm vụ kép cho từng câu hỏi dưới đây:\n"
             "1) Tự giải lại độc lập để kiểm tra đáp án (với trắc nghiệm: `correctId`; với trả lời ngắn: `shortAnswer`; với Đúng/Sai: `statements.isCorrect`; với Tự luận `ESSAY`: đối chiếu `sampleAnswer` + `essayRubric`). CHỈ đặt verdict = 'warning' nếu SAI kiến thức, SAI tính toán, thiếu dữ kiện, có >= 2 phương án đúng/trùng nhau, hoặc với ESSAY thiếu hẳn `sampleAnswer`/`essayRubric` hợp lệ.\n"
             "2) Kiểm tra chất lượng lời giải (`explanation`, hoặc `sampleAnswer` đối với ESSAY): nếu lời giải còn sơ sài hoặc chung chung kiểu 'Căn cứ theo tài liệu...' (nhưng kiến thức câu hỏi vẫn đúng), hãy viết lại trường 'improvedExplanation' đầy đủ hơn; nếu là ESSAY đã có `sampleAnswer` & `essayRubric` đầy đủ, KHÔNG gắn 'warning' chỉ vì thiếu `explanation` riêng.\n"
-            "Nếu câu hỏi & đáp án chuẩn xác, đặt verdict = 'pass', note = '', improvedExplanation = ''.\n"
+            "Nếu câu hỏi, đáp án và lời giải đều chuẩn xác, HÃY BỎ QUA câu đó (KHÔNG đưa vào mảng `reviews`). Nếu tất cả đều chuẩn xác, trả `{\"reviews\": []}`.\n"
             'Trả về JSON: {"reviews": [{"id": "...", "verdict": "pass"|"warning", "note": "...", "improvedExplanation": "..."}]}\n\n'
             f"DANH SÁCH CÂU HỎI CẦN PHẢN BIỆN:\n{json.dumps(compact_items, ensure_ascii=False)}"
         )
@@ -476,7 +476,7 @@ async def run_ai_critic_pass(
     flagged_total = sum(1 for q in questions if q.get("needsReview"))
     passed_total = len(questions) - flagged_total
     return questions, {
-        "criticEnabled": len(reviews_by_id) > 0,
+        "criticEnabled": (critic_error is None and len(batches) > 0) or len(reviews_by_id) > 0,
         "criticPassedCount": passed_total,
         "criticFlaggedCount": flagged_total,
         "criticError": critic_error,

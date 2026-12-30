@@ -79,19 +79,48 @@ def _safe_get_moderation_policy() -> Dict[str, Any]:
     return {}
 
 
-def _build_violating_thumbs(items: List[Dict[str, Any]], scores: Dict[str, float], cells: Optional[List[Any]] = None) -> List[Dict[str, Any]]:
+_CELL_REASON_RE = re.compile(r"(?:Ô|ô|tile|ô ảnh)\s*#?\s*(\d{1,3})", re.IGNORECASE)
+
+
+def _parse_cell_numbers(cells: Any, reason_vi: str = "") -> List[int]:
+    """Parse cell indices from Gemini output (ints, '#10', 'Ô #10') with reason_vi fallback."""
+    out: List[int] = []
+    seen: set[int] = set()
+    raw_list = cells if isinstance(cells, (list, tuple)) else ([cells] if cells not in (None, "") else [])
+    for c in raw_list:
+        for m in re.findall(r"\d+", str(c)):
+            val = int(m)
+            if val > 0 and val not in seen:
+                seen.add(val)
+                out.append(val)
+                if len(out) >= 6:
+                    return out
+    if not out and reason_vi:
+        for m in _CELL_REASON_RE.findall(str(reason_vi)):
+            val = int(m)
+            if val > 0 and val not in seen:
+                seen.add(val)
+                out.append(val)
+                if len(out) >= 6:
+                    return out
+    return out
+
+
+def _build_violating_thumbs(
+    items: List[Dict[str, Any]],
+    scores: Dict[str, float],
+    cells: Optional[List[Any]] = None,
+    reason_vi: str = "",
+) -> List[Dict[str, Any]]:
     thumbs: List[Dict[str, Any]] = []
     picks: List[tuple[int, Dict[str, Any]]] = []
-    if cells:
-        for c in cells[:4]:
-            try:
-                idx = int(c) - 1
-            except (TypeError, ValueError):
-                continue
-            if 0 <= idx < len(items):
-                picks.append((idx + 1, items[idx]))
-    if not picks:
-        picks = [(i + 1, it) for i, it in enumerate(items[:4])]
+    parsed_cells = _parse_cell_numbers(cells, reason_vi)
+    for tile_no in parsed_cells[:4]:
+        idx = tile_no - 1
+        if 0 <= idx < len(items):
+            picks.append((tile_no, items[idx]))
+    if not picks and items:
+        picks = [(1, items[0])]
     for tile_no, it in picks[:4]:
         raw_jpeg = it.get("jpeg_bytes")
         b64_thumb = ""
@@ -110,7 +139,7 @@ def _build_violating_thumbs(items: List[Dict[str, Any]], scores: Dict[str, float
             except Exception:
                 b64_thumb = ""
         page_hint = None
-        m_page = re.search(r"p(\d+)", str(it.get("source") or it.get("id") or ""), re.IGNORECASE)
+        m_page = re.search(r"(?:page_|p)(\d+)", str(it.get("origin") or it.get("source") or it.get("id") or ""), re.IGNORECASE)
         if m_page:
             page_hint = int(m_page.group(1))
         thumbs.append({
@@ -167,7 +196,17 @@ def _screen_prepared_items(
             combined_scores[img_id] = base_sc
 
     suspect_items = [it for it in items if combined_scores.get(it["id"], 0.0) >= eff_threshold]
-    suspect_items.sort(key=lambda it: combined_scores.get(it["id"], 0.0), reverse=True)
+    if engine == "nudenet_onnx":
+        suspect_items.sort(
+            key=lambda it: (
+                float(scores.get(it["id"], 0.0) or 0.0) >= eff_threshold,
+                float(scores.get(it["id"], 0.0) or 0.0),
+                combined_scores.get(it["id"], 0.0),
+            ),
+            reverse=True,
+        )
+    else:
+        suspect_items.sort(key=lambda it: combined_scores.get(it["id"], 0.0), reverse=True)
 
     if not suspect_items:
         return {"passed": True, "totalScanned": len(items), "suspiciousCount": 0, "engine": engine}
@@ -268,17 +307,20 @@ def _screen_prepared_items(
                 if not isinstance(parsed, dict):
                     continue
                 if not bool(parsed.get("passed", True)):
-                    cells = parsed.get("violating_cells") or []
+                    raw_cells = parsed.get("violating_cells") or []
                     reason_vi = str(parsed.get("reason_vi") or "").strip() or (
-                        f"Phát hiện hình ảnh không phù hợp (18+/phản cảm) chèn lén trong tài liệu (ô ảnh {cells})."
+                        f"Phát hiện hình ảnh không phù hợp (18+/phản cảm) chèn lén trong tài liệu (ô ảnh {raw_cells})."
                     )
+                    parsed_cells = _parse_cell_numbers(raw_cells, reason_vi)
                     return {
                         "passed": False,
                         "skip_strike": False,
                         "totalScanned": len(items),
                         "suspiciousCount": len(suspect_items),
-                        "violatingCells": cells,
-                        "violatingImageThumbs": _build_violating_thumbs(suspect_items, combined_scores, cells),
+                        "violatingCells": parsed_cells,
+                        "violatingImageThumbs": _build_violating_thumbs(
+                            suspect_items, combined_scores, parsed_cells, reason_vi=reason_vi
+                        ),
                         "engine": f"{engine}+gemini_contact_sheet",
                         "moderation_status": "quarantined",
                         "moderation_category": str(parsed.get("category") or "nsfw_explicit"),
