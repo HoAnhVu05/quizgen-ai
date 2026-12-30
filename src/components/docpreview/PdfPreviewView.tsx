@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import apiClient from '../../services/apiClient';
 import { normalizeVietnameseLegacyFont } from '../../utils/vietnameseFontUtils';
+import { buildInlineStreamUrl, openAuthenticatedBlobInNewTab } from './docxBrowserParser';
 
 export interface PdfPreviewViewProps {
   isOpen: boolean;
@@ -50,25 +51,35 @@ export const PdfPreviewView: React.FC<PdfPreviewViewProps> = ({
     }
 
     let isMounted = true;
+    let createdUrl = '';
     setIsLoadingPdf(true);
     setPdfError(null);
 
-    const separator = resolvedFileUrl.includes('?') ? '&' : '?';
-    const streamUrl = resolvedFileUrl.includes('inline=')
-      ? resolvedFileUrl
-      : `${resolvedFileUrl}${separator}inline=true`;
+    const streamUrl = buildInlineStreamUrl(resolvedFileUrl);
 
     apiClient
       .fetch(streamUrl)
       .then(async (res) => {
         if (!res.ok) {
-          throw new Error(`Mã lỗi HTTP ${res.status}: Không thể tải tệp PDF.`);
+          let detail = '';
+          try {
+            const body = await res.json();
+            if (typeof body?.detail === 'string' && body.detail.trim()) detail = body.detail.trim();
+          } catch {}
+          throw new Error(detail || `Mã lỗi HTTP ${res.status}: Không thể tải tệp PDF.`);
+        }
+        const ct = (res.headers?.get?.('content-type') || '').toLowerCase();
+        if (ct.includes('application/json')) {
+          throw new Error('Máy chủ trả về phản hồi JSON thay vì tệp PDF hợp lệ.');
         }
         const blob = await res.blob();
         if (!isMounted) return;
         const pdfBlob = new Blob([blob], { type: 'application/pdf' });
-        const objUrl = URL.createObjectURL(pdfBlob);
-        setPdfBlobUrl(objUrl);
+        createdUrl = URL.createObjectURL(pdfBlob);
+        setPdfBlobUrl((prev) => {
+          if (prev && prev !== createdUrl) URL.revokeObjectURL(prev);
+          return createdUrl;
+        });
         setIsLoadingPdf(false);
       })
       .catch((err: any) => {
@@ -80,8 +91,14 @@ export const PdfPreviewView: React.FC<PdfPreviewViewProps> = ({
 
     return () => {
       isMounted = false;
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
     };
   }, [isOpen, safeFileUrl, resolvedFileUrl]);
+
+  const streamUrl = buildInlineStreamUrl(resolvedFileUrl);
+  const pdfOpenHref = pdfBlobUrl
+    ? `${pdfBlobUrl}${initialPage && initialPage > 0 ? `#page=${initialPage}` : ''}`
+    : '#';
 
   return (
     <div
@@ -114,9 +131,15 @@ export const PdfPreviewView: React.FC<PdfPreviewViewProps> = ({
             {allowDownload && (
               <a
                 data-testid="docpreview-pdf-open-newtab-link"
-                href={pdfBlobUrl || resolvedFileUrl}
+                href={pdfOpenHref}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={(e) => {
+                  if (!pdfBlobUrl) {
+                    e.preventDefault();
+                    void openAuthenticatedBlobInNewTab(streamUrl, 'application/pdf');
+                  }
+                }}
                 className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
                 title="Mở tab mới"
               >
@@ -191,6 +214,7 @@ export const PdfPreviewView: React.FC<PdfPreviewViewProps> = ({
             </div>
           ) : pdfBlobUrl ? (
             <iframe
+              key={`${pdfBlobUrl}-${initialPage || 0}`}
               src={`${pdfBlobUrl}#${initialPage && initialPage > 0 ? `page=${initialPage}&` : ''}toolbar=1&navpanes=0`}
               title={normalizeVietnameseLegacyFont(fileName)}
               className="w-full h-full border-0 bg-white"

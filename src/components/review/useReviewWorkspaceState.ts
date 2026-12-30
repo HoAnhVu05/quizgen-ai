@@ -146,6 +146,7 @@ export function useReviewWorkspaceState({
     if (!activeQuestion) return;
     const cached = evidenceCache[activeQuestion.sourceChunkId];
     let targetDocId = cached?.documentId || activeQuestion.documentId || '';
+    let resolvedFileName = activeQuestion.textbookName || 'Giaotrinh.pdf';
     const targetPage = Number(cached?.pageNumber || activeQuestion.pageNumber || 1) || 1;
     let docMeta: { isOwner?: boolean; userId?: string } | null = null;
     if (!targetDocId) {
@@ -161,6 +162,9 @@ export function useReviewWorkspaceState({
           });
           if (found?.id) {
             targetDocId = String(found.id);
+            if (found.name || found.fileName) {
+              resolvedFileName = String(found.name || found.fileName);
+            }
             docMeta = {
               isOwner: typeof found.isOwner === 'boolean' ? found.isOwner : undefined,
               userId: found.userId || found.user_id,
@@ -174,25 +178,30 @@ export function useReviewWorkspaceState({
       return;
     }
     let allowDownload = isDocumentStaffRole(currentUser?.role);
-    if (!allowDownload) {
-      if (!docMeta) {
-        try {
-          const dRes = await apiClient.fetch(`${API_BASE}/documents/documents/${encodeURIComponent(targetDocId)}`);
-          if (dRes.ok) {
-            const dJson = await dRes.json();
+    if (!docMeta || !resolvedFileName.includes('.')) {
+      try {
+        const dRes = await apiClient.fetch(`${API_BASE}/documents/documents/${encodeURIComponent(targetDocId)}`);
+        if (dRes.ok) {
+          const dJson = await dRes.json();
+          if (dJson?.name) {
+            resolvedFileName = String(dJson.name);
+          }
+          if (!docMeta) {
             docMeta = {
               isOwner: typeof dJson?.isOwner === 'boolean' ? dJson.isOwner : undefined,
               userId: dJson?.userId || dJson?.user_id,
             };
           }
-        } catch {}
-      }
+        }
+      } catch {}
+    }
+    if (!allowDownload) {
       allowDownload = canDownloadTextbookDoc(docMeta, currentUser);
     }
     setDocPreviewModal({
       isOpen: true,
       fileUrl: `${API_BASE}/documents/documents/${encodeURIComponent(targetDocId)}/stream`,
-      fileName: activeQuestion.textbookName || 'Giaotrinh.pdf',
+      fileName: resolvedFileName,
       initialPage: targetPage,
       allowDownload,
     });

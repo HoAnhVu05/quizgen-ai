@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   X,
   ZoomIn,
@@ -7,8 +7,12 @@ import {
   Download,
   ArrowLeft,
   Move,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react';
+import apiClient from '../../services/apiClient';
 import { usePinchZoom } from '../../hooks/usePinchZoom';
+import { isProtectedOrLocalUrl } from './docxBrowserParser';
 
 export interface ImageLightboxViewProps {
   fileUrl: string;
@@ -36,6 +40,59 @@ export const ImageLightboxView: React.FC<ImageLightboxViewProps> = ({
     transformStyle,
     bind,
   } = usePinchZoom({ minScale: 0.5, maxScale: 5, step: 0.25 });
+
+  const needsAuthFetch =
+    Boolean(fileUrl) &&
+    !fileUrl.startsWith('blob:') &&
+    !fileUrl.startsWith('data:') &&
+    isProtectedOrLocalUrl(fileUrl);
+
+  const [authBlobUrl, setAuthBlobUrl] = useState<string | null>(null);
+  const [imgLoading, setImgLoading] = useState(needsAuthFetch);
+  const [imgError, setImgError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!needsAuthFetch) {
+      setAuthBlobUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return null;
+      });
+      setImgLoading(false);
+      setImgError(null);
+      return;
+    }
+
+    let cancelled = false;
+    let createdUrl = '';
+    setImgLoading(true);
+    setImgError(null);
+
+    apiClient
+      .fetch(fileUrl)
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`Mã lỗi HTTP ${res.status}: Không thể tải ảnh.`);
+        const blob = await res.blob();
+        if (cancelled) return;
+        createdUrl = URL.createObjectURL(blob);
+        setAuthBlobUrl((prev) => {
+          if (prev && prev !== createdUrl) URL.revokeObjectURL(prev);
+          return createdUrl;
+        });
+      })
+      .catch((err: any) => {
+        if (!cancelled) setImgError(err?.message || 'Không thể tải hình ảnh.');
+      })
+      .finally(() => {
+        if (!cancelled) setImgLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
+    };
+  }, [fileUrl, needsAuthFetch]);
+
+  const effectiveSrc = needsAuthFetch ? authBlobUrl : fileUrl;
 
   return (
     <div
@@ -126,12 +183,24 @@ export const ImageLightboxView: React.FC<ImageLightboxViewProps> = ({
         {...bind}
       >
         <div style={transformStyle} className="flex items-center justify-center pointer-events-none">
-          <img
-            src={fileUrl}
-            alt={fileName}
-            draggable={false}
-            className="max-w-full max-h-[68vh] sm:max-h-[75vh] object-contain rounded-xl shadow-2xl border border-white/10 select-none pointer-events-none"
-          />
+          {imgLoading ? (
+            <div className="flex flex-col items-center gap-2 text-white/80">
+              <Loader2 className="w-8 h-8 animate-spin text-teal-400" />
+              <span className="text-xs">Đang tải hình ảnh...</span>
+            </div>
+          ) : imgError || !effectiveSrc ? (
+            <div className="flex flex-col items-center gap-2 text-rose-200 px-6 text-center">
+              <AlertCircle className="w-8 h-8 text-rose-400" />
+              <span className="text-xs">{imgError || 'Không tìm thấy dữ liệu ảnh.'}</span>
+            </div>
+          ) : (
+            <img
+              src={effectiveSrc}
+              alt={fileName}
+              draggable={false}
+              className="max-w-full max-h-[68vh] sm:max-h-[75vh] object-contain rounded-xl shadow-2xl border border-white/10 select-none pointer-events-none"
+            />
+          )}
         </div>
 
         {/* Floating Mobile Tip */}
