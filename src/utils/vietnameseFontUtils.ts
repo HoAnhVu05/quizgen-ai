@@ -134,7 +134,7 @@ export function repairBrokenCmapVietnamese(text: string): string {
 
 const TCVN3_CHAR_MAP = new Map<string, string>(TCVN3_PAIRS);
 // Chỉ đưa ký tự TCVN3 ĐỘC QUYỀN và trường hợp chữ thường ghép chữ hoa (tÕ, Hµ...) vào trigger; KHÔNG đưa Ô Ó Ò È É Ì Í Ý viết hoa
-const TCVN3_STRONG_TOKEN_RE = /(?:[®§¸¶·¹¨»¾¼½Æ©ª«¬¡¢£¤¥¦ø÷þßÐÑØÞÜÖÇËÎÏåæëîïñû]|(?:[a-z][ÕÓÔÒÈÉÌÍÝ])|(?:[a-zA-Z\xa1-\xfe®§][\u00ad\u2212\xd7\xb5\u03bc])|(?:[\u00ad\u2212\xd7\xb5\u03bc][a-zA-Z\xa1-\xfe®§]))/;
+const TCVN3_STRONG_TOKEN_RE = /(?:[®§¸¶·¹¨»¾¼½Æ©ª«¬¡¢£¤¥¦ø÷þßÐÑØÞÜÖÇËÎÏåæëîïñû]|(?:[a-z][ÕÓÔÒÈÉÌÍÝ])|(?:[a-zA-Z\xa1-\xfe®§][\u00ad\xb5\u03bc])|(?:[\u00ad\xb5\u03bc][a-zA-Z\xa1-\xfe®§]))/;
 const TCVN3_ANY_EXCLUSIVE_RE = /[®§¸¶·¹¨»¾¼½Æ©ª«¬¡¢£¤¥¦ø÷þßÐÑØÞÜÕÖÇËÎÏåæëîïñû]/;
 const UNICODE_EXT_ONLY_RE = /[\u0102\u0103\u0110\u0111\u0128\u0129\u0168\u0169\u01a0\u01a1\u01af\u01b0\u1ea0-\u1ef9]/;
 const MIXED_CASE_ACCENT_UI_RE = /[a-zàáâãèéêìíòóôõùúýăđĩũơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ][ÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚÝĂĐĨŨƠƯẠẢẤẦẨẪẬẮẰẲẴẶẸẺẼẾỀỂỄỆỈỊỌỎỐỒỔỖỘỚỜỞỠỢỤỦỨỪỬỮỰỲỴỶỸ]/;
@@ -143,7 +143,7 @@ const LATIN1_VN_VOWEL_UI_RE = /[ÀÁÂÈÉÊÌÍÒÓÔÕÙÚÝàáâèéêìíò
 function isStrongTcvn3Token(tok: string): boolean {
   if (!tok || UNICODE_EXT_ONLY_RE.test(tok)) return false;
   if (/^(?:μ|µ)?(?:m|s|g|A|V|F|l|L|m[23]?|kg|cm|mm|nm|km)$/.test(tok)) return false;
-  if ('-' === tok || (tok.includes('-') && !TCVN3_ANY_EXCLUSIVE_RE.test(tok))) return false;
+  if (tok === '-' || tok === '\u2212' || ((tok.includes('-') || tok.includes('\u2212')) && !TCVN3_ANY_EXCLUSIVE_RE.test(tok))) return false;
   return TCVN3_STRONG_TOKEN_RE.test(tok);
 }
 
@@ -151,10 +151,10 @@ function convertTcvn3Token(tok: string, forceSpan = false): string {
   if (!tok || UNICODE_EXT_ONLY_RE.test(tok)) return tok;
   if (!forceSpan && LATIN1_VN_VOWEL_UI_RE.test(tok) && !TCVN3_STRONG_TOKEN_RE.test(tok)) return tok;
   let fixed = tok;
-  if (forceSpan || TCVN3_ANY_EXCLUSIVE_RE.test(tok) || /[\u00ad\u2212]/.test(tok)) {
-    fixed = fixed
-      .replace(/([a-zA-Z\xa1-\xfe®§])[-\u00ad\u2212]/g, '$1ư')
-      .replace(/[-\u00ad\u2212]([a-zA-Z\xa1-\xfe®§])/g, 'ư$1');
+  const hasExclusive = TCVN3_ANY_EXCLUSIVE_RE.test(tok);
+  if (forceSpan || hasExclusive || /\u00ad/.test(tok)) {
+    fixed = fixed.replace(/([a-zA-Z\xa1-\xfe®§])[-\u00ad]/g, '$1ư').replace(/[-\u00ad]([a-zA-Z\xa1-\xfe®§])/g, 'ư$1');
+    if (hasExclusive) fixed = fixed.replace(/([a-zA-Z\xa1-\xfe®§])\u2212/g, '$1ư').replace(/\u2212([a-zA-Z\xa1-\xfe®§])/g, 'ư$1');
   }
   const letters = Array.from(fixed).filter((ch) => /[A-Za-zÀ-ỹ\xa1-\xfe®§]/.test(ch));
   const isAllCaps = letters.length >= 2 && letters.every((ch) => ch === ch.toUpperCase() || '¡¢£¤¥¦§'.includes(ch));
@@ -278,7 +278,7 @@ export function cleanExtractedChunkPreview(text: string): string {
   // Nối lại dòng bị PDF ngắt giữa câu, giữ nguyên tách đoạn (\n\n), tiêu đề Markdown (#), đầu mục La Mã, ký hiệu bullet & thẻ hình vẽ
   result = result.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n');
   result = result.replace(
-    /([^\n.!?:;])\n(?!(?:\n|\s*(?:#{1,6}\s|[-•*+✓✔▪◦○►➢➣❖]\s*|\d+[.)]\s|(?:I{1,3}|IV|VI{0,3}|IX|X)[.)]\s|[A-Za-z]\)\s|\[HÌNH VẼ:|(?:Chương|CHƯƠNG|Bài|BÀI|Phần|PHẦN|Mục|MỤC|Chapter|Section|Part|Hình|HÌNH|Bảng|BẢNG|Figure|Table)\b)))/g,
+    /([^\n.!?:;])\n(?!(?:\n|\s*(?:#{1,6}\s|[-•*+✓✔▪◦○►➢➣❖]\s*|\d+[.)]\s|(?:I{1,3}|IV|VI{0,3}|IX|X)[.)]\s|[A-D]\.\s|[A-Za-z]\)\s|\[HÌNH VẼ:|(?:Câu|CÂU|Chương|CHƯƠNG|Bài|BÀI|Phần|PHẦN|Mục|MỤC|Chapter|Section|Part|Hình|HÌNH|Bảng|BẢNG|Figure|Table)\b)))/g,
     '$1 '
   );
 

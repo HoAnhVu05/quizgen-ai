@@ -126,9 +126,14 @@ class UniversalFontEngine:
             if tail not in ("a", "c", "i", "m", "n", "ng", "t", "u"):
                 return token
         has_tcvn3_companion = bool(cls._TCVN3_MIXED_HYPHEN_CHECK_RE.search(token))
+        if not has_tcvn3_companion and '\u2212' in token and re.fullmatch(r'[A-Za-z0-9\u2212^_{}().,·]+', token):
+            return token
         if force_span or has_tcvn3_companion:
-            token = re.sub(r'([a-zA-Z\xa1-\xfe®§])[-\xad\u2212\u0096]', r'\1ư', token)
-            token = re.sub(r'[-\xad\u2212\u0096]([a-zA-Z\xa1-\xfe®§])', r'ư\1', token)
+            token = re.sub(r'([a-zA-Z\xa1-\xfe®§])[-\xad\u0096]', r'\1ư', token)
+            token = re.sub(r'[-\xad\u0096]([a-zA-Z\xa1-\xfe®§])', r'ư\1', token)
+            if has_tcvn3_companion:
+                token = re.sub(r'([a-zA-Z\xa1-\xfe®§])\u2212', r'\1ư', token)
+                token = re.sub(r'\u2212([a-zA-Z\xa1-\xfe®§])', r'ư\1', token)
         letters_only = [c for c in token if c.isalpha()]
         is_all_caps = len(letters_only) >= 2 and all(c.isupper() or c in '¡¢£¤¥¦§' for c in letters_only)
         mapped = "".join(cls.TCVN3_MAP.get(ch, ch) for ch in token)
