@@ -203,7 +203,7 @@ def submit_document_appeal(
         raise HTTPException(status_code=404, detail="Không tìm thấy tài liệu.")
 
     from ..doc_common import _is_doc_owner_or_staff
-    _uid, is_staff, is_owner = _is_doc_owner_or_staff(doc, user_info)
+    _uid, is_staff, is_owner = _is_doc_owner_or_staff(doc, user_info, fallback_user_id=user_id)
     if not is_owner and not is_staff:
         raise HTTPException(status_code=403, detail="Bạn không có quyền khiếu nại tài liệu của người khác.")
 
@@ -232,6 +232,7 @@ def submit_document_appeal(
     doc.updated_at = now_utc
     db.commit()
 
+    caller_email = str((user_info or {}).get("email") or "").strip().lower()
     _write_admin_audit_log(
         actor_email=caller_email or user_id,
         action="USER_APPEAL_QUARANTINED_DOC",

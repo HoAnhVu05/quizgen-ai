@@ -222,7 +222,9 @@ def _finalize_upload_from_disk_sync(
             from .routers.lineage_dedup import count_distinct_user_lineages, resolve_scope_user_ids
             real_role = check_upload_allowed(user_id, real_role, _main().cache)
             if real_role not in EXEMPT_ROLES:
-                plan_tier, max_docs = get_user_plan_tier(user_id, real_role, caller_email)
+                from .policy_config import get_tier_policy
+                plan_tier = get_user_plan_tier(user_id, caller_email)
+                max_docs = int(get_tier_policy(plan_tier, real_role).get("max_docs", 3))
                 scope_uids = resolve_scope_user_ids(user_id, caller_email, real_role, AUTH_DB_PATH)
                 cur_cnt = count_distinct_user_lineages(db_fin, scope_uids)
                 if cur_cnt >= max_docs:

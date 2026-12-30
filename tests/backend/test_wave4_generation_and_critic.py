@@ -75,9 +75,10 @@ class TestWave4GenerationAndCritic(unittest.TestCase):
 
     def test_norm_item_safe_bool_missing_id_omr_and_fallback_flag(self):
         ai_root = str(REPO_ROOT / "services" / "ai-service")
+        prev_path = list(sys.path)
         prev_src = {k: v for k, v in sys.modules.items() if k == "src" or k.startswith("src.")}
         _cleanup_pkg("src")
-        sys.path.insert(0, ai_root)
+        sys.path[:] = [ai_root] + [p for p in prev_path if "services" not in p.replace("\\", "/") or p == ai_root]
         try:
             ni = importlib.import_module("src.generator_norm_item")
             norm_mod = importlib.import_module("src.generator_normalizer")
@@ -125,8 +126,7 @@ class TestWave4GenerationAndCritic(unittest.TestCase):
             self.assertFalse(out_list[0]["hasImage"])
             self.assertIsNone(out_list[0]["imageUrl"])
         finally:
-            if sys.path and sys.path[0] == ai_root:
-                sys.path.remove(ai_root)
+            sys.path[:] = prev_path
             _cleanup_pkg("src")
             sys.modules.update(prev_src)
 
@@ -154,11 +154,10 @@ class TestWave4GenerationAndCritic(unittest.TestCase):
 
     def test_exam_formatters_persists_extra_metadata_and_blank_non_mcq_key(self):
         exam_root = str(REPO_ROOT / "services" / "exam-service")
+        prev_path = list(sys.path)
         prev_src = {k: v for k, v in sys.modules.items() if k == "src" or k.startswith("src.")}
-        for k in list(sys.modules.keys()):
-            if k == "src" or k.startswith("src."):
-                sys.modules.pop(k, None)
-        sys.path.insert(0, exam_root)
+        _cleanup_pkg("src")
+        sys.path[:] = [exam_root] + [p for p in prev_path if "services" not in p.replace("\\", "/") or p == exam_root]
         try:
             ef = importlib.import_module("src.exam_formatters")
             for k in ("passageData", "sectionId", "sectionOrder", "examStandard", "sourceEvidence", "pageNumber"):
@@ -182,18 +181,16 @@ class TestWave4GenerationAndCritic(unittest.TestCase):
             self.assertEqual(added[0].extra_metadata["sectionId"], "sec-2")
             self.assertEqual(added[0].extra_metadata["pageNumber"], 12)
         finally:
-            if sys.path and sys.path[0] == exam_root:
-                sys.path.remove(exam_root)
-            for k in list(sys.modules.keys()):
-                if k == "src" or k.startswith("src."):
-                    sys.modules.pop(k, None)
+            sys.path[:] = prev_path
+            _cleanup_pkg("src")
             sys.modules.update(prev_src)
 
     def test_slice_pil_images_matches_chapter_label_and_namespaces_docs(self):
         ai_root = str(REPO_ROOT / "services" / "ai-service")
+        prev_path = list(sys.path)
         prev_src = {k: v for k, v in sys.modules.items() if k == "src" or k.startswith("src.")}
         _cleanup_pkg("src")
-        sys.path.insert(0, ai_root)
+        sys.path[:] = [ai_root] + [p for p in prev_path if "services" not in p.replace("\\", "/") or p == ai_root]
         try:
             ctx_mod = importlib.import_module("src.generator_context")
             im_a, im_b = MagicMock(name="docA_p42"), MagicMock(name="docB_p42")
@@ -210,8 +207,7 @@ class TestWave4GenerationAndCritic(unittest.TestCase):
             empty = ctx_mod._select_slice_pil_images("[CHUNK_ID: c-other] (Trang 99 - Chương 9)\nNoi dung", chunks, entries)
             self.assertEqual(empty, [])
         finally:
-            if sys.path and sys.path[0] == ai_root:
-                sys.path.remove(ai_root)
+            sys.path[:] = prev_path
             _cleanup_pkg("src")
             sys.modules.update(prev_src)
 

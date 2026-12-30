@@ -155,7 +155,7 @@ class TestDotC6QuantaLiveFixes(unittest.TestCase):
             gen_src.index("self._extract_bloom_ratios(blueprint.get(\"defaultBloomRatio\")"),
         )
         self.assertIn("TUYỆT ĐỐI KHÔNG sinh câu mức:", gen_src)
-        self.assertIn("(not is_blueprint or bool(bloom_matrix))", gen_src)
+        self.assertIn("and not is_blueprint:", gen_src)
 
     # ------------------------------------------------------------------
     # Item 4: Atomic qgroup.chatManage(action="start_huddle")

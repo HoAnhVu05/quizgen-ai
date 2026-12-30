@@ -159,9 +159,10 @@ class TestWave1SecurityAndModeration(unittest.TestCase):
 
     def test_ai_generate_requires_auth_in_production(self):
         ai_root = str(REPO_ROOT / "services" / "ai-service")
+        prev_path = list(sys.path)
         prev_src = {k: v for k, v in sys.modules.items() if k == "src" or k.startswith("src.")}
         _cleanup("src")
-        sys.path.insert(0, ai_root)
+        sys.path[:] = [ai_root] + [p for p in prev_path if "services" not in p.replace("\\", "/") or p == ai_root]
         try:
             gmod = importlib.import_module("src.routers.generate")
             with patch.dict(os.environ, {"ENVIRONMENT": "production"}):
@@ -172,8 +173,7 @@ class TestWave1SecurityAndModeration(unittest.TestCase):
                     gmod.get_my_token_quota(user_id=None, x_user_id=None, x_user_email=None, x_user_role=None, x_internal_gateway_secret=None, query_user_id="victim", query_email=None)
                 self.assertEqual(ctx2.exception.status_code, 401)
         finally:
-            if sys.path and sys.path[0] == ai_root:
-                sys.path.remove(ai_root)
+            sys.path[:] = prev_path
             _cleanup("src")
             sys.modules.update(prev_src)
 
