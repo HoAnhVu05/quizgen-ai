@@ -7,7 +7,7 @@ _EXPORTER_CTRL_LATEX = [
     ("\x0c", "f", r"(?:rac|orall|lat|rown)(?![a-zA-Z])"),
     ("\x08", "b", r"(?:eta|ar|inom|egin|ot|ullet|ig)(?![a-zA-Z])"),
     ("\r", "r", r"(?:ight|ho|angle|floor|ceil|m)(?![a-zA-Z])"),
-    ("\n", "n", r"(?:eq|otin|ot|u|abla|mid|i)(?![a-zA-Z])"),
+    ("\n", "n", r"(?:eq|otin|abla|mid)(?![a-zA-Z])"),
 ]
 
 
@@ -25,7 +25,7 @@ def repair_latex_control_chars(text: str) -> str:
             )
     if "\t" in res:
         res = re.sub(r"[ \t]*\t+[ \t]*", " ", res)
-    res = re.sub(r"(^|[\s,(])\\t(any|and|he|his|hat|here|o|hat's)\b", r"\1\2", res)
+    res = re.sub(r"(^|[\s,(])\\t(any|and|he|his|hat|here|hat's)\b", r"\1\2", res)
     return res
 
 
@@ -227,7 +227,7 @@ def extract_matching_display(q: Dict[str, Any]) -> Tuple[List[str], List[str], s
         answer_pairs = []
         for l_idx in range(len(pairs)):
             found = next((r for r in shuffled_right if r.get("origIndex") == l_idx), None)
-            lbl = found.get("label", "A") if found else "A"
+            lbl = found.get("label", "—") if found else "—"
             answer_pairs.append(f"{l_idx + 1}-{lbl}")
         ans_label = ", ".join(answer_pairs)
     else:
@@ -539,21 +539,21 @@ def resolve_answer_key_and_explanation(
             matched = [str(o.get("label", "")) for o in options if o.get("id") in c_ids]
             if matched:
                 return ", ".join(matched), base_exp
-        correct_id = q.get("correct_answer_id") or q.get("correctAnswerId")
-        correct_opt = next((o for o in options if o.get("id") == correct_id), None)
-        lbl = correct_opt.get("label") if correct_opt else q.get("correctLabel", "A")
+        correct_id = str(q.get("correct_answer_id") or q.get("correctAnswerId") or "").strip()
+        correct_opt = (next((o for o in options if str(o.get("id") or "").strip().lower() == correct_id.lower()), None) if correct_id else None) or next((o for o in options if (o.get("isCorrect") if "isCorrect" in o else o.get("is_correct"))), None)
+        lbl = (correct_opt.get("label") if correct_opt else q.get("correctLabel")) or "—"
         if q_type == "TRUE_FALSE_GROUP" and q.get("statements"):
-            tf_detail = " - ".join([f"{s.get('label', '')}:{t_tok if s.get('isCorrect') else f_tok}" for s in (q.get("statements") or [])])
+            tf_detail = " - ".join([f"{s.get('label', '')}:{t_tok if (s.get('isCorrect') if 'isCorrect' in s else s.get('is_correct')) else f_tok}" for s in (q.get("statements") or [])])
             base_exp = f"{tf_detail}. {base_exp}".strip() if tf_detail else base_exp
         elif q_type == "MATCHING" and q.get("matchingPairs"):
             _, _, m_detail = extract_matching_display(q)
             prefix_lbl = "Correct pairs:" if is_en else "Ghép cặp chuẩn:"
             base_exp = f"{prefix_lbl} {m_detail}. {base_exp}".strip() if m_detail else base_exp
-        return str(lbl or "A"), base_exp
+        return str(lbl), base_exp
 
     if q_type == "TRUE_FALSE_GROUP":
         stmts = q.get("statements") or []
-        lbl = " - ".join([f"{s.get('label', '')}:{t_tok if s.get('isCorrect') else f_tok}" for s in stmts])
+        lbl = " - ".join([f"{s.get('label', '')}:{t_tok if (s.get('isCorrect') if 'isCorrect' in s else s.get('is_correct')) else f_tok}" for s in stmts])
         return lbl or ("T/F" if is_en else "Đ/S"), base_exp
 
     if q_type == "SHORT_ANSWER" or q_type == "GROUP_PASSAGE":
@@ -579,7 +579,7 @@ def resolve_answer_key_and_explanation(
         return ("Essay" if is_en else "Tự luận"), "\n".join(parts)
 
     options = q.get("options") or []
-    correct_id = q.get("correct_answer_id") or q.get("correctAnswerId")
-    correct_opt = next((o for o in options if o.get("id") == correct_id), None)
-    lbl = correct_opt.get("label") if correct_opt else q.get("correctLabel", "A")
-    return str(lbl or "A"), base_exp
+    correct_id = str(q.get("correct_answer_id") or q.get("correctAnswerId") or "").strip()
+    correct_opt = (next((o for o in options if str(o.get("id") or "").strip().lower() == correct_id.lower()), None) if correct_id else None) or next((o for o in options if (o.get("isCorrect") if "isCorrect" in o else o.get("is_correct"))), None)
+    lbl = (correct_opt.get("label") if correct_opt else q.get("correctLabel")) or "—"
+    return str(lbl), base_exp

@@ -2,8 +2,17 @@ import copy
 import random
 from typing import Any, Dict, List, Optional, Tuple
 
+try:
+    from .exporters.blueprint_helpers import partition_exam_questions, resolve_answer_mode
+except ImportError:
+    from exporters.blueprint_helpers import partition_exam_questions, resolve_answer_mode
+
 OPTION_LABELS = ["A", "B", "C", "D", "E", "F", "G", "H"]
 _NON_MCQ_TYPES = {"ESSAY", "SHORT_ANSWER", "TRUE_FALSE_GROUP", "MATCHING"}
+
+
+def _is_truthy_correct(obj: Dict[str, Any]) -> bool:
+    return bool(obj.get("isCorrect") if "isCorrect" in obj else obj.get("is_correct"))
 
 
 def _section_bucket_key(q: Dict[str, Any]) -> Tuple[int, str]:
@@ -51,6 +60,8 @@ class ExamShuffler:
         shuffle_questions: bool = True,
         shuffle_options: bool = True,
         seed: Optional[int] = None,
+        exam_standard: Optional[str] = None,
+        partition_by_mode: bool = False,
     ) -> Dict[str, Any]:
         if not questions:
             raise ValueError("Danh sách câu hỏi không được rỗng.")
@@ -84,20 +95,26 @@ class ExamShuffler:
                 for cl in clusters:
                     variant_questions.extend(cl)
 
+            if partition_by_mode:
+                _, _, variant_questions, _, _ = partition_exam_questions(
+                    variant_questions, exam_standard, preserve_order=False
+                )
+
             # 2. Hoán vị phương án & ánh xạ đáp án theo từng dạng câu hỏi
             answer_key = []
             for q_idx, q in enumerate(variant_questions, 1):
                 q_type = str(q.get("questionType") or q.get("question_type") or "SINGLE_CHOICE").upper()
+                q_mode = resolve_answer_mode(q, exam_standard)
                 raw_options = q.get("options") or []
-                correct_id = q.get("correctAnswerId") or q.get("correct_answer_id")
+                correct_id = str(q.get("correctAnswerId") or q.get("correct_answer_id") or "").strip()
                 raw_cids = q.get("correctAnswerIds") or q.get("correct_answer_ids") or []
-                correct_ids_set = {str(x) for x in raw_cids if x}
+                correct_ids_set = {str(x).strip() for x in raw_cids if str(x or "").strip()}
 
-                if q_type in _NON_MCQ_TYPES:
+                if q_mode != "MCQ_OMR" or not raw_options:
                     if q_type == "TRUE_FALSE_GROUP":
                         stmts = q.get("statements") or []
                         correct_label = ", ".join(
-                            f"{s.get('label', chr(97 + idx))}:{'Đ' if s.get('isCorrect') else 'S'}"
+                            f"{s.get('label', chr(97 + idx))}:{'Đ' if _is_truthy_correct(s) else 'S'}"
                             for idx, s in enumerate(stmts)
                         )
                     elif q_type == "SHORT_ANSWER":
@@ -105,21 +122,23 @@ class ExamShuffler:
                     elif q_type == "MATCHING":
                         pairs = q.get("matchingPairs") or q.get("matching_pairs") or []
                         if shuffle_options and not is_master_variant and len(pairs) > 1:
-                            right_texts = [p.get("rightText") for p in pairs]
                             perm = list(range(len(pairs)))
                             rng.shuffle(perm)
-                            for p_i, p in enumerate(pairs):
-                                p["_origRightIdx"] = p_i
-                            q["matchingPairs"] = [
-                                {**p, "rightText": right_texts[perm[p_i]]}
-                                for p_i, p in enumerate(pairs)
+                            q["shuffledMatchingRight"] = [
+                                {
+                                    "label": OPTION_LABELS[new_i] if new_i < len(OPTION_LABELS) else str(new_i + 1),
+                                    "text": pairs[orig_i].get("rightText") or pairs[orig_i].get("right_text") or "",
+                                    "origIndex": orig_i,
+                                }
+                                for new_i, orig_i in enumerate(perm)
                             ]
-                            inv = {perm[new_i]: new_i for new_i in range(len(perm))}
+                            inv = {orig_i: new_i for new_i, orig_i in enumerate(perm)}
                             correct_label = ", ".join(
                                 f"{orig_i + 1}-{OPTION_LABELS[inv[orig_i]] if inv[orig_i] < len(OPTION_LABELS) else inv[orig_i] + 1}"
-                                for orig_i in range(len(perm))
+                                for orig_i in range(len(pairs))
                             )
                         else:
+                            q.pop("shuffledMatchingRight", None)
                             correct_label = ", ".join(
                                 f"{p_i + 1}-{OPTION_LABELS[p_i] if p_i < len(OPTION_LABELS) else p_i + 1}"
                                 for p_i in range(len(pairs))
@@ -133,12 +152,12 @@ class ExamShuffler:
                         "questionId": q.get("id", f"q-{q_idx}"),
                         "questionType": q_type,
                         "correctOption": correct_label,
-                        "correctAnswerId": correct_id if q_type not in _NON_MCQ_TYPES else None,
+                        "correctAnswerId": correct_id or None if q_type not in _NON_MCQ_TYPES else None,
                         "explanation": q.get("explanation", ""),
                     })
                     continue
 
-                # SINGLE_CHOICE / MULTIPLE_RESPONSE / GROUP_PASSAGE MCQ
+                # SINGLE_CHOICE / MULTIPLE_RESPONSE / GROUP_PASSAGE / MCQ_OMR variants
                 shuffled_options = copy.deepcopy(raw_options)
                 if shuffle_options and not is_master_variant and len(shuffled_options) > 1:
                     rng.shuffle(shuffled_options)
@@ -147,13 +166,13 @@ class ExamShuffler:
                 for opt_idx, opt in enumerate(shuffled_options):
                     assigned_label = OPTION_LABELS[opt_idx] if opt_idx < len(OPTION_LABELS) else str(opt_idx + 1)
                     opt["label"] = assigned_label
-                    opt_id = str(opt.get("id") or "")
+                    opt_id = str(opt.get("id") or "").strip()
                     if q_type == "MULTIPLE_RESPONSE" and correct_ids_set:
-                        is_corr = opt_id in correct_ids_set
-                    elif correct_id:
-                        is_corr = opt_id == str(correct_id) or opt_id.lower() == str(correct_id).lower()
+                        is_corr = bool(opt_id) and opt_id in correct_ids_set
+                    elif correct_id and opt_id:
+                        is_corr = opt_id == correct_id or opt_id.lower() == correct_id.lower()
                     else:
-                        is_corr = bool(opt.get("isCorrect"))
+                        is_corr = _is_truthy_correct(opt)
                     opt["isCorrect"] = is_corr
                     if is_corr:
                         matched_labels.append(assigned_label)
@@ -167,7 +186,7 @@ class ExamShuffler:
                     "questionId": q.get("id", f"q-{q_idx}"),
                     "questionType": q_type,
                     "correctOption": correct_label,
-                    "correctAnswerId": correct_id,
+                    "correctAnswerId": correct_id or None,
                     "explanation": q.get("explanation", ""),
                 })
 
