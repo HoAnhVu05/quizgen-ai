@@ -207,41 +207,24 @@ export function normalizeVietnameseLegacyFont(text: string): string {
     .replace(/\u01a2/g, 'Ư')
     .replace(/\u01a3/g, 'ư');
 
-  // 1. Kiểm tra dấu hiệu VNI trước để tránh TCVN3 ăn nhầm ký tự ï/ä/ö của VNI!
-  const hasVniSign = /(?:CHUYE|VÒ|CHÒU|DAÀM|UOÁN|EÅ|EẢ|[aAeEoOuU][ùøûõï]|a[âáàåãäêéèúüë]|e[âáàåãä]|o[âáàåãä]|ö[ùøûõïô]|ô[ùøûõï]|ño|ñö|ñi|[A-Z][ÙØÛÕÏ])/;
-  if (hasVniSign.test(result) && TCVN3_STRONG_TOKEN_RE.test(result)) {
-    result = result
-      .split(/(\r?\n)/)
-      .map((ln) => {
-        if (ln === '\n' || ln === '\r\n' || !ln) return ln;
-        if (hasVniSign.test(ln)) {
-          let s = ln
-            .replace(/\bVÒ\b/g, 'VỊ')
-            .replace(/\bCHÒU\b/g, 'CHỊU')
-            .replace(/\bDAÀM\b/g, 'DẦM')
-            .replace(/\bUOÁN\b/g, 'UỐN')
-            .replace(/\bCHUYEÅN\b|\bCHUYEẢN\b/g, 'CHUYỂN');
-          for (const [pattern, replacement] of VNI_PAIRS) {
-            if (s.includes(pattern)) s = s.split(pattern).join(replacement);
-          }
-          return s;
-        }
-        return TCVN3_STRONG_TOKEN_RE.test(ln) ? convertTcvn3ByLine(ln) : ln;
-      })
-      .join('');
-  } else if (hasVniSign.test(result)) {
-    // Thay thế từ đơn độc lập
-    result = result.replace(/\bVÒ\b/g, 'VỊ');
-    result = result.replace(/\bCHÒU\b/g, 'CHỊU');
-    result = result.replace(/\bDAÀM\b/g, 'DẦM');
-    result = result.replace(/\bUOÁN\b/g, 'UỐN');
-    result = result.replace(/\bCHUYEÅN\b|\bCHUYEẢN\b/g, 'CHUYỂN');
-
-    for (const [pattern, replacement] of VNI_PAIRS) {
-      if (result.includes(pattern)) {
-        result = result.split(pattern).join(replacement);
+  // 1. Chỉ kích hoạt VNI khi có dấu hiệu VNI rõ rệt hoặc văn bản không chứa chữ cái Unicode Việt (tránh biến "Toàn bộ" -> "Tồn bộ"!).
+  const hasHardVni = /(?:CHUYE[ÅẢ]|CHÒU|DAÀM|UOÁN|[aAeEoOuU][ùøûõï]|ö[ùøûõïô]|ô[ùøûõï]|ño|ñö|ñi|[aA][åäëü]|[eEoO][åä]|[A-Z][ÙØÛÕÏ])/;
+  const hasSoftVni = /(?:VÒ|a[âáàãêéèú]|e[âáàã]|o[âáàã])/;
+  const hasUnicodeVi = /[\u0102\u0103\u0110\u0111\u01a0\u01a1\u01af\u01b0\u1ea0-\u1ef9]/;
+  const isVni = (s: string) => hasHardVni.test(s) || (!hasUnicodeVi.test(s) && hasSoftVni.test(s));
+  if (isVni(result) && TCVN3_STRONG_TOKEN_RE.test(result)) {
+    result = result.split(/(\r?\n)/).map((ln) => {
+      if (ln === '\n' || ln === '\r\n' || !ln) return ln;
+      if (isVni(ln)) {
+        let s = ln.replace(/\bVÒ\b/g, 'VỊ').replace(/\bCHÒU\b/g, 'CHỊU').replace(/\bDAÀM\b/g, 'DẦM').replace(/\bUOÁN\b/g, 'UỐN').replace(/\bCHUYEÅN\b|\bCHUYEẢN\b/g, 'CHUYỂN');
+        for (const [pattern, replacement] of VNI_PAIRS) { if (s.includes(pattern)) s = s.split(pattern).join(replacement); }
+        return s;
       }
-    }
+      return TCVN3_STRONG_TOKEN_RE.test(ln) ? convertTcvn3ByLine(ln) : ln;
+    }).join('');
+  } else if (isVni(result)) {
+    result = result.replace(/\bVÒ\b/g, 'VỊ').replace(/\bCHÒU\b/g, 'CHỊU').replace(/\bDAÀM\b/g, 'DẦM').replace(/\bUOÁN\b/g, 'UỐN').replace(/\bCHUYEÅN\b|\bCHUYEẢN\b/g, 'CHUYỂN');
+    for (const [pattern, replacement] of VNI_PAIRS) { if (result.includes(pattern)) result = result.split(pattern).join(replacement); }
   } else if (TCVN3_STRONG_TOKEN_RE.test(result)) {
     result = convertTcvn3ByLine(result);
   }

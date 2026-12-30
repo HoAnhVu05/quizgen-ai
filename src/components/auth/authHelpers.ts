@@ -198,6 +198,32 @@ export const writeStoredLockoutEntry = (normalizedEmail: string, entry: StoredLo
   }
 };
 
+export const mapBackendUserToProfile = (
+  u: Record<string, any>,
+  fallback: Partial<UserProfile> & { email: string; role: UserRole; roleLabel: string }
+): UserProfile => ({
+  id: u.id || fallback.id || `usr-${Date.now()}`,
+  fullName: fallback.fullName || u.full_name || u.fullName || fallback.email.split('@')[0],
+  email: fallback.email,
+  academicTitle: fallback.academicTitle ?? u.academic_title ?? u.academicTitle ?? '',
+  staffId: u.staff_id || u.staffId || fallback.staffId || '',
+  academicPosition: u.academic_position || u.academicPosition || fallback.academicPosition || '',
+  department: fallback.department || u.department || u.faculty || '',
+  faculty: fallback.faculty || u.faculty || u.department || '',
+  university: fallback.university ?? u.university ?? '',
+  phoneNumber: u.phone_number || u.phoneNumber || fallback.phoneNumber || '',
+  officeRoom: u.office_room || u.officeRoom || fallback.officeRoom || '',
+  primarySubjects: u.primary_subjects || u.primarySubjects || fallback.primarySubjects || '',
+  researchInterests: u.research_interests || u.researchInterests || fallback.researchInterests || '',
+  bio: u.bio || fallback.bio || '',
+  role: fallback.role,
+  roleLabel: fallback.roleLabel,
+  status: u.status || fallback.status || 'active',
+  avatarUrl: u.avatar_url ?? u.avatarUrl ?? fallback.avatarUrl ?? '',
+  authProvider: u.auth_provider || u.authProvider || fallback.authProvider,
+  planTier: u.plan_tier ? String(u.plan_tier).toUpperCase() : fallback.planTier,
+});
+
 export const saveUserSession = (user: UserProfile, token: string, remember: boolean, refreshToken?: string) => {
   const now = Date.now().toString();
   const safeToken = normalizeAllowlistedAscii(sanitizeTokenString(token), 4096);

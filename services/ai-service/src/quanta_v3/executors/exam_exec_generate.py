@@ -35,10 +35,8 @@ from .exam_helpers import (
 )
 
 from .exam_exec_list import _normalize_exam_topic_query
-from .exam_exec_reconcile import _reconcile_book_against_topic_async
-
+from .exam_exec_reconcile import _reconcile_book_against_topic_async, infer_requested_book_topic
 _EE_FACADE_MOD = None
-
 def _ee():
     if _EE_FACADE_MOD is not None:
         return _EE_FACADE_MOD
@@ -258,7 +256,9 @@ async def exec_exam_generate(args: Dict[str, Any], ctx: Dict[str, Any], _user_me
     cur_scr = str(ctx.get("currentScreen") or "").strip().lower()
     raw_chapter_in = str(args.get("chapterTitle") or args.get("chapter_title") or "").strip()
     raw_topic_in = str(args.get("topicQuery") or args.get("topic_query") or "").strip()
-    if not raw_topic_in and raw_chapter_in and not active_book_id and cur_scr not in ("review", "bank"):
+    if not raw_topic_in and used_active_book and _user_message:
+        raw_topic_in = infer_requested_book_topic(_user_message, clean_bname)
+    elif not raw_topic_in and raw_chapter_in and not active_book_id and cur_scr not in ("review", "bank"):
         raw_topic_in = raw_chapter_in
     topic_q = _normalize_exam_topic_query(raw_topic_in)
     clean_bname = re.sub(r"\.(?:pdf|docx?|pptx?|txt)\b", "", book_name or "", flags=re.IGNORECASE).strip()
