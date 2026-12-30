@@ -240,11 +240,25 @@ class TestExamExportersAndAuthBarrier(unittest.TestCase):
         try:
             from fastapi.testclient import TestClient
             auth_main = importlib.import_module("src.main")
+            google_oauth_mod = importlib.import_module("src.routers.google_oauth")
             with TestClient(auth_main.app, raise_server_exceptions=True) as client:
-                resp = client.post(
-                    "/google",
-                    json={"id_token": "dummy-ci-token", "email": "quizgen.ai.team@gmail.com"},
-                )
+                with unittest.mock.patch.object(google_oauth_mod, "_fetch_google_json", return_value=None):
+                    unverified_resp = client.post(
+                        "/google",
+                        json={"id_token": "dummy-ci-token", "email": "quizgen.ai.team@gmail.com"},
+                    )
+                    self.assertEqual(unverified_resp.status_code, 401)
+                verified_payload = {
+                    "email": "quizgen.ai.team@gmail.com",
+                    "email_verified": "true",
+                    "name": "QuizGen Admin",
+                }
+                with unittest.mock.patch.dict(os.environ, {"GOOGLE_CLIENT_ID": ""}), \
+                     unittest.mock.patch.object(google_oauth_mod, "_fetch_google_json", return_value=verified_payload):
+                    resp = client.post(
+                        "/google",
+                        json={"id_token": "verified-ci-token"},
+                    )
                 self.assertEqual(resp.status_code, 200)
                 body = resp.json()
                 self.assertTrue(body.get("access_token"))
