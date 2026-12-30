@@ -52,6 +52,17 @@ export function useTextbookUploadQueue({
   );
   const activeXhrRef = useRef<{ abort: () => void } | null>(null);
   const uploadAbortedRef = useRef(false);
+  const isUploadingRef = useRef(false);
+  const hideProgressTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (hideProgressTimerRef.current !== null) {
+        window.clearTimeout(hideProgressTimerRef.current);
+        hideProgressTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const planCodeUpper = String(subscriptionInfo?.plan_code || 'FREE').trim().toUpperCase();
   const isFreePlan = subscriptionInfo ? Boolean(subscriptionInfo.is_free) || planCodeUpper === 'FREE' : true;
@@ -80,7 +91,9 @@ export function useTextbookUploadQueue({
     };
   }, []);
 
-  const isExemptRole = currentUser?.role === 'admin' || currentUser?.role === 'head_of_department';
+  const isExemptRole = ['admin', 'super_admin', 'head_of_department'].includes(
+    String(currentUser?.role || '').toLowerCase()
+  );
   const activeTierPolicy = resolveUploadTierPolicy(uploadPolicy, planCodeUpper, subscriptionInfo?.quotas, isExemptRole);
   const maxUploadMb = activeTierPolicy.max_mb || (isEnterprise ? 80 : isPro ? sysMaxUploadMb || 50 : 15);
   const maxDocsLimit = isExemptRole ? 999999 : activeTierPolicy.max_docs || (isPro ? 999999 : 3);
@@ -89,10 +102,11 @@ export function useTextbookUploadQueue({
   ).length;
 
   const handleUploadFiles = async (files: File[], opts?: { parentDocumentId?: string; versionNote?: string }) => {
-    if (!files || files.length === 0) return;
+    if (!files || files.length === 0 || isUploadingRef.current) return;
     const validFiles: File[] = [];
     for (const f of files) {
-      const ext = f.name.split('.').pop()?.toLowerCase();
+      const lastDot = f.name.lastIndexOf('.');
+      const ext = lastDot > 0 ? f.name.slice(lastDot + 1).toLowerCase() : '';
       if (ext === 'doc') {
         onShowToast(
           'warning',
@@ -101,8 +115,12 @@ export function useTextbookUploadQueue({
         );
         continue;
       }
-      if (!['pdf', 'docx', 'txt'].includes(ext || '')) {
+      if (!['pdf', 'docx', 'txt'].includes(ext)) {
         onShowToast('error', 'Định dạng không hỗ trợ', `Tệp "${f.name}" không hợp lệ. Chỉ cho phép PDF (.pdf), Word (.docx) và TXT.`);
+        continue;
+      }
+      if (f.size <= 0) {
+        onShowToast('error', 'Tệp trống không hợp lệ', `Tệp "${f.name}" có dung lượng 0 byte. Vui lòng chọn tệp có nội dung.`);
         continue;
       }
       if (f.size > maxUploadMb * 1024 * 1024) {
@@ -126,6 +144,11 @@ export function useTextbookUploadQueue({
       }
     }
 
+    if (hideProgressTimerRef.current !== null) {
+      window.clearTimeout(hideProgressTimerRef.current);
+      hideProgressTimerRef.current = null;
+    }
+    isUploadingRef.current = true;
     setIsUploading(true);
     pendingPollCountRef.current = 0;
     const totalFiles = validFiles.length;
@@ -133,6 +156,7 @@ export function useTextbookUploadQueue({
     const token = apiClient.getAccessToken() || localStorage.getItem('quizgen_auth_token') || localStorage.getItem('quizgen_token');
     if (!isMockAuthAllowedClient() && token && token.startsWith('mock-jwt-')) {
       apiClient.notifyAuthRevoked('Phiên đăng nhập cũ (mock token) bị vô hiệu hóa ở môi trường Production. Vui lòng đăng nhập lại.');
+      isUploadingRef.current = false;
       setIsUploading(false);
       return;
     }
@@ -182,6 +206,7 @@ export function useTextbookUploadQueue({
             });
           },
         };
+        const fileStartBatchPct = batchMaxPct;
         const r2Attempt =
           file.size >= R2_UPLOAD_THRESHOLD_BYTES
             ? await tryUploadDocumentViaR2(uploadParams).catch((err: any) => {
@@ -193,6 +218,9 @@ export function useTextbookUploadQueue({
                 throw err;
               })
             : { fallback: true as const };
+        if (r2Attempt.fallback) {
+          batchMaxPct = fileStartBatchPct;
+        }
         const resData = r2Attempt.fallback
           ? await uploadFileSmart(uploadParams).catch((err: any) => {
               const msg = String(err?.message || '');
@@ -243,14 +271,29 @@ export function useTextbookUploadQueue({
       }
     } catch (err: any) {
       if (err?.message === 'UPLOAD_ABORTED_BY_USER' || uploadAbortedRef.current) {
-        onShowToast('info', 'Đã hủy tải tệp lên', 'Tiến trình truyền tệp đã được ngắt theo yêu cầu của bạn.');
+        const abortMsg =
+          successCount > 0
+            ? `Đã tải xong ${successCount}/${totalFiles} tệp trước khi hủy.`
+            : 'Tiến trình truyền tệp đã được ngắt theo yêu cầu của bạn.';
+        onShowToast('info', 'Đã hủy tải tệp lên', abortMsg);
       } else {
-        onShowToast('error', 'Nạp Giáo Trình Thất Bại', err.message || 'Lỗi không xác định.');
+        const errMsg =
+          successCount > 0
+            ? `Đã tải xong ${successCount}/${totalFiles} tệp trước khi gặp lỗi: ${err?.message || 'Lỗi không xác định.'}`
+            : err?.message || 'Lỗi không xác định.';
+        onShowToast('error', 'Nạp Giáo Trình Thất Bại', errMsg);
       }
     } finally {
       activeXhrRef.current = null;
+      isUploadingRef.current = false;
       setIsUploading(false);
-      setTimeout(() => setUploadProgressState(null), 1600);
+      if (hideProgressTimerRef.current !== null) {
+        window.clearTimeout(hideProgressTimerRef.current);
+      }
+      hideProgressTimerRef.current = window.setTimeout(() => {
+        hideProgressTimerRef.current = null;
+        setUploadProgressState(null);
+      }, 1600);
       await fetchDocuments(true);
       await fetchUploadGuardStatus();
     }

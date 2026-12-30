@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AlertCircle, Loader2, Send, X } from 'lucide-react';
 import { TextbookFile } from '../../types';
 import { runCommand } from '../../services/quantaCommandRegistry';
@@ -26,6 +26,21 @@ export const TextbookReportModal: React.FC<TextbookReportModalProps> = ({
   const [pageHint, setPageHint] = useState<string>('');
   const [reason, setReason] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    setCategory('font_or_math_error');
+    setPageHint('');
+    setReason('');
+  }, [book?.id]);
+
+  useEffect(() => {
+    if (!book) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !submitting) onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [book, submitting, onClose]);
 
   if (!book) return null;
 

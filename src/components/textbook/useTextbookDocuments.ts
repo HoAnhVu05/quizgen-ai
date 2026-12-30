@@ -136,6 +136,7 @@ export function useTextbookDocuments({
   return {
     textbooks: listState.textbooks,
     setTextbooks: listState.setTextbooks,
+    patchBookAcrossLists: listState.patchBookAcrossLists,
     libraryTextbooks: listState.libraryTextbooks,
     searchQuery,
     setSearchQuery,

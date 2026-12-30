@@ -50,6 +50,7 @@ export function useTextbookSharingAndChunks({
   const [shareEmailMessage, setShareEmailMessage] = useState('');
 
   const isMountedRef = useRef(true);
+  const inspectSeqRef = useRef(0);
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
@@ -97,25 +98,31 @@ export function useTextbookSharingAndChunks({
   };
 
   const handleInspectChunks = async (book: TextbookFile) => {
+    const reqSeq = ++inspectSeqRef.current;
     setInspectingBook(book);
     setIsFetchingChunks(true);
     setInspectingChunks([]);
     setInspectingChunkItems([]);
     try {
-      const res = await apiClient.fetch(`${API_BASE}/documents/documents/${book.id}/chunks?limit=200`);
+      const res = await apiClient.fetch(`${API_BASE}/documents/documents/${encodeURIComponent(book.id)}/chunks?limit=200`);
+      if (!isMountedRef.current || reqSeq !== inspectSeqRef.current) return;
       if (!res.ok) {
         onShowToast('warning', 'Không thể mở bản đọc tài liệu', await parseErrorMessage(res));
         return;
       }
       const parsed = parseDocumentChunksPayload(await res.json());
+      if (!isMountedRef.current || reqSeq !== inspectSeqRef.current) return;
       setInspectingChunkItems(parsed.items);
       setInspectingChunks(parsed.items.map((it) => `[Trang ${it.pageNumber}] ${it.chapter}: ${it.text}`));
       if (Object.keys(parsed.patchedMeta).length > 0) patchBookAcrossLists(book.id, parsed.patchedMeta);
     } catch {
+      if (!isMountedRef.current || reqSeq !== inspectSeqRef.current) return;
       setInspectingChunkItems([]);
       setInspectingChunks([]);
     } finally {
-      setIsFetchingChunks(false);
+      if (isMountedRef.current && reqSeq === inspectSeqRef.current) {
+        setIsFetchingChunks(false);
+      }
     }
   };
 
@@ -138,6 +145,8 @@ export function useTextbookSharingAndChunks({
       });
       if (!cmdRes.ok) throw new Error(cmdRes.data?.detail || cmdRes.error || 'Không thể phục hồi font giáo trình.');
       let stats: any = cmdRes.data || {};
+      let reachedReady = stats?.status !== 'started';
+      let pausedForConfirm: string | null = null;
       if (stats?.status === 'started') {
         setReprocessProgress(Number(stats?.progress || 15));
         setTextbooks((prev) =>
@@ -149,7 +158,7 @@ export function useTextbookSharingAndChunks({
         while (isMountedRef.current && Date.now() < deadline) {
           await new Promise((resolve) => setTimeout(resolve, 2000));
           if (!isMountedRef.current) return;
-          const progRes = await apiClient.fetch(`${API_BASE}/documents/documents/${book.id}/progress`);
+          const progRes = await apiClient.fetch(`${API_BASE}/documents/documents/${encodeURIComponent(book.id)}/progress`);
           if (!progRes.ok) continue;
           const progData = await progRes.json().catch(() => ({}));
           const progStatus = String(progData?.status || '').toLowerCase();
@@ -158,6 +167,11 @@ export function useTextbookSharingAndChunks({
           if (progStatus === 'ready') {
             setReprocessProgress(100);
             stats = { ...stats, ...progData };
+            reachedReady = true;
+            break;
+          }
+          if (progStatus === 'awaiting_ocr_confirm' || progStatus === 'awaiting_lineage_confirm') {
+            pausedForConfirm = progStatus;
             break;
           }
           if (['error', 'cancelled', 'quarantined', 'rejected_final'].includes(progStatus)) {
@@ -166,6 +180,21 @@ export function useTextbookSharingAndChunks({
         }
       }
       if (!isMountedRef.current) return;
+      if (pausedForConfirm) {
+        await fetchDocuments(true);
+        onShowToast(
+          'info',
+          'Cần xác nhận để tiếp tục xử lý',
+          pausedForConfirm === 'awaiting_ocr_confirm'
+            ? `Giáo trình "${book.name}" đang chờ xác nhận OCR trước khi tiếp tục.`
+            : `Giáo trình "${book.name}" đang chờ xác nhận trùng lặp / Đời sách.`
+        );
+        return;
+      }
+      if (!reachedReady) {
+        await fetchDocuments(true);
+        throw new Error('Quá thời gian chờ phục hồi giáo trình (15 phút). Hệ thống vẫn có thể đang xử lý nền, vui lòng bấm Làm mới sau ít phút.');
+      }
       await Promise.all([handleInspectChunks(book), fetchDocuments(true)]);
       const isDeep = ['full_file_reparse_and_ocr', 'deep_unified_reprocess', 'vision_ai_reprocess', 'unified'].includes(stats?.mode);
       onShowToast(
@@ -192,7 +221,7 @@ export function useTextbookSharingAndChunks({
     const isWord = lower.endsWith('.docx') || lower.endsWith('.doc');
     const isPdf = lower.endsWith('.pdf');
     setPreviewDocumentFile({
-      url: `${API_BASE}/documents/documents/${book.id}/download?inline=true`,
+      url: `${API_BASE}/documents/documents/${encodeURIComponent(book.id)}/download?inline=true`,
       name: docName,
       size: book.size || (book.totalPages ? `${book.totalPages} trang` : undefined),
       type: isPdf ? 'pdf' : isWord ? 'docx' : 'file',

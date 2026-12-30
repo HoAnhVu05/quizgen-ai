@@ -82,7 +82,7 @@ export function useTextbookListFetch({
         let loadedShared: TextbookFile[] = [];
         try {
           const resMy = await apiClient.fetch(
-            `${API_BASE}/documents/documents?scope=my${currentUser?.id ? `&user_id=${currentUser.id}` : ''}${currentUser?.email ? `&email=${encodeURIComponent(currentUser.email)}` : ''}`
+            `${API_BASE}/documents/documents?scope=my${currentUser?.id ? `&user_id=${encodeURIComponent(currentUser.id)}` : ''}${currentUser?.email ? `&email=${encodeURIComponent(currentUser.email)}` : ''}`
           );
           if (resMy.ok) {
             const payloadMy = await resMy.json();

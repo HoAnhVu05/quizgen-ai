@@ -188,9 +188,24 @@ export async function uploadFileSmart(params: ChunkedUploadParams): Promise<any>
   let activeHeaders: Record<string, string> = { ...params.headers };
   let aborted = false;
   let uploadId = '';
+  let cleanupSent = false;
   const activeXhrs = new Set<XMLHttpRequest>();
   const initController = new AbortController();
-
+  const cleanupUploadSession = () => {
+    if (!uploadId || cleanupSent) return;
+    cleanupSent = true;
+    void fetch(`${apiBase}/documents/upload/chunk/${encodeURIComponent(uploadId)}`, {
+      method: 'DELETE',
+      headers: activeHeaders,
+      keepalive: true,
+    }).catch(() => undefined);
+  };
+  const abortActiveXhrs = () => {
+    activeXhrs.forEach((x) => {
+      try { x.abort(); } catch { /* Ignore abort races */ }
+    });
+    activeXhrs.clear();
+  };
   const tryRefreshHeaders = async (): Promise<boolean> => {
     if (!refreshAuthHeaders) return false;
     try {
@@ -199,30 +214,14 @@ export async function uploadFileSmart(params: ChunkedUploadParams): Promise<any>
         activeHeaders = { ...next };
         return true;
       }
-    } catch {
-      // Ignore refresh failure; caller surfaces original 401 error
-    }
+    } catch { /* Ignore refresh failure; caller surfaces original 401 error */ }
     return false;
   };
-
   onRegisterAbort(() => {
     aborted = true;
     initController.abort();
-    activeXhrs.forEach((x) => {
-      try {
-        x.abort();
-      } catch {
-        // Ignore abort races
-      }
-    });
-    activeXhrs.clear();
-    if (uploadId) {
-      void fetch(`${apiBase}/documents/upload/chunk/${uploadId}`, {
-        method: 'DELETE',
-        headers: activeHeaders,
-        keepalive: true,
-      }).catch(() => undefined);
-    }
+    abortActiveXhrs();
+    cleanupUploadSession();
   });
 
   const doInit = () =>
@@ -256,7 +255,10 @@ export async function uploadFileSmart(params: ChunkedUploadParams): Promise<any>
   }
 
   const initData = await initRes.json();
-  uploadId = String(initData?.uploadId || '');
+  uploadId = String(initData?.uploadId || '').trim();
+  if (!uploadId) {
+    throw new Error(`Máy chủ không trả về mã phiên tải tệp "${file.name}".`);
+  }
   const chunkSize = Math.max(256 * 1024, Number(initData?.chunkSize || DEFAULT_CHUNK_SIZE));
   const totalChunks = Math.max(1, Number(initData?.totalChunks || Math.ceil(file.size / chunkSize)));
   let activeLimit = Math.max(1, Math.min(totalChunks, params.concurrency || DEFAULT_CONCURRENCY));
@@ -418,9 +420,10 @@ export async function uploadFileSmart(params: ChunkedUploadParams): Promise<any>
     onRegisterAbort(() => {
       aborted = true;
       completeController.abort();
+      cleanupUploadSession();
     });
     const doComplete = () =>
-      fetch(`${apiBase}/documents/upload/chunk/${uploadId}/complete`, {
+      fetch(`${apiBase}/documents/upload/chunk/${encodeURIComponent(uploadId)}/complete`, {
         method: 'POST',
         headers: activeHeaders,
         signal: completeController.signal,
@@ -428,25 +431,16 @@ export async function uploadFileSmart(params: ChunkedUploadParams): Promise<any>
         if (aborted || err?.name === 'AbortError') throw new Error('UPLOAD_ABORTED_BY_USER');
         throw err;
       });
-
     let compRes = await doComplete();
-    if (compRes.status === 401 && (await tryRefreshHeaders())) {
-      compRes = await doComplete();
-    }
-
+    if (compRes.status === 401 && (await tryRefreshHeaders())) compRes = await doComplete();
     if (!compRes.ok) {
       const rawCompErr = await compRes.text().catch(() => '');
       throw new Error(extractErrorDetail(rawCompErr, `Không thể ghép tệp "${file.name}" trên máy chủ.`));
     }
     return await compRes.json().catch(() => ({}));
   } catch (err) {
-    if (!aborted && uploadId) {
-      void fetch(`${apiBase}/documents/upload/chunk/${uploadId}`, {
-        method: 'DELETE',
-        headers: activeHeaders,
-        keepalive: true,
-      }).catch(() => undefined);
-    }
+    abortActiveXhrs();
+    if (!aborted) cleanupUploadSession();
     throw err;
   }
 }
