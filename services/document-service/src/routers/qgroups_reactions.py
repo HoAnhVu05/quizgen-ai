@@ -16,6 +16,7 @@ from ..storage_helpers import (
     collect_group_target_emails, enforce_group_kind_invariants, get_system_avatar_map,
     load_friend_requests, load_server_forum_posts, load_server_invitations, load_server_qgroups,
     save_friend_requests, save_server_forum_posts, save_server_invitations, save_server_qgroups,
+    utc_iso_now, vn_hhmm_now,
 )
 logger = logging.getLogger("document-service")
 from .qgroups_helpers import (_qg_mod, 
@@ -221,7 +222,7 @@ async def leave_qgroup(
             "senderEmail": "system",
             "senderName": "Hệ Thống Q-Group",
             "isSystem": True,
-            "timestamp": time.strftime("%H:%M"),
+            "timestamp": vn_hhmm_now(), "createdAt": utc_iso_now(),
             "text": f"🚪 {user_name} ({user_email}) đã rời khỏi nhóm."
         })
         target["messages"] = msgs
@@ -290,7 +291,7 @@ async def update_qgroup_settings(
                 "senderEmail": "system",
                 "senderName": "Hệ Thống Q-Group",
                 "isSystem": True,
-                "timestamp": time.strftime("%H:%M"),
+                "timestamp": vn_hhmm_now(), "createdAt": utc_iso_now(),
                 "text": f"⚙️ Trưởng nhóm {admin_name} đã cập nhật chế độ tham gia: **{policy_label}**"
             })
             target["messages"] = msgs

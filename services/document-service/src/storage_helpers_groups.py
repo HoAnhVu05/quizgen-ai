@@ -8,10 +8,37 @@ import logging
 import os
 import threading
 import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 logger = logging.getLogger("document-service")
+_VN_TZ = timezone(timedelta(hours=7))
+
+
+def vn_hhmm_now(dt: Optional[datetime] = None) -> str:
+    """Trả về giờ:phút theo múi giờ Việt Nam (UTC+7)."""
+    if dt is None:
+        return datetime.now(_VN_TZ).strftime("%H:%M")
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(_VN_TZ).strftime("%H:%M")
+
+
+def vn_hhmm_ddmm_now(dt: Optional[datetime] = None) -> str:
+    """Trả về 'HH:MM DD/MM' theo múi giờ Việt Nam (UTC+7)."""
+    cur = dt if dt is not None else datetime.now(_VN_TZ)
+    if cur.tzinfo is None:
+        cur = cur.replace(tzinfo=timezone.utc)
+    return cur.astimezone(_VN_TZ).strftime("%H:%M %d/%m")
+
+
+def utc_iso_now(dt: Optional[datetime] = None) -> str:
+    """Trả về chuỗi thời gian ISO-8601 chuẩn UTC kết thúc bằng 'Z'."""
+    cur = dt if dt is not None else datetime.now(timezone.utc)
+    if cur.tzinfo is None:
+        cur = cur.replace(tzinfo=timezone.utc)
+    return cur.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
 
@@ -332,7 +359,8 @@ def _augment_qgroups_with_study_groups(groups: list) -> list:
                         qcnt = len(qlist) if isinstance(qlist, list) else 0
                     except Exception:
                         qcnt = 0
-                    ts_str = arow[9].strftime("%H:%M") if arow[9] else time.strftime("%H:%M")
+                    ts_str = vn_hhmm_now(arow[9])
+                    created_iso = utc_iso_now(arow[9])
                     msg_ms = int(arow[9].timestamp() * 1000) if arow[9] else int(time.time() * 1000)
                     rebuilt_msgs.append({
                         "id": f"msg-asg-{aid}",
@@ -340,6 +368,7 @@ def _augment_qgroups_with_study_groups(groups: list) -> list:
                         "senderName": lec_name,
                         "text": f"Đã giao bài {'Thi thử' if amode == 'mock_exam' else 'Ôn tập'}: {atitle} ({qcnt} câu · {adur} phút).",
                         "timestamp": ts_str,
+                        "createdAt": created_iso,
                         "readBy": [alec] if alec else [],
                         "studyAssignment": {
                             "assignmentId": aid,

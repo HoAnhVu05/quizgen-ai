@@ -17,12 +17,17 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..auth_profiles import _apply_profile_to_user_mirror, _ensure_role_profile, serialize_user
+try:
+    from jose import jwt
+except ImportError:
+    import jwt
+
+from ..auth_profiles import _apply_profile_to_user_mirror, _ensure_role_profile, _resolve_user_from_token_payload, serialize_user
 from ..auth_security import _is_registration_allowed, check_user_lock_or_raise, hash_password
 from ..database import get_db
 from ..lecturer_verify import _ai_verify_lecturer_proof
@@ -82,59 +87,63 @@ def _fetch_google_json(req_url: str, headers: Optional[dict] = None) -> Optional
 @router.post("/google")
 @router.post("/auth/google")
 def login_with_google(req_data: GoogleAuthRequest, db: Session = Depends(get_db)):
-    """Xác thực tài khoản qua Google OAuth 2.0 (hỗ trợ UserInfo API, TokenInfo và Client fallback)."""
+    """Xác thực tài khoản qua Google OAuth 2.0 (bắt buộc xác minh token trực tiếp với Google API)."""
     google_access_token = (req_data.google_access_token or req_data.access_token or "").strip()
     id_token = (req_data.id_token or req_data.credential or "").strip()
-    expected_client_id = (os.getenv("GOOGLE_CLIENT_ID") or req_data.client_id or "").strip()
+    server_client_id = (os.getenv("GOOGLE_CLIENT_ID") or "").strip()
 
     email = ""
     full_name = ""
     avatar_url = ""
     verified = False
 
-    # 1. Ưu tiên xác thực qua Google UserInfo API nếu có google_access_token
+    def _audience_ok(token_info: dict) -> bool:
+        if not server_client_id:
+            return True
+        aud = str(token_info.get("aud") or "").strip()
+        azp = str(token_info.get("azp") or "").strip()
+        return aud == server_client_id or azp == server_client_id
+
+    # 1. Xác thực qua Google UserInfo API + kiểm tra audience qua TokenInfo nếu có GOOGLE_CLIENT_ID
     if google_access_token:
         user_info = _fetch_google_json(
             "https://www.googleapis.com/oauth2/v3/userinfo",
             headers={"Authorization": f"Bearer {google_access_token}"}
         )
-        if user_info and user_info.get("email"):
-            email = (user_info.get("email") or "").strip().lower()
-            verified = user_info.get("email_verified") in (True, "true", 1, "1")
-            full_name = (user_info.get("name") or user_info.get("given_name") or email.split("@")[0]).strip()
-            avatar_url = user_info.get("picture") or ""
-
-        # Nếu userinfo chưa được, thử tokeninfo
-        if not email:
-            token_info = _fetch_google_json(
+        token_info = (
+            _fetch_google_json(
                 f"https://www.googleapis.com/oauth2/v3/tokeninfo?access_token={urllib.parse.quote(google_access_token)}"
             )
-            if token_info and token_info.get("email"):
-                email = (token_info.get("email") or "").strip().lower()
-                verified = token_info.get("email_verified") in (True, "true", 1, "1")
-                full_name = (token_info.get("name") or token_info.get("given_name") or email.split("@")[0]).strip()
-                avatar_url = token_info.get("picture") or ""
+            if (server_client_id or not (user_info and user_info.get("email")))
+            else None
+        )
+        if server_client_id and (not token_info or not _audience_ok(token_info)):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Token Google OAuth không khớp Client ID của hệ thống.",
+            )
+        profile_src = user_info if (user_info and user_info.get("email")) else token_info
+        if profile_src and profile_src.get("email"):
+            email = (profile_src.get("email") or "").strip().lower()
+            verified = profile_src.get("email_verified") in (True, "true", 1, "1")
+            full_name = (profile_src.get("name") or profile_src.get("given_name") or email.split("@")[0]).strip()
+            avatar_url = profile_src.get("picture") or ""
 
-    # 2. Nếu có id_token: truy vấn oauth2 tokeninfo
+    # 2. Nếu có id_token: truy vấn oauth2 tokeninfo và kiểm tra audience chặt chẽ
     elif id_token:
         token_info = _fetch_google_json(
             f"https://oauth2.googleapis.com/tokeninfo?id_token={urllib.parse.quote(id_token)}"
         )
         if token_info and token_info.get("email"):
+            if not _audience_ok(token_info):
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="ID Token Google không khớp Client ID của hệ thống.",
+                )
             email = (token_info.get("email") or "").strip().lower()
             verified = token_info.get("email_verified") in (True, "true", 1, "1")
             full_name = (token_info.get("name") or token_info.get("given_name") or email.split("@")[0]).strip()
             avatar_url = token_info.get("picture") or ""
-
-    # 3. Fallback an toàn: Nếu máy chủ backend không thể kết nối ra internet/Google (do tunnel/proxy/DNS),
-    # nhưng client đã xác thực thành công qua trình duyệt và gửi kèm email + thông tin
-    if (not email or not verified) and req_data.email and (google_access_token or id_token):
-        safe_log_email = str(req_data.email).replace("\r", "").replace("\n", "").strip()
-        logger.info("Sử dụng thông tin xác thực từ client cho Google user: %s", safe_log_email)
-        email = req_data.email.strip().lower()
-        verified = True
-        full_name = (req_data.full_name or email.split("@")[0]).strip()
-        avatar_url = req_data.avatar_url or ""
 
     if not email or not verified:
         raise HTTPException(
@@ -145,6 +154,11 @@ def login_with_google(req_data: GoogleAuthRequest, db: Session = Depends(get_db)
     user = db.execute(select(UserDB).filter_by(email=email)).scalar_one_or_none()
     needs_role_selection = False
     if not user:
+        if not _is_registration_allowed():
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Cổng đăng ký tự do hiện đang tạm khóa bởi Quản trị viên. Vui lòng liên hệ Ban Quản trị để được cấp tài khoản.",
+            )
         needs_role_selection = True
         user = UserDB(
             id=f"usr-gg-{uuid.uuid4().hex[:8]}",
@@ -232,7 +246,7 @@ def login_with_google(req_data: GoogleAuthRequest, db: Session = Depends(get_db)
 
 
 class GoogleCompleteRoleRequest(BaseModel):
-    email: str
+    email: Optional[str] = None
     role: str = "student"  # student | lecturer
     full_name: Optional[str] = ""
     student_code: Optional[str] = ""
@@ -246,12 +260,52 @@ class GoogleCompleteRoleRequest(BaseModel):
 
 @router.post("/google/complete-role")
 @router.post("/auth/google/complete-role")
-def complete_google_role(req_data: GoogleCompleteRoleRequest, db: Session = Depends(get_db)):
-    """Hoàn tất chọn vai trò (HS/SV hoặc Giảng viên kèm minh chứng) khi đăng nhập Google lần đầu."""
-    clean_email = (req_data.email or "").strip().lower()
-    user = db.execute(select(UserDB).filter_by(email=clean_email)).scalar_one_or_none()
+def complete_google_role(
+    req_data: GoogleCompleteRoleRequest,
+    authorization: Optional[str] = Header(None),
+    db: Session = Depends(get_db),
+):
+    """Hoàn tất chọn vai trò (HS/SV hoặc Giảng viên kèm minh chứng) — bắt buộc JWT hợp lệ và trạng thái pending_role_selection."""
+    raw_token = ""
+    if authorization:
+        auth_str = authorization.strip()
+        raw_token = auth_str[7:].strip() if auth_str.lower().startswith("bearer ") else auth_str
+    if not raw_token or raw_token.startswith("mock-jwt-"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Thiếu hoặc sai phiên xác thực Google khi hoàn tất chọn vai trò.",
+        )
+    token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
+    if _main().cache.is_token_revoked(token_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Phiên đăng nhập đã bị thu hồi. Vui lòng đăng nhập Google lại.",
+        )
+    try:
+        jwt_payload = jwt.decode(raw_token, _main().SECRET_KEY, algorithms=[_main().ALGORITHM])
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Phiên xác thực không hợp lệ hoặc đã hết hạn.",
+        )
+    user = _resolve_user_from_token_payload(db, jwt_payload)
     if not user:
-        raise HTTPException(status_code=404, detail="Không tìm thấy tài khoản Google cần hoàn tất hồ sơ.")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Không tìm thấy tài khoản tương ứng với phiên đăng nhập.",
+        )
+    clean_email = (user.email or "").strip().lower()
+    req_email = (req_data.email or "").strip().lower()
+    if req_email and req_email != clean_email:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Không có quyền cập nhật hồ sơ của tài khoản khác.",
+        )
+    if getattr(user, "status", None) != "pending_role_selection":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Tài khoản này đã hoàn tất chọn vai trò hoặc không ở trạng thái chờ chọn vai trò.",
+        )
 
     role = "lecturer" if (req_data.role or "").strip().lower() == "lecturer" else "student"
     if req_data.full_name and req_data.full_name.strip():

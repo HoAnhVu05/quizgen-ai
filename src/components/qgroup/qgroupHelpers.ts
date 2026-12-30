@@ -49,6 +49,50 @@ export const formatTime = (ts: number): string => {
   return d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
 };
 
+/**
+ * Resolve a reliable Date instance from createdAt (UTC ISO), _clientSentAt, or a 13-digit epoch inside msg.id.
+ */
+export const resolveMessageDate = (
+  msg: Pick<QGroupMessage, 'createdAt' | '_clientSentAt' | 'id'>
+): Date | null => {
+  if (msg.createdAt) {
+    const parsed = new Date(msg.createdAt);
+    if (!Number.isNaN(parsed.getTime())) return parsed;
+  }
+  if (typeof msg._clientSentAt === 'number' && Number.isFinite(msg._clientSentAt)) {
+    const parsed = new Date(msg._clientSentAt);
+    if (!Number.isNaN(parsed.getTime())) return parsed;
+  }
+  if (msg.id) {
+    const match = /(?:^|[^\d])(1\d{12})(?:[^\d]|$)/.exec(String(msg.id));
+    if (match) {
+      const ms = Number(match[1]);
+      if (Number.isFinite(ms)) {
+        const parsed = new Date(ms);
+        if (!Number.isNaN(parsed.getTime())) return parsed;
+      }
+    }
+  }
+  return null;
+};
+
+/**
+ * Format message clock time in the user's local timezone (self-heals legacy UTC timestamps when createdAt/id epoch exists).
+ */
+export const formatMessageTime = (
+  msg: Pick<QGroupMessage, 'createdAt' | '_clientSentAt' | 'id' | 'timestamp'>
+): string => {
+  const dt = resolveMessageDate(msg);
+  if (dt) {
+    return dt.toLocaleTimeString('vi-VN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+  }
+  return msg.timestamp || '';
+};
+
 export const getGroupSortTime = (g: QGroup): number => {
   let best = 0;
   const nowCap = Date.now() + 60000;

@@ -31,6 +31,7 @@ export function useLoginGoogleOAuth(params: {
   const [showGoogleOnboardingModal, setShowGoogleOnboardingModal] = useState(false);
   const [pendingGoogleUser, setPendingGoogleUser] = useState<UserProfile | null>(null);
   const [googleNeedsRoleSelection, setGoogleNeedsRoleSelection] = useState(false);
+  const [googlePendingJwt, setGooglePendingJwt] = useState('');
   const [googleRoleDraft, setGoogleRoleDraft] = useState<'student' | 'lecturer'>('student');
   const [googleStudentCodeDraft, setGoogleStudentCodeDraft] = useState('');
   const [googleUniversityDraft, setGoogleUniversityDraft] = useState('');
@@ -60,6 +61,7 @@ export function useLoginGoogleOAuth(params: {
         rememberMe
       );
       setGoogleNeedsRoleSelection(needsRoleSelection);
+      if (realJwtToken) setGooglePendingJwt(realJwtToken);
       if (!authenticatedUser) return;
       const autoUser = resolveGoogleAutoLoginUser(authenticatedUser, realJwtToken, rememberMe);
       if (autoUser) {
@@ -214,9 +216,17 @@ export function useLoginGoogleOAuth(params: {
     try {
       const API_BASE = (import.meta as any).env?.VITE_API_BASE_URL || '/api/v1';
       if (needsRole) {
+        const authToken =
+          googlePendingJwt ||
+          apiClient.getAccessToken() ||
+          sessionStorage.getItem('quizgen_auth_token') ||
+          localStorage.getItem('quizgen_auth_token') ||
+          '';
+        const reqHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (authToken) reqHeaders.Authorization = `Bearer ${authToken}`;
         const res = await fetch(`${API_BASE}/auth/google/complete-role`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: reqHeaders,
           body: JSON.stringify({
             email: pendingGoogleUser.email,
             role: finalRole,

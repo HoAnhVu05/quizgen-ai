@@ -6,7 +6,7 @@ import { FormattedMessageText } from './FormattedMessageText';
 import { SharedForumPostCard } from './SharedForumPostCard';
 import { MessageAttachmentList } from './MessageAttachmentList';
 import { StudyAssignmentChatCard } from './StudyAssignmentChatCard';
-import type { ResolvedChatInfo } from './chatUtils';
+import type { ResolvedChatInfo } from './chatUtils'; import { formatMessageTime } from './qgroupHelpers';
 
 export interface ChatMessageRowProps {
   msg: QGroupMessage;
@@ -134,7 +134,7 @@ export const ChatMessageRow: React.FC<ChatMessageRowProps> = ({
             </span>
           )}
           <span className="text-[11px] text-slate-400 font-medium flex items-center gap-1">
-            <span>{msg.timestamp}</span>
+            <span>{formatMessageTime(msg)}</span>
             {msg.isEdited && (
               <span className="text-[10px] text-slate-400 font-normal italic">(đã chỉnh sửa)</span>
             )}

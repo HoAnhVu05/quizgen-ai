@@ -25,6 +25,7 @@ from .social_helpers import (
 )
 
 from .social_exec_media import _finalize_attachments_list, _ground_top_level_media_fields, _resolve_chat_or_doc_attachments_async
+from .social_time_helpers import resolve_clean_sender_name, utc_iso_now, vn_hhmm_now
 _SE_FACADE_MOD = None
 
 def _se():
@@ -44,8 +45,8 @@ async def exec_qgroup_send_message(args: Dict[str, Any], ctx: Dict[str, Any], us
     prof = await asyncio.to_thread(_se().resolve_verified_user_profile, uid, email, ctx)
     v_uid = str(prof.get("id") or uid or email or "").strip()
     v_email = str(prof.get("email") or email or "").strip().lower()
-    v_name = str(ctx.get("userName") or prof.get("name") or (v_email.split("@")[0] if v_email else "Giảng viên")).strip()
     v_title = str(prof.get("academic_title") or ctx.get("academicTitle") or "ThS.").strip()
+    v_name = resolve_clean_sender_name(prof, ctx, v_email, v_title)
     headers = build_internal_headers(v_uid, v_email, role, ctx)
     scope = str(args.get("scope") or "single").strip().lower()
     msg_text = str(args.get("message") or args.get("content") or args.get("text") or "").strip()
@@ -92,7 +93,8 @@ async def exec_qgroup_send_message(args: Dict[str, Any], ctx: Dict[str, Any], us
         sent_ids: List[str] = []
         service_offline = False
         last_http_err = ""
-        ts_now = time.strftime("%H:%M")
+        ts_now = vn_hhmm_now()
+        created_iso = utc_iso_now()
         base_ms = int(time.time() * 1000)
         for idx_t, t in enumerate(targets):
             msg_obj = {
@@ -103,6 +105,7 @@ async def exec_qgroup_send_message(args: Dict[str, Any], ctx: Dict[str, Any], us
                 "avatarColor": "bg-teal-600",
                 "text": msg_text,
                 "timestamp": ts_now,
+                "createdAt": created_iso,
             }
             res_bc = await _se().http_json_with_status(
                 "POST",
@@ -295,7 +298,8 @@ async def exec_qgroup_send_message(args: Dict[str, Any], ctx: Dict[str, Any], us
             "senderTitle": v_title,
             "avatarColor": "bg-teal-600",
             "text": payload.get("message", msg_text),
-            "timestamp": time.strftime("%H:%M"),
+            "timestamp": vn_hhmm_now(),
+            "createdAt": utc_iso_now(),
         }
         if resolved_atts:
             msg_obj["attachment"] = resolved_atts[0]

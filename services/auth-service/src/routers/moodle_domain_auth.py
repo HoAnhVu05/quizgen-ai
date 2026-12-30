@@ -186,7 +186,12 @@ def _post_form_json(
     timeout: float,
 ) -> Optional[Any]:
     """POST form-encoded data using stdlib urllib (no redirects, never logs secrets)."""
-    req_headers = {"Content-Type": "application/x-www-form-urlencoded", **headers}
+    req_headers = {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "User-Agent": "QuizGenAI-Bridge/1.0",
+        "Accept": "application/json",
+        **headers,
+    }
     body = urllib.parse.urlencode(payload).encode("utf-8")
     req = urllib.request.Request(endpoint, data=body, headers=req_headers, method="POST")
     opener = urllib.request.build_opener(

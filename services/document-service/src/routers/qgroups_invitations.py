@@ -16,6 +16,7 @@ from ..storage_helpers import (
     collect_group_target_emails, enforce_group_kind_invariants, get_system_avatar_map,
     load_friend_requests, load_server_forum_posts, load_server_invitations, load_server_qgroups,
     save_friend_requests, save_server_forum_posts, save_server_invitations, save_server_qgroups,
+    utc_iso_now, vn_hhmm_now,
 )
 logger = logging.getLogger("document-service")
 from .qgroups_helpers import (_qg_mod, 
@@ -221,7 +222,8 @@ async def respond_qgroup_invitation(
                     "senderEmail": "system",
                     "senderName": "Hệ Thống Q-Group",
                     "isSystem": True,
-                    "timestamp": time.strftime("%H:%M"),
+                    "timestamp": vn_hhmm_now(),
+                    "createdAt": utc_iso_now(),
                     "text": f"🎉 {user_name} ({eff_email}) đã chấp nhận lời mời của {inviter_name} và chính thức tham gia kênh #{target_group.get('name', 'kênh')}!"
                 })
                 target_group["messages"] = msgs

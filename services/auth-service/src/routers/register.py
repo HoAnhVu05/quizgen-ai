@@ -115,8 +115,7 @@ def register(user_in: LecturerCreate, db: Session = Depends(get_db)):
 
     raw_role = (user_in.role or "student").strip().lower()
     role = "lecturer" if raw_role == "lecturer" else "student"
-    count = db.query(UserDB).count()
-    user_id = f"usr-{role[:3]}-{count + 1:03d}"
+    user_id = f"usr-{role[:3]}-{uuid.uuid4().hex[:10]}"
 
     full_name = (user_in.full_name or "").strip()
     university = (user_in.university or "").strip()
