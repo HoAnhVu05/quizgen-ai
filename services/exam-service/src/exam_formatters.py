@@ -67,19 +67,10 @@ def _reject_if_student_request(request: Request, action: str = "truy cập Ngân
 
 # SERIALIZATION & FORMATTING HELPERS
 _MULTI_FORMAT_META_KEYS = (
-    "questionType",
-    "answerMode",
-    "points",
-    "sectionTitle",
-    "correctAnswerIds",
-    "shortAnswer",
-    "sampleAnswer",
-    "essayRubric",
-    "statements",
-    "matchingPairs",
-    "answerLines",
-    "imageWidthPct",
-    "imagePositionPct",
+    "questionType", "answerMode", "points", "sectionTitle", "sectionId", "sectionOrder",
+    "examStandard", "passageData", "sourceEvidence", "pageNumber", "correctAnswerIds",
+    "shortAnswer", "sampleAnswer", "essayRubric", "statements", "matchingPairs",
+    "answerLines", "imageWidthPct", "imagePositionPct",
 )
 
 _EMPTY_CLEAR_SENTINELS = (None, "", [], 0)
@@ -193,7 +184,15 @@ def _upsert_exam_questions_to_db(db: Session, questions: Optional[List[Dict[str,
         if not q_text:
             continue
         opts = q.get("options") if isinstance(q.get("options"), list) else []
-        corr_id = str(q.get("correctAnswerId") or (opts[0].get("id") if opts and isinstance(opts[0], dict) else "opt-a") or "opt-a")[:20]
+        qt_u = str(q.get("questionType") or q.get("question_type") or "SINGLE_CHOICE").upper()
+        am_u = str(q.get("answerMode") or q.get("answer_mode") or "").upper()
+        is_non_mcq = (am_u in ("WRITTEN", "OMR_2025") and not opts) or qt_u in ("ESSAY", "SHORT_ANSWER", "TRUE_FALSE_GROUP", "MATCHING", "CLOZE_PASSAGE") and not opts
+        raw_corr = q.get("correctAnswerId")
+        if is_non_mcq and not raw_corr:
+            corr_id = ""
+        else:
+            corr_id = str(raw_corr or (opts[0].get("id") if opts and isinstance(opts[0], dict) else "") or "")[:20]
+        extra_meta = {k: q[k] for k in _MULTI_FORMAT_META_KEYS if k in q and q[k] is not None and q[k] != "" and q[k] != []}
         bloom = str(q.get("bloomLevel") or "Thông hiểu")[:30]
         tb_name = str(q.get("textbookName") or "Giáo trình tổng hợp")[:255]
         chapter = str(q.get("chapter") or "Chương tổng hợp")[:255]
@@ -217,27 +216,18 @@ def _upsert_exam_questions_to_db(db: Session, questions: Optional[List[Dict[str,
                     existing.document_id = doc_id
                 existing.source_chunk_id = chunk_id
                 existing.status = status_val
-                existing.image_url = img_url
-                existing.image_caption = img_cap
-                existing.has_formula = has_formula
+                existing.image_url, existing.image_caption, existing.has_formula = img_url, img_cap, has_formula
+                if extra_meta:
+                    prev_m = existing.extra_metadata if isinstance(existing.extra_metadata, dict) else {}
+                    existing.extra_metadata = {**prev_m, **extra_meta}
             else:
                 db.add(QuestionDB(
-                    id=qid,
-                    document_id=doc_id,
-                    source_chunk_id=chunk_id,
-                    textbook_name=tb_name,
-                    chapter=chapter,
-                    bloom_level=bloom,
-                    question_text=q_text,
-                    options=opts,
-                    correct_answer_id=corr_id,
-                    explanation=q.get("explanation") or "",
+                    id=qid, document_id=doc_id, source_chunk_id=chunk_id, textbook_name=tb_name,
+                    chapter=chapter, bloom_level=bloom, question_text=q_text, options=opts,
+                    correct_answer_id=corr_id, explanation=q.get("explanation") or "",
                     confidence_score=int(round(float(q.get("confidenceScore") or 0.95) * 100)) if float(q.get("confidenceScore") or 0) <= 1 else int(q.get("confidenceScore") or 95),
-                    status=status_val,
-                    image_url=img_url,
-                    has_formula=has_formula,
-                    image_caption=img_cap,
-                    created_by=(user_id or "lecturer")[:50],
+                    status=status_val, image_url=img_url, has_formula=has_formula, image_caption=img_cap,
+                    extra_metadata=extra_meta or None, created_by=(user_id or "lecturer")[:50],
                 ))
         except Exception as err:
             print(f"[EXAM-SERVICE] Upsert question {qid} warning: {err}")

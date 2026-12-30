@@ -159,17 +159,29 @@ async def regenerate_question_endpoint(
         raise HTTPException(status_code=429, detail="Bạn thao tác quá nhanh. Vui lòng thử lại sau giây lát.")
 
     current_q = req or {}
+    chunk_text = str(
+        current_q.get("chunkText")
+        or current_q.get("chunk_text")
+        or current_q.get("sourceEvidence")
+        or current_q.get("source_evidence")
+        or (current_q.get("chunkContext") or {}).get("text")
+        or current_q.get("explanation")
+        or ""
+    ).strip()
     chunk_context = {
         "id": current_q.get("sourceChunkId") or current_q.get("source_chunk_id") or "chunk-1",
-        "pageNumber": current_q.get("pageNumber", 42)
+        "pageNumber": current_q.get("pageNumber") or current_q.get("page_number") or 1,
+        "text": chunk_text,
     }
     bloom_lvl = current_q.get("bloomLevel") or current_q.get("bloom_level") or "Thông hiểu"
+    tb_name = str(current_q.get("textbookName") or current_q.get("textbook_name") or "Tài liệu học liệu")
 
     img_ctx = current_q.get("imageContext") or current_q.get("image_context")
     if not img_ctx and (current_q.get("hasImage") or current_q.get("has_image")):
         img_ctx = {
             "url": current_q.get("imageUrl") or current_q.get("image_url"),
-            "caption": current_q.get("imageCaption") or current_q.get("image_caption")
+            "path": current_q.get("imagePath") or current_q.get("image_path"),
+            "caption": current_q.get("imageCaption") or current_q.get("image_caption"),
         }
 
     run_metrics, metrics_tok = _main().generator.begin_run_metrics()
@@ -179,7 +191,8 @@ async def regenerate_question_endpoint(
             current_question=current_q,
             chunk_context=chunk_context,
             bloom_level=bloom_lvl,
-            image_context=img_ctx
+            textbook_name=tb_name,
+            image_context=img_ctx,
         )
         rp = int(run_metrics.get("prompt_tokens") or 0) or estimate_tokens_from_text(json.dumps(current_q, ensure_ascii=False), 120)
         rc = int(run_metrics.get("completion_tokens") or 0) or estimate_tokens_from_text(json.dumps(new_q, ensure_ascii=False), 80)

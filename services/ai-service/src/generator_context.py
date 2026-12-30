@@ -42,12 +42,16 @@ def _select_slice_pil_images(
     if len(image_entries) <= max_images and not ctx_text:
         return [im for _, im in image_entries]
     slice_cids = {s.strip() for s in re.findall(r"\[CHUNK_ID:\s*([^\]]+)\]", ctx_text or "") if s.strip()}
-    slice_pages = {s.strip() for s in re.findall(r"\(Trang\s+(\d+)\)", ctx_text or "") if s.strip()}
+    slice_pages = {s.strip() for s in re.findall(r"\(Trang\s+(\d+)(?:\s*[-–—][^)]*)?\)", ctx_text or "") if s.strip()}
     allowed_keys = set()
+    slice_doc_pages = set()
     for ch in chunks:
         cid = str(ch.get("chunk_id") or ch.get("chunkId") or ch.get("id") or "").strip()
         pg = str(ch.get("page_number") or ch.get("pageNumber") or "").strip()
-        if (slice_cids and cid in slice_cids) or (slice_pages and pg in slice_pages):
+        cdoc = str(ch.get("document_id") or ch.get("documentId") or "").strip()
+        if (slice_cids and cid in slice_cids) or (not slice_cids and slice_pages and pg in slice_pages):
+            if pg:
+                slice_doc_pages.add((cdoc, pg))
             for im in (ch.get("associated_images") or ch.get("images") or []):
                 if isinstance(im, dict):
                     k = str(im.get("url") or im.get("image_url") or im.get("id") or im.get("image_id") or "")
@@ -57,11 +61,12 @@ def _select_slice_pil_images(
     for meta, pil_img in image_entries:
         mk = str(meta.get("url") or meta.get("image_url") or meta.get("id") or meta.get("image_id") or "")
         mp = str(meta.get("page_number") or meta.get("pageNumber") or "").strip()
-        if (mk and mk in allowed_keys) or (slice_pages and mp in slice_pages):
+        mdoc = str(meta.get("document_id") or meta.get("documentId") or "").strip()
+        if (mk and mk in allowed_keys) or ((mdoc, mp) in slice_doc_pages) or (not mdoc and not slice_cids and slice_pages and mp in slice_pages):
             matched.append(pil_img)
             if len(matched) >= max_images:
                 break
-    return matched if matched else [im for _, im in image_entries[:4]]
+    return matched
 
 
 class _GeneratorContextMixin:

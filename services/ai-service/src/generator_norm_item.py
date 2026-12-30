@@ -23,14 +23,14 @@ def _build_normalized_question_item(bloom, chunk_id, clean_evidence, conf, corre
         # Khóa chuẩn 4 lựa chọn A-D cho phiếu tô OMR (loại bỏ E/F dư hoặc stub "Phương án E")
         kept_4 = [o for o in normalized_options if str(o.get("text") or "").strip().lower() not in ("phương án e", "phương án f", "option e", "option f")]
         if len(kept_4) > 4:
-            corr_idx = next((i for i, o in enumerate(kept_4) if o["id"] == correct_id), -1)
+            corr_idx = next((i for i, o in enumerate(kept_4) if o.get("id") == correct_id), -1)
             if corr_idx >= 4:
                 kept_4[3] = {**kept_4[corr_idx], "id": "opt-d", "label": "D"}
                 correct_id = "opt-d"
             kept_4 = kept_4[:4]
         for slot_i, slot_opt in enumerate(kept_4[:4]):
             std_lbl = ["A", "B", "C", "D"][slot_i]
-            old_id = slot_opt["id"]
+            old_id = slot_opt.get("id") or f"opt-{std_lbl.lower()}"
             new_id = f"opt-{std_lbl.lower()}"
             if correct_id == old_id:
                 correct_id = new_id
@@ -121,12 +121,14 @@ def _build_normalized_question_item(bloom, chunk_id, clean_evidence, conf, corre
         normalized_options = []
         correct_id = ""
 
+    corr_fallback_flagged = False
     if normalized_options and correct_id not in [o["id"] for o in normalized_options]:
         match_by_label = [o["id"] for o in normalized_options if o["label"].lower() == str(correct_id).lower() or o["label"].lower() == str(correct_id).replace("opt-", "").lower()]
         if match_by_label:
             correct_id = match_by_label[0]
         else:
             correct_id = normalized_options[0]["id"]
+            corr_fallback_flagged = True
 
     # Chuẩn hóa danh sách correctAnswerIds (chống lỗi AI trả label "B", "C", "D" hoặc thiếu khớp opt.id)
     raw_c_ids = q.get("correctAnswerIds") or q.get("correct_answer_ids")
@@ -186,7 +188,10 @@ def _build_normalized_question_item(bloom, chunk_id, clean_evidence, conf, corre
                 m_num = re.search(r"(?:đáp\s*án|kết\s*quả|bằng|=|là)\s*[:=]?\s*([\-+]?\d+(?:[.,]\d+)?)", exp_text, re.IGNORECASE)
             num_str = m_num.group(1) if m_num and m_num.lastindex else (m_num.group(0) if m_num else "0")
             num_str = num_str.replace("+", "").replace(".", ",")
-            clean_short = num_str[:4]
+            if len(num_str) > 4:
+                corr_fallback_flagged = True
+                num_str = num_str[:4].rstrip(",")
+            clean_short = num_str
         elif q_answer_mode == "WRITTEN":
             if not s_val or s_val.lower() in ("null", "none"):
                 exp_text = str(q.get("explanation") or "")
@@ -218,6 +223,19 @@ def _build_normalized_question_item(bloom, chunk_id, clean_evidence, conf, corre
                 {"id": "rb-3", "step": "Kết luận chuẩn xác & đầy đủ đơn vị/điều kiện", "score": 0.2},
             ]
 
+    def _safe_bool(val: Any) -> bool:
+        if isinstance(val, bool):
+            return val
+        if isinstance(val, str):
+            return val.strip().lower() in ("1", "true", "yes", "on")
+        return bool(val)
+
+    is_fb_flag = _safe_bool(q.get("isFallback") if "isFallback" in q else q.get("is_fallback"))
+    raw_nr = _safe_bool(q.get("needsReview") if "needsReview" in q else q.get("needs_review"))
+    eff_nr = raw_nr or is_fb_flag or corr_fallback_flagged
+    eff_critic_note = q.get("criticNote") or q.get("critic_note")
+    if corr_fallback_flagged and not eff_critic_note:
+        eff_critic_note = "Cần kiểm tra lại đáp án đúng/giá trị OMR 2025 do AI trả lệch chuẩn."
     item = {
         "id": q_id,
         "documentId": q_doc_id,
@@ -275,16 +293,16 @@ def _build_normalized_question_item(bloom, chunk_id, clean_evidence, conf, corre
             or (str(norm_sample_ans or "").strip() if q_type == "ESSAY" else "")
             or "Căn cứ theo nội dung tài liệu trích xuất."
         ),
-        "confidenceScore": 0 if (q.get("isFallback") or q.get("is_fallback")) else conf,
-        "confidence_score": 0 if (q.get("isFallback") or q.get("is_fallback")) else conf,
-        "isFallback": bool(q.get("isFallback") or q.get("is_fallback")),
-        "is_fallback": bool(q.get("isFallback") or q.get("is_fallback")),
-        "needsReview": bool(q.get("needsReview") or q.get("needs_review") or q.get("isFallback") or q.get("is_fallback")),
-        "needs_review": bool(q.get("needsReview") or q.get("needs_review") or q.get("isFallback") or q.get("is_fallback")),
+        "confidenceScore": 0 if is_fb_flag else conf,
+        "confidence_score": 0 if is_fb_flag else conf,
+        "isFallback": is_fb_flag,
+        "is_fallback": is_fb_flag,
+        "needsReview": eff_nr,
+        "needs_review": eff_nr,
         "criticStatus": q.get("criticStatus") or q.get("critic_status"),
         "critic_status": q.get("criticStatus") or q.get("critic_status"),
-        "criticNote": q.get("criticNote") or q.get("critic_note"),
-        "critic_note": q.get("criticNote") or q.get("critic_note"),
+        "criticNote": eff_critic_note,
+        "critic_note": eff_critic_note,
         "status": "pending",
         "createdAt": datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
     }

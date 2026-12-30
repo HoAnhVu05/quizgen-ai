@@ -9,8 +9,8 @@ def enforce_normalized_question_totals(
     normalized: List[Dict[str, Any]], expected_total: Optional[int], is_blueprint: bool,
     bloom_matrix: Optional[Dict[str, int]],
 ) -> List[Dict[str, Any]]:
-    # [SỬA LỖI LỆCH SỐ LƯỢNG CÂU HỎI]: Đảm bảo trả về CHÍNH XÁC đúng số câu hỏi yêu cầu, tuyệt đối không thừa / thiếu
-    if expected_total is not None and expected_total > 0 and (not is_blueprint or bool(bloom_matrix)):
+    # Blueprint giữ nguyên thứ tự phần & chuỗi câu Cloze (1)..(N), KHÔNG gom lại theo global bloom_matrix
+    if expected_total is not None and expected_total > 0 and not is_blueprint:
         if bloom_matrix:
             nb_target = bloom_matrix.get("nhanBiet", bloom_matrix.get("nhan_biet", 0))
             th_target = bloom_matrix.get("thongHieu", bloom_matrix.get("thong_hieu", 0))

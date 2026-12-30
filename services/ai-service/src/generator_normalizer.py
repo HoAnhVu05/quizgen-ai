@@ -71,6 +71,9 @@ class _GeneratorNormalizerMixin:
             c_key = str(c_item.get("chunk_id") or c_item.get("chunkId") or c_item.get("id") or "").strip()
             if c_key:
                 chunks_by_id[c_key] = c_item
+        precomputed_usable_images: List[Dict[str, Any]] = [
+            im for im in (images_meta or []) if self._is_usable_academic_image(im)
+        ]
         assigned_image_urls = set()
 
         for idx, q in enumerate(raw_list):
@@ -179,12 +182,10 @@ class _GeneratorNormalizerMixin:
                     return True
                 return False
 
-            # Lập chỉ mục URL -> metadata để đối soát trang, ĐÚNG document_id và lọc mã vạch
+            # Lập chỉ mục URL -> metadata từ danh sách ảnh đã tiền lọc O(1) theo document_id
             images_by_url: Dict[str, Dict[str, Any]] = {}
             usable_images_meta: List[Dict[str, Any]] = []
-            for im in (images_meta or []):
-                if not self._is_usable_academic_image(im):
-                    continue
+            for im in precomputed_usable_images:
                 im_doc_id = str(im.get("document_id") or im.get("documentId") or "").strip()
                 if im_doc_id and q_doc_id and im_doc_id != q_doc_id:
                     continue
@@ -197,14 +198,18 @@ class _GeneratorNormalizerMixin:
                 candidate_url = None
                 candidate_caption = img_caption
                 q_page_int = int(page_num) if str(page_num).isdigit() else None
-                if _validate_image(raw_img_url) and self._is_usable_academic_image({"url": raw_img_url, "caption": img_caption or ""}):
-                    meta_match = images_by_url.get(str(raw_img_url))
-                    img_pg = meta_match.get("page_number") or meta_match.get("page") if meta_match else None
-                    # Nếu tìm được trang ảnh gốc và câu hỏi không khớp trang lân cận (±4 trang) -> tránh gán nhầm ảnh bìa/trang 1
-                    if q_page_int is not None and img_pg is not None and abs(int(img_pg) - q_page_int) > 4:
+                raw_url_s = str(raw_img_url or "").strip()
+                is_data_uri = raw_url_s.startswith("data:image/") and ";base64," in raw_url_s
+                if raw_url_s and (is_data_uri or (raw_url_s in images_by_url) or (not precomputed_usable_images and _validate_image(raw_url_s))):
+                    if not is_data_uri and not precomputed_usable_images and (raw_url_s.startswith("http://") or raw_url_s.startswith("https://") or raw_url_s.startswith("/api/v1/documents/images/")):
                         candidate_url = None
-                    else:
-                        candidate_url = raw_img_url
+                    elif _validate_image(raw_url_s) and self._is_usable_academic_image({"url": raw_url_s, "caption": img_caption or ""}):
+                        meta_match = images_by_url.get(raw_url_s)
+                        img_pg = meta_match.get("page_number") or meta_match.get("page") if meta_match else None
+                        if q_page_int is not None and img_pg is not None and abs(int(img_pg) - q_page_int) > 4:
+                            candidate_url = None
+                        else:
+                            candidate_url = raw_url_s
                 elif usable_images_meta:
                     # CHỈ ghép ảnh cùng trang hoặc lân cận ±1 trang nếu câu hỏi thực sự đề cập tới hình vẽ/sơ đồ
                     has_visual_cue = any(

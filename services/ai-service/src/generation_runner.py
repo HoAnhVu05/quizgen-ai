@@ -121,13 +121,19 @@ async def _execute_generation_job(
                 print(f"[AI-SERVICE] Cảnh báo kết nối RAG Service cho {d_id}: {e}")
             return []
         async def _get_all_chunks() -> List[Dict[str, Any]]:
+            collected: List[Dict[str, Any]] = []
             try:
-                c_res = await shared_client.get(f"{_main().DOCUMENT_SERVICE_URL}/documents/{d_id}/chunks?limit=500", headers=doc_hdrs, timeout=6.0)
-                if c_res.status_code == 200:
-                    return c_res.json().get("chunks", []) or []
+                for page_off in (0, 500, 1000):
+                    c_res = await shared_client.get(f"{_main().DOCUMENT_SERVICE_URL}/documents/{d_id}/chunks?limit=500&offset={page_off}", headers=doc_hdrs, timeout=6.0)
+                    if c_res.status_code != 200:
+                        break
+                    batch_c = c_res.json().get("chunks", []) or []
+                    collected.extend(batch_c)
+                    if len(batch_c) < 500:
+                        break
             except Exception as e:
                 print(f"[AI-SERVICE] Cảnh báo kết nối Document Service cho {d_id}: {e}")
-            return []
+            return collected
         _, rag_c, all_c = await asyncio.gather(_get_meta(), _get_rag(), _get_all_chunks())
         return {"doc_id": d_id, "meta": meta, "rag_chunks": rag_c, "all_chunks": all_c}
 

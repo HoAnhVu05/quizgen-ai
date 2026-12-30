@@ -96,9 +96,10 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                 if loaded_pil:
                     parts.append(loaded_pil)
 
-                response = self._generate_with_fallback(
+                response = await asyncio.to_thread(
+                    self._generate_with_fallback,
                     contents=[{"role": "user", "parts": parts}],
-                    generation_config={"response_mime_type": "application/json"}
+                    generation_config={"response_mime_type": "application/json"},
                 )
                 parsed = self._parse_json_safely(response.text)
                 has_img = bool(parsed.get("has_image") or parsed.get("hasImage") or (image_context is not None))
@@ -106,17 +107,22 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
                 img_cap = parsed.get("image_caption") or parsed.get("imageCaption") or (image_context.get("caption") if image_context else None)
                 q_text = parsed.get("question", current_question.get("question", "") if current_question else "")
                 has_form = bool(parsed.get("has_formula") or parsed.get("hasFormula") or ("$" in q_text))
-
+                q_type = (current_question or {}).get("questionType") or (current_question or {}).get("question_type") or "SINGLE_CHOICE"
+                a_mode = (current_question or {}).get("answerMode") or (current_question or {}).get("answer_mode")
                 return {
                     "id": question_id,
                     "sourceChunkId": chunk_id,
                     "source_chunk_id": chunk_id,
+                    "sourceEvidence": chunk_text[:600],
                     "pageNumber": page_num,
                     "textbookName": textbook_name,
                     "textbook_name": textbook_name,
                     "chapter": current_chapter,
                     "bloomLevel": bloom_level,
                     "bloom_level": bloom_level,
+                    "questionType": q_type,
+                    "question_type": q_type,
+                    "answerMode": a_mode,
                     "question": q_text,
                     "hasImage": has_img,
                     "has_image": has_img,
@@ -164,8 +170,10 @@ LƯU Ý: Mọi công thức Toán/Lý phải chuẩn LaTeX ($...$).
             "correctAnswerId": current_question.get("correctAnswerId", "opt-a") if current_question else "opt-a",
             "correct_answer_id": current_question.get("correctAnswerId", "opt-a") if current_question else "opt-a",
             "explanation": current_question.get("explanation", "Trích xuất từ tài liệu.") if current_question else "Trích xuất từ tài liệu.",
-            "confidenceScore": 95,
-            "confidence_score": 95,
+            "confidenceScore": 0,
+            "confidence_score": 0,
+            "needsReview": True,
+            "regenerated": False,
             "status": "pending",
             "createdAt": datetime.now(timezone.utc).replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
         }
