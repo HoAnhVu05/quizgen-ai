@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { UserProfile } from '../../types';
 import { canDownloadTextbookDoc } from '../../utils/docDownloadPolicy';
 import { normalizeVietnameseLegacyFont } from '../../utils/vietnameseFontUtils';
 import { BloomDistribution, DocumentItem } from './aigenTypes';
+import { allocateBloomByRatio } from './aigenJobHelpers';
 import { PreflightStats } from './PromptGuidanceSection';
 import {
   loadPersistedFocusedBook,
@@ -65,21 +66,19 @@ export function useDocumentChaptersLoader({
     () => initialCachedDocs.my.length === 0 && initialCachedDocs.shared.length === 0
   );
   const [chaptersByDocument, setChaptersByDocument] = useState<Record<string, string[]>>(() => {
-    try {
-      const raw = sessionStorage.getItem(chaptersCacheKey);
-      return raw ? JSON.parse(raw) : {};
-    } catch {
-      return {};
-    }
+    try { const raw = sessionStorage.getItem(chaptersCacheKey); return raw ? JSON.parse(raw) : {}; } catch { return {}; }
   });
+  const inFlightChapterIdsRef = useRef<Set<string>>(new Set());
+  const isMountedRef = useRef(true);
+  useEffect(() => { isMountedRef.current = true; return () => { isMountedRef.current = false; }; }, []);
+  useEffect(() => {
+    inFlightChapterIdsRef.current.clear();
+    try { const raw = sessionStorage.getItem(chaptersCacheKey); setChaptersByDocument(raw ? JSON.parse(raw) : {}); } catch { setChaptersByDocument({}); }
+  }, [chaptersCacheKey]);
   const [chapterSearchQuery, setChapterSearchQuery] = useState('');
   const [preflightStats, setPreflightStats] = useState<PreflightStats | null>(null);
   const [previewDocumentFile, setPreviewDocumentFile] = useState<{
-    url: string;
-    name: string;
-    size?: string;
-    type?: string;
-    allowDownload?: boolean;
+    url: string; name: string; size?: string; type?: string; allowDownload?: boolean;
   } | null>(null);
 
   const selectedBook = selectedBooks[0] || '';
@@ -143,10 +142,10 @@ export function useDocumentChaptersLoader({
             }
             const count = Number(bp.questionCount || 20);
             const ratio = bp.bloomRatio || { know: 30, understand: 40, apply: 20, analyze: 10 };
-            const nb = Math.round((count * (ratio.know || 25)) / 100);
-            const th = Math.round((count * (ratio.understand || 25)) / 100);
-            const vd = Math.round((count * (ratio.apply || 25)) / 100);
-            setBloomDistribution({ nhanBiet: nb, thongHieu: th, vanDung: vd, phanTich: Math.max(0, count - nb - th - vd) });
+            setBloomDistribution(allocateBloomByRatio(count, {
+              nhanBiet: Number(ratio.know ?? 0), thongHieu: Number(ratio.understand ?? 0),
+              vanDung: Number(ratio.apply ?? 0), phanTich: Number(ratio.analyze ?? 0),
+            }));
             if (bp.chapter) setSelectedChapters([bp.chapter]);
             onShowToast('info', 'Quanta Butler đã nạp ma trận', `Đã tự động điền cấu hình ${count} câu hỏi.`);
             localStorage.removeItem('quizgen_pending_exam_blueprint');
@@ -205,23 +204,29 @@ export function useDocumentChaptersLoader({
       });
     }
     selectedBooks.forEach((bId) => {
-      if (chaptersByDocument[bId]?.length) return;
-      void fetchChaptersForBook(apiBase, bId).then(({ chapters: resolvedList, isFallback }) => {
-        setChaptersByDocument((prev) => {
-          const next = { ...prev, [bId]: resolvedList };
-          if (!isFallback) {
-            try { sessionStorage.setItem(chaptersCacheKey, JSON.stringify(next)); } catch {}
-          }
-          return next;
+      if (chaptersByDocument[bId]?.length || inFlightChapterIdsRef.current.has(bId)) return;
+      inFlightChapterIdsRef.current.add(bId);
+      void fetchChaptersForBook(apiBase, bId)
+        .then(({ chapters: resolvedList, isFallback }) => {
+          if (!isMountedRef.current) return;
+          setChaptersByDocument((prev) => {
+            const next = { ...prev, [bId]: resolvedList };
+            if (!isFallback) {
+              try { sessionStorage.setItem(chaptersCacheKey, JSON.stringify(next)); } catch {}
+            }
+            return next;
+          });
+          setSelectedChapters((prev) => {
+            const matched = prev.map((c) => resolveMatchingChapter(c, resolvedList)).filter((c): c is string => Boolean(c));
+            if (matched.length > 0) {
+              return Array.from(new Set([...prev.filter((c) => !resolveMatchingChapter(c, resolvedList)), ...matched]));
+            }
+            return prev.length > 0 ? prev : [resolvedList[0]];
+          });
+        })
+        .finally(() => {
+          inFlightChapterIdsRef.current.delete(bId);
         });
-        setSelectedChapters((prev) => {
-          const matched = prev.map((c) => resolveMatchingChapter(c, resolvedList)).filter((c): c is string => Boolean(c));
-          if (matched.length > 0) {
-            return Array.from(new Set([...prev.filter((c) => !resolveMatchingChapter(c, resolvedList)), ...matched]));
-          }
-          return prev.length > 0 ? prev : [resolvedList[0]];
-        });
-      });
     });
   }, [selectedBooks, apiBase, chaptersByDocument, chaptersCacheKey]);
 
@@ -274,19 +279,32 @@ export function useDocumentChaptersLoader({
   const handleSelectBook = (doc: DocumentItem) => {
     setResolvedDocsById((prev) => ({ ...prev, [doc.id]: doc }));
     const targetLineage = doc.lineageId || doc.id;
-    setSelectedBooks((prev) => {
-      const allKnown = [...Object.values(resolvedDocsById), ...myDocuments, ...sharedDocuments, ...documents];
-      const existingSameLineage = prev.find((bId) => {
-        const d = allKnown.find((item) => item.id === bId);
-        return d && (d.lineageId || d.id) === targetLineage && bId !== doc.id;
-      });
-      const nextList = existingSameLineage ? prev.map((bId) => (bId === existingSameLineage ? doc.id : bId)) : prev.includes(doc.id) ? prev : [...prev, doc.id];
-      persistSelectedBooks(nextList, doc.id);
-      return nextList;
+    const allKnown = [...Object.values(resolvedDocsById), ...myDocuments, ...sharedDocuments, ...documents];
+    const existingSameLineage = selectedBooks.find((bId) => {
+      const d = allKnown.find((item) => item.id === bId);
+      return d && (d.lineageId || d.id) === targetLineage && bId !== doc.id;
     });
+    const nextList = existingSameLineage
+      ? selectedBooks.map((bId) => (bId === existingSameLineage ? doc.id : bId))
+      : selectedBooks.includes(doc.id)
+      ? selectedBooks
+      : [...selectedBooks, doc.id];
+    setSelectedBooks(nextList);
+    persistSelectedBooks(nextList, doc.id);
     setFocusedBookId(doc.id);
     const available = chaptersByDocument[doc.id] || [];
-    if (available.length > 0) setSelectedChapters((prev) => Array.from(new Set([...prev, available[0]])));
+    if (existingSameLineage) {
+      const oldChapters = new Set(chaptersByDocument[existingSameLineage] || []);
+      const otherChapters = new Set(
+        selectedBooks.filter((bId) => bId !== existingSameLineage).flatMap((bId) => chaptersByDocument[bId] || [])
+      );
+      setSelectedChapters((prev) => {
+        const kept = prev.filter((ch) => !oldChapters.has(ch) || otherChapters.has(ch));
+        return available.length > 0 ? Array.from(new Set([...kept, available[0]])) : kept;
+      });
+    } else if (available.length > 0) {
+      setSelectedChapters((prev) => Array.from(new Set([...prev, available[0]])));
+    }
     onShowToast('success', 'Đã chọn giáo trình', `Đã áp dụng giáo trình "${doc.name}".`);
   };
 
@@ -342,7 +360,7 @@ export function useDocumentChaptersLoader({
       ? targetDoc.isOwner
       : myDocuments.some((d) => d.id === targetId);
     setPreviewDocumentFile({
-      url: `${apiBase}/documents/documents/${targetId}/download?inline=true`,
+      url: `${apiBase}/documents/documents/${encodeURIComponent(targetId)}/download?inline=true`,
       name: docName,
       size: targetDoc?.totalPages ? `${targetDoc.totalPages} trang` : undefined,
       type: isPdf ? 'pdf' : isWord ? 'docx' : 'file',

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { BloomRatioPct, ExamBlueprint } from '../../types/examBlueprint';
 import { useQuantaAction } from '../../hooks/useQuantaAction';
 import { BloomDistribution, DocumentItem } from './aigenTypes';
+import { allocateBloomByRatio } from './aigenJobHelpers';
 import { buildCustomBlueprintFromSpec } from './blueprintSpecBuilder';
 
 interface PendingCfg {
@@ -34,6 +35,7 @@ interface UseAIGenQuantaBridgeParams {
   setSelectedChapters: (chapters: string[]) => void;
   setBloomDistribution: React.Dispatch<React.SetStateAction<BloomDistribution>>;
   setDefaultBloomRatio: (ratio: BloomRatioPct) => void;
+  setPedagogicalPrompt?: (prompt: string) => void;
   setSelectedDomain: (domain: string) => void;
   setBlueprint: (bp: ExamBlueprint) => void;
   setIsCustomBlueprint: (custom: boolean) => void;
@@ -85,19 +87,23 @@ export function useAIGenQuantaBridge(p: UseAIGenQuantaBridgeParams) {
 
       const count = Number(bp.questionCount || 20);
       const ratio = bp.bloomRatio || { know: 30, understand: 40, apply: 20, analyze: 10 };
-      const nb = Math.round((count * (ratio.know || 25)) / 100);
-      const th = Math.round((count * (ratio.understand || 25)) / 100);
-      const vd = Math.round((count * (ratio.apply || 25)) / 100);
-      const vdc = Math.max(0, count - nb - th - vd);
-      p.setBloomDistribution({ nhanBiet: nb, thongHieu: th, vanDung: vd, phanTich: vdc });
+      const allocatedBloom = allocateBloomByRatio(count, {
+        nhanBiet: Number(ratio.know ?? 0),
+        thongHieu: Number(ratio.understand ?? 0),
+        vanDung: Number(ratio.apply ?? 0),
+        phanTich: Number(ratio.analyze ?? 0),
+      });
+      const { nhanBiet: nb, thongHieu: th, vanDung: vd, phanTich: vdc } = allocatedBloom;
+      p.setBloomDistribution(allocatedBloom);
 
       const resolvedRatioPct: BloomRatioPct = {
-        nhanBiet: Number(ratio.know ?? 30),
-        thongHieu: Number(ratio.understand ?? 40),
-        vanDung: Number(ratio.apply ?? 20),
-        phanTich: Number(ratio.analyze ?? 10),
+        nhanBiet: Number(ratio.know ?? 0),
+        thongHieu: Number(ratio.understand ?? 0),
+        vanDung: Number(ratio.apply ?? 0),
+        phanTich: Number(ratio.analyze ?? 0),
       };
       if (bp.bloomRatio) p.setDefaultBloomRatio(resolvedRatioPct);
+      if (typeof bp.pedagogicalPrompt === 'string') p.setPedagogicalPrompt?.(bp.pedagogicalPrompt);
       if (typeof bp.domain === 'string' && bp.domain.trim()) p.setSelectedDomain(bp.domain.trim());
 
       const customBpToApply = buildCustomBlueprintFromSpec(bp, p.blueprint, resolvedRatioPct, count);

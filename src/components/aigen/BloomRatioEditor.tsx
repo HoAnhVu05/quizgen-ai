@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { BloomRatioPct, DEFAULT_BLOOM_RATIO_PCT } from '../../types/examBlueprint';
 import { BloomDistribution } from './aigenTypes';
+import { allocateBloomByRatio } from './aigenJobHelpers';
 
 const BLOOM_LEVELS = [
   { key: 'nhanBiet' as const, label: 'Mức 1: Nhận biết', short: 'Nhận biết (%)', accent: 'accent-sky-600', badge: 'bg-sky-50 text-sky-800 border-sky-200' },
@@ -66,10 +67,7 @@ export const BloomRatioEditor: React.FC<BloomRatioEditorProps> = ({
     }
     if (totalQuestions > 0) {
       setSingleTotalTarget(totalQuestions);
-      const nb = Math.round((bloomDistribution.nhanBiet / totalQuestions) * 100);
-      const th = Math.round((bloomDistribution.thongHieu / totalQuestions) * 100);
-      const vd = Math.round((bloomDistribution.vanDung / totalQuestions) * 100);
-      setSinglePercentRatio({ nhanBiet: nb, thongHieu: th, vanDung: vd, phanTich: Math.max(0, 100 - nb - th - vd) });
+      setSinglePercentRatio(allocateBloomByRatio(100, bloomDistribution));
     }
   }, [isBp, totalQuestions, bloomDistribution.nhanBiet, bloomDistribution.thongHieu, bloomDistribution.vanDung, bloomDistribution.phanTich]);
 
@@ -133,10 +131,7 @@ export const BloomRatioEditor: React.FC<BloomRatioEditorProps> = ({
     if (!onDefaultBloomRatioChange) return;
     const sum = next.nhanBiet + next.thongHieu + next.vanDung + next.phanTich;
     if (sum <= 0) return;
-    const nb = Math.round((next.nhanBiet / sum) * 100);
-    const th = Math.round((next.thongHieu / sum) * 100);
-    const vd = Math.round((next.vanDung / sum) * 100);
-    onDefaultBloomRatioChange({ nhanBiet: nb, thongHieu: th, vanDung: vd, phanTich: Math.max(0, 100 - nb - th - vd) });
+    onDefaultBloomRatioChange(allocateBloomByRatio(100, next));
   };
 
   const sliderSum = sliderCounts.nhanBiet + sliderCounts.thongHieu + sliderCounts.vanDung + sliderCounts.phanTich;

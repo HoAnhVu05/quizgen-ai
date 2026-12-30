@@ -32,7 +32,7 @@ export async function fetchMyAndSharedDocuments(
   let myApiOk = false;
   try {
     const myRes = await apiClient.fetch(
-      `${apiBase}/documents/documents?scope=my${currentUser?.id ? `&user_id=${currentUser.id}` : ''}${currentUser?.email ? `&email=${encodeURIComponent(currentUser.email)}` : ''}`
+      `${apiBase}/documents/documents?scope=my${currentUser?.id ? `&user_id=${encodeURIComponent(currentUser.id)}` : ''}${currentUser?.email ? `&email=${encodeURIComponent(currentUser.email)}` : ''}`
     );
     if (myRes.ok) {
       const payload = await myRes.json();
@@ -98,7 +98,7 @@ export async function resolveSinglePersistedDocument(apiBase: string, candId: st
       ...mapDoc(dJson, Boolean(dJson.isShared ?? dJson.is_shared)),
       totalPages: Number(dJson.totalPages ?? dJson.total_pages ?? 0),
       chaptersCount: Number(dJson.chaptersCount ?? dJson.chapters_count ?? 0),
-      versionCount: Math.max(2, Number(dJson.versionCount ?? dJson.version_count ?? 2)),
+      versionCount: Math.max(1, Number(dJson.versionCount ?? dJson.version_count ?? 1)),
       isActiveVersion: Boolean(dJson.isActiveVersion ?? dJson.is_active_version ?? false),
     };
   } catch {
@@ -145,8 +145,9 @@ export async function fetchChaptersForBook(
   bookId: string
 ): Promise<{ chapters: string[]; isFallback: boolean }> {
   try {
-    let res = await apiClient.fetch(`${apiBase}/documents/documents/${bookId}`);
-    if (!res.ok) res = await apiClient.fetch(`${apiBase}/documents/${bookId}`);
+    const safeBookId = encodeURIComponent(bookId);
+    let res = await apiClient.fetch(`${apiBase}/documents/documents/${safeBookId}`);
+    if (!res.ok) res = await apiClient.fetch(`${apiBase}/documents/${safeBookId}`);
     if (!res.ok) return { chapters: ['Toàn bộ nội dung tài liệu'], isFallback: true };
     const detail = await res.json();
     const rawChapters = Array.isArray(detail?.chapters) ? detail.chapters.filter(Boolean) : [];

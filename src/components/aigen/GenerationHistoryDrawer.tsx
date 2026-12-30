@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import {
   History,
   Sparkles,
@@ -38,13 +38,22 @@ export const GenerationHistoryDrawer: React.FC<GenerationHistoryDrawerProps> = (
   const [searchQuery, setSearchQuery] = useState('');
   const [previewRecord, setPreviewRecord] = useState<GenerationHistoryRecord | null>(null);
 
+  useEffect(() => {
+    if (!previewRecord) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPreviewRecord(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [previewRecord]);
+
   const filteredHistory = useMemo(() => {
     if (!searchQuery.trim()) return history;
     const q = searchQuery.toLowerCase();
     return history.filter(
       (h) =>
-        h.documentName.toLowerCase().includes(q) ||
-        h.chapters.some((c) => c.toLowerCase().includes(q))
+        String(h.documentName || '').toLowerCase().includes(q) ||
+        (h.chapters || []).some((c) => String(c || '').toLowerCase().includes(q))
     );
   }, [history, searchQuery]);
 
