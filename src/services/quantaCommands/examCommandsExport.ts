@@ -11,6 +11,29 @@ import {
 } from './helpers';
 import type { RegisterFn } from './examCommandsHelpers';
 
+export function parseContentDispositionFilename(disposition: string): string | undefined {
+  if (!disposition) return undefined;
+  const starMatch = /filename\*\s*=\s*(?:UTF-8''|utf-8'')([^;\r\n]+)/i.exec(disposition);
+  if (starMatch?.[1]) {
+    const raw = starMatch[1].trim().replace(/^["']|["']$/g, '');
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return raw;
+    }
+  }
+  const plainMatch = /filename\s*=\s*["']?([^"';\r\n]+)["']?/i.exec(disposition);
+  if (plainMatch?.[1]) {
+    const raw = plainMatch[1].trim();
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return raw;
+    }
+  }
+  return undefined;
+}
+
 export function registerExamExportCommand(register: RegisterFn): void {
   register('exam.export', async (params: any = {}) => {
     const user = getCurrentUserFromStorage();
@@ -213,10 +236,10 @@ export function registerExamExportCommand(register: RegisterFn): void {
           }
           const blob = await response.blob();
           const disposition = response.headers.get('content-disposition') || '';
-          const cdMatch = /filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i.exec(disposition);
+          const parsedCdName = parseContentDispositionFilename(disposition);
           const resolvedFilename =
             params?.filename ||
-            (cdMatch?.[1] ? decodeURIComponent(cdMatch[1]) : undefined) ||
+            parsedCdName ||
             `QuizGen_AI_DeThi.${fmt === 'qti' || fmt === 'bundle' ? 'zip' : fmt === 'omr' ? 'pdf' : fmt}`;
 
           if (!silentSync) {

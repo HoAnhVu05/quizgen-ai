@@ -147,7 +147,10 @@ export const DynamicOmrPreview: React.FC<DynamicOmrPreviewProps> = ({
           }
 
           if (isShortAnsOmr) {
-            const ansLen = String(q.shortAnswer || '').trim().length;
+            const ansLen =
+              q.shortAnswer !== undefined && q.shortAnswer !== null
+                ? String(q.shortAnswer).trim().length
+                : 0;
             const slotCount = Math.min(6, Math.max(4, ansLen));
             return (
               <div
@@ -157,7 +160,9 @@ export const DynamicOmrPreview: React.FC<DynamicOmrPreviewProps> = ({
                 <div>
                   <span className="font-bold text-slate-800">{isEn ? `Q${displayNum}.` : `Câu ${displayNum}.`}</span>
                   <span className="ml-1.5 text-[10px] font-semibold text-amber-800">
-                    Điền ô 2025 ({slotCount} ký tự: - , 0–9)
+                    {isEn
+                      ? `Grid 2025 (${slotCount} chars: - , 0–9)`
+                      : `Điền ô 2025 (${slotCount} ký tự: - , 0–9)`}
                   </span>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">

@@ -190,11 +190,11 @@ export function useExamVariantsState({
           const existingOpts = q.options || [];
           const nextCorrectId = updatedData.correctAnswerId || q.correctAnswerId;
           const nextCorrectIds: string[] = Array.isArray(updatedData.correctAnswerIds) ? updatedData.correctAnswerIds : nextCorrectId ? [nextCorrectId] : [];
-          const isMultiQ = (updatedData.questionType || q.questionType) === 'MULTIPLE_RESPONSE' || nextCorrectIds.length > 1;
+          const isMultiQ = (updatedData.questionType || q.questionType) === 'MULTIPLE_RESPONSE';
           const updatedOpts = existingOpts.filter((eo) => updatedData.options.some((uo: any) => uo.id === eo.id)).map((eo) => {
             const found = updatedData.options.find((uo: any) => uo.id === eo.id);
             const isCorr = isMultiQ ? nextCorrectIds.includes(eo.id) : eo.id === nextCorrectId;
-            return found ? { ...eo, text: found.text, isCorrect: isCorr } : { ...eo, isCorrect: isCorr };
+            return found ? { ...eo, label: found.label || eo.label, text: found.text, isCorrect: isCorr } : { ...eo, isCorrect: isCorr };
           });
           updatedData.options.forEach((uo: any) => {
             if (!updatedOpts.some((eo) => eo.id === uo.id)) updatedOpts.push({ id: uo.id, label: uo.label, text: uo.text, isCorrect: isMultiQ ? nextCorrectIds.includes(uo.id) : uo.id === nextCorrectId });

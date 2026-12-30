@@ -145,8 +145,56 @@ export const MultiCodePrintMount: React.FC<MultiCodePrintMountProps> = ({
                         ))}
                       </div>
                     )}
+                    {q.questionType === 'MATCHING' && qMode !== 'MCQ_OMR' && Array.isArray(q.matchingPairs) && q.matchingPairs.length > 0 && (() => {
+                      const rightCol =
+                        Array.isArray(q.shuffledMatchingRight) && q.shuffledMatchingRight.length > 0
+                          ? q.shuffledMatchingRight
+                          : q.matchingPairs.map((p, i) => ({
+                              label: String.fromCharCode(65 + i),
+                              text: p.rightText,
+                            }));
+                      return (
+                        <div className="pl-2 pt-1 space-y-2 text-xs sm:text-sm text-slate-800">
+                          <div className="grid grid-cols-2 gap-4">
+                            <div className="space-y-1">
+                              <div className="font-bold text-slate-900">{isEn ? 'Column A' : 'Cột A'}</div>
+                              {q.matchingPairs.map((pair, pIdx) => (
+                                <div key={pair.id || pIdx}>
+                                  <span className="font-bold mr-1">{pIdx + 1}.</span>
+                                  <MathRenderer content={pair.leftText} inline />
+                                </div>
+                              ))}
+                            </div>
+                            <div className="space-y-1">
+                              <div className="font-bold text-slate-900">{isEn ? 'Column B' : 'Cột B'}</div>
+                              {rightCol.map((item, rIdx) => (
+                                <div key={rIdx}>
+                                  <span className="font-bold mr-1">{item.label}.</span>
+                                  <MathRenderer content={item.text} inline />
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                          <div className="text-xs font-semibold text-slate-700 pt-1">
+                            {isEn ? 'Match:' : 'Ghép nối:'}{' '}
+                            {q.matchingPairs.map((_, i) => `${i + 1}-___`).join('   ')}
+                          </div>
+                        </div>
+                      );
+                    })()}
                     {(q.questionType === 'ESSAY' || (q.questionType === 'MULTIPLE_RESPONSE' && qMode === 'WRITTEN')) ? (
                       <div className="pl-2 pt-1 space-y-1.5">
+                        {q.questionType === 'MULTIPLE_RESPONSE' && Array.isArray(q.options) && q.options.length > 0 && (
+                          <div className="space-y-1 pb-1.5">
+                            {q.options.map((opt, oIdx) => (
+                              <div key={`${opt.id}-${oIdx}`} className="text-xs sm:text-sm text-slate-800 flex items-start gap-1.5">
+                                <span className="font-mono shrink-0">[ ]</span>
+                                <span className="font-bold shrink-0">{opt.label}.</span>
+                                <span className="flex-1"><MathRenderer content={opt.text} inline /></span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                         {Array.from({ length: essayCfg.lines }).map((_, lIdx) => (
                           <div key={lIdx} style={{ width: `${essayCfg.widthPct}%` }} className={`border-b border-dotted border-slate-400 ${rowH(essayCfg.spacing)}`} />
                         ))}
@@ -194,7 +242,7 @@ export const MultiCodePrintMount: React.FC<MultiCodePrintMountProps> = ({
                   const num = exportPartScope === 'written' || partNumberingMode === 'continuous' ? qIdx + 1 : pSectionNums[qIdx] ?? qIdx + 1;
                   return (
                     <div key={qIdx} className="p-2 border border-slate-300 rounded text-center">
-                      <strong>{isEn ? 'Q' : 'Câu '}{num}:</strong> {q.correctLabel}
+                      <strong>{isEn ? 'Q' : 'Câu '}{num}:</strong> {q.correctLabel || '—'}
                     </div>
                   );
                 })}

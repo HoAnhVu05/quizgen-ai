@@ -291,7 +291,7 @@ export const MoodlePushModal: React.FC<MoodlePushModalProps> = ({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(typeof data?.detail === 'string' ? data.detail : `Đẩy đề thất bại (HTTP ${res.status}).`);
-      const importedCount = Number(data?.importedCount || questions.length);
+      const importedCount = typeof data?.importedCount === 'number' ? data.importedCount : questions.length;
       setPushResult({ importedCount, courseId: Number(data?.courseId || selectedCourseId), categoryId: Number(data?.categoryId || selectedCategoryId || 0) });
       onShowToastRef.current('success', 'Đã đẩy đề lên LMS / Moodle', `Đã nạp thành công ${importedCount} câu hỏi vào Ngân hàng câu hỏi khóa học.`);
     } catch (err: any) {

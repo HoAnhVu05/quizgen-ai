@@ -100,10 +100,7 @@ export function buildExamVariants(
       const normalizedRawCorrectIds = Array.isArray(q.correctAnswerIds)
         ? q.correctAnswerIds.map((x) => String(x || '').trim()).filter(Boolean)
         : [];
-      const isMultiple =
-        qMode === 'MCQ_OMR' &&
-        ((qType === 'MULTIPLE_RESPONSE' && normalizedRawCorrectIds.length > 1) ||
-          normalizedRawCorrectIds.length > 1);
+      const isMultiple = qMode === 'MCQ_OMR' && qType === 'MULTIPLE_RESPONSE';
       const isNonChoice = qMode !== 'MCQ_OMR';
 
       const rawOpts = Array.isArray(q.options) ? q.options : [];
@@ -131,23 +128,27 @@ export function buildExamVariants(
           ? rawOpts
           : shuffleWithSeed(rawOpts, baseSeed + qIdx * 13);
 
-      const shuffledOpts = orderedRawOpts.map((opt, oIdx) => ({
-        id: opt.id || `opt-${oIdx}`,
-        label: labels[oIdx] || opt.label || String.fromCharCode(65 + oIdx),
-        text:
-          typeof opt === 'string'
-            ? opt
-            : opt.text || (opt as any).content || `Phương án ${labels[oIdx] || oIdx + 1}`,
-        isCorrect: hasExplicitKey
-          ? isMultiple
-            ? normalizedRawCorrectIds.some((cid) => matchesOptionId(opt, cid))
-            : hasExplicitSingleId
-            ? matchesOptionId(opt, String(q.correctAnswerId).trim())
-            : normalizedRawCorrectIds.some((cid) => matchesOptionId(opt, cid))
-          : isMultiple
-          ? matchesMultiId(opt)
-          : Boolean((opt as any).isCorrect),
-      }));
+      const shuffledOpts = orderedRawOpts.map((opt, oIdx) => {
+        const rawOptText = typeof opt === 'string' ? opt : (opt.text ?? (opt as any).content);
+        const optText =
+          rawOptText !== undefined && rawOptText !== null && String(rawOptText) !== ''
+            ? String(rawOptText)
+            : `Phương án ${labels[oIdx] || oIdx + 1}`;
+        return {
+          id: opt.id || `opt-${oIdx}`,
+          label: labels[oIdx] || opt.label || String.fromCharCode(65 + oIdx),
+          text: optText,
+          isCorrect: hasExplicitKey
+            ? isMultiple
+              ? normalizedRawCorrectIds.some((cid) => matchesOptionId(opt, cid))
+              : hasExplicitSingleId
+              ? matchesOptionId(opt, String(q.correctAnswerId).trim())
+              : normalizedRawCorrectIds.some((cid) => matchesOptionId(opt, cid))
+            : isMultiple
+            ? matchesMultiId(opt)
+            : Boolean((opt as any).isCorrect),
+        };
+      });
 
       const correctOpt = shuffledOpts.find((o) => o.isCorrect);
       const correctLabels = shuffledOpts.filter((o) => o.isCorrect).map((o) => o.label);
@@ -186,7 +187,10 @@ export function buildExamVariants(
           .join(' ');
       } else if (qMode !== 'MCQ_OMR' && (qType === 'SHORT_ANSWER' || qType === 'GROUP_PASSAGE')) {
         const sa = q.shortAnswer ?? q.sampleAnswer;
-        correctLabel = sa !== null && sa !== undefined && String(sa).toLowerCase() !== 'null' ? String(sa) : 'Điền giấy';
+        correctLabel =
+          sa !== null && sa !== undefined && String(sa).trim() !== '' && String(sa).trim().toLowerCase() !== 'null'
+            ? String(sa)
+            : 'Điền giấy';
       }
 
       return {

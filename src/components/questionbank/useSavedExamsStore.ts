@@ -16,7 +16,7 @@ export function triggerExamBlobDownload(blob: Blob, filename: string) {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  window.URL.revokeObjectURL(url);
+  window.setTimeout(() => window.URL.revokeObjectURL(url), 1500);
 }
 
 interface UseSavedExamsStoreParams {
@@ -61,6 +61,8 @@ export function useSavedExamsStore({
       return [];
     }
   });
+  const savedExamsRef = useRef<SavedExamItem[]>(savedExams);
+  savedExamsRef.current = savedExams;
 
   const fetchSavedExams = useCallback(async () => {
     const uid = currentUser?.id;
@@ -295,7 +297,7 @@ export function useSavedExamsStore({
 
   const handleDeleteSavedExam = async (id: string) => {
     const userExamsKey = getSavedExamsStorageKey(currentUser?.id);
-    const snapshot = savedExams;
+    const snapshot = savedExamsRef.current;
     setSavedExams((prev) => {
       const next = prev.filter((e) => e.id !== id);
       try {

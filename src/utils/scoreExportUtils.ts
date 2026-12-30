@@ -39,7 +39,7 @@ function buildScoreReportHtml(payload: ScoreExportPayload): string {
         <td style="border:1px solid #cbd5e1;padding:8px;font-weight:bold;">${esc(r.studentName || r.studentEmail || 'Thí sinh')}</td>
         <td style="border:1px solid #cbd5e1;padding:8px;">${esc(r.studentEmail || '—')}</td>
         <td style="border:1px solid #cbd5e1;padding:8px;text-align:center;">${esc(r.correctCount ?? 0)}/${esc(r.totalQuestions ?? 0)}</td>
-        <td style="border:1px solid #cbd5e1;padding:8px;text-align:center;font-weight:bold;color:#008689;">${r.score ?? 0}</td>
+        <td style="border:1px solid #cbd5e1;padding:8px;text-align:center;font-weight:bold;color:#008689;">${esc(r.score ?? 0)}</td>
       </tr>`
           )
           .join('');
@@ -103,15 +103,45 @@ export function exportScoresToWord(payload: ScoreExportPayload): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function exportScoresToPdf(payload: ScoreExportPayload): void {
+export function exportScoresToPdf(payload: ScoreExportPayload): boolean {
   const html = buildScoreReportHtml(payload);
   const win = window.open('', '_blank', 'width=900,height=700');
-  if (!win) return;
-  win.document.open();
-  win.document.write(html);
-  win.document.close();
-  win.focus();
-  window.setTimeout(() => {
-    win.print();
-  }, 250);
+  if (win) {
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+    win.focus();
+    window.setTimeout(() => {
+      win.print();
+    }, 250);
+    return true;
+  }
+  if (typeof document === 'undefined') return false;
+  const iframe = document.createElement('iframe');
+  iframe.setAttribute('aria-hidden', 'true');
+  iframe.style.position = 'fixed';
+  iframe.style.right = '0';
+  iframe.style.bottom = '0';
+  iframe.style.width = '0';
+  iframe.style.height = '0';
+  iframe.style.border = '0';
+  document.body.appendChild(iframe);
+  const frameDoc = iframe.contentDocument || iframe.contentWindow?.document;
+  if (frameDoc) {
+    frameDoc.open();
+    frameDoc.write(html);
+    frameDoc.close();
+    window.setTimeout(() => {
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } catch {}
+      window.setTimeout(() => {
+        iframe.remove();
+      }, 1500);
+    }, 250);
+    return true;
+  }
+  iframe.remove();
+  return false;
 }

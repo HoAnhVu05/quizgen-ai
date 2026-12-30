@@ -111,7 +111,7 @@ export function useExamExportController(p: UseExamExportControllerParams) {
       'I. BẢNG ĐÁP ÁN NHANH THEO MÃ ĐỀ:',
       `Câu\t${p.availableCodes.map((c) => `Mã ${c}`).join('\t')}`,
       ...p.targetExamQuestions.map(
-        (_, i) => `Câu ${i + 1}\t  ${p.availableCodes.map((c) => p.examVariants[c]?.[i]?.correctLabel || 'A').join('\t  ')}`
+        (_, i) => `Câu ${i + 1}\t  ${p.availableCodes.map((c) => p.examVariants[c]?.[i]?.correctLabel || '-').join('\t  ')}`
       ),
       `\r\n========================================================================`,
       `II. LỜI GIẢI CHI TIẾT (THEO MÃ ĐỀ ĐANG CHỌN ${p.activeExamCode}):`,
@@ -357,10 +357,11 @@ export function useExamExportController(p: UseExamExportControllerParams) {
         qti: 'Gói câu hỏi LMS Moodle/QTI (.zip)',
         moodle_xml: 'File Moodle XML (.xml) tương thích LMS / Moodle',
       };
+      const resolvedDisplayFilename = exportRes.data.filename || filename;
       p.onShowToast(
         'success',
         `Đã tải ${formatLabels[format]}`,
-        `Đã xuất thành công "${filename}" (${cfg.selectedCodes.length} mã đề • ${primaryQuestions.length} câu/đề).`
+        `Đã xuất thành công "${resolvedDisplayFilename}" (${cfg.selectedCodes.length} mã đề • ${primaryQuestions.length} câu/đề).`
       );
       return true;
     } catch (err: any) {
