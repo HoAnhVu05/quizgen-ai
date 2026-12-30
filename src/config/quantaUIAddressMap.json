@@ -10380,6 +10380,22 @@
       "selector": "[data-testid=\"qbank-detail-explanation-textarea\"]",
       "file": "src/components/questionbank/QuestionDetailModal.tsx"
     },
+    "qbank-detail-match-left-input": {
+      "zone": "qbank.question_detail_modal",
+      "label": "Ô chỉnh sửa vế trái cột A của cặp ghép đôi trong hộp thoại Chi tiết Câu hỏi",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "input[data-testid^=\"qbank-detail-match-left-\"]",
+      "file": "src/components/questionbank/QuestionDetailModal.tsx"
+    },
+    "qbank-detail-match-right-input": {
+      "zone": "qbank.question_detail_modal",
+      "label": "Ô chỉnh sửa vế phải cột B của cặp ghép đôi trong hộp thoại Chi tiết Câu hỏi",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "input[data-testid^=\"qbank-detail-match-right-\"]",
+      "file": "src/components/questionbank/QuestionDetailModal.tsx"
+    },
     "qbank-detail-modal": {
       "zone": "qbank.question_detail_modal",
       "label": "Khung hộp thoại Chi tiết Câu hỏi & Căn cứ RAG",
@@ -11190,6 +11206,14 @@
       "type": "textarea",
       "inputMode": "replace",
       "selector": "[data-testid^=\"qbank-preview-edit-essay-sample-\"]",
+      "file": "src/components/questionbank/InlineQuestionTypeEditors.tsx"
+    },
+    "qbank-preview-edit-multi-sample-textarea": {
+      "zone": "qbank.paper_preview",
+      "label": "Ô sửa đáp án mẫu tự luận cho câu hỏi nhiều ý đúng trên tờ đề A4",
+      "type": "textarea",
+      "inputMode": "replace",
+      "selector": "textarea[data-testid^=\"qbank-preview-edit-multi-sample-\"]",
       "file": "src/components/questionbank/InlineQuestionTypeEditors.tsx"
     },
     "qbank-preview-edit-explanation-textarea": {

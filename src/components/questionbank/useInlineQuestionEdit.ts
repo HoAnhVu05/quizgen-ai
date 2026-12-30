@@ -143,9 +143,9 @@ export function useInlineQuestionEdit({
     if (!onQuickEditQuestion) return;
     const isTf = editQuestionType === 'TRUE_FALSE_GROUP' && editStatements.length > 0;
     const isShort = editQuestionType === 'SHORT_ANSWER' || (editQuestionType === 'GROUP_PASSAGE' && editAnswerMode === 'WRITTEN');
-    const isMultiple = editAnswerMode === 'MCQ_OMR' && (editQuestionType === 'MULTIPLE_RESPONSE' || editCorrectIds.length > 1);
+    const isMultiple = editAnswerMode === 'MCQ_OMR' && editQuestionType === 'MULTIPLE_RESPONSE';
     const cleanImgUrl = editHasImage && editImageUrl.trim() ? editImageUrl.trim() : '';
-    const parsedPts = editPoints.trim() ? Number.parseFloat(editPoints) : NaN;
+    const parsedPts = editPoints.trim() ? Number.parseFloat(editPoints.trim().replace(',', '.')) : NaN;
 
     const payload: any = {
       question: editText, explanation: editExplanation, bloomLevel: editBloom,
@@ -166,6 +166,8 @@ export function useInlineQuestionEdit({
     if (editQuestionType === 'ESSAY') {
       payload.sampleAnswer = editSampleAnswer;
       payload.essayRubric = editEssayRubric.filter((r) => r.step.trim().length > 0);
+    } else if (editQuestionType === 'MULTIPLE_RESPONSE' && editAnswerMode === 'WRITTEN') {
+      payload.sampleAnswer = editSampleAnswer;
     } else if (editQuestionType === 'SINGLE_CHOICE') {
       payload.sampleAnswer = undefined;
       payload.essayRubric = undefined;

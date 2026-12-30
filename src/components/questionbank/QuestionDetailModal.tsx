@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { Question, BloomLevel } from '../../types';
 import { AnswerMode, QuestionType } from '../../types/examBlueprint';
-import { formatTrueFalseOptionForLang, isQuestionVietnamese, resolveQuestionAnswerMode } from '../../utils/examPartitionUtils';
+import { resolveQuestionAnswerMode } from '../../utils/examPartitionUtils';
 import {
   convertQuestionType,
   getAnswerModeShortLabel,
@@ -23,6 +23,13 @@ import {
 } from '../../utils/questionConversionUtils';
 import { resolveImageUrl } from '../../services/apiClient';
 import MathRenderer from '../MathRenderer';
+import {
+  BLOOM_COLOR_MAP,
+  formatQuestionForClipboard,
+  formatShortAnswerValue,
+  parseDecimalPoints,
+} from './questionDetailHelpers';
+import { QuestionDetailAnswerPreview } from './QuestionDetailAnswerPreview';
 
 export interface QuestionDetailModalProps {
   question: Question | null;
@@ -53,6 +60,7 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
   const [editedStatements, setEditedStatements] = useState<NonNullable<Question['statements']>>([]);
   const [editedShortAnswer, setEditedShortAnswer] = useState<string>('');
   const [editedSampleAnswer, setEditedSampleAnswer] = useState<string>('');
+  const [editedMatchingPairs, setEditedMatchingPairs] = useState<NonNullable<Question['matchingPairs']>>([]);
 
   useEffect(() => {
     if (!isOpen || !question) {
@@ -76,24 +84,27 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
           : []
       );
       setEditedStatements((question.statements || []).map((s) => ({ ...s })));
-      setEditedShortAnswer(String(question.shortAnswer || ''));
+      setEditedShortAnswer(formatShortAnswerValue(question.shortAnswer));
       setEditedSampleAnswer(String(question.sampleAnswer || ''));
+      setEditedMatchingPairs((question.matchingPairs || []).map((p) => ({ ...p })));
       setIsEditing(true);
     } else {
       setIsEditing(false);
     }
   }, [isOpen, question?.id, initialEditMode]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen || !question) return null;
 
-  const bloomColorMap: Record<BloomLevel, { bg: string; text: string; border: string }> = {
-    'Nhận biết': { bg: 'bg-sky-50', text: 'text-sky-700', border: 'border-sky-200' },
-    'Thông hiểu': { bg: 'bg-teal-50', text: 'text-[#008689]', border: 'border-teal-200' },
-    'Vận dụng': { bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200' },
-    'Phân tích': { bg: 'bg-indigo-50', text: 'text-indigo-700', border: 'border-indigo-200' },
-  };
-
-  const bloomStyle = bloomColorMap[question.bloomLevel] || {
+  const bloomStyle = BLOOM_COLOR_MAP[question.bloomLevel] || {
     bg: 'bg-slate-50',
     text: 'text-slate-700',
     border: 'border-slate-200',
@@ -117,9 +128,36 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
         : []
     );
     setEditedStatements((question.statements || []).map((s) => ({ ...s })));
-    setEditedShortAnswer(String(question.shortAnswer || ''));
+    setEditedShortAnswer(formatShortAnswerValue(question.shortAnswer));
     setEditedSampleAnswer(String(question.sampleAnswer || ''));
+    setEditedMatchingPairs((question.matchingPairs || []).map((p) => ({ ...p })));
     setIsEditing(true);
+  };
+
+  const applyTypeModeConversion = (nt: QuestionType, nextMode: AnswerMode) => {
+    setEditedType(nt);
+    setEditedMode(nextMode);
+    const previewConverted = convertQuestionType(
+      {
+        ...question,
+        options: editedOptions,
+        correctAnswerId: editedCorrectId,
+        correctAnswerIds: editedCorrectIds,
+        statements: editedStatements,
+        shortAnswer: editedShortAnswer,
+        sampleAnswer: editedSampleAnswer,
+        matchingPairs: editedMatchingPairs,
+      },
+      nt,
+      nextMode
+    );
+    setEditedOptions(previewConverted.options || []);
+    setEditedCorrectId(previewConverted.correctAnswerId || '');
+    setEditedCorrectIds(previewConverted.correctAnswerIds || []);
+    setEditedStatements(previewConverted.statements || []);
+    if (previewConverted.shortAnswer !== undefined) setEditedShortAnswer(formatShortAnswerValue(previewConverted.shortAnswer));
+    if (previewConverted.sampleAnswer !== undefined) setEditedSampleAnswer(previewConverted.sampleAnswer);
+    if (Array.isArray(previewConverted.matchingPairs)) setEditedMatchingPairs(previewConverted.matchingPairs.map((p) => ({ ...p })));
   };
 
   const handleSave = () => {
@@ -128,9 +166,9 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
         {
           ...question,
           question: editedText.trim() || question.question,
-          explanation: editedExplanation.trim() || question.explanation,
+          explanation: editedExplanation.trim(),
           bloomLevel: editedBloom,
-          points: editedPoints.trim() ? Math.max(0, Number(editedPoints) || 0) : undefined,
+          points: parseDecimalPoints(editedPoints),
           options: editedOptions.map((o, idx) => ({
             ...o,
             label: o.label || ['A', 'B', 'C', 'D', 'E', 'F'][idx] || 'A',
@@ -140,6 +178,7 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
           statements: editedStatements,
           shortAnswer: editedShortAnswer,
           sampleAnswer: editedSampleAnswer,
+          matchingPairs: editedMatchingPairs,
         },
         editedType,
         editedMode
@@ -150,12 +189,7 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
   };
 
   const handleCopyText = () => {
-    const textToCopy = `Câu hỏi: ${question.question}\n` +
-      question.options.map((opt) => `${opt.label}. ${opt.text}`).join('\n') +
-      `\nĐáp án đúng: ${question.options.find((o) => o.id === question.correctAnswerId)?.label || 'A'}` +
-      `\nGiải thích: ${question.explanation}`;
-
-    void navigator.clipboard.writeText(textToCopy).catch(() => {});
+    void navigator.clipboard.writeText(formatQuestionForClipboard(question)).catch(() => {});
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -238,29 +272,8 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
                       value={editedType}
                       onChange={(e) => {
                         const nt = e.target.value as QuestionType;
-                        setEditedType(nt);
                         const allowed = getAvailableAnswerModesForType(nt);
-                        const nextMode = allowed.includes(editedMode) ? editedMode : allowed[0];
-                        setEditedMode(nextMode);
-                        const previewConverted = convertQuestionType(
-                          {
-                            ...question,
-                            options: editedOptions,
-                            correctAnswerId: editedCorrectId,
-                            correctAnswerIds: editedCorrectIds,
-                            statements: editedStatements,
-                            shortAnswer: editedShortAnswer,
-                            sampleAnswer: editedSampleAnswer,
-                          },
-                          nt,
-                          nextMode
-                        );
-                        setEditedOptions(previewConverted.options || []);
-                        setEditedCorrectId(previewConverted.correctAnswerId || '');
-                        setEditedCorrectIds(previewConverted.correctAnswerIds || []);
-                        setEditedStatements(previewConverted.statements || []);
-                        if (previewConverted.shortAnswer !== undefined) setEditedShortAnswer(previewConverted.shortAnswer);
-                        if (previewConverted.sampleAnswer !== undefined) setEditedSampleAnswer(previewConverted.sampleAnswer);
+                        applyTypeModeConversion(nt, allowed.includes(editedMode) ? editedMode : allowed[0]);
                       }}
                       className="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold"
                     >
@@ -274,7 +287,7 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
                     <select
                       data-testid="qbank-detail-amode-select"
                       value={editedMode}
-                      onChange={(e) => setEditedMode(e.target.value as AnswerMode)}
+                      onChange={(e) => applyTypeModeConversion(editedType, e.target.value as AnswerMode)}
                       className="w-full px-2 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold"
                     >
                       {getAvailableAnswerModesForType(editedType).map((m) => (
@@ -443,6 +456,37 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
                       </div>
                     ))}
                   </div>
+                ) : editedType === 'MATCHING' && editedMode !== 'MCQ_OMR' ? (
+                  <div className="space-y-2">
+                    {editedMatchingPairs.map((pair, pIdx) => (
+                      <div key={pair.id || pIdx} className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input
+                          data-testid={`qbank-detail-match-left-${pIdx}-input`}
+                          type="text"
+                          value={pair.leftText}
+                          onChange={(e) => {
+                            const next = [...editedMatchingPairs];
+                            next[pIdx] = { ...next[pIdx], leftText: e.target.value };
+                            setEditedMatchingPairs(next);
+                          }}
+                          placeholder={`Cột A - Mục ${pIdx + 1}`}
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-[#008689]"
+                        />
+                        <input
+                          data-testid={`qbank-detail-match-right-${pIdx}-input`}
+                          type="text"
+                          value={pair.rightText}
+                          onChange={(e) => {
+                            const next = [...editedMatchingPairs];
+                            next[pIdx] = { ...next[pIdx], rightText: e.target.value };
+                            setEditedMatchingPairs(next);
+                          }}
+                          placeholder={`Cột B - Mục ${String.fromCharCode(65 + pIdx)}`}
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:border-[#008689]"
+                        />
+                      </div>
+                    ))}
+                  </div>
                 ) : editedType === 'SHORT_ANSWER' ? (
                   <input
                     data-testid="qbank-detail-shortans-input"
@@ -463,98 +507,8 @@ export const QuestionDetailModal: React.FC<QuestionDetailModalProps> = ({
                   />
                 )}
               </div>
-            ) : (() => {
-              const qMode = resolveQuestionAnswerMode(question);
-              const qType = question.questionType || 'SINGLE_CHOICE';
-              const isViDetail = isQuestionVietnamese(question);
-              if (qMode === 'MCQ_OMR') {
-                return (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {question.options.map((opt) => {
-                      const isCorrect =
-                        qType === 'MULTIPLE_RESPONSE' && question.correctAnswerIds?.length
-                          ? question.correctAnswerIds.includes(opt.id)
-                          : opt.id === question.correctAnswerId;
-                      return (
-                        <div
-                          key={opt.id}
-                          className={`p-3 rounded-2xl border transition-all flex items-start gap-3 ${
-                            isCorrect
-                              ? 'bg-emerald-50/80 border-emerald-300 ring-1 ring-emerald-300'
-                              : 'bg-white border-slate-200'
-                          }`}
-                        >
-                          <div
-                            className={`w-6 h-6 rounded-lg font-bold text-xs flex items-center justify-center shrink-0 ${
-                              isCorrect
-                                ? 'bg-emerald-600 text-white'
-                                : 'bg-slate-100 text-slate-700'
-                            }`}
-                          >
-                            {opt.label}
-                          </div>
-                          <div className="text-xs text-slate-800 leading-relaxed flex-1">
-                            <MathRenderer content={formatTrueFalseOptionForLang(opt.text, isViDetail)} />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                );
-              }
-              return null;
-            })()}
-            {!isEditing && resolveQuestionAnswerMode(question) !== 'MCQ_OMR' && (
-              question.statements && question.statements.length > 0 ? (
-              <div className="space-y-1.5">
-                {question.statements.map((s, idx) => {
-                  const isViDetail = isQuestionVietnamese(question);
-                  return (
-                  <div key={s.id || idx} className={`p-2.5 rounded-xl border text-xs flex items-center justify-between gap-2 ${s.isCorrect ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50/40 border-rose-200 text-slate-700'}`}>
-                    <span className="flex-1 min-w-0">
-                      <strong>{s.label || String.fromCharCode(97 + idx)})</strong>{' '}
-                      <MathRenderer content={s.text} inline />
-                    </span>
-                    <span className="font-bold shrink-0">{s.isCorrect ? (isViDetail ? 'ĐÚNG' : 'TRUE') : (isViDetail ? 'SAI' : 'FALSE')}</span>
-                  </div>
-                  );
-                })}
-              </div>
-            ) : question.questionType === 'SHORT_ANSWER' ? (
-              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-slate-900">
-                Đáp án ngắn: <MathRenderer content={String(question.shortAnswer || '')} inline />
-              </div>
-            ) : question.questionType === 'MATCHING' && question.matchingPairs ? (
-              <div className="space-y-1.5">
-                {question.matchingPairs.map((p, idx) => (
-                  <div key={p.id || idx} className="p-2.5 rounded-xl bg-cyan-50/50 border border-cyan-200 text-xs flex items-center justify-between gap-2">
-                    <span><strong>{idx + 1}.</strong> <MathRenderer content={p.leftText} inline /></span>
-                    <span className="font-bold text-emerald-700">↔ <MathRenderer content={p.rightText} inline /></span>
-                  </div>
-                ))}
-              </div>
-            ) : question.questionType === 'ESSAY' ? (
-              <div className="p-3 rounded-xl bg-rose-50/50 border border-rose-200 text-xs space-y-2">
-                {question.sampleAnswer && (
-                  <div className="whitespace-pre-wrap text-slate-800">
-                    <MathRenderer content={question.sampleAnswer} />
-                  </div>
-                )}
-                {question.essayRubric && question.essayRubric.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {question.essayRubric.map((rb, idx) => (
-                      <span key={idx} className="px-2 py-0.5 rounded bg-white border border-rose-200 text-rose-800 font-bold">
-                        <MathRenderer content={rb.step} inline /> ({rb.score}đ)
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
             ) : (
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800">
-                Đáp án: <MathRenderer content={String(question.shortAnswer || question.sampleAnswer || 'Xem hướng dẫn chấm')} inline />
-              </div>
-            )
+              <QuestionDetailAnswerPreview question={question} />
             )}
           </div>
 

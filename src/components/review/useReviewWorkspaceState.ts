@@ -97,10 +97,12 @@ export function useReviewWorkspaceState({
         if (res.ok) {
           const data = await res.json();
           const txt = data?.text || data?.textSnippet || data?.text_snippet || '';
-          if (!cancelled && txt) {
+          const docIdVal = data?.documentId ?? data?.document_id;
+          const pageVal = data?.pageNumber ?? data?.page_number;
+          if (!cancelled && (txt || docIdVal || pageVal !== undefined)) {
             setEvidenceCache((prev) => ({
               ...prev,
-              [cid]: { text: String(txt), pageNumber: data?.pageNumber ?? data?.page_number, documentId: data?.documentId ?? data?.document_id, chapter: data?.chapter },
+              [cid]: { text: String(txt), pageNumber: pageVal, documentId: docIdVal, chapter: data?.chapter },
             }));
           }
         }
@@ -273,7 +275,8 @@ export function useReviewWorkspaceState({
     let lastReq: any = null;
     try { const rawReq = sessionStorage.getItem('quizgen_last_gen_request'); if (rawReq) lastReq = JSON.parse(rawReq); } catch {}
     const refBookName = lastReq?.documentName || questions[0]?.textbookName || '';
-    const refDocId = lastReq?.documentId || questions.find((q) => q.documentId)?.documentId || (refBookName ? resolvedDocIdsByName[refBookName] : '') || '';
+    const normalizedRefName = normalizeVietnameseLegacyFont(refBookName).toLowerCase().trim();
+    const refDocId = lastReq?.documentId || questions.find((q) => q.documentId)?.documentId || (normalizedRefName ? resolvedDocIdsByName[normalizedRefName] : '') || '';
     if (!refDocId) {
       onShowToast('warning', 'Thiếu thông tin giáo trình', 'Đang chuyển về Bước 2 để Thầy/Cô chọn lại giáo trình sinh bổ sung.');
       onNavigate('generate');
@@ -299,7 +302,15 @@ export function useReviewWorkspaceState({
       const data = genRes.data?.payload;
       const rawNew: any[] = Array.isArray(data) ? data : Array.isArray(data?.questions) ? data.questions : [];
       if (rawNew.length === 0) throw new Error('Không sinh thêm được câu hỏi mới từ ngữ cảnh này.');
-      const mappedExtra = rawNew.slice(0, missing).map((item, idx) => normalizeGeneratedQuestion(item, refBookName, lastReq?.defaultChapter || chapters[0] || 'Chương tổng hợp', questions.length + idx));
+      const existingIds = new Set(questions.map((q) => String(q.id || '')));
+      const stamp = Date.now().toString(36);
+      const mappedExtra = rawNew.slice(0, missing).map((item, idx) => {
+        const normalized = normalizeGeneratedQuestion(item, refBookName, lastReq?.defaultChapter || chapters[0] || 'Chương tổng hợp', questions.length + idx);
+        const rawId = String(normalized.id || `q-${stamp}-${idx}`);
+        const uniqueId = existingIds.has(rawId) ? `${rawId}-ext-${stamp}-${idx}` : rawId;
+        existingIds.add(uniqueId);
+        return { ...normalized, id: uniqueId, documentId: normalized.documentId || refDocId };
+      });
       const merged = [...questions, ...mappedExtra];
       onLoadQuestions(merged);
       const nextAudit = { ...genAudit, generatedCount: merged.length };
