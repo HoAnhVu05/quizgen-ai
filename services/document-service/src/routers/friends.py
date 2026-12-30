@@ -22,7 +22,7 @@ from ..storage_helpers import (
     collect_group_target_emails, load_server_qgroups, save_server_qgroups,
     load_server_invitations, save_server_invitations, load_friend_requests,
     save_friend_requests, load_server_forum_posts, save_server_forum_posts,
-    coerce_router_payload,
+    coerce_router_payload, utc_iso_now, vn_hhmm_now,
 )
 
 from .friends_dm_helper import open_or_recreate_dm
@@ -155,7 +155,7 @@ async def unfriend_endpoint(
                         "isSystem": True,
                         "text": "Hai Thầy/Cô đã hủy kết nối bạn bè. Lịch sử trò chuyện cũ vẫn được lưu giữ.",
                         "content": "Hai Thầy/Cô đã hủy kết nối bạn bè. Lịch sử trò chuyện cũ vẫn được lưu giữ.",
-                        "timestamp": time.strftime("%H:%M"),
+                        "timestamp": vn_hhmm_now(), "createdAt": utc_iso_now(),
                     })
             save_server_qgroups(
                 groups,
@@ -365,7 +365,7 @@ async def respond_friend_request(
                         "isSystem": True,
                         "text": "Hai Thầy/Cô đã kết nối lại bạn bè.",
                         "content": "Hai Thầy/Cô đã kết nối lại bạn bè.",
-                        "timestamp": time.strftime("%H:%M"),
+                        "timestamp": vn_hhmm_now(), "createdAt": utc_iso_now(),
                     })
                     save_server_qgroups(
                         groups,
@@ -398,7 +398,7 @@ async def respond_friend_request(
                         "senderEmail": "system",
                         "senderName": "Hệ Thống QuizGen AI",
                         "isSystem": True,
-                        "timestamp": time.strftime("%H:%M"),
+                        "timestamp": vn_hhmm_now(), "createdAt": utc_iso_now(),
                         "text": f"🎉 {user_name} và {sender_name} đã trở thành bạn bè! Hãy gửi lời chào và bắt đầu chia sẻ học liệu cùng nhau.",
                         "content": f"🎉 {user_name} và {sender_name} đã trở thành bạn bè! Hãy gửi lời chào và bắt đầu chia sẻ học liệu cùng nhau.",
                     }]

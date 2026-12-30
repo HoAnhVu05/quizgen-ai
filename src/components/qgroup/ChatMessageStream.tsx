@@ -5,27 +5,10 @@ import { UserAvatar } from '../common/UserAvatar';
 import { openUserProfile } from '../../utils/userProfileModalHelper';
 import { ChatMessageRow, ChatMessageRowProps } from './ChatMessageRow';
 import type { ResolvedChatInfo } from './chatUtils';
+import { formatMessageTime, resolveMessageDate } from './qgroupHelpers';
 
 function resolveMessageDateInfo(msg: QGroupMessage): { dateKey: string; label: string } | null {
-  let dt: Date | null = null;
-  if (msg.createdAt) {
-    const parsed = new Date(msg.createdAt);
-    if (!Number.isNaN(parsed.getTime())) dt = parsed;
-  }
-  if (!dt && typeof msg._clientSentAt === 'number' && Number.isFinite(msg._clientSentAt)) {
-    const parsed = new Date(msg._clientSentAt);
-    if (!Number.isNaN(parsed.getTime())) dt = parsed;
-  }
-  if (!dt && msg.id) {
-    const match = /\b(1\d{12})\b/.exec(String(msg.id));
-    if (match) {
-      const ms = Number(match[1]);
-      if (Number.isFinite(ms)) {
-        const parsed = new Date(ms);
-        if (!Number.isNaN(parsed.getTime())) dt = parsed;
-      }
-    }
-  }
+  const dt = resolveMessageDate(msg);
   if (!dt) return null;
 
   const y = dt.getFullYear();
@@ -230,7 +213,7 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
                       <Shield className="w-3.5 h-3.5 text-amber-700" />
                       <span>Yêu cầu xin gia nhập kênh</span>
                     </span>
-                    <span className="text-[10px] text-amber-800 font-mono">{msg.timestamp}</span>
+                    <span className="text-[10px] text-amber-800 font-mono">{formatMessageTime(msg)}</span>
                   </div>
                   <p className="text-xs text-slate-800 leading-relaxed font-medium">
                     {msg.text}
@@ -296,7 +279,7 @@ export const ChatMessageStream: React.FC<ChatMessageStreamProps> = ({
                 <span className="px-3.5 py-1 rounded-full bg-slate-100 text-slate-600 text-[11px] font-medium flex items-center gap-1.5 border border-slate-200">
                   <Shield className="w-3.5 h-3.5 text-slate-600 shrink-0" />
                   <span>{msg.text}</span>
-                  <span className="text-[10px] text-slate-400 font-mono ml-1">{msg.timestamp}</span>
+                  <span className="text-[10px] text-slate-400 font-mono ml-1">{formatMessageTime(msg)}</span>
                 </span>
               </div>
             </React.Fragment>

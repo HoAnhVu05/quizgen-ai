@@ -107,6 +107,8 @@ def _load_friends_dm_helper():
     fake_storage.load_friend_requests = lambda: []
     fake_storage.load_server_qgroups = lambda: []
     fake_storage.save_server_qgroups = lambda *args, **kwargs: None
+    fake_storage.utc_iso_now = lambda dt=None: "2026-12-29T12:00:00Z"
+    fake_storage.vn_hhmm_now = lambda dt=None: "19:00"
 
     sys.modules[pkg_name] = pkg
     sys.modules[f"{pkg_name}.routers"] = routers_pkg
@@ -265,7 +267,14 @@ class TestMoodleCredentialExchange(unittest.IsolatedAsyncioTestCase):
             res = await client_mod.MoodleClient.exchange_credentials_for_token(
                 "https://course-demo.hoanhvu.id.vn", "giangvien", "pw"
             )
-        self.assertEqual(res, {"moodleUrl": "https://course-demo.hoanhvu.id.vn", "wsToken": "abc-ws-token"})
+        self.assertEqual(
+            res,
+            {
+                "moodleUrl": "https://course-demo.hoanhvu.id.vn",
+                "wsToken": "abc-ws-token",
+                "username": "giangvien",
+            },
+        )
 
     async def test_exchange_invalid_credentials_raises_401(self) -> None:
         fake_resp = MagicMock(status_code=200)

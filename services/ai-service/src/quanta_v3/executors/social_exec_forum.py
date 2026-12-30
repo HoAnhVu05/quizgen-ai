@@ -24,7 +24,7 @@ from .social_helpers import (
     resolve_and_authorize_qgroup_target, search_lecturers_async,
 )
 
-from .social_exec_media import _resolve_chat_or_doc_attachments_async
+from .social_exec_media import _resolve_chat_or_doc_attachments_async; from .social_time_helpers import resolve_clean_sender_name, utc_iso_now, vn_hhmm_now
 _SE_FACADE_MOD = None
 
 def _se():
@@ -229,8 +229,8 @@ async def _try_exec_forum_backend(
     prof = await asyncio.to_thread(_se().resolve_verified_user_profile, uid_raw, user_email, ctx)
     v_uid = str(prof.get("id") or uid_raw or user_email or "").strip()
     v_email = str(prof.get("email") or user_email or "").strip().lower()
-    v_name = str(ctx.get("userName") or prof.get("name") or (v_email.split("@")[0] if v_email else "Giảng viên")).strip()
     v_title = str(prof.get("academic_title") or ctx.get("academicTitle") or "ThS.").strip()
+    v_name = resolve_clean_sender_name(prof, ctx, v_email, v_title)
     v_dept = str(ctx.get("department") or prof.get("faculty") or prof.get("department") or "Khoa Công nghệ Thông tin").strip()
     v_avatar = str(ctx.get("avatarUrl") or prof.get("avatar_url") or "").strip()
     headers = build_internal_headers(v_uid, v_email, role or "lecturer", ctx)
@@ -386,7 +386,7 @@ async def _try_exec_forum_backend(
             "senderTitle": v_title,
             "avatarColor": "bg-slate-700",
             **({"text": note_txt} if note_txt else {}),
-            "timestamp": time.strftime("%H:%M"),
+            "timestamp": vn_hhmm_now(), "createdAt": utc_iso_now(),
             "sharedPost": {
                 "id": post_id,
                 "tag": str((found or {}).get("tag") or "Chuyên môn"),

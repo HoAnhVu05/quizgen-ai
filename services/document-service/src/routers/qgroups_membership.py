@@ -15,7 +15,7 @@ from ..storage_helpers import (
     _format_file_size, _resolve_safe_attachment, coerce_router_payload,
     collect_group_target_emails, enforce_group_kind_invariants, get_system_avatar_map,
     load_friend_requests, load_server_forum_posts, load_server_invitations, load_server_qgroups,
-    save_friend_requests, save_server_forum_posts, save_server_invitations, save_server_qgroups,
+    save_friend_requests, save_server_forum_posts, save_server_invitations, save_server_qgroups, utc_iso_now, vn_hhmm_ddmm_now, vn_hhmm_now,
 )
 logger = logging.getLogger("document-service")
 from .qgroups_helpers import (_qg_mod, 
@@ -103,7 +103,7 @@ async def join_qgroup_by_code(
                 "email": user_email,
                 "name": user_name,
                 "title": user_title,
-                "requestedAt": time.strftime("%H:%M %d/%m")
+                "requestedAt": vn_hhmm_ddmm_now()
             }
             reqs.append(req_item)
             target["pendingRequests"] = reqs
@@ -120,7 +120,7 @@ async def join_qgroup_by_code(
                 "joinUserEmail": user_email,
                 "joinUserName": user_name,
                 "joinUserTitle": user_title,
-                "timestamp": time.strftime("%H:%M"),
+                "timestamp": vn_hhmm_now(), "createdAt": utc_iso_now(),
                 "text": f"🔔 {user_title} {user_name} ({user_email}) vừa gửi yêu cầu tham gia phòng qua mã liên kết. Trưởng nhóm vui lòng xét duyệt.",
             })
             target["messages"] = msgs
@@ -150,7 +150,7 @@ async def join_qgroup_by_code(
             "senderEmail": "system",
             "senderName": "Hệ Thống Q-Group",
             "isSystem": True,
-            "timestamp": time.strftime("%H:%M"),
+            "timestamp": vn_hhmm_now(), "createdAt": utc_iso_now(),
             "text": f"👋 {user_name} ({user_email}) đã tham gia nhóm qua mã phòng."
         })
         target["messages"] = msgs
@@ -223,7 +223,7 @@ async def respond_join_request(
                 "senderEmail": "system",
                 "senderName": "Hệ Thống Q-Group",
                 "isSystem": True,
-                "timestamp": time.strftime("%H:%M"),
+                "timestamp": vn_hhmm_now(), "createdAt": utc_iso_now(),
                 "text": f"🎉 Trưởng nhóm {admin_name} đã phê duyệt cho {matched_req.get('name', 'Thành viên')} ({eff_email}) gia nhập nhóm!"
             })
         target["messages"] = msgs
@@ -284,7 +284,7 @@ async def add_qgroup_member(
                 "senderEmail": "system",
                 "senderName": "Hệ Thống Q-Group",
                 "isSystem": True,
-                "timestamp": time.strftime("%H:%M"),
+                "timestamp": vn_hhmm_now(), "createdAt": utc_iso_now(),
                 "text": f"🎉 {inviter_name} đã thêm {member_name} ({new_email}) vào kênh #{target.get('name', 'kênh')}."
             })
             target["messages"] = msgs
@@ -337,7 +337,7 @@ async def kick_qgroup_member(
             "senderEmail": "system",
             "senderName": "Hệ Thống Q-Group",
             "isSystem": True,
-            "timestamp": time.strftime("%H:%M"),
+            "timestamp": vn_hhmm_now(), "createdAt": utc_iso_now(),
             "text": f"⚠️ Trưởng nhóm {admin_name} đã loại {target_name} ({target_email}) khỏi nhóm."
         })
         target["messages"] = msgs
@@ -395,7 +395,7 @@ async def transfer_qgroup_owner(
                 "senderEmail": "system",
                 "senderName": "Hệ Thống Q-Group",
                 "isSystem": True,
-                "timestamp": time.strftime("%H:%M"),
+                "timestamp": vn_hhmm_now(), "createdAt": utc_iso_now(),
                 "text": f"👑 {current_owner_name} đã nhượng quyền Trưởng nhóm cho {new_owner_name} ({new_owner_email}) và rời khỏi nhóm."
             })
         else:
@@ -404,7 +404,7 @@ async def transfer_qgroup_owner(
                 "senderEmail": "system",
                 "senderName": "Hệ Thống Q-Group",
                 "isSystem": True,
-                "timestamp": time.strftime("%H:%M"),
+                "timestamp": vn_hhmm_now(), "createdAt": utc_iso_now(),
                 "text": f"👑 {current_owner_name} đã nhượng quyền Trưởng nhóm cho {new_owner_name} ({new_owner_email})."
             })
         target["messages"] = msgs

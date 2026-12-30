@@ -16,7 +16,7 @@ import {
   Check,
 } from 'lucide-react';
 import type { QGroup, QGroupMessage } from '../../types';
-import { downloadFileSafely } from '../../utils/fileDownloadHelper';
+import { downloadFileSafely } from '../../utils/fileDownloadHelper'; import { formatMessageTime } from './qgroupHelpers';
 
 export interface SharedMediaDrawerProps {
   isOpen: boolean;
@@ -71,7 +71,7 @@ export const SharedMediaDrawer: React.FC<SharedMediaDrawerProps> = ({
             name: att.name || 'Ảnh đính kèm',
             size: att.size,
             type: att.type,
-            timestamp: msg.timestamp,
+            timestamp: formatMessageTime(msg),
             senderName: msg.senderName,
           });
         }
@@ -107,7 +107,7 @@ export const SharedMediaDrawer: React.FC<SharedMediaDrawerProps> = ({
               name: att.name || 'Tệp đính kèm',
               size: att.size || 'Tệp đính kèm',
               ext,
-              timestamp: msg.timestamp,
+              timestamp: formatMessageTime(msg),
               senderName: msg.senderName,
             });
           }
@@ -140,7 +140,7 @@ export const SharedMediaDrawer: React.FC<SharedMediaDrawerProps> = ({
             name: att.name || 'Giáo trình UTH',
             size: att.size || 'Giáo trình học thuật',
             totalPages: att.totalPages,
-            timestamp: msg.timestamp,
+            timestamp: formatMessageTime(msg),
             senderName: msg.senderName,
           });
         }
@@ -173,7 +173,7 @@ export const SharedMediaDrawer: React.FC<SharedMediaDrawerProps> = ({
             id: `${msg.id}-${fullUrl}`,
             url: fullUrl,
             domain,
-            timestamp: msg.timestamp,
+            timestamp: formatMessageTime(msg),
             senderName: msg.senderName,
           });
         } catch {
@@ -181,7 +181,7 @@ export const SharedMediaDrawer: React.FC<SharedMediaDrawerProps> = ({
             id: `${msg.id}-${fullUrl}`,
             url: fullUrl,
             domain: fullUrl.slice(0, 30),
-            timestamp: msg.timestamp,
+            timestamp: formatMessageTime(msg),
             senderName: msg.senderName,
           });
         }

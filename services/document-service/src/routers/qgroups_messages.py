@@ -16,6 +16,7 @@ from ..storage_helpers import (
     collect_group_target_emails, enforce_group_kind_invariants, get_system_avatar_map,
     load_friend_requests, load_server_forum_posts, load_server_invitations, load_server_qgroups,
     save_friend_requests, save_server_forum_posts, save_server_invitations, save_server_qgroups,
+    utc_iso_now, vn_hhmm_now,
 )
 logger = logging.getLogger("document-service")
 from .qgroups_helpers import (_qg_mod, 
@@ -87,6 +88,10 @@ async def add_qgroup_message(
             canonical_gid = str(g.get("id") or group_id).strip()
             msg.pop("roomId", None)
             msg["groupId"] = canonical_gid
+            if not msg.get("createdAt"):
+                msg["createdAt"] = utc_iso_now()
+            if not msg.get("timestamp"):
+                msg["timestamp"] = vn_hhmm_now()
             g["messages"].append(msg)
             g["updatedAt"] = now_ms
             _qg_mod().save_server_qgroups(

@@ -14,6 +14,8 @@ from ..storage_helpers import (
     load_friend_requests,
     load_server_qgroups,
     save_server_qgroups,
+    utc_iso_now,
+    vn_hhmm_now,
 )
 
 
@@ -116,7 +118,8 @@ def open_or_recreate_dm(
                 "senderEmail": "system",
                 "senderName": "Hệ Thống QuizGen AI",
                 "isSystem": True,
-                "timestamp": time.strftime("%H:%M"),
+                "timestamp": vn_hhmm_now(),
+                "createdAt": utc_iso_now(),
                 "text": f"💬 Đã mở lại cuộc trò chuyện riêng giữa {me_name} và {partner_name}.",
                 "content": f"💬 Đã mở lại cuộc trò chuyện riêng giữa {me_name} và {partner_name}.",
             }],

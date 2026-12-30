@@ -141,38 +141,52 @@ class MoodleClient:
         safe_url = await validate_moodle_url_runtime(moodle_url)
         target_base, host_header = _rewrite_local_docker_url(safe_url)
         endpoint = f"{target_base}/login/token.php"
-        req_headers = {"Host": host_header} if host_header else {}
+        req_headers = {
+            "User-Agent": "QuizGenAI-Bridge/1.0",
+            "Accept": "application/json",
+            **({"Host": host_header} if host_header else {}),
+        }
         svc = str(service or "quizgen_bridge").strip() or "quizgen_bridge"
+        candidates: List[str] = [clean_user]
+        if "@" in clean_user:
+            local_part = clean_user.split("@", 1)[0].strip()
+            if local_part and local_part != clean_user:
+                candidates.append(local_part)
+
+        data: Any = None
+        matched_user = clean_user
         try:
             import httpx
 
             async with httpx.AsyncClient(timeout=15.0, follow_redirects=False) as client:
-                resp = await client.post(
-                    endpoint,
-                    headers=req_headers,
-                    data={"username": clean_user, "password": password, "service": svc},
-                )
+                for cand in candidates:
+                    resp = await client.post(
+                        endpoint,
+                        headers=req_headers,
+                        data={"username": cand, "password": password, "service": svc},
+                    )
+                    if 300 <= resp.status_code < 400:
+                        raise MoodleBridgeError(
+                            "Máy chủ Moodle yêu cầu chuyển hướng (HTTP 3xx). Vui lòng nhập đúng URL đích cuối cùng (HTTPS).",
+                            400,
+                        )
+                    if resp.status_code >= 400:
+                        raise MoodleBridgeError(f"Máy chủ Moodle trả về HTTP {resp.status_code}.", 502)
+                    try:
+                        data = resp.json()
+                    except Exception:
+                        raise MoodleBridgeError("Phản hồi từ Moodle không phải JSON hợp lệ.", 502)
+                    token = str(data.get("token") or "").strip() if isinstance(data, dict) else ""
+                    if token:
+                        matched_user = cand
+                        return {"moodleUrl": safe_url, "wsToken": token, "username": matched_user}
         except httpx.TimeoutException:
             raise MoodleBridgeError("Kết nối tới máy chủ Moodle bị quá thời gian (timeout).", 504)
         except httpx.RequestError as exc:
             raise MoodleBridgeError(f"Không thể kết nối tới Moodle ({type(exc).__name__}).", 502)
 
-        if 300 <= resp.status_code < 400:
-            raise MoodleBridgeError(
-                "Máy chủ Moodle yêu cầu chuyển hướng (HTTP 3xx). Vui lòng nhập đúng URL đích cuối cùng (HTTPS).",
-                400,
-            )
-        if resp.status_code >= 400:
-            raise MoodleBridgeError(f"Máy chủ Moodle trả về HTTP {resp.status_code}.", 502)
-        try:
-            data = resp.json()
-        except Exception:
-            raise MoodleBridgeError("Phản hồi từ Moodle không phải JSON hợp lệ.", 502)
-        token = str(data.get("token") or "").strip() if isinstance(data, dict) else ""
-        if not token:
-            err_msg = str(data.get("error") or "Tên đăng nhập hoặc mật khẩu Moodle không chính xác.") if isinstance(data, dict) else "Xác thực Moodle thất bại."
-            raise MoodleBridgeError(err_msg, 401, error_code="invalid_credentials")
-        return {"moodleUrl": safe_url, "wsToken": token}
+        err_msg = str(data.get("error") or "Tên đăng nhập hoặc mật khẩu Moodle không chính xác.") if isinstance(data, dict) else "Xác thực Moodle thất bại."
+        raise MoodleBridgeError(err_msg, 401, error_code="invalid_credentials")
 
     @staticmethod
     async def fetch_courses(moodle_url: str, ws_token: str) -> Dict[str, Any]:
@@ -183,7 +197,11 @@ class MoodleClient:
         safe_url = await validate_moodle_url_runtime(moodle_url)
         target_base, host_header = _rewrite_local_docker_url(safe_url)
         endpoint = f"{target_base}/webservice/rest/server.php"
-        req_headers = {"Host": host_header} if host_header else {}
+        req_headers = {
+            "User-Agent": "QuizGenAI-Bridge/1.0",
+            "Accept": "application/json",
+            **({"Host": host_header} if host_header else {}),
+        }
 
         try:
             import httpx
@@ -240,7 +258,11 @@ class MoodleClient:
         safe_url = await validate_moodle_url_runtime(moodle_url)
         target_base, host_header = _rewrite_local_docker_url(safe_url)
         endpoint = f"{target_base}/webservice/rest/server.php"
-        req_headers = {"Host": host_header} if host_header else {}
+        req_headers = {
+            "User-Agent": "QuizGenAI-Bridge/1.0",
+            "Accept": "application/json",
+            **({"Host": host_header} if host_header else {}),
+        }
 
         xml_b64 = base64.b64encode(str(xml_content).encode("utf-8")).decode("ascii")
 

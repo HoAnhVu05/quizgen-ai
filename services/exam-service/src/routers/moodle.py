@@ -278,7 +278,7 @@ async def moodle_connect_credentials(
             moodle_url=tok["moodleUrl"],
             ws_token=tok["wsToken"],
             institution_name=req.institutionName,
-            moodle_username=req.username,
+            moodle_username=tok.get("username") or req.username,
             auth_method="credentials",
         )
         return {
