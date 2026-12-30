@@ -10,7 +10,7 @@ import re
 import sys
 import time
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any, Callable, Dict, List, Optional
 
 import httpx
@@ -40,6 +40,7 @@ def _resolve_doc_physical_path(doc: DocumentDB) -> Optional[str]:
     if doc.file_path:
         p = Path(doc.file_path)
         candidates.append(p)
+        candidates.append(_main().STORAGE_DIR / PureWindowsPath(doc.file_path).name)
         candidates.append(_main().STORAGE_DIR / p.name)
     candidates.extend(_main().STORAGE_DIR.glob(f"{doc.id}_*"))
     for c in candidates:
@@ -144,11 +145,13 @@ def _reprocess_single_document_sync(
             _update_doc_progress(doc_id, progress=45, status="embedding", run_id=eff_run_id)
             rag_payload_chunks = []
             page_text_groups: Dict[int, List[str]] = {}
+            page_img_groups: Dict[int, List[Dict[str, Any]]] = {}
             for c in old_chunks:
                 cleaned = _main().DocumentParser._clean_text(c.text_snippet or "")
                 c.text_snippet = cleaned
                 c.char_count = len(cleaned)
                 c.chapter = _main().DocumentParser._clean_text(c.chapter or "")
+                pno = int(c.page_number or 1)
                 rag_payload_chunks.append({
                     "chunk_id": c.id,
                     "page_number": c.page_number,
@@ -156,7 +159,14 @@ def _reprocess_single_document_sync(
                     "char_count": c.char_count,
                     "text": cleaned,
                 })
-                page_text_groups.setdefault(int(c.page_number or 1), []).append(cleaned)
+                page_text_groups.setdefault(pno, []).append(cleaned)
+                if getattr(c, "images_json", None):
+                    try:
+                        parsed_ims = json.loads(c.images_json)
+                        if isinstance(parsed_ims, list):
+                            page_img_groups.setdefault(pno, []).extend(im for im in parsed_ims if isinstance(im, dict))
+                    except Exception:
+                        pass
             after_eval_fast = VietnameseLexicalScorer.assess_text("\n".join(c["text"] for c in rag_payload_chunks))
             db.commit()
 
@@ -200,8 +210,20 @@ def _reprocess_single_document_sync(
                 and ext in ("pdf", "docx")
             ):
                 try:
+                    def _dedup_page_imgs(raw_ims: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+                        seen: set = set()
+                        out_ims: List[Dict[str, Any]] = []
+                        for im in raw_ims:
+                            key = str(im.get("sha256") or im.get("id") or im.get("url") or "")
+                            if key and key in seen:
+                                continue
+                            if key:
+                                seen.add(key)
+                            out_ims.append(im)
+                        return out_ims
+
                     parsed_pages_recon = [
-                        {"page_number": pno, "text": "\n".join(txts), "images": []}
+                        {"page_number": pno, "text": "\n".join(txts), "images": _dedup_page_imgs(page_img_groups.get(pno, []))}
                         for pno, txts in sorted(page_text_groups.items())
                     ]
                     b_bytes = Path(phys_path).read_bytes()

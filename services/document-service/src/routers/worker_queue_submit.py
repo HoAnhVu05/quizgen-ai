@@ -7,8 +7,8 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 from uuid import uuid4
 import httpx
-from fastapi import APIRouter, Body, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile, status
-from fastapi.responses import FileResponse, Response
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile, status
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import or_, select, text
 from sqlalchemy.exc import IntegrityError
@@ -19,7 +19,7 @@ try:
     from ..bundle_builder import apply_worker_patch_to_slots, cleanup_worker_artifacts
     from ..cache import cache
     from ..chunker import TextChunker
-    from ..database import get_db
+    from ..database import SessionLocal, get_db
     from ..font_engine import UniversalFontEngine
     from ..models import (BlockedDocumentHashDB, DocumentChapterDB, DocumentChunkDB, DocumentDB,
                           WorkerNodeDB, WorkerTokenDB, WorkerUpgradeJobDB)
@@ -34,7 +34,7 @@ except ImportError:
     from bundle_builder import apply_worker_patch_to_slots, cleanup_worker_artifacts
     from cache import cache
     from chunker import TextChunker
-    from database import get_db
+    from database import SessionLocal, get_db
     from font_engine import UniversalFontEngine
     from models import (BlockedDocumentHashDB, DocumentChapterDB, DocumentChunkDB, DocumentDB,
                         WorkerNodeDB, WorkerTokenDB, WorkerUpgradeJobDB)
@@ -55,10 +55,58 @@ from .worker_queue_helpers import (
 from .worker_queue_swap import _atomic_zero_downtime_swap_and_moderate
 router = APIRouter(tags=["Distributed OCR/GPU Worker Queue"])
 
+def _run_background_swap(
+    job_id: str,
+    worker_id: str,
+    slot_results: Dict[str, Dict[str, Any]],
+    cropped_figures_map: Dict[str, bytes],
+    audit_images_map: Dict[str, bytes],
+) -> None:
+    """Thực thi hậu kiểm & swap RAG nền để tránh Cloudflare 524 timeout khi gửi ZIP lớn."""
+    bg_db = SessionLocal()
+    wp = _get_worker_policy()
+    try:
+        job = bg_db.execute(select(WorkerUpgradeJobDB).filter_by(id=job_id)).scalar_one_or_none()
+        doc = bg_db.execute(select(DocumentDB).filter_by(id=job.document_id)).scalar_one_or_none() if job else None
+        if not job or not doc:
+            return
+        _atomic_zero_downtime_swap_and_moderate(
+            db=bg_db, job=job, doc=doc, slot_results=slot_results,
+            cropped_figures_map=cropped_figures_map, audit_images_map=audit_images_map,
+        )
+        node = bg_db.execute(select(WorkerNodeDB).filter_by(id=worker_id)).scalar_one_or_none()
+        if node:
+            node.processed_count = int(node.processed_count or 0) + 1
+            node.last_heartbeat_at = _utc_now()
+            bg_db.commit()
+    except StaleWorkerSubmitError as stale_err:
+        logger.info("[WorkerSubmitBG] Ignored stale submit for job %s: %s", job_id, stale_err)
+        bg_db.rollback()
+    except Exception as swap_err:
+        logger.error("[WorkerSubmitBG] Swap error for job %s: %s", job_id, swap_err)
+        bg_db.rollback()
+        job = bg_db.execute(select(WorkerUpgradeJobDB).filter_by(id=job_id)).scalar_one_or_none()
+        if job:
+            eff_max = int(job.max_attempts or wp["max_attempts"])
+            can_retry = bool(wp["auto_retry_on_fail"]) and int(job.attempts or 0) < eff_max
+            job.status = "pending" if can_retry else "failed"
+            job.worker_id = job.lease_token = job.lease_expires_at = None
+            job.error_message = str(swap_err)[:500]
+            job.updated_at = _utc_now()
+            if not can_retry:
+                doc_ref = bg_db.execute(select(DocumentDB).filter_by(id=job.document_id)).scalar_one_or_none()
+                if doc_ref and doc_ref.active_run_id == job.run_id:
+                    doc_ref.worker_status = "failed"
+            bg_db.commit()
+    finally:
+        bg_db.close()
+
+
 @router.post("/worker/jobs/{job_id}/submit")
 @router.post("/documents/worker/jobs/{job_id}/submit")
 def worker_submit_result_bundle(
     job_id: str,
+    background_tasks: BackgroundTasks = None,  # type: ignore[assignment]
     worker_id: str = Form(...),
     lease_token: str = Form(...),
     result_zip: UploadFile = File(...),
@@ -121,8 +169,30 @@ def worker_submit_result_bundle(
         job.status = "failed"
         job.error_message = f"Gói kết quả Worker không hợp lệ: {parse_err}"
         job.updated_at = now
+        if doc.active_run_id == job.run_id:
+            doc.worker_status = "failed"
+        node = db.execute(select(WorkerNodeDB).filter_by(id=worker_id)).scalar_one_or_none()
+        if node:
+            node.current_job_id = node.current_doc_id = node.current_doc_name = None
+            node.current_progress = 0
         db.commit()
         raise HTTPException(status_code=400, detail=job.error_message)
+
+    if background_tasks is not None:
+        job.lease_expires_at = now + timedelta(seconds=max(int(wp["lease_ttl"]), 600))
+        job.stage = "finalizing_swap"
+        job.progress = 96
+        job.updated_at = now
+        node = db.execute(select(WorkerNodeDB).filter_by(id=worker_id)).scalar_one_or_none()
+        if node:
+            node.current_job_id = node.current_doc_id = node.current_doc_name = None
+            node.current_progress = 0
+            node.last_heartbeat_at = now
+        db.commit()
+        background_tasks.add_task(
+            _run_background_swap, job_id, worker_id, slot_results, cropped_figures_map, audit_images_map
+        )
+        return JSONResponse(status_code=202, content={"status": "accepted", "action": "finalizing_swap", "jobId": job_id})
 
     try:
         swap_res = _atomic_zero_downtime_swap_and_moderate(

@@ -3,10 +3,7 @@
 
 from __future__ import annotations
 
-import hashlib
-import io
-import logging
-import re
+import hashlib, io, logging, posixpath, re
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
@@ -109,10 +106,10 @@ def _extract_docx_ordered_media_slots(
                     rid = rel.attrib.get("Id") or ""
                     target = rel.attrib.get("Target") or ""
                     if rid and target:
-                        clean_t = target.lstrip("/")
-                        if not clean_t.lower().startswith("word/"):
-                            clean_t = f"word/{clean_t}"
-                        rels_map[rid] = clean_t
+                        raw_t = target.replace("\\", "/")
+                        clean_t = raw_t.lstrip("/") if raw_t.startswith("/") else posixpath.normpath(posixpath.join("word", raw_t))
+                        if not clean_t.startswith(".."):
+                            rels_map[rid] = clean_t
             except Exception:
                 return []
 
@@ -341,7 +338,8 @@ def _inject_docx_slots_into_pages(
 
             if match_page_idx is not None and match_pos is not None:
                 pg = cloned_pages[match_page_idx]
-                insert_at = match_pos + len(probe)
+                nl_pos = pg["text"].find("\n", match_pos + len(probe))
+                insert_at = nl_pos if nl_pos >= 0 else len(pg["text"])
                 insert_str = f"\n{anchor_tok}"
                 pg["text"] = pg["text"][:insert_at] + insert_str + pg["text"][insert_at:]
                 s["pageNumber"] = pg["page_number"]

@@ -180,18 +180,28 @@ def _atomic_zero_downtime_swap_and_moderate(
         doc.moderation_category = mod_cat
         doc.moderation_confidence = int(screen_res.get("moderation_confidence") or 88)
         doc.moderation_reason = full_rej_msg
+        doc.moderation_evidence_json = json.dumps({
+            "violatingImageThumbs": screen_res.get("violatingImageThumbs") or [],
+            "violatingCells": screen_res.get("violatingCells") or [],
+            "engine": screen_res.get("engine") or "worker_post_ocr_gate",
+            "category": mod_cat,
+            "reason": base_reason,
+        }, ensure_ascii=False)
         doc.error_message = full_rej_msg
         doc.updated_at = now_rev
 
         _promote_healthy_sibling(db, doc, now_rev)
 
-        if doc.file_path and os.path.exists(doc.file_path):
+        src_cand = Path(doc.file_path) if doc.file_path else None
+        if src_cand is not None and not src_cand.exists():
+            alt_cand = STORAGE_DIR / src_cand.name
+            src_cand = alt_cand if alt_cand.exists() else None
+        if src_cand is not None and src_cand.exists():
             try:
                 QUARANTINE_DIR.mkdir(parents=True, exist_ok=True)
-                src_p = Path(doc.file_path)
-                q_dest = QUARANTINE_DIR / f"{doc.id}_{src_p.name}"
-                if src_p.resolve() != q_dest.resolve():
-                    shutil.move(str(src_p), str(q_dest))
+                q_dest = QUARANTINE_DIR / f"{doc.id}_{src_cand.name}"
+                if src_cand.resolve() != q_dest.resolve():
+                    shutil.move(str(src_cand), str(q_dest))
                     doc.quarantine_path = str(q_dest)
                     doc.file_path = str(q_dest)
             except Exception as mv_err:
@@ -217,7 +227,7 @@ def _atomic_zero_downtime_swap_and_moderate(
         db.query(DocumentChunkDB).filter_by(document_id=doc.id).delete()
         db.query(DocumentChapterDB).filter_by(document_id=doc.id).delete()
         job.status = "completed"
-        job.stage = "revoked_moderation_violation"
+        job.stage = "revoked_on_worker_moderation"
         job.progress = 100
         job.completed_at = now_rev
         job.updated_at = now_rev
@@ -263,131 +273,84 @@ def _atomic_zero_downtime_swap_and_moderate(
     ]
 
     # Zero-Downtime RAG Swap:
-    # 1) Upsert toàn bộ chunks mới với silent_reindex=True, replace_existing=False + chunk_offset
+    # 1) Upsert toàn bộ chunks mới (silent_reindex=True, replace_existing=False) — CHƯA xóa vector cũ!
     headers = _build_rag_headers(doc.user_id)
-    rag_ok = False
-    rag_err_msg = ""
-    rag_batch_size = 180
+    keep_ids = [c["chunk_id"] for c in prepared_chunks]
+    rag_ok, rag_err_msg, rag_batch_size = False, "", 180
     try:
         with _wq_mod().httpx.Client(timeout=300.0) as client:
-            all_batches_ok = True
+            rag_ok = True
             for b_start in range(0, len(prepared_chunks), rag_batch_size):
-                b_slice = prepared_chunks[b_start:b_start + rag_batch_size]
                 resp = client.post(
                     f"{RAG_SERVICE_URL}/index-chunks",
                     headers=headers,
-                    json={
-                        "document_id": doc.id,
-                        "chunks": b_slice,
-                        "chunk_offset": b_start,
-                        "replace_existing": False,
-                        "silent_reindex": True,
-                    },
+                    json={"document_id": doc.id, "chunks": prepared_chunks[b_start:b_start + rag_batch_size],
+                          "chunk_offset": b_start, "replace_existing": False, "silent_reindex": True},
                 )
                 if resp.status_code != 200:
-                    all_batches_ok = False
+                    rag_ok = False
                     rag_err_msg = f"/index-chunks HTTP {resp.status_code}: {resp.text[:240]}"
                     break
-
-            if all_batches_ok:
-                keep_ids = [c["chunk_id"] for c in prepared_chunks]
-                prune_resp = client.post(
-                    f"{RAG_SERVICE_URL}/vectors/document/{doc.id}/prune-except",
-                    headers=headers,
-                    json={"keep_ids": keep_ids},
-                )
-                if prune_resp.status_code == 200:
-                    rag_ok = True
-                else:
-                    rag_err_msg = f"/prune-except HTTP {prune_resp.status_code}: {prune_resp.text[:240]}"
     except Exception as rag_err:
         rag_err_msg = str(rag_err)
         logger.warning("[WorkerSwap] RAG silent reindex error for %s: %s", doc.id, rag_err)
         rag_ok = False
 
+    def _best_effort_prune(ids: List[str], label: str) -> None:
+        try:
+            with _wq_mod().httpx.Client(timeout=30.0) as client:
+                pr = client.post(f"{RAG_SERVICE_URL}/vectors/document/{doc.id}/prune-except", headers=headers, json={"keep_ids": ids})
+                if getattr(pr, "status_code", 200) != 200:
+                    logger.warning("[WorkerSwap] %s prune HTTP %s for %s", label, pr.status_code, doc.id)
+        except Exception as pe:
+            logger.warning("[WorkerSwap] %s prune warning for %s: %s", label, doc.id, pe)
+
     if not rag_ok:
-        # Không để lại vector trùng lặp nếu /index-chunks hoặc /prune-except thất bại
         if old_chunk_ids:
-            try:
-                with _wq_mod().httpx.Client(timeout=30.0) as client:
-                    client.post(
-                        f"{RAG_SERVICE_URL}/vectors/document/{doc.id}/prune-except",
-                        headers=headers,
-                        json={"keep_ids": old_chunk_ids},
-                    )
-            except Exception as rollback_rag_err:
-                logger.warning("[WorkerSwap] Failed to prune partial new vectors for %s: %s", doc.id, rollback_rag_err)
+            _best_effort_prune(old_chunk_ids, "rollback")
         raise RuntimeError(f"RAG swap thất bại ({rag_err_msg or 'unknown'}), hủy commit để tránh trùng lặp vector.")
 
-    # Kiểm tra lại lease / active_run_id / doc.status ngay trước Transaction commit thay thế DB chunks
     stale_before_commit = _check_fresh_job_and_doc_validity(
-        db=db,
-        job_id=job.id,
-        worker_id=str(job.worker_id or ""),
-        lease_token=str(job.lease_token or ""),
-        doc_id=doc.id,
-        run_id=job.run_id,
-        now=_utc_now(),
+        db=db, job_id=job.id, worker_id=str(job.worker_id or ""), lease_token=str(job.lease_token or ""),
+        doc_id=doc.id, run_id=job.run_id, now=_utc_now(),
     )
     if stale_before_commit:
         if old_chunk_ids and not stale_before_commit.startswith("active_run_id_mismatch"):
-            try:
-                with _wq_mod().httpx.Client(timeout=30.0) as client:
-                    client.post(
-                        f"{RAG_SERVICE_URL}/vectors/document/{doc.id}/prune-except",
-                        headers=headers,
-                        json={"keep_ids": old_chunk_ids},
-                    )
-            except Exception as prune_err:
-                logger.warning("[WorkerSwap] Stale rollback prune warning for %s: %s", doc.id, prune_err)
+            _best_effort_prune(old_chunk_ids, "stale_rollback")
         raise StaleWorkerSubmitError(f"Job/document stale before DB chunk swap commit: {stale_before_commit}")
 
     text_fp = build_text_fingerprint(full_text)
     now_commit = _utc_now()
-    # 2) Atomic PostgreSQL Transaction: thay ChapterDB & ChunkDB trong 1 phiên
+    # 2) Atomic PostgreSQL Transaction: thay ChapterDB & ChunkDB TRƯỚC khi prune vector cũ
     db.query(DocumentChunkDB).filter_by(document_id=doc.id).delete()
     db.query(DocumentChapterDB).filter_by(document_id=doc.id).delete()
     db.flush()
-
     db.add_all([
         DocumentChapterDB(
-            id=f"ch-{doc.id}-{ver_suffix}-{ch['chapter_index']}",
-            document_id=doc.id,
-            chapter_index=ch["chapter_index"],
+            id=f"ch-{doc.id}-{ver_suffix}-{ch['chapter_index']}", document_id=doc.id,
+            chapter_index=ch["chapter_index"], page_start=ch["page_start"], page_end=ch["page_end"],
             title=UniversalFontEngine.sanitize_control_chars(str(ch["title"] or ""))[:250],
-            page_start=ch["page_start"],
-            page_end=ch["page_end"],
-        )
-        for ch in chapters_metadata
+        ) for ch in chapters_metadata
     ])
     db.add_all([
         DocumentChunkDB(
-            id=c["chunk_id"],
-            document_id=doc.id,
-            page_number=c["page_number"],
-            chapter=c["chapter"][:250],
-            char_count=c["char_count"],
-            text_snippet=c["text"],
+            id=c["chunk_id"], document_id=doc.id, page_number=c["page_number"], chapter=c["chapter"][:250],
+            char_count=c["char_count"], text_snippet=c["text"],
             images_json=json.dumps(c["images"]) if c["images"] else None,
-        )
-        for c in prepared_chunks
+        ) for c in prepared_chunks
     ])
-
-    doc.total_pages = len(merged_pages)
+    doc.total_pages = max(int(doc.total_pages or 0), len(merged_pages))
     doc.chapters_count = len(chapters_metadata)
     if text_fp.get("simhash"):
         doc.text_simhash = text_fp["simhash"]
     if text_fp.get("shingles"):
         doc.text_shingles = text_fp["shingles"]
-    doc.worker_status = "completed"
-    doc.updated_at = now_commit
-
-    job.status = "completed"
-    job.progress = 100
-    job.stage = "upgraded_ready"
-    job.completed_at = now_commit
-    job.updated_at = now_commit
+    doc.worker_status, doc.updated_at = "completed", now_commit
+    job.status, job.progress, job.stage = "completed", 100, "upgraded_ready"
+    job.completed_at = job.updated_at = now_commit
     db.commit()
+    # 3) DB đã commit bền vững -> mới dọn vector cũ (lỗi prune chỉ warn, không rollback DB)
+    _best_effort_prune(keep_ids, "post_commit")
 
     try:
         cache.clear_document_cache(doc.id)

@@ -109,9 +109,11 @@ def _extract_pdf_hard_page_slots(
     doc = None
     try:
         doc = fitz.open(stream=file_bytes, filetype="pdf")
-        total_pages = min(len(doc), len(raw_pages))
-        for p_idx in range(total_pages):
-            pg_obj = doc[p_idx]
+        for p_idx in range(len(raw_pages)):
+            page_num = int(raw_pages[p_idx].get("page_number") or (p_idx + 1))
+            if not (0 <= page_num - 1 < len(doc)):
+                continue
+            pg_obj = doc[page_num - 1]
             pg_text = raw_pages[p_idx]["text"]
             ev = VietnameseLexicalScorer.assess_text(pg_text) if len(pg_text.strip()) >= 20 else {"needs_ocr": True, "corrupted_ratio": 1.0}
             has_corrupt_glyphs = len(_CORRUPT_GLYPH_RE.findall(pg_text)) >= 2
@@ -143,7 +145,7 @@ def _extract_pdf_hard_page_slots(
             except Exception:
                 continue
 
-            page_num = raw_pages[p_idx]["page_number"]
+            # page_num computed above from raw_pages[p_idx]["page_number"]
             slot_id = f"pdf_p_{page_num:04d}"
             # Kiến trúc bất biến: Chỉ dùng full_page_replace khi văn bản gốc bị scan/thiếu/vỡ font;
             # trang PDF số đã có text sạch (kể cả khi chứa công thức) luôn giữ prose gốc, chỉ bổ sung hình & công thức.
@@ -374,11 +376,14 @@ def apply_worker_patch_to_slots(
                 seen_sha.add(s_val)
             dedup_imgs.append(im)
 
-        merged_pages.append({
+        merged_item: Dict[str, Any] = {
             "page_number": page_num,
             "text": re.sub(r"\n{3,}", "\n\n", txt).strip(),
             "images": dedup_imgs,
-        })
+        }
+        if page_item.get("toc_bookmarks"):
+            merged_item["toc_bookmarks"] = page_item["toc_bookmarks"]
+        merged_pages.append(merged_item)
 
     return merged_pages
 

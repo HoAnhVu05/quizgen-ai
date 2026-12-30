@@ -135,7 +135,7 @@ def _tesseract_ocr_page_with_preprocess(
     except Exception:
         pass
 
-    if not best_lines or pass1_chars < 20 or best_score[1] > 0.55:
+    if not best_lines or pass1_chars < 20 or best_score[1] > 0.55 or int(best_score[0]) >= 8:
         img_doc = None
         try:
             import fitz

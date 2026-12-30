@@ -1268,6 +1268,12 @@ def process_bundle_zip(
             raise InterruptedError("Worker aborted job before loading OCR engine.")
         progress_cb(6, "loading_ocr_model")
         ocr_eng = engines.get_paddle_ocr(scan_lang)
+        has_full_replace = any(
+            str(s.get("kind") or "") == "pdf_page" and str(s.get("mode") or "full_page_replace") == "full_page_replace"
+            for s in slots
+        )
+        if ocr_eng is None and has_full_replace:
+            raise RuntimeError("OCR engine unavailable for full_page_replace slots")
         viet_rec = engines.get_vietocr() if (scan_lang or "vi").strip().lower() in ("vi", "auto") else None
         if abort_event.is_set():
             raise InterruptedError("Worker aborted job during OCR engine warmup.")
@@ -1457,7 +1463,7 @@ def process_bundle_zip(
                                 t_ln = ln["text"]
                                 if _CAPTION_RE.search(t_ln):
                                     ly0 = float((ln.get("box") or [0, 0, 0, 0])[1])
-                                    if abs(ly0 - bx[3]) <= 120 or abs(bx[0] - ly0) <= 120 or any(_box_center_inside(ln.get("box") or [0, 0, 0, 0], ft["box"], pad=20) for ft in figure_title_lines):
+                                    if abs(ly0 - bx[3]) <= 120 or abs(bx[1] - ly0) <= 120 or any(_box_center_inside(ln.get("box") or [0, 0, 0, 0], ft["box"], pad=20) for ft in figure_title_lines):
                                         cap_found = t_ln[:140]
                                         break
                             cropped_figs.append({
@@ -1511,10 +1517,16 @@ def process_bundle_zip(
                         return _run_latex_on_png_bytes(latex_eng, c_buf.getvalue())
 
                     if mode == "figure_and_formula_augment":
-                        # Chế độ bổ sung trên trang chữ sạch: KHÔNG chèn trùng [Từ khóa sơ đồ...] và KHÔNG ghi đè văn bản gốc
+                        # Chế độ bổ sung trên trang chữ sạch: giữ prose gốc, bổ sung figure + công thức LaTeX được khoanh vùng
+                        aug_formulas: List[str] = []
+                        if latex_eng is not None and page_pil is not None and formula_boxes:
+                            for fbx in formula_boxes[:8]:
+                                ltx = _crop_math_box(fbx)
+                                if ltx:
+                                    aug_formulas.append(ltx)
                         slot_results[sid] = {
-                            "resultType": "figure" if cropped_figs else "text",
-                            "text": "",
+                            "resultType": "figure" if cropped_figs else ("latex" if aug_formulas else "text"),
+                            "text": "\n".join(aug_formulas).strip(),
                             "figures": cropped_figs,
                         }
                     else:
@@ -1571,7 +1583,8 @@ def process_bundle_zip(
                                     math_converted += 1
 
                         joined_ocr = "\n".join(repaired_lines).strip()
-                        final_txt = joined_ocr if _passes_ocr_quality_contract(joined_ocr, existing_hint) else (existing_hint or joined_ocr)
+                        # Không bao giờ trả về existing_hint[:400] (gây cắt cụt toàn bộ trang); để rỗng "" để server khôi phục fallbackText đầy đủ
+                        final_txt = joined_ocr if _passes_ocr_quality_contract(joined_ocr, existing_hint) else ""
                         slot_results[sid] = {
                             "resultType": "text",
                             "text": final_txt,
@@ -1759,17 +1772,33 @@ def main() -> None:
                             active_state["progress"] = 96
                             active_state["stage"] = "uploading_results"
 
-                        sub_resp = client.post(
-                            f"{server_url}/worker/jobs/{jid}/submit",
-                            headers=headers,
-                            data={"worker_id": hw["worker_id"], "lease_token": ltok},
-                            files={"result_zip": ("result_bundle.zip", res_zip, "application/zip")},
-                            timeout=420.0,
-                        )
-                        if sub_resp.status_code == 200:
-                            logger.info("[Done] Hoàn tất nâng cấp %s -> %s", doc_name, sub_resp.json())
+                        sub_resp = None
+                        last_sub_err: Optional[Exception] = None
+                        for attempt_idx, delay_s in enumerate((0.0, 2.0, 5.0), start=1):
+                            if delay_s > 0:
+                                time.sleep(delay_s)
+                            try:
+                                sub_resp = client.post(
+                                    f"{server_url}/worker/jobs/{jid}/submit",
+                                    headers=headers,
+                                    data={"worker_id": hw["worker_id"], "lease_token": ltok},
+                                    files={"result_zip": ("result_bundle.zip", res_zip, "application/zip")},
+                                    timeout=420.0,
+                                )
+                                if sub_resp.status_code in (200, 202, 409) or sub_resp.status_code < 500:
+                                    break
+                                logger.warning("[Submit] Lần %d HTTP %s: %s", attempt_idx, sub_resp.status_code, sub_resp.text[:240])
+                            except httpx.RequestError as req_err:
+                                last_sub_err = req_err
+                                logger.warning("[Submit] Lần %d lỗi mạng: %s", attempt_idx, req_err)
+                        if sub_resp is None:
+                            raise RuntimeError(f"Submit bundle network error after retries: {last_sub_err}")
+                        if sub_resp.status_code in (200, 202):
+                            logger.info("[Done] Đã nộp kết quả nâng cấp %s (HTTP %s) -> %s", doc_name, sub_resp.status_code, sub_resp.json())
+                        elif sub_resp.status_code == 409:
+                            logger.info("[Submit] Job %s đã stale/hủy (HTTP 409), bỏ qua.", jid)
                         else:
-                            logger.warning("[Submit] Phản hồi HTTP %s: %s", sub_resp.status_code, sub_resp.text[:300])
+                            raise RuntimeError(f"Submit bundle rejected HTTP {sub_resp.status_code}: {sub_resp.text[:240]}")
                     except InterruptedError:
                         logger.info("[Aborted] Đã dừng job %s theo lệnh hủy từ Web.", jid)
                     except Exception as job_err:

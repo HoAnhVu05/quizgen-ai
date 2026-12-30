@@ -23,6 +23,7 @@ _EXCLUDED_BATCH_STATUSES = {
     "extracting",
     "embedding",
     "awaiting_ocr_confirm",
+    "awaiting_lineage_confirm",
     "cancelled",
     "quarantined",
     "appealing",
