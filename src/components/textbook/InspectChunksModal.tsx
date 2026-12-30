@@ -326,27 +326,24 @@ const parseLegacyChunkString = (raw: string, idx: number): ChunkReaderItem => {
 };
 
 export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
-  inspectingBook,
-  onClose,
-  isFetchingChunks,
-  inspectingChunks,
-  inspectingChunkItems,
-  onViewOriginal,
-  isAdmin = false,
-  onReprocessFont,
-  isReprocessingFont = false,
-  reprocessProgress,
-  onRefresh,
+  inspectingBook, onClose, isFetchingChunks, inspectingChunks, inspectingChunkItems,
+  onViewOriginal, isAdmin = false, onReprocessFont, isReprocessingFont = false, reprocessProgress, onRefresh,
 }) => {
   const [zoomedImage, setZoomedImage] = useState<{ url: string; caption?: string } | null>(null);
   const [filterQuery, setFilterQuery] = useState('');
   const [visibleCount, setVisibleCount] = useState(CHUNK_PAGE_BATCH);
 
+  useEffect(() => { setFilterQuery(''); setVisibleCount(CHUNK_PAGE_BATCH); setZoomedImage(null); }, [inspectingBook?.id]);
   useEffect(() => {
-    setFilterQuery('');
-    setVisibleCount(CHUNK_PAGE_BATCH);
-    setZoomedImage(null);
-  }, [inspectingBook?.id]);
+    if (!inspectingBook) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (zoomedImage) setZoomedImage(null);
+      else if (!isReprocessingFont) onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [inspectingBook, zoomedImage, isReprocessingFont, onClose]);
 
   const normalizedItems: ChunkReaderItem[] = useMemo(() => {
     if (Array.isArray(inspectingChunkItems) && inspectingChunkItems.length > 0) {
@@ -373,21 +370,22 @@ export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
     );
   }, [normalizedItems, filterQuery]);
 
-  const visibleItems = useMemo(
-    () => filteredItems.slice(0, visibleCount),
-    [filteredItems, visibleCount]
-  );
-
-  const corruptionReport = useMemo(
-    () => assessVietnameseFontCorruption(normalizedItems.map((i) => i.text)),
-    [normalizedItems]
-  );
+  const visibleItems = useMemo(() => filteredItems.slice(0, visibleCount), [filteredItems, visibleCount]);
+  const corruptionReport = useMemo(() => assessVietnameseFontCorruption(normalizedItems.map((i) => i.text)), [normalizedItems]);
 
   if (!inspectingBook) return null;
 
   return (
-    <div data-testid="textbook-inspect-modal" data-doc-id={inspectingBook.id} className="fixed inset-0 z-[65] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white w-full max-w-3xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[88vh]">
+    <div
+      data-testid="textbook-inspect-modal"
+      data-doc-id={inspectingBook.id}
+      className="fixed inset-0 z-[65] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4"
+      onClick={() => { if (!isReprocessingFont) onClose(); }}
+    >
+      <div
+        className="bg-white w-full max-w-3xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[88vh]"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="p-5 border-b border-slate-200 flex items-center justify-between bg-[#f8fbfc]">
           <div className="flex items-center space-x-2.5 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-[#e0f7fa] border border-[#008689]/25 text-[#008689] flex items-center justify-center shrink-0">

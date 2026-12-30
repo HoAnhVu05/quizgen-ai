@@ -109,6 +109,16 @@ export function useTextbookModerationActions({
   };
 
   const handleDelete = async (id: string, name: string, scope: 'version' | 'lineage' = 'version') => {
+    const targetBook = textbooksRef.current.find((b) => b.id === id);
+    const targetLineageId = targetBook?.lineageId || targetBook?.id || id;
+    const deletedIds = new Set<string>([id]);
+    if (scope === 'lineage') {
+      textbooksRef.current.forEach((b) => {
+        if (b.lineageId === targetLineageId || b.id === targetLineageId) {
+          deletedIds.add(b.id);
+        }
+      });
+    }
     setIsDeletingBook(true);
     try {
       const cmdRes = await runCommand('doc.manage', {
@@ -124,11 +134,13 @@ export function useTextbookModerationActions({
         silentSync: true,
       });
       if (!cmdRes.ok) throw new Error(cmdRes.data?.detail || cmdRes.error || 'Xóa tài liệu thất bại.');
-      seenOcrConfirmIdsRef.current.delete(id);
-      seenParseWarnIdsRef.current.delete(id);
-      seenSimilarConfirmIdsRef.current.delete(id);
-      setInspectingBook((prev) => (prev?.id === id ? null : prev));
-      setOcrConfirmBook((prev) => (prev?.id === id ? null : prev));
+      deletedIds.forEach((delId) => {
+        seenOcrConfirmIdsRef.current.delete(delId);
+        seenParseWarnIdsRef.current.delete(delId);
+        seenSimilarConfirmIdsRef.current.delete(delId);
+      });
+      setInspectingBook((prev) => (prev && deletedIds.has(prev.id) ? null : prev));
+      setOcrConfirmBook((prev) => (prev && deletedIds.has(prev.id) ? null : prev));
       if (scope === 'lineage') {
         setLineageModalBook(null);
       } else {
@@ -137,15 +149,27 @@ export function useTextbookModerationActions({
           if (!prev) return null;
           if (prev.id !== id) return prev;
           const lin = prev.lineageId || prev.id;
-          return textbooks.find((b) => b.id !== id && (b.lineageId === lin || b.id === lin)) || null;
+          return textbooksRef.current.find((b) => b.id !== id && (b.lineageId === lin || b.id === lin)) || null;
         });
       }
       setDeleteModalState(null);
       try {
         clearAiGenDocsCache(currentUser?.id);
-        const savedLocal: TextbookFile[] = JSON.parse(localStorage.getItem(userStorageKey) || '[]').filter((d: any) => d && d.id !== id);
+        const rawLocal: TextbookFile[] = JSON.parse(localStorage.getItem(userStorageKey) || '[]');
+        const removedIds = new Set<string>(deletedIds);
+        const savedLocal = rawLocal.filter((d: any) => {
+          if (!d) return false;
+          const matchesLineage =
+            scope === 'lineage' && (d.lineageId === targetLineageId || d.id === targetLineageId);
+          if (deletedIds.has(d.id) || matchesLineage) {
+            removedIds.add(d.id);
+            return false;
+          }
+          return true;
+        });
         localStorage.setItem(userStorageKey, JSON.stringify(savedLocal));
-        if (localStorage.getItem('quizgen_selected_book_id') === id) {
+        const selectedBookId = localStorage.getItem('quizgen_selected_book_id');
+        if (selectedBookId && removedIds.has(selectedBookId)) {
           localStorage.removeItem('quizgen_selected_book_id');
           localStorage.removeItem('quizgen_selected_book_name');
         }
@@ -186,11 +210,11 @@ export function useTextbookModerationActions({
       const existingId = cmdRes.data?.existingDocId;
       setDuplicateModalData(null);
       if (action === 'discard_use_existing' && existingId) {
+        onShowToast('info', 'Đã hủy tệp trùng lặp', 'Đã chuyển sang sử dụng giáo trình đã có sẵn.');
+        await fetchDocuments(true);
         const found =
           textbooksRef.current.find((b) => b.id === existingId) ||
           libraryTextbooksRef.current.find((b) => b.id === existingId);
-        onShowToast('info', 'Đã hủy tệp trùng lặp', 'Đã chuyển sang sử dụng giáo trình đã có sẵn.');
-        await fetchDocuments(true);
         if (found) handleUseBook(found);
       } else {
         pendingPollCountRef.current = 0;

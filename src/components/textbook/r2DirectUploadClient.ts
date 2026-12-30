@@ -1,7 +1,9 @@
 import type { ChunkedUploadParams } from './chunkedUploadClient';
 
 export const R2_UPLOAD_THRESHOLD_BYTES = 2 * 1024 * 1024;
+const R2_INIT_TIMEOUT_MS = 30_000;
 const R2_PUT_TIMEOUT_MS = 180_000;
+const R2_COMPLETE_TIMEOUT_MS = 120_000;
 
 export type R2UploadAttemptResult =
   | { fallback: true }
@@ -17,17 +19,34 @@ function extractErrorDetail(rawText: string, fallback: string): string {
   return fallback;
 }
 
+function createTimedController(timeoutMs: number) {
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  return {
+    controller,
+    cleanup: () => clearTimeout(timer),
+    timedOut: () => timedOut,
+  };
+}
+
 async function fetchJsonWith401Retry(
   url: string,
   body: Record<string, unknown>,
   headers: Record<string, string>,
-  refreshAuthHeaders?: () => Promise<Record<string, string> | null>
-): Promise<{ status: number; data: any; rawText: string }> {
+  refreshAuthHeaders?: () => Promise<Record<string, string> | null>,
+  signal?: AbortSignal
+): Promise<{ status: number; data: any; rawText: string; activeHeaders: Record<string, string> }> {
+  let activeHeaders: Record<string, string> = { ...headers };
   const send = async (hdrs: Record<string, string>) => {
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...hdrs },
       body: JSON.stringify(body),
+      signal,
     });
     const rawText = await res.text();
     let data: any = null;
@@ -39,14 +58,15 @@ async function fetchJsonWith401Retry(
     return { status: res.status, data, rawText };
   };
 
-  let result = await send(headers);
+  let result = await send(activeHeaders);
   if (result.status === 401 && refreshAuthHeaders) {
     const nextHeaders = await refreshAuthHeaders();
     if (nextHeaders) {
-      result = await send(nextHeaders);
+      activeHeaders = { ...nextHeaders };
+      result = await send(activeHeaders);
     }
   }
-  return result;
+  return { ...result, activeHeaders };
 }
 
 function putFileToPresignedUrl(
@@ -130,12 +150,28 @@ export async function tryUploadDocumentViaR2(
   if (parentDocumentId) initBody.parent_document_id = parentDocumentId;
   if (versionNote) initBody.version_note = versionNote;
 
-  let initRes: { status: number; data: any; rawText: string };
+  let aborted = false;
+  const initTimed = createTimedController(R2_INIT_TIMEOUT_MS);
+  onRegisterAbort(() => {
+    aborted = true;
+    initTimed.controller.abort();
+  });
+
+  let initRes: { status: number; data: any; rawText: string; activeHeaders: Record<string, string> };
   try {
-    initRes = await fetchJsonWith401Retry(`${base}/documents/upload/r2/init`, initBody, headers, refreshAuthHeaders);
+    initRes = await fetchJsonWith401Retry(
+      `${base}/documents/upload/r2/init`,
+      initBody,
+      headers,
+      refreshAuthHeaders,
+      initTimed.controller.signal
+    );
   } catch (err) {
+    if (aborted) throw new Error('UPLOAD_ABORTED_BY_USER');
     console.warn('[r2DirectUpload] init request failed, falling back to chunked upload:', err);
     return { fallback: true };
+  } finally {
+    initTimed.cleanup();
   }
 
   if ([400, 403, 413, 422].includes(initRes.status)) {
@@ -151,20 +187,42 @@ export async function tryUploadDocumentViaR2(
       file,
       String(initRes.data.content_type || file.type || 'application/octet-stream'),
       onProgress,
-      onRegisterAbort
+      (abortFn) => {
+        onRegisterAbort(() => {
+          aborted = true;
+          abortFn();
+        });
+      }
     );
   } catch (err: any) {
-    if (err?.message === 'UPLOAD_ABORTED_BY_USER') throw err;
+    if (aborted || err?.message === 'UPLOAD_ABORTED_BY_USER') throw new Error('UPLOAD_ABORTED_BY_USER');
     console.warn('[r2DirectUpload] direct PUT to R2 failed, falling back to chunked upload:', err);
     return { fallback: true };
   }
 
-  const completeRes = await fetchJsonWith401Retry(
-    `${base}/documents/upload/r2/complete`,
-    { upload_id: String(initRes.data.upload_id || '') },
-    headers,
-    refreshAuthHeaders
-  );
+  const completeTimed = createTimedController(R2_COMPLETE_TIMEOUT_MS);
+  onRegisterAbort(() => {
+    aborted = true;
+    completeTimed.controller.abort();
+  });
+  let completeRes: { status: number; data: any; rawText: string; activeHeaders: Record<string, string> };
+  try {
+    completeRes = await fetchJsonWith401Retry(
+      `${base}/documents/upload/r2/complete`,
+      { upload_id: String(initRes.data.upload_id || '') },
+      initRes.activeHeaders,
+      refreshAuthHeaders,
+      completeTimed.controller.signal
+    );
+  } catch (err) {
+    if (aborted) throw new Error('UPLOAD_ABORTED_BY_USER');
+    if (completeTimed.timedOut()) {
+      throw new Error('Quá thời gian hoàn tất nạp giáo trình từ R2. Vui lòng kiểm tra lại danh sách tài liệu.');
+    }
+    throw err;
+  } finally {
+    completeTimed.cleanup();
+  }
   if (completeRes.status < 200 || completeRes.status >= 300) {
     throw new Error(
       extractErrorDetail(completeRes.rawText, `Không thể hoàn tất nạp giáo trình từ R2 (HTTP ${completeRes.status}).`)

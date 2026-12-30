@@ -56,7 +56,7 @@ export function buildCustomBlueprintFromSpec(
     answerModeOverride?: ExamBlueprint['sections'][number]['answerMode'],
     scoreOverride?: number
   ): ExamBlueprint['sections'][number] => {
-    const roman = ['I', 'II', 'III', 'IV', 'V', 'VI'][order - 1] || String(order);
+    const roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][order - 1] || String(order);
     const labelMap: Record<
       string,
       { title: string; instruction: string; answerMode: ExamBlueprint['sections'][number]['answerMode'] }
@@ -64,6 +64,11 @@ export function buildCustomBlueprintFromSpec(
       SINGLE_CHOICE: {
         title: `PHẦN ${roman}: TRẮC NGHIỆM KHÁCH QUAN`,
         instruction: 'Thí sinh chọn một phương án trả lời đúng nhất.',
+        answerMode: 'MCQ_OMR',
+      },
+      GROUP_PASSAGE: {
+        title: `PHẦN ${roman}: ĐỌC HIỂU / ĐỤC LỖ`,
+        instruction: 'Đọc kỹ đoạn văn bản và trả lời các câu hỏi kèm theo.',
         answerMode: 'MCQ_OMR',
       },
       TRUE_FALSE_GROUP: {
@@ -122,7 +127,9 @@ export function buildCustomBlueprintFromSpec(
     );
     const totalSecQ = mapped.reduce((acc: number, s) => acc + s.totalQuestions, 0) || totalCount || 1;
     mapped.forEach((s) => {
-      if (!explicitSections[s.order - 1]?.scorePerQuestion) {
+      const srcSec = explicitSections[s.order - 1];
+      const rawExplicitScore = srcSec?.scorePerQuestion ?? srcSec?.score_per_question;
+      if (typeof rawExplicitScore !== 'number' || !Number.isFinite(rawExplicitScore)) {
         s.scorePerQuestion = Number((10 / totalSecQ).toFixed(2));
       }
     });

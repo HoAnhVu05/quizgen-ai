@@ -355,8 +355,9 @@ export const SectionCardItem: React.FC<SectionCardItemProps> = ({
                 <button
                   data-testid={`qbank-struct-q-up-${q.id}-btn`}
                   type="button"
+                  disabled={qIdx === 0}
                   onClick={() => handleMoveQuestionInside(q.id, -1)}
-                  className="h-7 w-7 inline-flex items-center justify-center rounded hover:bg-slate-100 text-slate-600 cursor-pointer"
+                  className="h-7 w-7 inline-flex items-center justify-center rounded hover:bg-slate-100 text-slate-600 cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                   title="Đưa câu này lên trước"
                   aria-label="Đưa câu hỏi lên trước"
                 >
@@ -365,8 +366,9 @@ export const SectionCardItem: React.FC<SectionCardItemProps> = ({
                 <button
                   data-testid={`qbank-struct-q-down-${q.id}-btn`}
                   type="button"
+                  disabled={qIdx === sec.questions.length - 1}
                   onClick={() => handleMoveQuestionInside(q.id, 1)}
-                  className="h-7 w-7 inline-flex items-center justify-center rounded hover:bg-slate-100 text-slate-600 cursor-pointer"
+                  className="h-7 w-7 inline-flex items-center justify-center rounded hover:bg-slate-100 text-slate-600 cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                   title="Đưa câu này xuống sau"
                   aria-label="Đưa câu hỏi xuống sau"
                 >

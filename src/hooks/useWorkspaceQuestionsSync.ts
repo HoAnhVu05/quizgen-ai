@@ -84,6 +84,11 @@ export function useWorkspaceQuestionsSync({
       } catch (e) {
         console.warn('[Auto-Save] Lỗi lưu nháp câu hỏi:', e);
       }
+    } else if (isAuthenticated && uid && hasInitialWorkspaceSyncedRef.current === uid) {
+      try {
+        localStorage.setItem(getUserQuestionStorageKey(uid), '[]');
+        localStorage.setItem(getUserPendingQuestionStorageKey(uid), '[]');
+      } catch {}
     }
     if (!isAuthenticated || !uid) return;
     if (skipNextCloudPushRef.current) { skipNextCloudPushRef.current = false; return; }
@@ -94,6 +99,12 @@ export function useWorkspaceQuestionsSync({
     cloudPushTimerRef.current = window.setTimeout(() => {
       void pushWorkspaceToServer(API_BASE, uid, questions, readLocalExamMeta(uid), nowMs);
     }, 600);
+    return () => {
+      if (cloudPushTimerRef.current) {
+        window.clearTimeout(cloudPushTimerRef.current);
+        cloudPushTimerRef.current = null;
+      }
+    };
   }, [questions, isAuthenticated, currentUser?.id]);
 
   useEffect(() => {
@@ -190,7 +201,10 @@ export function useWorkspaceQuestionsSync({
   };
 
   const handleUpdateQuestion = async (updated: Question) => {
-    setQuestions((prev) => { const next = prev.map((q) => (q.id === updated.id ? updated : q)); persistQuestions(next); return next; });
+    const next = questionsRef.current.map((q) => (q.id === updated.id ? updated : q));
+    questionsRef.current = next;
+    setQuestions(next);
+    persistQuestions(next);
     try {
       const cmdRes = await runCommand('exam.review', {
         action: 'patch_question', questionId: updated.id, userId: currentUser?.id,
@@ -217,12 +231,18 @@ export function useWorkspaceQuestionsSync({
   };
 
   const handleBatchApprove = async () => {
-    const pendingIds = questions.filter((q) => q.status === 'pending').map((q) => q.id);
+    const pendingIds = questionsRef.current.filter((q) => q.status === 'pending').map((q) => q.id);
     if (pendingIds.length === 0) return;
-    setQuestions((prev) => { const next = prev.map((q) => (q.status === 'pending' ? { ...q, status: 'approved' as QuestionStatus } : q)); persistQuestions(next); return next; });
+    const next = questionsRef.current.map((q) => (q.status === 'pending' ? { ...q, status: 'approved' as QuestionStatus } : q));
+    questionsRef.current = next;
+    setQuestions(next);
+    persistQuestions(next);
     try {
-      await runCommand('exam.review', { action: 'approve_all', questionIds: pendingIds, includeLecturerId: false, skipVisual: true, skipNavigate: true, silentSync: true, skipStorageSync: true });
-    } catch {}
+      const cmdRes = await runCommand('exam.review', { action: 'approve_all', questionIds: pendingIds, includeLecturerId: false, skipVisual: true, skipNavigate: true, silentSync: true, skipStorageSync: true });
+      if (!cmdRes.ok) onShowToast('warning', 'Chưa đồng bộ duyệt hàng loạt', cmdRes.error || 'Trạng thái đã lưu cục bộ.');
+    } catch (err: any) {
+      onShowToast('warning', 'Chưa đồng bộ duyệt hàng loạt', err?.message || 'Trạng thái đã lưu cục bộ.');
+    }
   };
 
   const handleGenerateSuccess = (newQuestions?: Question[], targetScreen?: ScreenId, opts?: { append?: boolean }) => {

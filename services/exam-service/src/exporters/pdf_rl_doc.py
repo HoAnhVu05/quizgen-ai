@@ -10,6 +10,7 @@ from xml.sax.saxutils import escape as _rl_xml_escape
 from .blueprint_helpers import clean_latex_to_text, detect_exam_language, has_machine_scorable_omr
 from .pdf_rl_common import (
     HRFlowable,
+    PYPDF_AVAILABLE,
     PageBreak,
     Paragraph,
     ParagraphStyle,
@@ -185,14 +186,19 @@ class _ReportLabDocMixin:
         separate_sheets = bool(meta.get("separatePartSheets") or meta.get("separate_part_sheets"))
 
         def _append_rl_header_block() -> None:
+            e_subj = _rl_xml_escape(str(subject or ""))
+            e_code = _rl_xml_escape(str(exam_code or ""))
+            e_univ = _rl_xml_escape(str(university or "").upper())
+            e_fac = _rl_xml_escape(str(faculty or "").upper())
+            e_title = _rl_xml_escape(str(exam_title or "").upper())
             right_hdr_html = (
-                f"EXAMINATION PAPER<br/>Subject: {subject}<br/>Test Code: <b>{exam_code}</b> | Time: {duration_minutes} mins<br/><i>(No reference materials permitted)</i>"
+                f"EXAMINATION PAPER<br/>Subject: {e_subj}<br/>Test Code: <b>{e_code}</b> | Time: {duration_minutes} mins<br/><i>(No reference materials permitted)</i>"
                 if is_en
-                else f"ĐỀ THI KẾT THÚC HỌC PHẦN<br/>Môn thi: {subject}<br/>Mã đề: <b>{exam_code}</b> | Thời gian: {duration_minutes} phút<br/><i>(Thí sinh không được sử dụng tài liệu)</i>"
+                else f"ĐỀ THI KẾT THÚC HỌC PHẦN<br/>Môn thi: {e_subj}<br/>Mã đề: <b>{e_code}</b> | Thời gian: {duration_minutes} phút<br/><i>(Thí sinh không được sử dụng tài liệu)</i>"
             )
             header_data = [
                 [
-                    Paragraph(f"{university.upper()}<br/>{faculty.upper()}<br/>------------------------", style_u_left),
+                    Paragraph(f"{e_univ}<br/>{e_fac}<br/>------------------------", style_u_left),
                     Paragraph(right_hdr_html, style_right_title)
                 ]
             ]
@@ -206,7 +212,7 @@ class _ReportLabDocMixin:
             ]))
             story.append(header_table)
             story.append(Spacer(1, 4 * RL_MM))
-            story.append(Paragraph(exam_title.upper(), style_exam_title))
+            story.append(Paragraph(e_title, style_exam_title))
             story.append(Spacer(1, 2 * RL_MM))
             story.append(HRFlowable(width="100%", thickness=1, color=rl_colors.HexColor("#cbd5e1"), spaceBefore=1, spaceAfter=4 * RL_MM))
 
@@ -235,8 +241,9 @@ class _ReportLabDocMixin:
         # 4. Phụ lục: Bảng đáp án chuẩn
         if include_answer_key and answer_keys:
             story.append(PageBreak())
+            e_key_code = _rl_xml_escape(str(exam_code or ""))
             story.append(Paragraph(
-                f"ANSWER KEY - TEST CODE {exam_code}" if is_en else f"BẢNG ĐÁP ÁN CHUẨN - MÃ ĐỀ {exam_code}",
+                f"ANSWER KEY - TEST CODE {e_key_code}" if is_en else f"BẢNG ĐÁP ÁN CHUẨN - MÃ ĐỀ {e_key_code}",
                 style_exam_title,
             ))
             story.append(Spacer(1, 4 * RL_MM))
@@ -294,7 +301,7 @@ class _ReportLabDocMixin:
         exam_bytes = buf.getvalue()
 
         # 5. Nếu có yêu cầu Phiếu OMR và đề có câu hỏi tô máy: ghép phiếu OMR vào cuối PDF bằng pypdf (ẩn với đề 100% Tự luận)
-        if include_omr_sheet and has_machine_scorable_omr(ordered_qs, exam_standard):
+        if include_omr_sheet and PYPDF_AVAILABLE and has_machine_scorable_omr(ordered_qs, exam_standard):
             try:
                 omr_bytes = cls.generate_omr_50_pdf(
                     university=university,
@@ -303,6 +310,7 @@ class _ReportLabDocMixin:
                     exam_code=exam_code,
                     questions=ordered_qs,
                     exam_standard=exam_standard,
+                    part_numbering_mode=part_numbering_mode,
                 )
                 writer = pypdf.PdfWriter()
                 exam_reader = pypdf.PdfReader(io.BytesIO(exam_bytes))

@@ -3,88 +3,34 @@
 
 from __future__ import annotations
 
-import io
 import json
-import logging
-import os
-import random
 import re
-import sqlite3
-import sys
-import unicodedata
-import uuid
-import zipfile
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-import httpx
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
-from sqlalchemy import desc, func, select
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from sqlalchemy import desc, func
 from sqlalchemy.orm import Session
 
-from ..auth import _is_trusted_gateway, get_current_user, get_current_user_id, get_optional_user_id
-from ..database import DATABASE_URL, get_db
-from ..exam_bloom import BLOOM_LEVEL_STANDARDS, calculate_bloom_taxonomy_stats
+from ..auth import _is_trusted_gateway, get_current_user
+from ..database import get_db
 from ..exam_formatters import (
-    STAFF_EXAM_ROLES,
     _assert_exam_staff_access,
     _format_inspect_question_item,
-    _merge_question_extra_metadata,
-    _reject_if_student_request,
     _resolve_exam_owner_aliases,
-    _resolve_questions,
     _strip_accents_exam,
-    _upsert_exam_questions_to_db,
-    _vn_now,
-    format_audit_log_response,
     format_exam_response,
     format_question_response,
-    record_question_audit_log,
 )
-from ..exporters.bundle_exporter import ExamBundleExporter
-from ..exporters.pdf_exporter import PDFExamExporter
-from ..exporters.qti_exporter import QTIExporter
-from ..exporters.word_exporter import WordExamExporter
 from ..models import (
-    ActivityResponse,
-    BatchApproveRequest,
-    BloomLevelStat,
-    BloomTaxonomyResponse,
-    CreateExamRecordRequest,
-    ExamAuditLogDB,
     ExamDB,
     ExamVariantDB,
-    ExportBundleRequest,
-    ExportDocxRequest,
-    ExportOmrRequest,
-    ExportPdfRequest,
-    ExportQtiRequest,
-    GenerateVariantsRequest,
-    LearningOutcomeDB,
-    OptionSchema,
-    QuestionAuditLogDB,
-    QuestionAuditLogResponse,
-    QuestionCreateSchema,
     QuestionDB,
-    QuestionReviewRequest,
-    QuestionStatusUpdate,
-    QuestionUpdateSchema,
-    SCHEMA_NAME,
-    SubjectDB,
-    SubjectResponse,
-    SystemActivityDB,
-    UnifiedExportRequest,
     UserWorkspaceSyncDB,
     WorkspaceSyncRequest,
 )
-from ..shuffler import ExamShuffler
 
-logger = logging.getLogger("exam-service")
 router = APIRouter()
-
-
-def _main():
-    return sys.modules[f"{__package__.rsplit('.', 1)[0]}.main"]
 
 
 
@@ -100,14 +46,14 @@ def get_workspace_sync(
     db: Session = Depends(get_db)
 ):
     """Lấy trạng thái câu hỏi & cấu hình đề thi đang làm dở theo tài khoản để đồng bộ xuyên trình duyệt."""
-    _assert_exam_staff_access(current_user, "đồng bộ không gian soạn đề Giảng viên")
+    role = _assert_exam_staff_access(current_user, "đồng bộ không gian soạn đề Giảng viên")
     aliases = _resolve_exam_owner_aliases(
         current_user,
         x_user_email=x_user_email,
         x_internal_gateway_secret=x_internal_gateway_secret,
         x_forwarded_host=x_forwarded_host,
         owner_ids_csv=owner_ids,
-        explicit_user_id=user_id,
+        explicit_user_id=user_id if role in ("admin", "super_admin", "head_of_department") else None,
     )
     if not aliases:
         return {"questions": [], "examMeta": None, "updatedAtMs": 0, "source": "empty"}
@@ -171,7 +117,11 @@ def get_workspace_sync(
                     "examDuration": latest_exam.duration_minutes,
                     "examCodeCount": len(latest_exam.exam_codes or []) or 4,
                 },
-                "updatedAtMs": int(latest_exam.created_at.timestamp() * 1000) if latest_exam.created_at else 1,
+                "updatedAtMs": (
+                    int((latest_exam.created_at.replace(tzinfo=timezone.utc) if latest_exam.created_at.tzinfo is None else latest_exam.created_at).timestamp() * 1000)
+                    if latest_exam.created_at
+                    else 1
+                ),
                 "source": "saved_exam",
             }
 
@@ -187,28 +137,41 @@ def upsert_workspace_sync(
     db: Session = Depends(get_db)
 ):
     """Lưu trạng thái câu hỏi & cấu hình đề thi đang làm dở của giảng viên lên DB để đồng bộ mọi trình duyệt."""
-    _assert_exam_staff_access(current_user, "lưu đồng bộ không gian soạn đề Giảng viên")
-    target_uid = (current_user.get("user_id") or user_id or "").strip()
+    role = _assert_exam_staff_access(current_user, "lưu đồng bộ không gian soạn đề Giảng viên")
+    target_uid = (
+        (user_id or current_user.get("user_id") or "").strip()
+        if role in ("admin", "super_admin")
+        else str(current_user.get("user_id") or "").strip()
+    )
     if not target_uid:
         raise HTTPException(status_code=400, detail="Thiếu mã người dùng để đồng bộ.")
 
-    now_ms = int(datetime.now(timezone.utc).replace(tzinfo=None).timestamp() * 1000)
-    incoming_ms = int(payload.clientUpdatedAt or now_ms)
+    now_utc = datetime.now(timezone.utc)
+    now_ms = int(now_utc.timestamp() * 1000)
+    now_naive = now_utc.replace(tzinfo=None)
+    incoming_ms = int(payload.clientUpdatedAt if payload.clientUpdatedAt is not None else now_ms)
     row = db.query(UserWorkspaceSyncDB).filter(UserWorkspaceSyncDB.user_id == target_uid).first()
     if row:
+        server_ms = int(row.updated_at_ms or 0)
+        if payload.clientUpdatedAt is not None and incoming_ms < server_ms:
+            return {
+                "status": "stale_ignored",
+                "updatedAtMs": server_ms,
+                "questionCount": len(row.questions_json or []),
+            }
         if payload.questions is not None:
             row.questions_json = payload.questions
         if payload.examMeta is not None:
             row.exam_meta_json = payload.examMeta
-        row.updated_at_ms = max(incoming_ms, int(row.updated_at_ms or 0) + 1) if payload.clientUpdatedAt is None else incoming_ms
-        row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        row.updated_at_ms = max(incoming_ms, server_ms + 1) if payload.clientUpdatedAt is None else incoming_ms
+        row.updated_at = now_naive
     else:
         row = UserWorkspaceSyncDB(
             user_id=target_uid,
             questions_json=payload.questions if payload.questions is not None else [],
             exam_meta_json=payload.examMeta,
             updated_at_ms=incoming_ms,
-            updated_at=datetime.now(timezone.utc).replace(tzinfo=None),
+            updated_at=now_naive,
         )
         db.add(row)
     db.commit()

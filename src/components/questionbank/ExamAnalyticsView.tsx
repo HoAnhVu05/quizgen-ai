@@ -1,17 +1,10 @@
 import React, { useMemo } from 'react';
 import {
-  BarChart3,
-  Layers,
-  PieChart,
-  CheckCircle2,
-  Clock,
-  BookOpen,
-  FileQuestion,
-  Sparkles,
-  Info,
-  TrendingUp,
+  BarChart3, Layers, PieChart, CheckCircle2, Clock,
+  BookOpen, FileQuestion, Sparkles, Info, TrendingUp,
 } from 'lucide-react';
 import { Question, BloomLevel } from '../../types';
+import { allocateBloomByRatio } from '../aigen/aigenJobHelpers';
 import { BLOOM_ORDER, BLOOM_STYLE } from './types';
 
 interface ExamAnalyticsViewProps {
@@ -51,16 +44,22 @@ export const ExamAnalyticsView: React.FC<ExamAnalyticsViewProps> = ({
       'Phân tích': 10,
     };
 
+    const pctAlloc = allocateBloomByRatio(total > 0 ? 100 : 0, {
+      nhanBiet: counts['Nhận biết'],
+      thongHieu: counts['Thông hiểu'],
+      vanDung: counts['Vận dụng'],
+      phanTich: counts['Phân tích'],
+    });
+    const pctByLevel: Record<BloomLevel, number> = {
+      'Nhận biết': pctAlloc.nhanBiet,
+      'Thông hiểu': pctAlloc.thongHieu,
+      'Vận dụng': pctAlloc.vanDung,
+      'Phân tích': pctAlloc.phanTich,
+    };
     return BLOOM_ORDER.map((level) => {
       const count = counts[level];
-      const percent = total > 0 ? Math.round((count / total) * 100) : 0;
-      return {
-        level,
-        count,
-        percent,
-        targetPercent: recommended[level],
-        config: BLOOM_STYLE[level],
-      };
+      const percent = total > 0 ? pctByLevel[level] : 0;
+      return { level, count, percent, targetPercent: recommended[level], config: BLOOM_STYLE[level] };
     });
   }, [questions, total]);
 
@@ -104,28 +103,35 @@ export const ExamAnalyticsView: React.FC<ExamAnalyticsViewProps> = ({
   // 3. Balance Stats & Metrics
   const balanceStats = useMemo(() => {
     const chaptersCount = chapterMatrix.length;
-    const formulaCount = questions.filter(
-      (q) => q.hasFormula || (q.question && q.question.includes('$'))
-    ).length;
-    const imageCount = questions.filter(
-      (q) => q.hasImage || !!(q as any).imageUrl || !!(q as any).image_url
-    ).length;
-    const timePerQuestion = total > 0 ? (examDuration / total).toFixed(1) : '0';
+    const hasMath = (text?: string | null) => Boolean(text && /(\$|\\\(|\\\[)/.test(text));
+    const qHasFormula = (q: Question) =>
+      Boolean(
+        q.hasFormula ||
+        hasMath(q.question) ||
+        hasMath(q.sampleAnswer) ||
+        (q.options || []).some((o) => hasMath(typeof o === 'string' ? o : o?.text)) ||
+        (q.statements || []).some((s) => hasMath(s?.text))
+      );
+    const qHasImage = (q: Question) => Boolean(q.hasImage || (q as any).imageUrl || (q as any).image_url);
+    const formulaCount = questions.filter(qHasFormula).length;
+    const imageCount = questions.filter(qHasImage).length;
+    const mediaOrFormulaCount = questions.filter((q) => qHasFormula(q) || qHasImage(q)).length;
+    const safeDur = Math.max(0, Number(examDuration) || 0);
+    const timePerQuestion = total > 0 ? (safeDur / total).toFixed(1) : '0';
 
     // Balance evaluation: check if remember + understand >= 50% and apply + analyze <= 50%
     const rememberAndUnderstand =
       (bloomStats.find((b) => b.level === 'Nhận biết')?.percent || 0) +
       (bloomStats.find((b) => b.level === 'Thông hiểu')?.percent || 0);
 
-    const isWellBalanced =
-      total >= 10 && rememberAndUnderstand >= 50 && rememberAndUnderstand <= 75;
-
+    const isWellBalanced = total >= 10 && rememberAndUnderstand >= 50 && rememberAndUnderstand <= 75;
     return {
       chaptersCount,
       formulaCount,
       formulaPercent: total > 0 ? Math.round((formulaCount / total) * 100) : 0,
       imageCount,
       imagePercent: total > 0 ? Math.round((imageCount / total) * 100) : 0,
+      mediaOrFormulaCount,
       timePerQuestion,
       isWellBalanced,
     };
@@ -183,49 +189,24 @@ export const ExamAnalyticsView: React.FC<ExamAnalyticsViewProps> = ({
       {/* KPI Stats Overview */}
       <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-1">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
-            <span>Tổng số câu hỏi</span>
-            <FileQuestion className="w-4 h-4 text-[#008689]" />
-          </div>
+          <div className="flex items-center justify-between text-slate-500 text-xs font-medium"><span>Tổng số câu hỏi</span><FileQuestion className="w-4 h-4 text-[#008689]" /></div>
           <div className="text-2xl font-black text-slate-900">{total}</div>
-          <p className="text-[11px] text-slate-400">
-            Thời lượng thi: <strong className="text-slate-700">{examDuration} phút</strong>
-          </p>
+          <p className="text-[11px] text-slate-400">Thời lượng thi: <strong className="text-slate-700">{examDuration} phút</strong></p>
         </div>
-
         <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-1">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
-            <span>Độ phủ chương mục</span>
-            <Layers className="w-4 h-4 text-indigo-600" />
-          </div>
+          <div className="flex items-center justify-between text-slate-500 text-xs font-medium"><span>Độ phủ chương mục</span><Layers className="w-4 h-4 text-indigo-600" /></div>
           <div className="text-2xl font-black text-slate-900">{balanceStats.chaptersCount}</div>
-          <p className="text-[11px] text-slate-400">
-            Chương kiến thức trong đề thi
-          </p>
+          <p className="text-[11px] text-slate-400">Chương kiến thức trong đề thi</p>
         </div>
-
         <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-1">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
-            <span>Thời gian TB / câu</span>
-            <Clock className="w-4 h-4 text-amber-600" />
-          </div>
+          <div className="flex items-center justify-between text-slate-500 text-xs font-medium"><span>Thời gian TB / câu</span><Clock className="w-4 h-4 text-amber-600" /></div>
           <div className="text-2xl font-black text-slate-900">{balanceStats.timePerQuestion} <span className="text-xs font-normal text-slate-500">phút</span></div>
-          <p className="text-[11px] text-slate-400">
-            Khuyến nghị: 1.2 - 1.8 phút/câu
-          </p>
+          <p className="text-[11px] text-slate-400">Khuyến nghị: 1.2 - 1.8 phút/câu</p>
         </div>
-
         <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-1">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
-            <span>Toán & Sơ đồ</span>
-            <Sparkles className="w-4 h-4 text-purple-600" />
-          </div>
-          <div className="text-2xl font-black text-slate-900">
-            {balanceStats.formulaCount + balanceStats.imageCount}
-          </div>
-          <p className="text-[11px] text-slate-400">
-            {balanceStats.formulaCount} công thức + {balanceStats.imageCount} hình ảnh
-          </p>
+          <div className="flex items-center justify-between text-slate-500 text-xs font-medium"><span>Toán & Sơ đồ</span><Sparkles className="w-4 h-4 text-purple-600" /></div>
+          <div className="text-2xl font-black text-slate-900">{balanceStats.mediaOrFormulaCount}</div>
+          <p className="text-[11px] text-slate-400">{balanceStats.formulaCount} công thức · {balanceStats.imageCount} hình ảnh</p>
         </div>
       </div>
 

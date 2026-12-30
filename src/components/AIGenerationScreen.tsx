@@ -104,7 +104,7 @@ export const AIGenerationScreen: React.FC<AIGenerationScreenProps> = ({
     selectedChapters: docs.selectedChapters, chaptersByDocument: docs.chaptersByDocument,
     bloomDistribution, totalQuestions, pedagogicalPrompt, isCustomBlueprint, blueprint,
     setActiveMainTab, setSelectedBook: docs.setSelectedBook, setSelectedChapters: docs.setSelectedChapters,
-    setBloomDistribution, setDefaultBloomRatio, setSelectedDomain, setBlueprint, setIsCustomBlueprint,
+    setBloomDistribution, setDefaultBloomRatio, setPedagogicalPrompt, setSelectedDomain, setBlueprint, setIsCustomBlueprint,
     pendingQuantaGenConfigRef, onStartGenerate: job.handleStartGenerate, onShowToast,
   });
 

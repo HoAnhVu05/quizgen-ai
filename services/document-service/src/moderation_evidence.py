@@ -301,6 +301,15 @@ def resolve_fallback_evidence(doc: Any, phys_path: Optional[Path] = None, db: An
                 if phys_path and phys_path.is_file() and enrich_evidence_with_visual_thumbnails(parsed, phys_path, ext):
                     _save_evidence_safely(doc, parsed, db)
                 return parsed
+            if isinstance(parsed, dict) and (parsed.get("violatingImageThumbs") or parsed.get("violatingCells")):
+                migrated = build_moderation_evidence(
+                    {"total_pages": total_pages},
+                    {**parsed, "moderation_reason": reason or parsed.get("reason") or "", "moderation_category": category, "moderation_confidence": confidence},
+                )
+                if phys_path and phys_path.is_file():
+                    enrich_evidence_with_visual_thumbnails(migrated, phys_path, ext)
+                _save_evidence_safely(doc, migrated, db)
+                return migrated
         except Exception as err:
             logger.debug("Invalid moderation_evidence_json on %s: %s", getattr(doc, "id", ""), err)
 

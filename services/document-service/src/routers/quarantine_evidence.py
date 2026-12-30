@@ -57,16 +57,55 @@ def _assert_owner_or_admin(doc: DocumentDB, user_id: str, user_info: Optional[Di
         )
 
 
+def _is_within_dir(candidate: Path, base_dir: Path) -> bool:
+    try:
+        candidate.resolve().relative_to(base_dir.resolve())
+        return True
+    except (ValueError, OSError):
+        return False
+
+
 def _resolve_doc_physical_file(doc: DocumentDB) -> Optional[Path]:
-    candidates = [
+    raw_paths = [
         getattr(doc, "quarantine_path", None),
         getattr(doc, "file_path", None),
-        str(QUARANTINE_DIR / f"{doc.id}_{doc.name}"),
-        str(STORAGE_DIR / f"{doc.id}_{doc.name}"),
     ]
-    for p in candidates:
-        if p and Path(p).is_file():
-            return Path(p)
+    for raw in raw_paths:
+        raw_s = str(raw or "").strip()
+        if not raw_s:
+            continue
+        norm_s = raw_s.replace("\\", "/")
+        for direct in (Path(raw_s), Path(norm_s)):
+            if direct.is_file():
+                return direct
+
+    for raw in raw_paths:
+        raw_s = str(raw or "").strip()
+        if not raw_s:
+            continue
+        base_name = Path(raw_s.replace("\\", "/")).name
+        if not base_name or base_name in (".", ".."):
+            continue
+        for base_dir in (QUARANTINE_DIR, STORAGE_DIR):
+            cand = base_dir / base_name
+            if _is_within_dir(cand, base_dir) and cand.is_file():
+                return cand
+
+    doc_id = str(getattr(doc, "id", "") or "").strip()
+    doc_name = Path(str(getattr(doc, "name", "") or "").replace("\\", "/")).name
+    if doc_id and doc_name and doc_name not in (".", ".."):
+        for base_dir in (QUARANTINE_DIR, STORAGE_DIR):
+            cand = base_dir / f"{doc_id}_{doc_name}"
+            if _is_within_dir(cand, base_dir) and cand.is_file():
+                return cand
+
+    if doc_id and Path(doc_id).name == doc_id and doc_id not in (".", ".."):
+        for base_dir in (QUARANTINE_DIR, STORAGE_DIR):
+            if not base_dir.is_dir():
+                continue
+            matches = sorted(p for p in base_dir.glob(f"{doc_id}_*") if p.is_file() and _is_within_dir(p, base_dir))
+            if matches:
+                return matches[0]
     return None
 
 

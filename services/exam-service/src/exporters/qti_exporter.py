@@ -1,10 +1,10 @@
 import io
 import json
+import re
 import uuid
 import zipfile
 import html
 import hashlib
-import xml.etree.ElementTree as ET
 from typing import List, Dict, Any, Optional, Tuple
 from .blueprint_helpers import (
     get_question_type,
@@ -15,10 +15,11 @@ from .blueprint_helpers import (
     clean_latex_to_text,
     repair_latex_control_chars,
     detect_exam_language,
-    normalize_section_header,
-    resolve_section_title,
 )
+from .moodle_xml_exporter import MoodleXMLExporter
 from .word_exporter import WordExamExporter
+
+_XML_CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 
 
 class QTIExporter:
@@ -30,10 +31,15 @@ class QTIExporter:
 
     @staticmethod
     def _clean_text(text: Any) -> str:
-        return clean_latex_to_text(repair_latex_control_chars(str(text or "")))
+        raw = "" if text is None else str(text)
+        return clean_latex_to_text(repair_latex_control_chars(_XML_CTRL_RE.sub("", raw)))
 
     @staticmethod
-    def _bundle_media(img_source: Any, media_store: Dict[str, bytes]) -> Optional[str]:
+    def _bundle_media(
+        img_source: Any,
+        media_store: Dict[str, bytes],
+        item_media_refs: Optional[List[str]] = None,
+    ) -> Optional[str]:
         if not img_source:
             return None
         res = WordExamExporter._resolve_image_stream(img_source)
@@ -47,6 +53,8 @@ class QTIExporter:
         filename = f"img_{digest}.{ext}"
         rel_href = f"items/media/{filename}"
         media_store[rel_href] = raw
+        if item_media_refs is not None and rel_href not in item_media_refs:
+            item_media_refs.append(rel_href)
         return f"media/{filename}"
 
     @classmethod
@@ -54,6 +62,7 @@ class QTIExporter:
         cls,
         q: Dict[str, Any],
         media_store: Optional[Dict[str, bytes]] = None,
+        item_media_refs: Optional[List[str]] = None,
     ) -> str:
         parts: List[str] = []
         passage_data = q.get("passageData") or q.get("passage_data")
@@ -63,7 +72,7 @@ class QTIExporter:
             p_img_html = ""
             p_img_ref = passage_data.get("imageUrl") or passage_data.get("image_url")
             if p_img_ref and media_store is not None:
-                m_src = cls._bundle_media(p_img_ref, media_store)
+                m_src = cls._bundle_media(p_img_ref, media_store, item_media_refs)
                 if m_src:
                     p_img_html = f'<p><img src="{html.escape(m_src)}" alt="passage-diagram" style="max-width:100%;height:auto;"/></p>'
             parts.append(f"<div><strong>{p_title}</strong><p>{p_content}</p>{p_img_html}</div>")
@@ -76,7 +85,7 @@ class QTIExporter:
             or q.get("diagramUrl") or q.get("diagram_url") or q.get("image")
         )
         if q_img_ref and media_store is not None:
-            q_m_src = cls._bundle_media(q_img_ref, media_store)
+            q_m_src = cls._bundle_media(q_img_ref, media_store, item_media_refs)
             if q_m_src:
                 cap = html.escape(cls._clean_text(q.get("imageCaption") or q.get("image_caption") or "figure"))
                 parts.append(f'<p><img src="{html.escape(q_m_src)}" alt="{cap}" style="max-width:100%;height:auto;"/></p>')
@@ -91,103 +100,15 @@ class QTIExporter:
         include_answer_key: bool = True,
         include_explanation: bool = True,
     ) -> str:
-        """Xuất định dạng Moodle XML (hỗ trợ đủ multichoice, multiple-response, shortanswer, matching, essay)."""
-        exam_lang = detect_exam_language(questions, title, title, explicit_lang=exam_language)
-        _, _, ordered_qs, _, _ = partition_exam_questions(questions, exam_standard)
-        quiz = ET.Element("quiz")
-
-        category_node = ET.SubElement(quiz, "question", type="category")
-        cat_info = ET.SubElement(category_node, "category")
-        cat_text = ET.SubElement(cat_info, "text")
-        cat_text.text = f"$course$/top/{title}"
-
-        for idx, q in enumerate(ordered_qs, 1):
-            q_type = get_question_type(q)
-            q_mode = resolve_answer_mode(q, exam_standard)
-            bloom = q.get("bloom_level") or q.get("bloomLevel") or "Nhận biết"
-            q_html = QTIExporter._build_question_html(q)
-            _, full_exp = resolve_answer_key_and_explanation(q, exam_standard, exam_lang=exam_lang)
-            if not include_explanation:
-                full_exp = ""
-
-            if q_mode == "MCQ_OMR":
-                q_node = ET.SubElement(quiz, "question", type="multichoice")
-            elif q_type == "SHORT_ANSWER":
-                q_node = ET.SubElement(quiz, "question", type="shortanswer")
-            elif q_type == "MATCHING":
-                q_node = ET.SubElement(quiz, "question", type="matching")
-            elif q_type == "ESSAY" or q_type == "MULTIPLE_RESPONSE":
-                q_node = ET.SubElement(quiz, "question", type="essay")
-            elif q_type == "GROUP_PASSAGE":
-                q_node = ET.SubElement(quiz, "question", type="shortanswer")
-            else:
-                q_node = ET.SubElement(quiz, "question", type="multichoice")
-
-            name = ET.SubElement(q_node, "name")
-            ET.SubElement(name, "text").text = f"Câu hỏi {idx:02d} - [{q_type}] - Bloom: {bloom}"
-
-            qtext_node = ET.SubElement(q_node, "questiontext", format="html")
-            ET.SubElement(qtext_node, "text").text = q_html
-
-            ET.SubElement(q_node, "defaultgrade").text = "1.0000000"
-
-            feedback = ET.SubElement(q_node, "generalfeedback", format="html")
-            ET.SubElement(feedback, "text").text = f"<p>{html.escape(QTIExporter._clean_text(full_exp))}</p>" if (include_answer_key and full_exp) else ""
-
-            if q_mode != "MCQ_OMR" and (q_type == "SHORT_ANSWER" or q_type == "GROUP_PASSAGE"):
-                ans_val = str(q.get("shortAnswer") or q.get("short_answer") or q.get("sampleAnswer") or "")
-                ans_node = ET.SubElement(q_node, "answer", fraction="100", format="moodle_auto_format")
-                ET.SubElement(ans_node, "text").text = ans_val
-            elif q_mode != "MCQ_OMR" and q_type == "MATCHING":
-                pairs = q.get("matchingPairs") or q.get("matching_pairs") or []
-                for p in pairs:
-                    subq = ET.SubElement(q_node, "subquestion", format="html")
-                    ET.SubElement(subq, "text").text = f"<p>{html.escape(str(p.get('leftText') or p.get('left_text') or ''))}</p>"
-                    ans = ET.SubElement(subq, "answer")
-                    ET.SubElement(ans, "text").text = str(p.get("rightText") or p.get("right_text") or "")
-            elif q_type == "ESSAY" or (q_mode != "MCQ_OMR" and q_type == "MULTIPLE_RESPONSE"):
-                ET.SubElement(q_node, "responseformat").text = "editor"
-                ET.SubElement(q_node, "responserequired").text = "1"
-                ET.SubElement(q_node, "responsefieldlines").text = "10"
-                gi = ET.SubElement(q_node, "graderinfo", format="html")
-                ET.SubElement(gi, "text").text = f"<p>{html.escape(full_exp)}</p>"
-            elif q_mode != "MCQ_OMR" and q_type == "TRUE_FALSE_GROUP":
-                stmts = q.get("statements") or []
-                correct_summary = " - ".join([f"{s.get('label', '')}:{'Đ' if s.get('isCorrect') else 'S'}" for s in stmts])
-                stmt_lines = "<br/>".join([f"{html.escape(str(s.get('label', '')))}) {html.escape(str(s.get('text', '')))}" for s in stmts])
-                qtext_node.find("text").text = f"{q_html}<p>{stmt_lines}</p>"
-                ans_node = ET.SubElement(q_node, "answer", fraction="100", format="html")
-                ET.SubElement(ans_node, "text").text = f"<p>{html.escape(correct_summary)}</p>"
-            else:
-                if q_type == "TRUE_FALSE_GROUP" and q.get("statements"):
-                    stmt_lines = "<br/>".join([f"{html.escape(str(s.get('label', '')))}) {html.escape(str(s.get('text', '')))}" for s in (q.get("statements") or [])])
-                    qtext_node.find("text").text = f"{q_html}<p>{stmt_lines}</p>"
-                elif q_type == "MATCHING" and (q.get("matchingPairs") or q.get("matching_pairs")):
-                    pairs = q.get("matchingPairs") or q.get("matching_pairs") or []
-                    pair_lines = "<br/>".join([f"{i+1}. {html.escape(str(p.get('leftText') or ''))} — {chr(97+i)}) {html.escape(str(p.get('rightText') or ''))}" for i, p in enumerate(pairs)])
-                    qtext_node.find("text").text = f"{q_html}<p>{pair_lines}</p>"
-                options = q.get("options", [])
-                if isinstance(options, str):
-                    try:
-                        options = json.loads(options)
-                    except Exception:
-                        options = []
-                c_ids = q.get("correctAnswerIds") or q.get("correct_answer_ids") or []
-                correct_id = q.get("correct_answer_id") or q.get("correctAnswerId")
-                is_multi = q_type == "MULTIPLE_RESPONSE" and len(c_ids) > 1
-                ET.SubElement(q_node, "single").text = "false" if is_multi else "true"
-                ET.SubElement(q_node, "shuffleanswers").text = "1"
-                ET.SubElement(q_node, "answernumbering").text = "abc"
-                pos_fraction = f"{round(100.0 / max(len(c_ids), 1), 2)}" if is_multi else "100"
-                for opt in options:
-                    is_correct = (opt.get("id") in c_ids) if is_multi else (opt.get("id") == correct_id)
-                    fraction = pos_fraction if is_correct else "0"
-                    ans_node = ET.SubElement(q_node, "answer", fraction=fraction, format="html")
-                    ET.SubElement(ans_node, "text").text = f"<p>{html.escape(str(opt.get('text', '')))}</p>"
-                    ans_fb = ET.SubElement(ans_node, "feedback", format="html")
-                    ET.SubElement(ans_fb, "text").text = "<p>Chính xác!</p>" if is_correct else "<p>Chưa chính xác.</p>"
-
-        return ET.tostring(quiz, encoding="utf-8", xml_declaration=True).decode("utf-8")
+        """Ủy quyền sang MoodleXMLExporter chuẩn (Cloze Đ/S, CDATA, phân số 33.33333, ảnh nhúng)."""
+        return MoodleXMLExporter.export_moodle_xml(
+            title=title,
+            questions=questions,
+            exam_standard=exam_standard,
+            exam_language=exam_language,
+            include_explanation=bool(include_answer_key and include_explanation),
+            true_false_mode="cloze",
+        )
 
     @classmethod
     def export_qti21_package_zip(
@@ -205,7 +126,7 @@ class QTIExporter:
         phân tách Phần I/II đồng bộ với Preview Bước 4 và đính kèm media hình ảnh.
         """
         pkg_id = uuid.uuid4().hex[:12]
-        safe_title = html.escape(title or "De_Thi_QTI21")
+        safe_title = html.escape(_XML_CTRL_RE.sub("", str(title or "De_Thi_QTI21")))
         exam_lang = detect_exam_language(questions, title, title, explicit_lang=exam_language)
         is_en = exam_lang == "en"
         omr_qs, _, ordered_qs, has_mixed_parts, _ = partition_exam_questions(questions, exam_standard)
@@ -214,7 +135,7 @@ class QTIExporter:
         zip_buffer = io.BytesIO()
         media_store: Dict[str, bytes] = {}
         with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
-            item_files: List[Tuple[str, str]] = []
+            item_files: List[Tuple[str, str, List[str]]] = []
             part_i_refs: List[str] = []
             part_ii_refs: List[str] = []
 
@@ -226,19 +147,25 @@ class QTIExporter:
 
                 item_id = f"item_{idx:03d}_{uuid.uuid4().hex[:6]}"
                 file_rel_path = f"items/{item_id}.xml"
-                item_files.append((item_id, file_rel_path))
+                item_media: List[str] = []
+                q_html = cls._build_question_html(q, media_store=media_store, item_media_refs=item_media)
+                item_files.append((item_id, file_rel_path, item_media))
                 ref_xml = f'<assessmentItemRef identifier="ref_{item_id}" href="{file_rel_path}"/>'
                 if is_written:
                     part_ii_refs.append(ref_xml)
                 else:
                     part_i_refs.append(ref_xml)
 
-                q_html = cls._build_question_html(q, media_store=media_store)
                 _, full_exp = resolve_answer_key_and_explanation(q, exam_standard, exam_lang=exam_lang)
                 explanation = html.escape(cls._clean_text(full_exp)) if (include_answer_key and include_explanation) else ""
 
                 if q_type == "SHORT_ANSWER":
-                    ans_val = html.escape(cls._clean_text(q.get("shortAnswer") or q.get("short_answer") or ""))
+                    raw_sa = next((q.get(k) for k in ("shortAnswer", "short_answer") if q.get(k) is not None and (isinstance(q.get(k), list) or str(q.get(k)).strip() != "")), None)
+                    if isinstance(raw_sa, list):
+                        sa_clean = next((cls._clean_text(x) for x in raw_sa if cls._clean_text(x)), "")
+                    else:
+                        sa_clean = cls._clean_text(raw_sa) if raw_sa is not None else ""
+                    ans_val = html.escape(sa_clean)
                     resp_decl = f'<responseDeclaration identifier="RESPONSE" cardinality="single" baseType="string"><correctResponse><value>{ans_val}</value></correctResponse></responseDeclaration>'
                     prompt_lbl = "Enter your answer:" if is_en else "Nhập câu trả lời:"
                     body_interaction = f'<p>{prompt_lbl} <textEntryInteraction responseIdentifier="RESPONSE" expectedLength="20"/></p>'
@@ -275,15 +202,25 @@ class QTIExporter:
                             options = json.loads(options)
                         except Exception:
                             options = []
-                    c_ids = q.get("correctAnswerIds") or q.get("correct_answer_ids") or []
-                    correct_id = q.get("correct_answer_id") or q.get("correctAnswerId")
+                    c_ids = [str(x).strip() for x in (q.get("correctAnswerIds") or q.get("correct_answer_ids") or []) if str(x).strip()]
+                    if q_type == "MULTIPLE_RESPONSE" and not c_ids:
+                        c_ids = [str(o.get("id")).strip() for o in options if (o.get("isCorrect") or o.get("is_correct")) and o.get("id")]
+                    correct_id = str(q.get("correct_answer_id") or q.get("correctAnswerId") or "").strip()
                     is_multi = q_type == "MULTIPLE_RESPONSE" and len(c_ids) > 1
                     if is_multi:
                         corr_tags = "".join([f"<value>{html.escape(str(cid))}</value>" for cid in c_ids])
                         resp_decl = f'<responseDeclaration identifier="RESPONSE" cardinality="multiple" baseType="identifier"><correctResponse>{corr_tags}</correctResponse></responseDeclaration>'
                         max_choices = str(len(options) or 4)
                     else:
-                        matched_opt = next((o for o in options if o.get("id") == correct_id), None)
+                        matched_opt = None
+                        if correct_id:
+                            cid_low = correct_id.lower()
+                            matched_opt = next(
+                                (o for o in options if str(o.get("id") or "").strip().lower() == cid_low or str(o.get("label") or "").strip().lower() == cid_low),
+                                None,
+                            )
+                        if matched_opt is None:
+                            matched_opt = next((o for o in options if (o.get("isCorrect") or o.get("is_correct"))), None)
                         correct_ident = matched_opt.get("id", "opt-a") if matched_opt else (options[0].get("id", "opt-a") if options else "opt-a")
                         resp_decl = f'<responseDeclaration identifier="RESPONSE" cardinality="single" baseType="identifier"><correctResponse><value>{html.escape(str(correct_ident))}</value></correctResponse></responseDeclaration>'
                         max_choices = "1"
@@ -350,11 +287,14 @@ class QTIExporter:
 </assessmentTest>"""
             zf.writestr("assessment.xml", assessment_xml.strip().encode("utf-8"))
 
-            all_files = [path for _, path in item_files] + list(media_store.keys())
+            all_files = [path for _, path, _ in item_files] + list(media_store.keys())
             file_entries = "\n        ".join([f'<file href="{path}"/>' for path in all_files])
             item_resource_entries = "\n    ".join([
-                f'<resource identifier="res_{iid}" type="imsqti_item_xmlv2p1" href="{path}"><file href="{path}"/></resource>'
-                for iid, path in item_files
+                f'<resource identifier="res_{iid}" type="imsqti_item_xmlv2p1" href="{path}">'
+                + f'<file href="{path}"/>'
+                + "".join(f'<file href="{m_href}"/>' for m_href in m_refs)
+                + "</resource>"
+                for iid, path, m_refs in item_files
             ])
 
             manifest_xml = f"""<?xml version="1.0" encoding="UTF-8"?>

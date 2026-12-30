@@ -23,6 +23,7 @@ try:
     from ..font_engine import UniversalFontEngine
     from ..models import (BlockedDocumentHashDB, DocumentChapterDB, DocumentChunkDB, DocumentDB,
                           WorkerNodeDB, WorkerTokenDB, WorkerUpgradeJobDB)
+    from ..moderation_evidence import build_moderation_evidence
     from ..nsfw_guard import screen_raw_image_blobs
     from ..policy_config import get_moderation_policy
     from ..pre_screener import screen_document_stratified
@@ -38,6 +39,7 @@ except ImportError:
     from font_engine import UniversalFontEngine
     from models import (BlockedDocumentHashDB, DocumentChapterDB, DocumentChunkDB, DocumentDB,
                         WorkerNodeDB, WorkerTokenDB, WorkerUpgradeJobDB)
+    from moderation_evidence import build_moderation_evidence
     from nsfw_guard import screen_raw_image_blobs
     from policy_config import get_moderation_policy
     from pre_screener import screen_document_stratified
@@ -180,26 +182,39 @@ def _atomic_zero_downtime_swap_and_moderate(
         doc.moderation_category = mod_cat
         doc.moderation_confidence = int(screen_res.get("moderation_confidence") or 88)
         doc.moderation_reason = full_rej_msg
-        doc.moderation_evidence_json = json.dumps({
-            "violatingImageThumbs": screen_res.get("violatingImageThumbs") or [],
-            "violatingCells": screen_res.get("violatingCells") or [],
-            "engine": screen_res.get("engine") or "worker_post_ocr_gate",
-            "category": mod_cat,
-            "reason": base_reason,
-        }, ensure_ascii=False)
+        ev_payload = screen_res.get("moderation_evidence")
+        if not isinstance(ev_payload, dict) or not isinstance(ev_payload.get("items"), list):
+            ev_payload = build_moderation_evidence(
+                {"total_pages": len(merged_pages)},
+                {**screen_res, "moderation_reason": full_rej_msg, "moderation_category": mod_cat},
+            )
+        else:
+            ev_payload = dict(ev_payload)
+            if not ev_payload.get("totalPages"):
+                ev_payload["totalPages"] = len(merged_pages)
+            if warning_suffix and not ev_payload.get("strikeNotice"):
+                ev_payload["strikeNotice"] = warning_suffix.strip()[:300]
+        doc.moderation_evidence_json = json.dumps(ev_payload, ensure_ascii=False)
         doc.error_message = full_rej_msg
         doc.updated_at = now_rev
 
         _promote_healthy_sibling(db, doc, now_rev)
 
-        src_cand = Path(doc.file_path) if doc.file_path else None
+        raw_fp = str(doc.file_path or "").strip()
+        norm_fp = raw_fp.replace("\\", "/")
+        src_cand = Path(raw_fp) if raw_fp else None
         if src_cand is not None and not src_cand.exists():
-            alt_cand = STORAGE_DIR / src_cand.name
-            src_cand = alt_cand if alt_cand.exists() else None
+            alt_norm = Path(norm_fp)
+            if alt_norm.exists():
+                src_cand = alt_norm
+            else:
+                alt_cand = STORAGE_DIR / Path(norm_fp).name
+                src_cand = alt_cand if alt_cand.exists() else None
         if src_cand is not None and src_cand.exists():
             try:
                 QUARANTINE_DIR.mkdir(parents=True, exist_ok=True)
-                q_dest = QUARANTINE_DIR / f"{doc.id}_{src_cand.name}"
+                dest_name = src_cand.name if src_cand.name.startswith(f"{doc.id}_") else f"{doc.id}_{src_cand.name}"
+                q_dest = QUARANTINE_DIR / dest_name
                 if src_cand.resolve() != q_dest.resolve():
                     shutil.move(str(src_cand), str(q_dest))
                     doc.quarantine_path = str(q_dest)

@@ -21,7 +21,10 @@ describe('KT-5B: Q-Group refriend banner, Moderation modal & Admin Overview/Infr
   });
 
   it('ModerationViolationModal enforces unified 2-block layout without fake page 1 fallback', () => {
-    const modal = read('src/components/common/ModerationViolationModal.tsx');
+    const modal = [
+      read('src/components/common/ModerationViolationModal.tsx'),
+      read('src/components/common/ModerationEvidenceList.tsx'),
+    ].join('\n');
     expect(modal).toContain('Lý do chặn:');
     expect(modal).toContain('strikeNotice');
     expect(modal).toContain('Bằng chứng thực tế');

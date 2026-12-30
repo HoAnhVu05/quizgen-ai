@@ -16,9 +16,12 @@ import json
 import time
 import hashlib
 import logging
+import threading
+from collections import OrderedDict
 from typing import Optional, Dict, Any, List, Tuple
 
 logger = logging.getLogger("quizgen.cache")
+_MAX_MEMORY_ENTRIES = 2000
 
 class RedisCacheClient:
     def __init__(self):
@@ -29,7 +32,8 @@ class RedisCacheClient:
         
         self.client = None
         self.is_connected = False
-        self._memory_store: Dict[str, Tuple[Any, float]] = {}
+        self._lock = threading.RLock()
+        self._memory_store: "OrderedDict[str, Tuple[Any, float]]" = OrderedDict()
 
         self._init_client()
 
@@ -52,36 +56,43 @@ class RedisCacheClient:
             logger.info(f"[CACHE] Redis offline or not installed ({e}). Operating in in-memory fallback mode.")
 
     # -------------------------------------------------------------
-    # Memory fallback primitives
+    # Memory fallback primitives (thread-safe LRU)
     # -------------------------------------------------------------
     def _mem_set(self, key: str, value: Any, ttl: int = 0):
         expiry = time.time() + ttl if ttl > 0 else 0
-        self._memory_store[key] = (value, expiry)
+        with self._lock:
+            self._memory_store[key] = (value, expiry)
+            self._memory_store.move_to_end(key)
+            while len(self._memory_store) > _MAX_MEMORY_ENTRIES:
+                self._memory_store.popitem(last=False)
 
     def _mem_get(self, key: str) -> Optional[Any]:
-        if key not in self._memory_store:
-            return None
-        val, exp = self._memory_store[key]
-        if exp > 0 and time.time() > exp:
-            del self._memory_store[key]
-            return None
-        return val
+        with self._lock:
+            if key not in self._memory_store:
+                return None
+            val, exp = self._memory_store[key]
+            if exp > 0 and time.time() > exp:
+                del self._memory_store[key]
+                return None
+            self._memory_store.move_to_end(key)
+            return val
 
     def _mem_exists(self, key: str) -> bool:
         return self._mem_get(key) is not None
 
     def _mem_incr(self, key: str, ttl: int = 60) -> int:
-        val = self._mem_get(key)
-        if val is None:
-            new_val = 1
-            expiry = time.time() + ttl if ttl > 0 else 0
+        with self._lock:
+            val = self._mem_get(key)
+            if val is None:
+                new_val = 1
+                expiry = time.time() + ttl if ttl > 0 else 0
+            else:
+                new_val = int(val) + 1
+                expiry = self._memory_store[key][1]
             self._memory_store[key] = (new_val, expiry)
-            return new_val
-        else:
-            current = int(val)
-            new_val = current + 1
-            expiry = self._memory_store[key][1]
-            self._memory_store[key] = (new_val, expiry)
+            self._memory_store.move_to_end(key)
+            while len(self._memory_store) > _MAX_MEMORY_ENTRIES:
+                self._memory_store.popitem(last=False)
             return new_val
 
     # -------------------------------------------------------------
@@ -243,8 +254,8 @@ class RedisCacheClient:
                 self.client.delete(key)
         except Exception as e:
             logger.warning(f"[CACHE] Redis reset error: {e}")
-        if key in self._memory_store:
-            del self._memory_store[key]
+        with self._lock:
+            self._memory_store.pop(key, None)
         return True
 
 cache = RedisCacheClient()

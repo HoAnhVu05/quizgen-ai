@@ -200,6 +200,7 @@ export function useQuestionBankQuantaHooks(p: UseQuestionBankQuantaHooksParams) 
           : d.format === 'omr' ? 'omr'
           : d.format === 'pdf' ? 'pdf'
           : d.format === 'qti' ? 'qti'
+          : d.format === 'moodle_xml' || d.format === 'moodlexml' ? 'moodle_xml'
           : d.format === 'bundle' ? 'bundle'
           : 'docx';
       const requestedOmrMode: 'single_shared' | 'per_variant' | undefined =
@@ -249,7 +250,7 @@ export function useQuestionBankQuantaHooks(p: UseQuestionBankQuantaHooksParams) 
           }
         })();
       } else if (p.targetExamQuestions.length > 0) {
-        const effAction: 'docx' | 'pdf' | 'qti' = fmt === 'bundle' ? 'qti' : fmt;
+        const effAction: 'docx' | 'pdf' | 'qti' | 'moodle_xml' = fmt === 'bundle' ? 'qti' : fmt;
         const autoCfg: ExportConfirmConfig = {
           action: effAction,
           selectedCodes: [p.activeExamCode],

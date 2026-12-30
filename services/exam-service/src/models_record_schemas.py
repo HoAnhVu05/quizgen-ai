@@ -61,6 +61,7 @@ class ExportQtiRequest(BaseModel):
     format: Optional[str] = "zip" # zip (IMS QTI 2.1 Content Package) hoặc xml (Moodle XML)
     questions: Optional[List[Dict[str, Any]]] = None
     selectedQuestionIds: Optional[List[str]] = None
+    config: Optional[Dict[str, Any]] = None
 
 
 class CreateExamRecordRequest(BaseModel):

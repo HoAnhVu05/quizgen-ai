@@ -3,32 +3,24 @@
 
 from __future__ import annotations
 
-import io
-import json
-import logging
-import os
-import re
-import sys
-import uuid
-import zipfile
+import io, json, logging, sys, uuid, zipfile
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
-from uuid import uuid4
+from typing import Any, Dict, List
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
 
 from ..auth import get_current_user
 from ..database import get_db
-from ..exam_formatters import _assert_exam_staff_access, _resolve_exam_owner_aliases, _resolve_questions, _vn_now
+from ..exam_formatters import _assert_exam_staff_access, _resolve_exam_owner_aliases, _resolve_questions, _vn_now, build_attachment_headers
 from ..exporters.bundle_exporter import ExamBundleExporter
 from ..exporters.omr_sheet_builder import has_machine_scorable_omr
 from ..exporters.pdf_exporter import PDFExamExporter
 from ..exporters.qti_exporter import QTIExporter
 from ..exporters.word_exporter import WordExamExporter
-from ..models import ExamDB, QuestionDB, SystemActivityDB, UnifiedExportRequest
+from ..models import ExamDB, SystemActivityDB, UnifiedExportRequest
 from ..shuffler import ExamShuffler
+from .exam_download import _reconstruct_saved_variants
 
 logger = logging.getLogger("exam-service")
 router = APIRouter()
@@ -62,7 +54,7 @@ def unified_export(
         exam_row = db.query(ExamDB).filter(ExamDB.id == target_exam_id).first()
         if not exam_row:
             raise HTTPException(status_code=404, detail="Không tìm thấy bản ghi đề thi theo exam_id.")
-        if role == "lecturer" and str(exam_row.user_id) not in owner_aliases:
+        if role == "lecturer" and str(exam_row.user_id or "").strip().lower() not in {a.lower() for a in owner_aliases}:
             raise HTTPException(status_code=403, detail="Bạn không có quyền xuất đề thi của giảng viên khác.")
         if not req_questions:
             snap = getattr(exam_row, "questions_snapshot", None)
@@ -81,9 +73,11 @@ def unified_export(
             req.examTitle = exam_row.title
         if not (req.subjectName or req.subject) and exam_row.subject:
             req.subjectName = exam_row.subject
-    questions = _resolve_questions(req_questions, req_qids, db)
+    questions = _resolve_questions(req_questions, req_qids, db, current_user=current_user)
     if not questions:
         raise HTTPException(status_code=400, detail="Danh sách câu hỏi trống.")
+    if not (1 <= req.get_exam_code_count() <= 50):
+        raise HTTPException(status_code=400, detail="Số lượng mã đề phải nằm trong khoảng từ 1 đến 50.")
 
     export_fmt = (req.format or "docx").lower()
 
@@ -137,14 +131,19 @@ def unified_export(
             v_qs = v.get("questions") or questions
             if not selected_codes or v_code in selected_codes:
                 selected_variants.append({"examCode": v_code, "questions": v_qs})
+    if not selected_variants and exam_row is not None:
+        saved_vars = _reconstruct_saved_variants(db, exam_row, questions)
+        if saved_vars:
+            selected_variants = [v for v in saved_vars if not selected_codes or str(v["examCode"]) in selected_codes]
     if not selected_variants:
         if selected_codes and len(selected_codes) > 1:
             shuffled_res = ExamShuffler.generate_variants(
                 questions=questions,
                 exam_code_count=max(len(selected_codes), req.get_exam_code_count()),
                 base_exam_code=req.get_base_code(),
-                shuffle_questions=req.shuffleQuestions if req.shuffleQuestions is not None else True,
-                shuffle_options=req.shuffleOptions if req.shuffleOptions is not None else True,
+                shuffle_questions=req.get_shuffle_questions(),
+                shuffle_options=req.get_shuffle_options(),
+                exam_standard=exam_standard,
             )
             all_vars = shuffled_res.get("variants") or []
             filtered = [v for v in all_vars if str(v.get("examCode")) in selected_codes]
@@ -167,7 +166,7 @@ def unified_export(
             return Response(
                 content=omr_bytes,
                 media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                headers={"Content-Disposition": f'attachment; filename="Phieu_Tra_Loi_OMR_{code_label}_{timestamp}.docx"'},
+                headers=build_attachment_headers(f"Phieu_Tra_Loi_OMR_{code_label}_{timestamp}.docx"),
             )
         omr_bytes = PDFExamExporter.generate_omr_50_pdf(
             university=university_name, faculty=faculty_name, subject=subject_name,
@@ -177,7 +176,7 @@ def unified_export(
         return Response(
             content=omr_bytes,
             media_type="application/pdf",
-            headers={"Content-Disposition": f'attachment; filename="Phieu_Tra_Loi_OMR_{code_label}_{timestamp}.pdf"'},
+            headers=build_attachment_headers(f"Phieu_Tra_Loi_OMR_{code_label}_{timestamp}.pdf"),
         )
 
     if export_fmt in ("zip", "bundle"):
@@ -190,8 +189,8 @@ def unified_export(
             duration_minutes=duration_minutes,
             exam_code_count=req.get_exam_code_count(),
             base_exam_code=req.get_base_code(),
-            shuffle_questions=req.shuffleQuestions if req.shuffleQuestions is not None else True,
-            shuffle_options=req.shuffleOptions if req.shuffleOptions is not None else True,
+            shuffle_questions=req.get_shuffle_questions(),
+            shuffle_options=req.get_shuffle_options(),
             include_answer_key=include_answer_key,
             include_explanation=include_explanation,
             include_omr_sheet=include_omr,
@@ -200,14 +199,11 @@ def unified_export(
             exam_language=exam_language,
             paper_meta=paper_meta,
             omr_mode=omr_mode,
+            precomputed_variants=selected_variants if (len(selected_variants) > 1 or (exam_row is not None and bool(selected_variants))) else None,
             include_qti=_main()._is_qti_export_enabled(),
         )
         filename = f"Bo_De_Thi_{exam_code}_{timestamp}.zip"
-        return Response(
-            content=zip_bytes,
-            media_type="application/zip",
-            headers={"Content-Disposition": f'attachment; filename="{filename}"'}
-        )
+        return Response(content=zip_bytes, media_type="application/zip", headers=build_attachment_headers(filename))
 
     elif export_fmt == "pdf":
         is_sep_zip = merge_mode == "zip" and (len(selected_variants) > 1 or export_part_scope == "separate_sheets")
@@ -259,7 +255,7 @@ def unified_export(
             return Response(
                 content=zip_buf.getvalue(),
                 media_type="application/zip",
-                headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+                headers=build_attachment_headers(filename)
             )
 
         pdf_bytes = PDFExamExporter.generate_multi_pdf(
@@ -279,11 +275,7 @@ def unified_export(
             omr_mode=omr_mode,
         )
         filename = f"De_Thi_{code_label}_{timestamp}.pdf"
-        return Response(
-            content=pdf_bytes,
-            media_type="application/pdf",
-            headers={"Content-Disposition": f'attachment; filename="{filename}"'}
-        )
+        return Response(content=pdf_bytes, media_type="application/pdf", headers=build_attachment_headers(filename))
 
     elif export_fmt == "qti":
         if not _main()._is_qti_export_enabled():
@@ -308,11 +300,7 @@ def unified_export(
                     zf.writestr(f"Goi_LMS_QTI_2.1_MaDe_{v_code}.zip", v_zip)
             zip_buf.seek(0)
             filename = f"Goi_LMS_QTI_2.1_{code_label}_{timestamp}.zip"
-            return Response(
-                content=zip_buf.getvalue(),
-                media_type="application/zip",
-                headers={"Content-Disposition": f'attachment; filename="{filename}"'}
-            )
+            return Response(content=zip_buf.getvalue(), media_type="application/zip", headers=build_attachment_headers(filename))
 
         zip_bytes = QTIExporter.export_qti21_package_zip(
             title=exam_title,
@@ -324,11 +312,7 @@ def unified_export(
             include_explanation=include_explanation,
         )
         filename = f"Goi_LMS_QTI_2.1_{code_label}_{timestamp}.zip"
-        return Response(
-            content=zip_bytes,
-            media_type="application/zip",
-            headers={"Content-Disposition": f'attachment; filename="{filename}"'}
-        )
+        return Response(content=zip_bytes, media_type="application/zip", headers=build_attachment_headers(filename))
 
     else:
         is_sep_zip = merge_mode == "zip" and (len(selected_variants) > 1 or export_part_scope == "separate_sheets")
@@ -377,11 +361,7 @@ def unified_export(
                     zf.writestr("Phieu_Tra_Loi_OMR.docx", shared_docx_omr)
             zip_buf.seek(0)
             filename = f"Bo_De_Word_{code_label}_{timestamp}.zip"
-            return Response(
-                content=zip_buf.getvalue(),
-                media_type="application/zip",
-                headers={"Content-Disposition": f'attachment; filename="{filename}"'}
-            )
+            return Response(content=zip_buf.getvalue(), media_type="application/zip", headers=build_attachment_headers(filename))
 
         docx_bytes = WordExamExporter.generate_multi_docx(
             variants=selected_variants,
@@ -403,5 +383,5 @@ def unified_export(
         return Response(
             content=docx_bytes,
             media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+            headers=build_attachment_headers(filename),
         )

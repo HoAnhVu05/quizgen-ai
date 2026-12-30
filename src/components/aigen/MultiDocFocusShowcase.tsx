@@ -54,6 +54,12 @@ export const MultiDocFocusShowcase: React.FC<MultiDocFocusShowcaseProps> = ({
   const [loadingVersions, setLoadingVersions] = useState(false);
   const [versionsCache, setVersionsCache] = useState<Record<string, MultiDocVersionOption[]>>({});
   const menuRef = useRef<HTMLDivElement>(null);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => { isMountedRef.current = false; };
+  }, []);
 
   useEffect(() => {
     setDropdownOpen(false);
@@ -82,9 +88,10 @@ export const MultiDocFocusShowcase: React.FC<MultiDocFocusShowcaseProps> = ({
     if (!nextOpen || !focusedBookId || cachedVersions) return;
     setLoadingVersions(true);
     void apiClient
-      .fetch(`${API_BASE}/documents/documents/${focusedBookId}/versions`)
+      .fetch(`${API_BASE}/documents/documents/${encodeURIComponent(focusedBookId)}/versions`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
+        if (!isMountedRef.current) return;
         const list = Array.isArray(data?.versions) ? data.versions : [];
         const readyOpts: MultiDocVersionOption[] = list
           .filter((v: any) => String(v?.status || '').toLowerCase() === 'ready')
@@ -102,7 +109,9 @@ export const MultiDocFocusShowcase: React.FC<MultiDocFocusShowcaseProps> = ({
         setVersionsCache((prev) => ({ ...prev, [lineageKey]: readyOpts }));
       })
       .catch(() => {})
-      .finally(() => setLoadingVersions(false));
+      .finally(() => {
+        if (isMountedRef.current) setLoadingVersions(false);
+      });
   };
 
   const isSharedDoc = Boolean(

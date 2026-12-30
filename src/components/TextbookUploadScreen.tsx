@@ -209,9 +209,7 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
           handleUseBook={docState.handleUseBook}
           currentUser={currentUser}
           onStatusChange={(updated) => {
-            docState.setTextbooks((prev) =>
-              prev.map((b) => (b.id === updated.id ? { ...b, ...updated } : b))
-            );
+            docState.patchBookAcrossLists(updated.id, updated);
           }}
           onShowToast={onShowToast}
           onOpenLineage={(book) => docState.setLineageModalBook(book)}
@@ -263,8 +261,8 @@ export const TextbookUploadScreen: React.FC<TextbookUploadScreenProps> = ({
         inspectingChunks={docState.inspectingChunks}
         inspectingChunkItems={docState.inspectingChunkItems}
         onViewOriginal={docState.handleViewOriginalDocument}
-        isAdmin={currentUser?.role?.toLowerCase() === 'admin'}
-        onReprocessFont={currentUser?.role?.toLowerCase() === 'admin' ? docState.handleReprocessFont : undefined}
+        isAdmin={['admin', 'super_admin'].includes(String(currentUser?.role || '').toLowerCase())}
+        onReprocessFont={['admin', 'super_admin'].includes(String(currentUser?.role || '').toLowerCase()) ? docState.handleReprocessFont : undefined}
         isReprocessingFont={docState.isReprocessingFont}
         reprocessProgress={docState.reprocessProgress}
         onRefresh={

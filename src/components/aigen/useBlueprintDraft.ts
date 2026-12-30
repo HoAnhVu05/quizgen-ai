@@ -152,13 +152,23 @@ export function useBlueprintDraft(
     setInlineError(null);
   };
 
+  const renumberAutoSectionTitles = (list: ExamSection[]): ExamSection[] =>
+    list.map((s, i) => {
+      const roman = ROMAN_NUMERALS[i] || String(i + 1);
+      const nextTitle = isAutoDefaultSectionTitle(s.title)
+        ? s.title.replace(/^(PHẦN|PART)\s+[IVX0-9]+(\s*:)/i, `$1 ${roman}$2`)
+        : s.title;
+      return { ...s, order: i + 1, title: nextTitle };
+    });
+
   const handleRemoveSection = (secId: string) => {
     if (sections.length <= 1) {
       setInlineError('Đề thi phải có ít nhất 1 phần thi.');
       return;
     }
     setInlineError(null);
-    setSections(sections.filter((s) => s.id !== secId).map((s, idx) => ({ ...s, order: idx + 1 })));
+    setSelectedPresetId(null);
+    setSections(renumberAutoSectionTitles(sections.filter((s) => s.id !== secId)));
     setPinnedScoreSecIds((prev) => prev.filter((id) => id !== secId));
   };
 
@@ -167,7 +177,8 @@ export function useBlueprintDraft(
     if (targetIdx < 0 || targetIdx >= sections.length) return;
     const next = [...sections];
     [next[idx], next[targetIdx]] = [next[targetIdx], next[idx]];
-    setSections(next.map((s, i) => ({ ...s, order: i + 1 })));
+    setSelectedPresetId(null);
+    setSections(renumberAutoSectionTitles(next));
   };
 
   const handleUpdateSection = (secId: string, updates: Partial<ExamSection>) => {
@@ -191,7 +202,7 @@ export function useBlueprintDraft(
       const nextSecs = sections.map((s) => (validPinnedIds.includes(s.id) ? s : { ...s, scorePerQuestion: evenScore }));
       const diff = Number((10 - nextSecs.reduce((sum, s) => sum + s.totalQuestions * s.scorePerQuestion, 0)).toFixed(4));
       if (Math.abs(diff) >= 0.0005) {
-        const idx = nextSecs.findIndex((s) => !validPinnedIds.includes(s.id));
+        const idx = nextSecs.findIndex((s) => !validPinnedIds.includes(s.id) && s.totalQuestions > 0);
         if (idx !== -1) {
           const t = nextSecs[idx];
           nextSecs[idx] = { ...t, scorePerQuestion: Math.max(0.01, Number(((t.totalQuestions * t.scorePerQuestion + diff) / t.totalQuestions).toFixed(4))) };
@@ -206,14 +217,25 @@ export function useBlueprintDraft(
     const diff = Number((10 - scaled.reduce((sum, s) => sum + s.totalQuestions * s.scorePerQuestion, 0)).toFixed(4));
     if (Math.abs(diff) >= 0.0005) {
       let targetIdx = scaled.findIndex((s) => s.totalQuestions === 1);
-      if (targetIdx === -1) targetIdx = scaled.reduce((m, s, i, a) => (s.totalQuestions < a[m].totalQuestions ? i : m), 0);
-      const t = scaled[targetIdx];
-      scaled[targetIdx] = { ...t, scorePerQuestion: Math.max(0.01, Number(((t.totalQuestions * t.scorePerQuestion + diff) / t.totalQuestions).toFixed(4))) };
+      if (targetIdx === -1) {
+        const validIndices = scaled.map((s, i) => (s.totalQuestions > 0 ? i : -1)).filter((i) => i >= 0);
+        if (validIndices.length > 0) {
+          targetIdx = validIndices.reduce((m, i) => (scaled[i].totalQuestions < scaled[m].totalQuestions ? i : m), validIndices[0]);
+        }
+      }
+      if (targetIdx !== -1 && scaled[targetIdx].totalQuestions > 0) {
+        const t = scaled[targetIdx];
+        scaled[targetIdx] = { ...t, scorePerQuestion: Math.max(0.01, Number(((t.totalQuestions * t.scorePerQuestion + diff) / t.totalQuestions).toFixed(4))) };
+      }
     }
     setSections(scaled);
   };
 
   const handleSave = () => {
+    if (sections.length === 0 || totalQuestions <= 0) {
+      setInlineError('Đề thi phải có ít nhất 1 phần và tổng số câu lớn hơn 0.');
+      return;
+    }
     const parsedDur = Number(durationInput);
     const finalDur = Number.isFinite(parsedDur) && parsedDur >= 1 ? Math.min(360, Math.round(parsedDur)) : Math.max(1, Math.min(360, Number(duration) || 60));
     onSaveBlueprint({

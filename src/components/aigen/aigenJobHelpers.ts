@@ -1,7 +1,62 @@
 import apiClient from '../../services/apiClient';
+import { Question } from '../../types';
+import { normalizeGeneratedQuestion } from '../../utils/questionNormalizer';
 import { normalizeVietnameseLegacyFont } from '../../utils/vietnameseFontUtils';
 import { BloomRatioPct, ExamBlueprint } from '../../types/examBlueprint';
 import { BloomDistribution, GenerationPreset } from './aigenTypes';
+
+export function allocateBloomByRatio(total: number, weights: BloomDistribution): BloomDistribution {
+  const safeTotal = Math.max(0, Math.round(Number(total) || 0));
+  if (safeTotal === 0) return { nhanBiet: 0, thongHieu: 0, vanDung: 0, phanTich: 0 };
+  const keys: (keyof BloomDistribution)[] = ['nhanBiet', 'thongHieu', 'vanDung', 'phanTich'];
+  const cleanWeights: Record<keyof BloomDistribution, number> = {
+    nhanBiet: Math.max(0, Number(weights?.nhanBiet || 0)),
+    thongHieu: Math.max(0, Number(weights?.thongHieu || 0)),
+    vanDung: Math.max(0, Number(weights?.vanDung || 0)),
+    phanTich: Math.max(0, Number(weights?.phanTich || 0)),
+  };
+  const nonZero = keys.filter((k) => cleanWeights[k] > 0);
+  const activeKeys = nonZero.length > 0 ? nonZero : keys;
+  const effWeights: Record<keyof BloomDistribution, number> =
+    nonZero.length > 0 ? cleanWeights : { nhanBiet: 1, thongHieu: 1, vanDung: 1, phanTich: 1 };
+  const weightSum = activeKeys.reduce((acc, k) => acc + effWeights[k], 0) || activeKeys.length;
+  const exact: Record<keyof BloomDistribution, number> = { nhanBiet: 0, thongHieu: 0, vanDung: 0, phanTich: 0 };
+  const floored: BloomDistribution = { nhanBiet: 0, thongHieu: 0, vanDung: 0, phanTich: 0 };
+  for (const k of activeKeys) {
+    exact[k] = (effWeights[k] / weightSum) * safeTotal;
+    floored[k] = Math.floor(exact[k]);
+  }
+  let rem = safeTotal - (floored.nhanBiet + floored.thongHieu + floored.vanDung + floored.phanTich);
+  const ranked = [...activeKeys].sort((a, b) => (exact[b] - floored[b]) - (exact[a] - floored[a]));
+  for (let i = 0; i < ranked.length && rem > 0; i += 1) {
+    floored[ranked[i]] += 1;
+    rem -= 1;
+  }
+  return floored;
+}
+
+export function normalizeResumedJobQuestions(
+  rawQuestions: any[],
+  bookName: string,
+  defaultChapter: string
+): Question[] {
+  return (Array.isArray(rawQuestions) ? rawQuestions : []).map((item, idx) => {
+    const q = normalizeGeneratedQuestion(item, bookName, defaultChapter, idx);
+    if (q.answerMode === 'MCQ_OMR' && Array.isArray(q.options) && q.options.length > 0) {
+      const correctIds = new Set(
+        Array.isArray(q.correctAnswerIds) && q.correctAnswerIds.length > 0
+          ? q.correctAnswerIds
+          : q.correctAnswerId
+          ? [q.correctAnswerId]
+          : []
+      );
+      if (correctIds.size > 0) {
+        return { ...q, options: q.options.map((o) => ({ ...o, isCorrect: correctIds.has(o.id) })) };
+      }
+    }
+    return q;
+  });
+}
 
 export function extractGenHttpError(genCmdRes: any): Error {
   const httpStatus = Number(genCmdRes.data?.httpStatus || 500);
@@ -129,17 +184,14 @@ export function resolveEffectiveBloomRatioPct(
   defaultBloomRatio: BloomRatioPct
 ): BloomRatioPct {
   if (overrideRatio && typeof overrideRatio === 'object') {
-    const k = Number(overrideRatio.nhanBiet ?? overrideRatio.know ?? 0);
-    const u = Number(overrideRatio.thongHieu ?? overrideRatio.understand ?? 0);
-    const a = Number(overrideRatio.vanDung ?? overrideRatio.apply ?? 0);
-    const z = Number(overrideRatio.phanTich ?? overrideRatio.analyze ?? 0);
-    if (k + u + a + z > 0) return { nhanBiet: k, thongHieu: u, vanDung: a, phanTich: z };
+    const k = Math.max(0, Number(overrideRatio.nhanBiet ?? overrideRatio.know ?? 0));
+    const u = Math.max(0, Number(overrideRatio.thongHieu ?? overrideRatio.understand ?? 0));
+    const a = Math.max(0, Number(overrideRatio.vanDung ?? overrideRatio.apply ?? 0));
+    const z = Math.max(0, Number(overrideRatio.phanTich ?? overrideRatio.analyze ?? 0));
+    if (k + u + a + z > 0) return allocateBloomByRatio(100, { nhanBiet: k, thongHieu: u, vanDung: a, phanTich: z });
   }
   if (rawBloomSum > 0) {
-    const nb = Math.round(((rawBloomIn.nhanBiet || 0) * 100) / rawBloomSum);
-    const th = Math.round(((rawBloomIn.thongHieu || 0) * 100) / rawBloomSum);
-    const vd = Math.round(((rawBloomIn.vanDung || 0) * 100) / rawBloomSum);
-    return { nhanBiet: nb, thongHieu: th, vanDung: vd, phanTich: Math.max(0, 100 - nb - th - vd) };
+    return allocateBloomByRatio(100, rawBloomIn);
   }
   return defaultBloomRatio;
 }
@@ -166,17 +218,14 @@ export async function fetchResumableJobStatus(
 }
 
 export function scaleBloomToTotal(total: number, r: BloomRatioPct): BloomDistribution {
-  const sum = (r.nhanBiet || 0) + (r.thongHieu || 0) + (r.vanDung || 0) + (r.phanTich || 0) || 100;
-  const nb = Math.round((total * (r.nhanBiet || 0)) / sum);
-  const th = Math.round((total * (r.thongHieu || 0)) / sum);
-  const vd = Math.round((total * (r.vanDung || 0)) / sum);
-  return { nhanBiet: nb, thongHieu: th, vanDung: vd, phanTich: Math.max(0, total - nb - th - vd) };
+  return allocateBloomByRatio(total, r);
 }
 
 export async function fetchDocumentChaptersFallback(apiBase: string, docId: string): Promise<string[]> {
   try {
-    let chRes = await apiClient.fetch(`${apiBase}/documents/documents/${docId}`);
-    if (!chRes.ok) chRes = await apiClient.fetch(`${apiBase}/documents/${docId}`);
+    const safeId = encodeURIComponent(docId);
+    let chRes = await apiClient.fetch(`${apiBase}/documents/documents/${safeId}`);
+    if (!chRes.ok) chRes = await apiClient.fetch(`${apiBase}/documents/${safeId}`);
     const detail = chRes.ok ? await chRes.json() : null;
     const rawChs = Array.isArray(detail?.chapters) ? detail.chapters.filter(Boolean) : [];
     return rawChs.length > 0 ? rawChs.map((c: string) => normalizeVietnameseLegacyFont(c)) : ['Toàn bộ nội dung tài liệu'];

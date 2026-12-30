@@ -50,6 +50,8 @@ export const BookLineageModal: React.FC<BookLineageModalProps> = ({
   const fileRef = useRef<HTMLInputElement>(null);
   const prevActiveIdsRef = useRef<Set<string>>(new Set());
   const loadedBookIdRef = useRef<string | null>(null);
+  const isFetchingVersionsRef = useRef(false);
+  const loadSeqRef = useRef(0);
   const onRefreshRef = useRef(onRefreshDocuments);
   const onShowToastRef = useRef(onShowToast);
   onRefreshRef.current = onRefreshDocuments;
@@ -57,29 +59,38 @@ export const BookLineageModal: React.FC<BookLineageModalProps> = ({
 
   const loadVersions = useCallback(async (opts?: { silent?: boolean }) => {
     if (!book?.id) return;
-    const isSilent = Boolean(opts?.silent) || loadedBookIdRef.current === book.id;
+    if (opts?.silent && isFetchingVersionsRef.current) return;
+    const targetBookId = book.id;
+    const reqSeq = ++loadSeqRef.current;
+    isFetchingVersionsRef.current = true;
+    const isSilent = Boolean(opts?.silent) || loadedBookIdRef.current === targetBookId;
     if (!isSilent) setLoading(true);
     try {
-      const res = await apiClient.fetch(`${API_BASE}/documents/documents/${book.id}/versions`);
+      const res = await apiClient.fetch(`${API_BASE}/documents/documents/${encodeURIComponent(targetBookId)}/versions`);
+      if (reqSeq !== loadSeqRef.current) return;
       if (res.ok) {
         const data = await res.json();
+        if (reqSeq !== loadSeqRef.current) return;
         const nextList: BookVersionNode[] = Array.isArray(data?.versions) ? data.versions : [];
         const prevActive = prevActiveIdsRef.current;
         const becameReady = nextList.some((v) => prevActive.has(v.id) && v.status === 'ready');
         prevActiveIdsRef.current = new Set(
           nextList.filter((v) => ACTIVE_POLL_STATUSES.has(String(v.status || '').toLowerCase())).map((v) => v.id)
         );
-        loadedBookIdRef.current = book.id;
+        loadedBookIdRef.current = targetBookId;
         setVersions(nextList);
         setCanSetDefault(Boolean(data?.canSetDefault));
         if (becameReady) void onRefreshRef.current();
       }
     } catch {
-      if (!isSilent) {
+      if (reqSeq === loadSeqRef.current && !isSilent) {
         onShowToastRef.current('error', 'Không thể tải Đời sách', 'Vui lòng thử lại sau ít giây.');
       }
     } finally {
-      if (!isSilent) setLoading(false);
+      if (reqSeq === loadSeqRef.current) {
+        isFetchingVersionsRef.current = false;
+        if (!isSilent) setLoading(false);
+      }
     }
   }, [book?.id]);
 
@@ -87,10 +98,23 @@ export const BookLineageModal: React.FC<BookLineageModalProps> = ({
     if (book?.id) {
       void loadVersions({ silent: loadedBookIdRef.current === book.id });
     } else {
+      loadSeqRef.current += 1;
+      isFetchingVersionsRef.current = false;
       loadedBookIdRef.current = null;
       prevActiveIdsRef.current = new Set();
     }
   }, [book?.id, loadVersions]);
+
+  useEffect(() => {
+    if (!book?.id) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !uploadingNew && !busyId) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [book?.id, uploadingNew, busyId, onClose]);
 
   useEffect(() => {
     if (refreshTick > 0 && book?.id) void loadVersions({ silent: true });
@@ -155,7 +179,7 @@ export const BookLineageModal: React.FC<BookLineageModalProps> = ({
     const nextShared = !currentlyPublic;
     setBusyId(ver.id);
     try {
-      const res = await apiClient.fetch(`${API_BASE}/documents/documents/${ver.id}/share`, {
+      const res = await apiClient.fetch(`${API_BASE}/documents/documents/${encodeURIComponent(ver.id)}/share`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ is_shared: nextShared, sharing_scope: nextShared ? 'department' : 'private', apply_scope: 'version' }),
@@ -178,7 +202,7 @@ export const BookLineageModal: React.FC<BookLineageModalProps> = ({
   const handleCancelVersion = async (ver: BookVersionNode) => {
     setBusyId(ver.id);
     try {
-      const res = await apiClient.fetch(`${API_BASE}/documents/documents/${ver.id}/cancel`, { method: 'POST' });
+      const res = await apiClient.fetch(`${API_BASE}/documents/documents/${encodeURIComponent(ver.id)}/cancel`, { method: 'POST' });
       if (!res.ok) {
         onShowToast('error', 'Không thể dừng quét', 'Vui lòng thử lại sau giây lát.');
         return;
@@ -196,7 +220,7 @@ export const BookLineageModal: React.FC<BookLineageModalProps> = ({
   const handleRetryVersion = async (ver: BookVersionNode) => {
     setBusyId(ver.id);
     try {
-      const res = await apiClient.fetch(`${API_BASE}/documents/documents/${ver.id}/retry`, { method: 'POST' });
+      const res = await apiClient.fetch(`${API_BASE}/documents/documents/${encodeURIComponent(ver.id)}/retry`, { method: 'POST' });
       if (!res.ok) {
         onShowToast('error', 'Không thể quét lại', 'Vui lòng thử lại sau giây lát.');
         return;
@@ -288,7 +312,7 @@ export const BookLineageModal: React.FC<BookLineageModalProps> = ({
                 onPreview={(v) => onViewOriginalDocument(toTextbookPayload(v))}
                 onInspectChunks={onInspectChunks ? (v) => onInspectChunks(toTextbookPayload(v)) : undefined}
                 onDownload={(v) => {
-                  void downloadFileSafely(v.name, `${API_BASE}/documents/documents/${v.id}/download`, onShowToast);
+                  void downloadFileSafely(v.name, `${API_BASE}/documents/documents/${encodeURIComponent(v.id)}/download`, onShowToast);
                 }}
                 onUse={(v) => {
                   onUseBook(toTextbookPayload(v));
@@ -325,7 +349,7 @@ export const BookLineageModal: React.FC<BookLineageModalProps> = ({
               <input
                 ref={fileRef}
                 type="file"
-                accept=".pdf,.docx,.pptx,.txt"
+                accept=".pdf,.docx,.txt"
                 data-testid="textbook-lineage-upload-input"
                 onChange={(e) => void handleSelectVersionFile(e)}
                 className="hidden"

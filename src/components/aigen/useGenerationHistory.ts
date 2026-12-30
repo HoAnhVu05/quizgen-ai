@@ -1,9 +1,35 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { UserProfile } from '../../types';
 import apiClient from '../../services/apiClient';
 import { GenerationHistoryRecord } from './aigenTypes';
 
 const getHistoryStorageKey = (uid?: string) => `quizgen_generation_history_${uid || 'guest'}`;
+
+export function extractRecordTimestamp(rec: Pick<GenerationHistoryRecord, 'id' | 'createdAt'>): number {
+  const idMatch = /^gen(?:-fb)?-(\d{10,})/.exec(String(rec.id || ''));
+  if (idMatch) {
+    const ms = Number(idMatch[1]);
+    if (Number.isFinite(ms)) return ms;
+  }
+  const rawDate = String(rec.createdAt || '').trim();
+  if (rawDate) {
+    const direct = Date.parse(rawDate);
+    if (!Number.isNaN(direct)) return direct;
+    const viMatch = rawDate.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?\s+(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (viMatch) {
+      const [, hh, mm, ss = '0', dd, mo, yyyy] = viMatch;
+      const ms = new Date(Number(yyyy), Number(mo) - 1, Number(dd), Number(hh), Number(mm), Number(ss)).getTime();
+      if (Number.isFinite(ms)) return ms;
+    }
+    const dOnly = rawDate.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (dOnly) {
+      const [, dd, mo, yyyy] = dOnly;
+      const ms = new Date(Number(yyyy), Number(mo) - 1, Number(dd)).getTime();
+      if (Number.isFinite(ms)) return ms;
+    }
+  }
+  return 0;
+}
 
 export function useGenerationHistory(
   apiBase: string,
@@ -18,6 +44,8 @@ export function useGenerationHistory(
       return [];
     }
   });
+  const historyRef = useRef<GenerationHistoryRecord[]>(generationHistory);
+  historyRef.current = generationHistory;
 
   const saveHistoryRecord = useCallback(
     (record: GenerationHistoryRecord) => {
@@ -34,6 +62,8 @@ export function useGenerationHistory(
 
   const deleteHistoryRecord = useCallback(
     (id: string) => {
+      const matched = historyRef.current.find((r) => r.id === id);
+      const backendDeleteId = matched?.jobId || id;
       setGenerationHistory((prev) => {
         const next = prev.filter((r) => r.id !== id);
         try {
@@ -44,7 +74,7 @@ export function useGenerationHistory(
       const headers: Record<string, string> = {};
       if (currentUser?.id) headers['X-User-Id'] = currentUser.id;
       void apiClient
-        .fetch(`${apiBase}/ai/history/${encodeURIComponent(id)}`, { method: 'DELETE', headers })
+        .fetch(`${apiBase}/ai/history/${encodeURIComponent(backendDeleteId)}`, { method: 'DELETE', headers })
         .catch(() => {});
       onShowToast('info', 'Đã xóa bản ghi', 'Đã xóa bản ghi khỏi lịch sử sinh câu hỏi.');
     },
@@ -89,7 +119,11 @@ export function useGenerationHistory(
             });
           }
         });
-        return Array.from(map.values()).sort((a, b) => String(b.id || '').localeCompare(String(a.id || '')));
+        return Array.from(map.values()).sort((a, b) => {
+          const tsDiff = extractRecordTimestamp(b) - extractRecordTimestamp(a);
+          if (tsDiff !== 0) return tsDiff;
+          return String(b.id || '').localeCompare(String(a.id || ''));
+        });
       });
     } catch {}
   }, [apiBase, currentUser?.id]);

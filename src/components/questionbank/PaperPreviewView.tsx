@@ -101,7 +101,12 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
     [scopedVariantQuestions, examStandard, partitionedPreview.hasMixedParts, exportPartScope, preserveOrder, effectiveLang]
   );
 
-  useEffect(() => { setCurrentPaperPage(1); }, [activeExamCode, exportPartScope]);
+  useEffect(() => {
+    setCurrentPaperPage(1);
+    setPendingDeleteQId(null);
+    setEditingPartBanner(null);
+    setEditingSectionKey(null);
+  }, [activeExamCode, exportPartScope]);
   useEffect(() => { if (a4Pages.length > 0 && currentPaperPage > a4Pages.length) setCurrentPaperPage(a4Pages.length); }, [a4Pages.length, currentPaperPage]);
 
   const safePaperPage = Math.max(1, Math.min(currentPaperPage, Math.max(1, a4Pages.length)));
@@ -178,7 +183,7 @@ export const PaperPreviewView: React.FC<PaperPreviewViewProps> = ({
                         onOpenStructureModal={onOpenStructureModal} isFirstOfPassage={isFirstOfPassage}
                       />
                       {edit.editingQId === q.id ? (
-                        <InlineQuestionEditorCard q={q} displayIndex={index} subjectName={subjectName} edit={edit} onImageClick={onImageClick} />
+                        <InlineQuestionEditorCard q={q} displayIndex={displayNum - 1} subjectName={subjectName} edit={edit} onImageClick={onImageClick} />
                       ) : (
                         <QuestionPaperItemView
                           q={q} index={index} displayNum={displayNum} qMode={qMode} isWrittenQ={qMode === 'WRITTEN'}

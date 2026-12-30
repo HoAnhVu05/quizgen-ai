@@ -68,20 +68,38 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
   };
 
   const safeFileUrl = fileUrl || '';
-  const ext = (fileName || '').split('.').pop()?.toLowerCase() || '';
+  const cleanFileName = (fileName || '').split('?')[0].split('#')[0];
+  const ext = cleanFileName.includes('.') ? cleanFileName.split('.').pop()?.toLowerCase() || '' : '';
+  const lowerType = (fileType || '').toLowerCase();
   const isImage =
-    (fileType || '').startsWith('image/') ||
+    lowerType.startsWith('image/') ||
+    lowerType === 'image' ||
     ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg'].includes(ext);
   const isVideo =
-    (fileType || '').startsWith('video/') ||
-    ['mp4', 'webm', 'ogg', 'mov'].includes(ext);
+    lowerType.startsWith('video/') ||
+    ['mp4', 'webm', 'mov'].includes(ext);
   const isAudio =
-    (fileType || '').startsWith('audio/') ||
-    ['mp3', 'wav', 'ogg', 'webm', 'm4a'].includes(ext);
-  const isPdf = ext === 'pdf' || (fileType || '').includes('pdf');
-  const isWord = ['docx', 'doc'].includes(ext);
-  const isExcel = ['xlsx', 'xls', 'csv'].includes(ext);
-  const isPpt = ['pptx', 'ppt'].includes(ext);
+    lowerType.startsWith('audio/') ||
+    ['mp3', 'wav', 'ogg', 'm4a'].includes(ext);
+  const isPdf = ext === 'pdf' || lowerType.includes('pdf');
+  const isWord =
+    ['docx', 'doc'].includes(ext) ||
+    lowerType === 'docx' ||
+    lowerType === 'doc' ||
+    lowerType.includes('wordprocessingml') ||
+    lowerType.includes('msword');
+  const isExcel =
+    ['xlsx', 'xls', 'csv'].includes(ext) ||
+    lowerType === 'xlsx' ||
+    lowerType === 'csv' ||
+    lowerType.includes('spreadsheetml');
+  const isPpt =
+    ['pptx', 'ppt'].includes(ext) ||
+    lowerType.includes('presentationml') ||
+    lowerType.includes('powerpoint');
+  const isText =
+    ['txt', 'md', 'json', 'log'].includes(ext) ||
+    lowerType.startsWith('text/');
 
   const resolvedFileUrl = safeFileUrl ? resolveApiUrl(safeFileUrl) : '';
   const fallbackOrigin =
@@ -149,12 +167,19 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
     );
   }
 
-  // ── 4. EMBEDDED GOOGLE DOCS / OFFICE VIEWER ──────────────────────────────
+  // ── 4. NATIVE OFFICE / TEXT / MEDIA VIEWER ───────────────────────────────
   if (isLiveViewerOpen) {
     return (
       <OfficeLiveViewer
         fileName={fileName}
+        resolvedFileUrl={resolvedFileUrl}
         googleViewerUrl={googleViewerUrl}
+        ext={ext}
+        isWord={isWord}
+        isPpt={isPpt}
+        isVideo={isVideo}
+        isAudio={isAudio}
+        isText={isText}
         allowDownload={allowDownload}
         onBack={() => setIsLiveViewerOpen(false)}
         handleSafeClose={handleSafeClose}
@@ -173,6 +198,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
       isPpt={isPpt}
       isVideo={isVideo}
       isAudio={isAudio}
+      isText={isText}
       allowDownload={allowDownload}
       onOpenLiveViewer={() => setIsLiveViewerOpen(true)}
       handleSafeClose={handleSafeClose}

@@ -259,6 +259,7 @@ class StudentServiceSecurityTests(unittest.TestCase):
             injected_stubs.append(name)
             return mod
 
+        eclient = exam_db = None
         try:
             # CI (SonarQube) installs sqlalchemy/fastapi/httpx without PDF/DOCX/PIL exporter deps
             if not _has_pkg("PIL"):
@@ -297,9 +298,9 @@ class StudentServiceSecurityTests(unittest.TestCase):
             self.assertEqual(eclient.get("/exams/ex-1/download", headers=self.student_hdr).status_code, 403)
             self.assertEqual(eclient.delete("/exams/ex-1", headers=self.student_hdr).status_code, 403)
             self.assertEqual(eclient.get("/exams", headers=self.lecturer_hdr).status_code, 200)
-            eclient.close()
-            exam_db.engine.dispose()
         finally:
+            if eclient is not None: eclient.close()
+            if exam_db is not None: exam_db.engine.dispose()
             for k in list(sys.modules.keys()):
                 if k == "exam_svc_test" or k.startswith("exam_svc_test."):
                     sys.modules.pop(k, None)

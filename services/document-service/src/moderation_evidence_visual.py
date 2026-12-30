@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger("document-service.moderation_evidence_visual")
 
-_ORIGIN_PAGE_RE = re.compile(r"page_(\d+)_", re.IGNORECASE)
+_ORIGIN_PAGE_RE = re.compile(r"(?:^|[/\\_.-])(?:page|trang|p)[_-]?(\d+)(?:$|[/\\_.-])", re.IGNORECASE)
 _SUSPECT_THRESHOLD = 0.35
 _ONNX_UNAVAILABLE_NOTE = "Ảnh nghi vấn trích xuất đối chiếu — cần mở tệp gốc để kiểm chứng"
 
@@ -153,8 +153,10 @@ def enrich_evidence_with_visual_thumbnails(
 
     needs_visual = any(
         isinstance(it, dict)
-        and not it.get("thumbnailBase64")
-        and (it.get("tileIndex") or it.get("type") == "visual_image" or (ext_l == "pdf" and it.get("page")))
+        and (
+            (not it.get("thumbnailBase64") and (it.get("tileIndex") or it.get("type") == "visual_image" or (ext_l == "pdf" and it.get("page"))))
+            or (ext_l == "pdf" and not it.get("page") and it.get("tileIndex"))
+        )
         for it in items
     )
     if not needs_visual:
@@ -182,12 +184,25 @@ def enrich_evidence_with_visual_thumbnails(
         return True
 
     for it in items:
-        if not isinstance(it, dict) or it.get("thumbnailBase64"):
+        if not isinstance(it, dict):
             continue
+        has_thumb = bool(it.get("thumbnailBase64"))
         tile_raw = it.get("tileIndex")
         page_raw = it.get("page")
         tile_no = int(tile_raw) if isinstance(tile_raw, int) and tile_raw > 0 else None
         page_no = int(page_raw) if isinstance(page_raw, int) and page_raw > 0 else None
+        if has_thumb:
+            if ext_l == "pdf" and not page_no and tile_no is not None:
+                all_sorted, suspects, _onnx_ok, _combined_scores = _get_imgs()
+                picked = _pick_image_for_tile(tile_no, all_sorted, suspects)
+                parsed_p = _parse_origin_page(picked) if picked is not None else None
+                if parsed_p:
+                    it["page"] = parsed_p
+                    cur_note = str(it.get("note") or "")
+                    if f"Trang {parsed_p}" not in cur_note:
+                        it["note"] = f"Trang {parsed_p} · {cur_note}" if cur_note else f"Trang {parsed_p} · Ô #{tile_no} — phát hiện hình ảnh vi phạm"
+                    changed = True
+            continue
 
         if tile_no is not None:
             all_sorted, suspects, onnx_ok, combined_scores = _get_imgs()

@@ -132,7 +132,25 @@ export const InlineQuestionTypeEditors: React.FC<InlineQuestionTypeEditorsProps>
     );
   }
 
-  const isMultiple = editQuestionType === 'MULTIPLE_RESPONSE' || p.editCorrectIds.length > 1;
+  if (editQuestionType === 'MULTIPLE_RESPONSE' && editAnswerMode === 'WRITTEN') {
+    return (
+      <div className="space-y-1.5 pt-1">
+        <label className="text-xs font-bold text-indigo-700">Đáp án mẫu Nhiều ý đúng (Tự luận liệt kê trên giấy):</label>
+        <textarea
+          data-testid={`qbank-preview-edit-multi-sample-${q.id}-textarea`}
+          rows={3}
+          value={p.editSampleAnswer}
+          onFocus={() => p.setActiveFocusField('sampleAnswer')}
+          onChange={(e) => p.setEditSampleAnswer(e.target.value)}
+          className="w-full p-2 text-xs border border-indigo-200 rounded bg-white"
+          placeholder="Liệt kê các nhận định đúng và hướng dẫn chấm..."
+        />
+        {renderLinesConfig()}
+      </div>
+    );
+  }
+
+  const isMultiple = editQuestionType === 'MULTIPLE_RESPONSE';
   return (
     <div className="space-y-2 pt-1">
       <div className="flex items-center justify-between">
@@ -140,8 +158,11 @@ export const InlineQuestionTypeEditors: React.FC<InlineQuestionTypeEditorsProps>
         {p.editOptions.length < 6 && (
           <button data-testid={`qbank-preview-edit-add-opt-${q.id}-btn`} type="button" onClick={() => {
             const labels = ['A', 'B', 'C', 'D', 'E', 'F'];
+            const usedIds = new Set(p.editOptions.map((o) => o.id));
+            const candidates = ['opt-a', 'opt-b', 'opt-c', 'opt-d', 'opt-e', 'opt-f'];
+            const nextId = candidates.find((cid) => !usedIds.has(cid)) || `opt-${Date.now().toString(36)}`;
             const idx = p.editOptions.length;
-            p.setEditOptions([...p.editOptions, { id: `opt-${String.fromCharCode(97 + idx)}`, label: labels[idx] || String(idx + 1), text: `Phương án ${labels[idx] || idx + 1}`, isCorrect: false }]);
+            p.setEditOptions([...p.editOptions, { id: nextId, label: labels[idx] || String(idx + 1), text: `Phương án ${labels[idx] || idx + 1}`, isCorrect: false }]);
           }} className="text-xs font-semibold text-[#008689] hover:underline flex items-center gap-1 cursor-pointer"><Plus className="w-3 h-3" /> Thêm lựa chọn</button>
         )}
       </div>
@@ -169,7 +190,10 @@ export const InlineQuestionTypeEditors: React.FC<InlineQuestionTypeEditorsProps>
                     const n = p.editOptions.filter((_, idx) => idx !== oIdx);
                     p.setEditOptions(n);
                     if (opt.id === p.editCorrectId && n.length > 0) p.setEditCorrectId(n[0].id);
-                    p.setEditCorrectIds((prev) => prev.filter((id) => id !== opt.id));
+                    p.setEditCorrectIds((prev) => {
+                      const nextIds = prev.filter((id) => id !== opt.id);
+                      return nextIds.length === 0 && n.length > 0 ? [n[0].id] : nextIds;
+                    });
                   }} className="p-1 text-slate-500 hover:text-rose-600 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
                 )}
               </div>

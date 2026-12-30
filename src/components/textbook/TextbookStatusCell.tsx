@@ -192,7 +192,15 @@ export const TextbookStatusCell: React.FC<TextbookStatusCellProps> = ({ item, on
           {status === 'rejected_final' && item.adminReviewNote ? `Admin: ${item.adminReviewNote}` : note}
         </p>
       )}
-      {onInspectViolation && item.id && (status === 'quarantined' || status === 'appealing' || status === 'rejected_final') && (
+      {onInspectViolation &&
+        item.id &&
+        (status === 'quarantined' ||
+          status === 'appealing' ||
+          status === 'rejected_final' ||
+          (status === 'error' &&
+            /vi phạm|quy chuẩn|không phù hợp|nội dung nhạy cảm|bị từ chối/i.test(
+              String(item.moderationReason || item.errorMessage || '')
+            ))) && (
         <button
           type="button"
           data-testid={`textbook-status-inspect-violation-btn-${item.id}`}

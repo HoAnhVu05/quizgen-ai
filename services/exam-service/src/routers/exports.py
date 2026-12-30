@@ -3,79 +3,37 @@
 
 from __future__ import annotations
 
-import io
 import json
 import logging
 import os
-import random
-import re
-import sqlite3
 import sys
-import unicodedata
-import uuid
-import zipfile
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-import httpx
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
-from sqlalchemy import desc, func, select
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
 
-from ..auth import _is_trusted_gateway, get_current_user, get_current_user_id, get_optional_user_id
-from ..database import DATABASE_URL, get_db
-from ..exam_bloom import BLOOM_LEVEL_STANDARDS, calculate_bloom_taxonomy_stats
+from ..auth import get_current_user
+from ..database import get_db
 from ..exam_formatters import (
-    STAFF_EXAM_ROLES,
     _assert_exam_staff_access,
-    _format_inspect_question_item,
-    _merge_question_extra_metadata,
-    _reject_if_student_request,
     _resolve_exam_owner_aliases,
     _resolve_questions,
-    _strip_accents_exam,
-    _upsert_exam_questions_to_db,
     _vn_now,
-    format_audit_log_response,
-    format_exam_response,
-    format_question_response,
-    record_question_audit_log,
+    build_attachment_headers,
 )
 from ..exporters.bundle_exporter import ExamBundleExporter
 from ..exporters.pdf_exporter import PDFExamExporter
 from ..exporters.qti_exporter import QTIExporter
 from ..exporters.word_exporter import WordExamExporter
 from ..models import (
-    ActivityResponse,
-    BatchApproveRequest,
-    BloomLevelStat,
-    BloomTaxonomyResponse,
-    CreateExamRecordRequest,
-    ExamAuditLogDB,
     ExamDB,
-    ExamVariantDB,
     ExportBundleRequest,
     ExportDocxRequest,
     ExportOmrRequest,
     ExportPdfRequest,
     ExportQtiRequest,
     GenerateVariantsRequest,
-    LearningOutcomeDB,
-    OptionSchema,
-    QuestionAuditLogDB,
-    QuestionAuditLogResponse,
-    QuestionCreateSchema,
-    QuestionDB,
-    QuestionReviewRequest,
-    QuestionStatusUpdate,
-    QuestionUpdateSchema,
-    SCHEMA_NAME,
-    SubjectDB,
-    SubjectResponse,
-    SystemActivityDB,
-    UnifiedExportRequest,
-    UserWorkspaceSyncDB,
-    WorkspaceSyncRequest,
 )
 from ..shuffler import ExamShuffler
 
@@ -96,9 +54,16 @@ def _main():
 @router.post("/shuffle")
 @router.post("/exams/generate-variants")
 @router.post("/exams/shuffle")
-def generate_variants(req: GenerateVariantsRequest, db: Session = Depends(get_db)):
+def generate_variants(
+    req: GenerateVariantsRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _assert_exam_staff_access(current_user, "trộn đề thi")
+    if req.examCodeCount < 1 or req.examCodeCount > 50:
+        raise HTTPException(status_code=400, detail="Số lượng mã đề phải nằm trong khoảng từ 1 đến 50.")
     target_ids = req.selectedQuestionIds or req.questionIds
-    resolved_questions = _resolve_questions(req.questions, target_ids, db)
+    resolved_questions = _resolve_questions(req.questions, target_ids, db, current_user=current_user)
 
     if not resolved_questions:
         raise HTTPException(status_code=400, detail="Không tìm thấy câu hỏi nào để tạo mã đề thi.")
@@ -121,7 +86,7 @@ def export_word(
     db: Session = Depends(get_db),
 ):
     _assert_exam_staff_access(current_user, "xuất đề thi")
-    questions = _resolve_questions(req.questions, req.selectedQuestionIds, db)
+    questions = _resolve_questions(req.questions, req.selectedQuestionIds, db, current_user=current_user)
     if not questions:
         raise HTTPException(status_code=400, detail="Danh sách câu hỏi không được rỗng.")
 
@@ -142,7 +107,7 @@ def export_word(
     return Response(
         content=docx_bytes,
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+        headers=build_attachment_headers(filename)
     )
 
 
@@ -153,7 +118,7 @@ def export_pdf(
     db: Session = Depends(get_db),
 ):
     _assert_exam_staff_access(current_user, "xuất đề thi")
-    questions = _resolve_questions(req.questions, req.selectedQuestionIds, db)
+    questions = _resolve_questions(req.questions, req.selectedQuestionIds, db, current_user=current_user)
     if not questions:
         raise HTTPException(status_code=400, detail="Danh sách câu hỏi không được rỗng.")
 
@@ -174,7 +139,7 @@ def export_pdf(
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+        headers=build_attachment_headers(filename)
     )
 
 @router.post("/export/omr")
@@ -211,7 +176,7 @@ def export_omr_sheet(
         if not (req.subjectName or req.subject) and exam_row.subject:
             subj = exam_row.subject
 
-    resolved_qs = _resolve_questions(req_qs, req_qids, db) if (req_qs or req_qids) else []
+    resolved_qs = _resolve_questions(req_qs, req_qids, db, current_user=current_user) if (req_qs or req_qids) else []
     fmt = req.get_format()
     exam_code = req.get_code()
     exam_std = req.get_exam_standard()
@@ -233,7 +198,7 @@ def export_omr_sheet(
         return Response(
             content=docx_bytes,
             media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+            headers=build_attachment_headers(filename),
         )
     pdf_bytes = PDFExamExporter.generate_omr_50_pdf(
         university=req.get_university(),
@@ -249,7 +214,7 @@ def export_omr_sheet(
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers=build_attachment_headers(filename),
     )
 
 @router.post("/export/bundle")
@@ -263,7 +228,7 @@ def export_exam_bundle(
 ):
     """Đóng gói toàn bộ tài nguyên khảo thí (PDF, DOCX, OMR động, Ma trận đáp án, LMS QTI 2.1 nếu bật) thành file ZIP."""
     _assert_exam_staff_access(current_user, "xuất trọn bộ gói đề thi")
-    questions = _resolve_questions(req.questions, req.selectedQuestionIds, db)
+    questions = _resolve_questions(req.questions, req.selectedQuestionIds, db, current_user=current_user)
     if not questions:
         raise HTTPException(status_code=400, detail="Danh sách câu hỏi không được rỗng.")
 
@@ -288,7 +253,7 @@ def export_exam_bundle(
     return Response(
         content=zip_bytes,
         media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+        headers=build_attachment_headers(filename)
     )
 def _is_qti_export_enabled() -> bool:
     try:
@@ -328,17 +293,20 @@ def export_qti(
     db: Session = Depends(get_db),
 ):
     _assert_exam_staff_access(current_user, "xuất gói LMS QTI 2.1")
-    if not _main()._is_qti_export_enabled():
+    main_mod = sys.modules.get(f"{__package__.rsplit('.', 1)[0]}.main") if __package__ else None
+    qti_flag_fn = getattr(main_mod, "_is_qti_export_enabled", None) or _is_qti_export_enabled
+    if not qti_flag_fn():
         raise HTTPException(
             status_code=403,
             detail="Phân hệ Xuất QTI LMS hiện đang tạm đóng bởi Quản trị viên."
         )
-    questions = _resolve_questions(req.questions, req.selectedQuestionIds, db)
+    questions = _resolve_questions(req.questions, req.selectedQuestionIds, db, current_user=current_user)
     if not questions:
         raise HTTPException(status_code=400, detail="Danh sách câu hỏi không được rỗng.")
 
-    exam_standard = (req.config or {}).get("examStandard") or (req.config or {}).get("exam_standard")
-    part_numbering_mode = (req.config or {}).get("partNumberingMode") or (req.config or {}).get("part_numbering_mode") or "restart"
+    cfg = getattr(req, "config", None) or {}
+    exam_standard = cfg.get("examStandard") or cfg.get("exam_standard")
+    part_numbering_mode = cfg.get("partNumberingMode") or cfg.get("part_numbering_mode") or "restart"
     timestamp = _vn_now().strftime("%Y%m%d_%H%M%S")
     qti_format = (req.format or "zip").lower()
 
@@ -349,7 +317,7 @@ def export_qti(
         return Response(
             content=zip_bytes,
             media_type="application/zip",
-            headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+            headers=build_attachment_headers(filename)
         )
     else:
         # Xuất file Moodle XML trực tiếp
@@ -358,7 +326,7 @@ def export_qti(
         return Response(
             content=xml_content,
             media_type="application/xml",
-            headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+            headers=build_attachment_headers(filename)
         )
 
 

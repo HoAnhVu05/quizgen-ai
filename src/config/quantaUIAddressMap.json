@@ -8104,6 +8104,13 @@
       "selector": "[data-testid=\"docpreview-office-download-btn\"]",
       "file": "src/components/docpreview/OfficeAndQuicklookView.tsx"
     },
+    "docpreview-office-error-download-btn": {
+      "zone": "docpreview.office_modal",
+      "label": "Nút tải tệp tài liệu về máy khi trình xem không hỗ trợ hiển thị trực tiếp",
+      "type": "button",
+      "selector": "[data-testid=\"docpreview-office-error-download-btn\"]",
+      "file": "src/components/docpreview/OfficeAndQuicklookView.tsx"
+    },
     "docpreview-office-modal": {
       "zone": "docpreview.office_modal",
       "label": "Khung Modal Xem tài liệu Office trực tuyến",
@@ -8116,6 +8123,21 @@
       "label": "Liên kết Mở trình xem Office toàn màn hình ở tab mới",
       "type": "button",
       "selector": "[data-testid=\"docpreview-office-open-newtab-link\"]",
+      "file": "src/components/docpreview/OfficeAndQuicklookView.tsx"
+    },
+    "docpreview-office-retry-btn": {
+      "zone": "docpreview.office_modal",
+      "label": "Nút thử tải lại nội dung tài liệu Office hoặc văn bản khi xảy ra lỗi",
+      "type": "button",
+      "selector": "[data-testid=\"docpreview-office-retry-btn\"]",
+      "file": "src/components/docpreview/OfficeAndQuicklookView.tsx"
+    },
+    "docpreview-office-search-input": {
+      "zone": "docpreview.office_modal",
+      "label": "Ô tìm kiếm từ khóa bên trong nội dung tài liệu Word hoặc văn bản đang xem",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "[data-testid=\"docpreview-office-search-input\"]",
       "file": "src/components/docpreview/OfficeAndQuicklookView.tsx"
     },
     "docpreview-pdf-close-btn": {
@@ -8165,35 +8187,35 @@
       "label": "Nút X đóng Thẻ xem nhanh tài liệu",
       "type": "button",
       "selector": "[data-testid=\"docpreview-quicklook-close-btn\"]",
-      "file": "src/components/docpreview/OfficeAndQuicklookView.tsx"
+      "file": "src/components/docpreview/QuicklookCard.tsx"
     },
     "docpreview-quicklook-download-btn": {
       "zone": "docpreview.quicklook_modal",
       "label": "Nút Tải về máy từ Thẻ xem nhanh",
       "type": "button",
       "selector": "[data-testid=\"docpreview-quicklook-download-btn\"]",
-      "file": "src/components/docpreview/OfficeAndQuicklookView.tsx"
+      "file": "src/components/docpreview/QuicklookCard.tsx"
     },
     "docpreview-quicklook-modal": {
       "zone": "docpreview.quicklook_modal",
       "label": "Khung Thẻ xem nhanh tài liệu",
       "type": "heading",
       "selector": "[data-testid=\"docpreview-quicklook-modal\"]",
-      "file": "src/components/docpreview/OfficeAndQuicklookView.tsx"
+      "file": "src/components/docpreview/QuicklookCard.tsx"
     },
     "docpreview-quicklook-open-newtab-link": {
       "zone": "docpreview.quicklook_modal",
       "label": "Liên kết Mở tệp trong tab mới từ Thẻ xem nhanh",
       "type": "button",
       "selector": "[data-testid=\"docpreview-quicklook-open-newtab-link\"]",
-      "file": "src/components/docpreview/OfficeAndQuicklookView.tsx"
+      "file": "src/components/docpreview/QuicklookCard.tsx"
     },
     "docpreview-quicklook-preview-btn": {
       "zone": "docpreview.quicklook_modal",
-      "label": "Nút Xem trực tuyến tài liệu qua Google Docs",
+      "label": "Nút mở xem trực tiếp nội dung tài liệu từ Thẻ xem nhanh",
       "type": "modal_trigger",
       "selector": "[data-testid=\"docpreview-quicklook-preview-btn\"]",
-      "file": "src/components/docpreview/OfficeAndQuicklookView.tsx"
+      "file": "src/components/docpreview/QuicklookCard.tsx"
     },
     "emoji-picker-cat-activities-btn": {
       "zone": "qgroup.emoji_picker",
@@ -9590,6 +9612,22 @@
       "selector": "[data-testid=\"moderation-violation-download-btn\"]",
       "file": "src/components/common/ModerationViolationModal.tsx"
     },
+    "moderation-violation-inline-pdf-close-btn": {
+      "id": "moderation-violation-inline-pdf-close-btn",
+      "zone": "common.moderation_violation_modal",
+      "label": "Nút đóng khung xem trực tiếp PDF gốc ngay trong hộp thoại đối chiếu vi phạm",
+      "type": "button",
+      "selector": "[data-testid=\"moderation-violation-inline-pdf-close-btn\"]",
+      "file": "src/components/common/ModerationViolationModal.tsx"
+    },
+    "moderation-violation-jump-page-btn": {
+      "id": "moderation-violation-jump-page-btn",
+      "zone": "common.moderation_violation_modal",
+      "label": "Nút nhảy nhanh tới đúng trang vi phạm từ từng thẻ bằng chứng kiểm duyệt",
+      "type": "dynamic_item",
+      "selector": "button[data-testid^=\"moderation-violation-jump-page-btn-\"]",
+      "file": "src/components/common/ModerationEvidenceList.tsx"
+    },
     "moderation-violation-open-pdf-btn": {
       "id": "moderation-violation-open-pdf-btn",
       "zone": "common.moderation_violation_modal",
@@ -9606,13 +9644,21 @@
       "selector": "button[data-testid^=\"moderation-violation-page-chip-\"]",
       "file": "src/components/common/ModerationViolationModal.tsx"
     },
+    "moderation-violation-retry-btn": {
+      "id": "moderation-violation-retry-btn",
+      "zone": "common.moderation_violation_modal",
+      "label": "Nút thử tải lại chi tiết bằng chứng kiểm duyệt khi xảy ra lỗi kết nối",
+      "type": "button",
+      "selector": "[data-testid=\"moderation-violation-retry-btn\"]",
+      "file": "src/components/common/ModerationViolationModal.tsx"
+    },
     "moderation-violation-reveal-img-btn": {
       "id": "moderation-violation-reveal-img-btn",
       "zone": "common.moderation_violation_modal",
       "label": "Nút bấm vào ảnh nhạy cảm đang làm mờ để xem đối chiếu bằng chứng kiểm duyệt",
       "type": "dynamic_item",
       "selector": "button[data-testid^=\"moderation-violation-reveal-img-btn-\"]",
-      "file": "src/components/common/ModerationViolationModal.tsx"
+      "file": "src/components/common/ModerationEvidenceList.tsx"
     },
     "moderation-violation-toggle-blur-btn": {
       "id": "moderation-violation-toggle-blur-btn",
@@ -10332,6 +10378,22 @@
       "type": "textarea",
       "inputMode": "replace",
       "selector": "[data-testid=\"qbank-detail-explanation-textarea\"]",
+      "file": "src/components/questionbank/QuestionDetailModal.tsx"
+    },
+    "qbank-detail-match-left-input": {
+      "zone": "qbank.question_detail_modal",
+      "label": "Ô chỉnh sửa vế trái cột A của cặp ghép đôi trong hộp thoại Chi tiết Câu hỏi",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "input[data-testid^=\"qbank-detail-match-left-\"]",
+      "file": "src/components/questionbank/QuestionDetailModal.tsx"
+    },
+    "qbank-detail-match-right-input": {
+      "zone": "qbank.question_detail_modal",
+      "label": "Ô chỉnh sửa vế phải cột B của cặp ghép đôi trong hộp thoại Chi tiết Câu hỏi",
+      "type": "input",
+      "inputMode": "replace",
+      "selector": "input[data-testid^=\"qbank-detail-match-right-\"]",
       "file": "src/components/questionbank/QuestionDetailModal.tsx"
     },
     "qbank-detail-modal": {
@@ -11144,6 +11206,14 @@
       "type": "textarea",
       "inputMode": "replace",
       "selector": "[data-testid^=\"qbank-preview-edit-essay-sample-\"]",
+      "file": "src/components/questionbank/InlineQuestionTypeEditors.tsx"
+    },
+    "qbank-preview-edit-multi-sample-textarea": {
+      "zone": "qbank.paper_preview",
+      "label": "Ô sửa đáp án mẫu tự luận cho câu hỏi nhiều ý đúng trên tờ đề A4",
+      "type": "textarea",
+      "inputMode": "replace",
+      "selector": "textarea[data-testid^=\"qbank-preview-edit-multi-sample-\"]",
       "file": "src/components/questionbank/InlineQuestionTypeEditors.tsx"
     },
     "qbank-preview-edit-explanation-textarea": {
@@ -14352,6 +14422,13 @@
       "type": "input",
       "inputMode": "replace",
       "selector": "[data-testid=\"review-reader-page-input\"]",
+      "file": "src/components/review/InlineSourceDocReader.tsx"
+    },
+    "review-reader-retry-chunks-btn": {
+      "zone": "review.main",
+      "label": "Nút thử tải lại các đoạn trích văn bản sạch khi không tải được từ máy chủ",
+      "type": "button",
+      "selector": "[data-testid=\"review-reader-retry-chunks-btn\"]",
       "file": "src/components/review/InlineSourceDocReader.tsx"
     },
     "review-reader-retry-pdf-btn": {

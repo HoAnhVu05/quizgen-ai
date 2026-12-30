@@ -39,9 +39,19 @@ _COMMAND_UNICODE = {
 _GREEK_OR_OP_FUNCS = {"sin", "cos", "tan", "cot", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "log", "ln", "lg", "exp", "lim", "max", "min", "det"}
 
 
+_XML_CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+_DELIM_ESCAPED_MAP = {
+    "{": "{", "}": "}", "|": "‖", "Vert": "‖", "vert": "|",
+    "langle": "⟨", "rangle": "⟩", "lfloor": "⌊", "rfloor": "⌋",
+    "lceil": "⌈", "rceil": "⌉", "backslash": "\\", ".": "",
+}
+_ACCENT_MAP = {"vec": "\u20d7", "hat": "\u0302", "bar": "\u0304", "tilde": "\u0303"}
+
+
 def _xml_escape(text: str) -> str:
+    cleaned = _XML_CTRL_RE.sub("", text)
     return (
-        text.replace("&", "&amp;")
+        cleaned.replace("&", "&amp;")
         .replace("<", "&lt;")
         .replace(">", "&gt;")
         .replace('"', "&quot;")
@@ -143,6 +153,25 @@ class _LatexOmmlParser:
                 out.append(c)
         return "".join(out)
 
+    def _is_right_cmd(self) -> bool:
+        return (
+            self.src.startswith("\\right", self.pos)
+            and (self.pos + 6 >= self.length or not self.src[self.pos + 6].isalpha())
+        )
+
+    def _read_delimiter(self, default: str) -> str:
+        self._skip_ws()
+        if self.pos >= self.length:
+            return default
+        if self.src[self.pos] == "\\":
+            cmd = self._read_command_name()
+            if cmd in _DELIM_ESCAPED_MAP:
+                return _DELIM_ESCAPED_MAP[cmd]
+            return _COMMAND_UNICODE.get(cmd, cmd)
+        ch = self.src[self.pos]
+        self.pos += 1
+        return "" if ch == "." else ch
+
     def _parse_command(self, allow_scripts: bool = True) -> str:
         cmd = self._read_command_name()
         if cmd in ("frac", "dfrac", "tfrac"):
@@ -159,22 +188,24 @@ class _LatexOmmlParser:
         if cmd in ("text", "textrm", "textsf", "textbf", "textit", "texttt", "mathrm", "operatorname"):
             raw_t = self._read_braced_raw()
             return _omml_run(raw_t, normal_text=True)
-        if cmd in ("mathbf", "mathit", "mathbb", "mathcal", "mathsf", "emph", "underline", "overline"):
+        if cmd == "overline":
+            body = self.parse_group_or_atom()
+            return f'<m:bar><m:barPr><m:pos m:val="top"/></m:barPr><m:e>{body}</m:e></m:bar>'
+        if cmd == "underline":
+            body = self.parse_group_or_atom()
+            return f'<m:bar><m:barPr><m:pos m:val="bot"/></m:barPr><m:e>{body}</m:e></m:bar>'
+        if cmd in _ACCENT_MAP:
+            body = self.parse_group_or_atom()
+            return f'<m:acc><m:accPr><m:chr m:val="{_ACCENT_MAP[cmd]}"/></m:accPr><m:e>{body}</m:e></m:acc>'
+        if cmd in ("mathbf", "mathit", "mathbb", "mathcal", "mathsf", "emph"):
             if cmd == "mathbb":
                 raw_t = self._read_braced_raw()
                 bb_map = {"R": "ℝ", "N": "ℕ", "Z": "ℤ", "Q": "ℚ", "C": "ℂ"}
                 return _omml_run(bb_map.get(raw_t.strip(), raw_t))
             return self.parse_group_or_atom()
         if cmd == "left":
-            self._skip_ws()
-            beg = self.src[self.pos] if self.pos < self.length else "("
-            self.pos += 1 if self.pos < self.length else 0
-            if beg == ".":
-                beg = ""
-            inner = self.parse_until_right()
-            end_chr = ")"
-            if hasattr(self, "_last_right_delim"):
-                end_chr = self._last_right_delim
+            beg = self._read_delimiter("(")
+            inner, end_chr = self.parse_until_right()
             return (
                 f'<m:d><m:dPr><m:begChr m:val="{_xml_escape(beg)}"/><m:endChr m:val="{_xml_escape(end_chr)}"/></m:dPr>'
                 f"<m:e>{inner}</m:e></m:d>"
@@ -188,22 +219,18 @@ class _LatexOmmlParser:
             return _omml_run(sym, normal_text=(cmd in _GREEK_OR_OP_FUNCS))
         return _omml_run(cmd)
 
-    def parse_until_right(self) -> str:
+    def parse_until_right(self) -> Tuple[str, str]:
         chunks: List[str] = []
-        self._last_right_delim = ")"
+        end_delim = ")"
         while self.pos < self.length:
-            if self.src.startswith("\\right", self.pos):
-                self.pos += len("\\right")
-                self._skip_ws()
-                if self.pos < self.length:
-                    r_ch = self.src[self.pos]
-                    self.pos += 1
-                    self._last_right_delim = "" if r_ch == "." else r_ch
+            if self._is_right_cmd():
+                self.pos += 6
+                end_delim = self._read_delimiter(")")
                 break
             chunk = self._parse_atom_with_scripts()
             if chunk:
                 chunks.append(chunk)
-        return "".join(chunks)
+        return ("".join(chunks), end_delim)
 
     def _parse_atom_with_scripts(self) -> str:
         self._skip_ws()
@@ -216,7 +243,7 @@ class _LatexOmmlParser:
             if self.pos < self.length and self.src[self.pos] == "}":
                 self.pos += 1
         elif ch == "\\":
-            if self.src.startswith("\\right", self.pos):
+            if self._is_right_cmd():
                 return ""
             base = self._parse_command(allow_scripts=True)
         else:
@@ -268,7 +295,7 @@ class _LatexOmmlParser:
                 break
             if stop_chars and self.src[self.pos] in stop_chars:
                 break
-            if self.src.startswith("\\right", self.pos):
+            if self._is_right_cmd():
                 break
             prev_pos = self.pos
             chunk = self._parse_atom_with_scripts()
@@ -301,7 +328,9 @@ def latex_to_omml_element(latex_expr: str):
         return None
 
 
-_MATH_SPLIT_RE = re.compile(r"(\$\$[\s\S]+?\$\$|(?<!\\)\$[^\n$]+?(?<!\\)\$)")
+_MATH_SPLIT_RE = re.compile(
+    r"(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|(?<!\\)\$[^\n$]+?(?<!\\)\$)"
+)
 
 
 def add_formatted_math_runs(
@@ -326,10 +355,14 @@ def add_formatted_math_runs(
     for part in parts:
         if not part:
             continue
-        is_block = part.startswith("$$") and part.endswith("$$") and len(part) >= 4
-        is_inline = (not is_block) and part.startswith("$") and part.endswith("$") and len(part) >= 2
-        if is_block or is_inline:
-            inner = part[2:-2] if is_block else part[1:-1]
+        is_two_char = len(part) >= 4 and (
+            (part.startswith("$$") and part.endswith("$$"))
+            or (part.startswith(r"\[") and part.endswith(r"\]"))
+            or (part.startswith(r"\(") and part.endswith(r"\)"))
+        )
+        is_single = (not is_two_char) and part.startswith("$") and part.endswith("$") and len(part) >= 2
+        if is_two_char or is_single:
+            inner = part[2:-2] if is_two_char else part[1:-1]
             omath_el = latex_to_omml_element(inner)
             if omath_el is not None:
                 paragraph._p.append(omath_el)

@@ -28,21 +28,10 @@ interface MultiTypeReviewEditorProps {
 }
 
 export const PassageReviewBanner: React.FC<{
-  question: Question;
-  isEditing: boolean;
-  editPassageTitle: string;
-  editPassageContent: string;
-  onChangePassageTitle: (val: string) => void;
-  onChangePassageContent: (val: string) => void;
-}> = ({
-  question,
-  isEditing,
-  editPassageTitle,
-  editPassageContent,
-  onChangePassageTitle,
-  onChangePassageContent,
-}) => {
-  if (!question.passageData && !editPassageContent) return null;
+  question: Question; isEditing: boolean; editPassageTitle: string; editPassageContent: string;
+  onChangePassageTitle: (val: string) => void; onChangePassageContent: (val: string) => void;
+}> = ({ question, isEditing, editPassageTitle, editPassageContent, onChangePassageTitle, onChangePassageContent }) => {
+  if (!question.passageData && !editPassageContent && !(isEditing && question.questionType === 'GROUP_PASSAGE')) return null;
   const isCloze = Boolean(question.passageData?.isCloze);
   return (
     <div className="p-3.5 rounded-xl bg-purple-50/70 border border-purple-200 space-y-2 mb-3">
@@ -192,7 +181,10 @@ export const MultiTypeReviewEditor: React.FC<MultiTypeReviewEditorProps> = ({
           <div className="p-3 rounded-lg border border-amber-200 bg-amber-50/60 text-sm flex items-center gap-2">
             <span className="text-xs font-bold text-amber-800">Đáp án chuẩn:</span>
             <span className="font-mono font-bold text-slate-900 bg-white px-2.5 py-1 rounded border border-amber-200">
-              {String(question.shortAnswer ?? question.sampleAnswer ?? '') || '(Chưa có đáp án)'}
+              {(() => {
+                const shortAnsDisplay = String(question.shortAnswer ?? question.sampleAnswer ?? '').trim();
+                return shortAnsDisplay ? <MathRenderer content={shortAnsDisplay} inline /> : '(Chưa có đáp án)';
+              })()}
             </span>
           </div>
         )}
@@ -226,12 +218,12 @@ export const MultiTypeReviewEditor: React.FC<MultiTypeReviewEditorProps> = ({
         </div>
       );
     }
-    const opts = isEditing ? editOptions : question.options;
+    const opts = (isEditing ? editOptions : question.options) || [];
     const selectedIds = isEditing
       ? editCorrectIds
       : question.correctAnswerIds && question.correctAnswerIds.length > 0
       ? question.correctAnswerIds
-      : [question.correctAnswerId];
+      : [question.correctAnswerId].filter(Boolean);
     return (
       <div className="space-y-2.5">
         <label className="flex items-center gap-1.5 text-[11px] font-bold text-indigo-700 uppercase">
@@ -401,10 +393,9 @@ export const MultiTypeReviewEditor: React.FC<MultiTypeReviewEditorProps> = ({
                       min={0}
                       value={rb.score}
                       onChange={(e) => {
-                        const next = editEssayRubric.map((r, i) =>
-                          i === idx ? { ...r, score: Math.max(0, Number(e.target.value)) } : r
-                        );
-                        onChangeEssayRubric(next);
+                        const parsed = Number(e.target.value);
+                        const safeScore = Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
+                        onChangeEssayRubric(editEssayRubric.map((r, i) => (i === idx ? { ...r, score: safeScore } : r)));
                       }}
                       className="w-20 px-2 py-1 rounded border border-slate-300 bg-white font-bold text-rose-700 text-right"
                     />

@@ -3,29 +3,16 @@
 
 from __future__ import annotations
 
-import json
-import os
-import re
-import sqlite3
-import sys
-import unicodedata
-import uuid
+import json, os, re, unicodedata, uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
+from urllib.parse import quote
 
-from fastapi import HTTPException, Request, status
-from sqlalchemy import desc, select
+from fastapi import HTTPException, Request
 from sqlalchemy.orm import Session
 
 from .auth import _is_trusted_gateway, get_current_user
-from .database import DATABASE_URL
-from .models import (
-    ExamDB,
-    QuestionAuditLogDB,
-    QuestionDB,
-    SCHEMA_NAME,
-    SystemActivityDB,
-)
+from .models import ExamDB, QuestionAuditLogDB, QuestionDB
 
 _VN_TZ = timezone(timedelta(hours=7))
 STAFF_EXAM_ROLES = ("lecturer", "head_of_department", "admin", "super_admin")
@@ -33,6 +20,13 @@ STAFF_EXAM_ROLES = ("lecturer", "head_of_department", "admin", "super_admin")
 
 def _vn_now() -> datetime:
     return datetime.now(_VN_TZ)
+
+
+def build_attachment_headers(filename: str) -> Dict[str, str]:
+    """Build RFC 5987 UTF-8 Content-Disposition header safe for Vietnamese filenames and CRLF."""
+    safe = str(filename or "exam_export").replace("\r", "").replace("\n", "").replace('"', "'").replace("/", "_").replace("\\", "_").strip() or "exam_export"
+    ascii_fb = re.sub(r"[^A-Za-z0-9._-]+", "_", safe).strip("_.") or "exam_export"
+    return {"Content-Disposition": f'attachment; filename="{ascii_fb}"; filename*=UTF-8\'\'{quote(safe, safe="")}'}
 
 
 def _assert_exam_staff_access(current_user: Dict[str, Any], action: str = "truy cập kho đề thi Giảng viên") -> str:
@@ -70,7 +64,8 @@ _MULTI_FORMAT_META_KEYS = (
     "questionType", "answerMode", "points", "sectionTitle", "sectionId", "sectionOrder",
     "examStandard", "passageData", "sourceEvidence", "pageNumber", "correctAnswerIds",
     "shortAnswer", "sampleAnswer", "essayRubric", "statements", "matchingPairs",
-    "answerLines", "imageWidthPct", "imagePositionPct",
+    "answerLines", "answerLineSpacing", "answerLineWidthPct",
+    "imageWidthPct", "imagePositionPct", "imageAlign",
 )
 
 _EMPTY_CLEAR_SENTINELS = (None, "", [], 0)
@@ -169,10 +164,18 @@ def format_exam_response(e: ExamDB) -> dict:
     }
 
 
-def _upsert_exam_questions_to_db(db: Session, questions: Optional[List[Dict[str, Any]]], user_id: str) -> None:
+def _upsert_exam_questions_to_db(
+    db: Session,
+    questions: Optional[List[Dict[str, Any]]],
+    user_id: str,
+    *,
+    owner_aliases: Optional[List[str]] = None,
+    role: str = "lecturer",
+) -> None:
     """Lưu hoặc cập nhật câu hỏi từ gói đề vào bảng questions để đồng bộ analytics và tải lại đề."""
     if not questions or not isinstance(questions, list):
         return
+    allowed_lower = {str(a).strip().lower() for a in (owner_aliases or [user_id]) if str(a).strip()}
     for q in questions:
         if not isinstance(q, dict):
             continue
@@ -205,6 +208,8 @@ def _upsert_exam_questions_to_db(db: Session, questions: Optional[List[Dict[str,
         try:
             existing = db.query(QuestionDB).filter(QuestionDB.id == qid).first()
             if existing:
+                if role == "lecturer" and existing.created_by and str(existing.created_by).strip().lower() not in allowed_lower:
+                    continue
                 existing.question_text = q_text
                 existing.options = opts
                 existing.correct_answer_id = corr_id
@@ -288,9 +293,10 @@ def record_question_audit_log(
 def _resolve_questions(
     questions: Optional[List[Dict[str, Any]]],
     question_ids: Optional[List[str]],
-    db: Session
+    db: Session,
+    current_user: Optional[Dict[str, Any]] = None,
 ) -> List[Dict[str, Any]]:
-    """Lấy danh sách câu hỏi từ payload hoặc truy vấn database nếu truyền id."""
+    """Lấy danh sách câu hỏi từ payload hoặc truy vấn database theo quyền sở hữu."""
     if questions and len(questions) > 0:
         norm_qs = []
         for q in questions:
@@ -298,26 +304,20 @@ def _resolve_questions(
                 continue
             opts = q.get("options")
             if isinstance(opts, list) and any(not isinstance(o, dict) for o in opts):
-                clean_opts = []
-                for o_idx, o in enumerate(opts):
-                    lbl = chr(65 + o_idx)
-                    if isinstance(o, dict):
-                        clean_opts.append(o)
-                    else:
-                        clean_opts.append({"id": lbl, "label": lbl, "text": str(o)})
-                q = dict(q)
-                q["options"] = clean_opts
+                clean_opts = [o if isinstance(o, dict) else {"id": chr(65 + i), "label": chr(65 + i), "text": str(o)} for i, o in enumerate(opts)]
+                q = {**q, "options": clean_opts}
             norm_qs.append(q)
         return norm_qs
-
+    aliases = _resolve_exam_owner_aliases(current_user) if (current_user and str(current_user.get("role") or "lecturer").strip().lower() == "lecturer") else None
     if question_ids and len(question_ids) > 0:
-        db_questions = db.query(QuestionDB).filter(QuestionDB.id.in_(question_ids)).all()
-        return [format_question_response(q) for q in db_questions]
-
-    # Mặc định lấy các câu đã approved
-    db_questions = db.query(QuestionDB).filter(QuestionDB.status == "approved").limit(20).all()
-    if not db_questions:
-        db_questions = db.query(QuestionDB).limit(20).all()
+        q_db = db.query(QuestionDB).filter(QuestionDB.id.in_(question_ids))
+        if aliases:
+            q_db = q_db.filter(QuestionDB.created_by.in_(aliases))
+        return [format_question_response(q) for q in q_db.all()]
+    q_db = db.query(QuestionDB)
+    if aliases:
+        q_db = q_db.filter(QuestionDB.created_by.in_(aliases))
+    db_questions = q_db.filter(QuestionDB.status == "approved").limit(20).all() or q_db.limit(20).all()
     return [format_question_response(q) for q in db_questions]
 
 def _strip_accents_exam(val: str) -> str:
@@ -336,19 +336,22 @@ def _resolve_exam_owner_aliases(
     aliases: List[str] = []
     trusted = _is_trusted_gateway(x_internal_gateway_secret)
     role = (current_user.get("role") or "").strip().lower()
-    raw_cands: List[str] = [
-        str(current_user.get("user_id") or "").strip(),
-        str(explicit_user_id or "").strip(),
-    ]
+    raw_cands: List[str] = [str(current_user.get("user_id") or "").strip()]
+    if trusted or role in ("admin", "super_admin", "head_of_department"):
+        exp_uid = str(explicit_user_id or "").strip()
+        if exp_uid:
+            raw_cands.append(exp_uid)
     uid0 = raw_cands[0]
     if uid0.endswith("__staff"):
         raw_cands.append(uid0[:-7])
     elif uid0 and not uid0.endswith("__stu"):
         raw_cands.append(f"{uid0}__staff")
-    if uid0 in ("usr-lec-001", "usr-lec-001__staff"):
-        raw_cands.extend(["usr-lec-001", "lec-001"])
-    elif uid0 == "lec-001":
-        raw_cands.append("usr-lec-001")
+    is_dev_env = os.getenv("ENVIRONMENT", "development").strip().lower() in ("development", "dev", "local")
+    if is_dev_env:
+        if uid0 in ("usr-lec-001", "usr-lec-001__staff"):
+            raw_cands.extend(["usr-lec-001", "lec-001"])
+        elif uid0 == "lec-001":
+            raw_cands.append("usr-lec-001")
 
     if trusted and x_user_email and x_user_email.strip():
         raw_cands.append(x_user_email.strip().lower())

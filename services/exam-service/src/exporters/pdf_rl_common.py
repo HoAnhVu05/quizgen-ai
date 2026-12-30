@@ -7,12 +7,12 @@ import os
 import io
 import re
 import base64
-import urllib.request
 import unicodedata
 from xml.sax.saxutils import escape as _rl_xml_escape
 from typing import List, Dict, Any, Optional, Tuple
 from PIL import Image as PILImage
 from fpdf import FPDF
+from .media_security import safe_fetch_image_bytes, safe_resolve_local_media_file
 from .blueprint_helpers import (
     get_question_type,
     resolve_section_title,
@@ -39,7 +39,14 @@ from .html_pdf_renderer import (
     render_html_to_pdf_bytes_chromium,
 )
 
-# Import ReportLab với cơ chế kiểm tra khả dụng an toàn
+# Import ReportLab và pypdf độc lập với cơ chế kiểm tra khả dụng an toàn
+try:
+    import pypdf
+    PYPDF_AVAILABLE = True
+except Exception:
+    pypdf = None
+    PYPDF_AVAILABLE = False
+
 try:
     import reportlab
     from reportlab.lib.pagesizes import A4 as RL_A4
@@ -53,7 +60,6 @@ try:
     from reportlab.lib import colors as rl_colors
     from reportlab.pdfbase import pdfmetrics
     from reportlab.pdfbase.ttfonts import TTFont
-    import pypdf
     REPORTLAB_AVAILABLE = True
 except Exception:
     REPORTLAB_AVAILABLE = False
@@ -71,6 +77,7 @@ def _resolve_image_stream(img_source: Any) -> Optional[Tuple[io.BytesIO, float, 
         return None
 
     raw_bytes: Optional[bytes] = None
+    clean_fname = "diagram"
 
     try:
         # 1. Nếu là bytes hoặc BytesIO
@@ -94,55 +101,19 @@ def _resolve_image_stream(img_source: Any) -> Optional[Tuple[io.BytesIO, float, 
                 except Exception:
                     pass
 
-            # 4. Web URL (http/https hoặc /api/ nội bộ)
+            # 4. Web URL (http/https hoặc path nội bộ trong allowlist, chống SSRF)
             if not raw_bytes:
-                target_url = img_source
-                if img_source.startswith("/"):
-                    gw_base = os.getenv("API_GATEWAY_URL", "http://api-gateway:8000" if os.path.exists("/.dockerenv") else "http://127.0.0.1:8000").rstrip("/")
-                    target_url = f"{gw_base}{img_source}"
-                if target_url.startswith("http://") or target_url.startswith("https://"):
-                    try:
-                        req = urllib.request.Request(
-                            target_url,
-                            headers={"User-Agent": "QuizGenAI-PDFExporter/1.0"}
-                        )
-                        with urllib.request.urlopen(req, timeout=4) as resp:
-                            raw_bytes = resp.read()
-                    except Exception:
-                        pass
+                clean_fname = os.path.basename(img_source.split("?")[0]) or "diagram"
+                raw_bytes = safe_fetch_image_bytes(
+                    img_source,
+                    user_agent="QuizGenAI-PDFExporter/1.0",
+                    timeout=4.0,
+                )
 
-            # 5. File path cục bộ và media nội bộ của document-service
+            # 5. File path cục bộ nghiêm ngặt trong allowlist media của document-service
             if not raw_bytes:
                 repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
-                clean_fname = os.path.basename(img_source.split("?")[0])
-                doc_data = os.path.join(repo_root, "services", "document-service", "data")
-                candidates = [
-                    img_source,
-                    os.path.abspath(img_source),
-                    os.path.join(doc_data, "extracted_images", clean_fname),
-                    os.path.join(doc_data, "question_attachments", clean_fname),
-                    os.path.join(doc_data, "forum_attachments", clean_fname),
-                    os.path.join(doc_data, "uploads", clean_fname),
-                    os.path.join(repo_root, img_source.lstrip("/\\")),
-                    os.path.join(repo_root, "services", "document-service", img_source.lstrip("/\\")),
-                    os.path.join(repo_root, "services", "document-service", "data", img_source.lstrip("/\\")),
-                    os.path.join(repo_root, "services", "document-service", "uploads", img_source.lstrip("/\\")),
-                    os.path.join(repo_root, "uploads", img_source.lstrip("/\\")),
-                    os.path.join(os.getcwd(), img_source.lstrip("/\\")),
-                ]
-                stem = os.path.splitext(clean_fname)[0]
-                for ext in [".png", ".jpg", ".jpeg", ".webp"]:
-                    candidates.append(os.path.join(doc_data, "extracted_images", f"{stem}{ext}"))
-                    candidates.append(os.path.join(doc_data, "question_attachments", f"{stem}{ext}"))
-
-                for p in candidates:
-                    if os.path.isfile(p):
-                        try:
-                            with open(p, "rb") as f:
-                                raw_bytes = f.read()
-                            break
-                        except Exception:
-                            continue
+                raw_bytes = safe_resolve_local_media_file(img_source, repo_root)
 
         if not raw_bytes:
             return None

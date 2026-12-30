@@ -54,20 +54,27 @@ class ExamBundleExporter:
         paper_meta: Optional[Dict[str, Any]] = None,
         omr_mode: str = "single_shared",
         include_qti: bool = True,
+        precomputed_variants: Optional[List[Dict[str, Any]]] = None,
     ) -> bytes:
         if not questions:
             raise ValueError("Danh sách câu hỏi không được rỗng.")
         eff_omr_mode = "per_variant" if str(omr_mode or "").strip().lower() == "per_variant" else "single_shared"
 
-        # 1. Sinh các biến thể đề thi theo thuật toán Fisher-Yates
-        shuffled_result = ExamShuffler.generate_variants(
-            questions=questions,
-            exam_code_count=exam_code_count,
-            base_exam_code=base_exam_code,
-            shuffle_questions=shuffle_questions,
-            shuffle_options=shuffle_options
-        )
-        variants = shuffled_result.get("variants", [])
+        # 1. Tái sử dụng biến thể đã lưu (nếu có) hoặc sinh biến thể Fisher-Yates (đồng bộ thứ tự phân phần với PDF/Word)
+        if precomputed_variants and isinstance(precomputed_variants, list):
+            variants = precomputed_variants
+        else:
+            preserve_order = bool((paper_meta or {}).get("customSectionOrder") or (paper_meta or {}).get("custom_section_order"))
+            shuffled_result = ExamShuffler.generate_variants(
+                questions=questions,
+                exam_code_count=exam_code_count,
+                base_exam_code=base_exam_code,
+                shuffle_questions=shuffle_questions,
+                shuffle_options=shuffle_options,
+                exam_standard=exam_standard,
+                partition_by_mode=(not preserve_order),
+            )
+            variants = shuffled_result.get("variants", [])
         total_questions = len(questions)
         exam_codes = [str(v["examCode"]) for v in variants]
         now_str = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
@@ -232,7 +239,7 @@ DANH MỤC TÀI NGUYÊN TRONG BỘ ĐỀ NÉN:
    - Định dạng theo mẫu chuẩn bài thi kết thúc học phần, dễ dàng chỉnh sửa bổ sung.
 
 3. Thư mục [Phieu_Tra_Loi_OMR/]:
-   - Tệp [Phieu_Tra_Loi_OMR_50_Cau_Chuan.pdf]: Phiếu trả lời trắc nghiệm 50 câu độc lập.
+   - Tệp [Phieu_Tra_Loi_OMR_Chuan.pdf]: Phiếu trả lời trắc nghiệm động độc lập.
    - Tương thích máy chấm thi trắc nghiệm quang học (OMR) và ứng dụng chấm thi tự động.
    - Lưu ý khi in phiếu: In khổ giấy A4, định lượng giấy tối thiểu 70 - 80 gsm, tỷ lệ in 100% (Actual size) để đảm bảo độ chính xác các tọa độ điểm mốc định vị 4 góc.
 

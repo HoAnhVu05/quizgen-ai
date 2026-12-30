@@ -75,8 +75,13 @@ export function useReviewEditBuffer({
         const hasChanges = Boolean(
           draft &&
             ((draft.stem !== undefined && draft.stem !== activeQuestion.question) ||
+              (Array.isArray(draft.options) && JSON.stringify(draft.options) !== JSON.stringify(activeQuestion.options)) ||
               (draft.correctId !== undefined && draft.correctId !== activeQuestion.correctAnswerId) ||
               (draft.explanation !== undefined && draft.explanation !== activeQuestion.explanation) ||
+              (draft.bloom !== undefined && draft.bloom !== activeQuestion.bloomLevel) ||
+              (draft.hasImage !== undefined && Boolean(draft.hasImage) !== hasImg) ||
+              (draft.imageUrl !== undefined && String(draft.imageUrl || '') !== imgUrl) ||
+              (draft.imageCaption !== undefined && String(draft.imageCaption || '') !== imgCap) ||
               (draft.shortAnswer !== undefined && draft.shortAnswer !== (activeQuestion.shortAnswer !== undefined ? String(activeQuestion.shortAnswer) : '')) ||
               (draft.sampleAnswer !== undefined && draft.sampleAnswer !== (activeQuestion.sampleAnswer || '')) ||
               (Array.isArray(draft.statements) && JSON.stringify(draft.statements) !== JSON.stringify(activeQuestion.statements || [])) ||
@@ -84,8 +89,9 @@ export function useReviewEditBuffer({
               (Array.isArray(draft.essayRubric) && JSON.stringify(draft.essayRubric) !== JSON.stringify(activeQuestion.essayRubric || [])) ||
               (Array.isArray(draft.correctIds) && JSON.stringify(draft.correctIds) !== JSON.stringify(correctIds)) ||
               (draft.questionType && draft.questionType !== qType) ||
+              (draft.answerMode && draft.answerMode !== aMode) ||
               (draft.sectionTitle !== undefined && draft.sectionTitle !== secTitle) ||
-              (draft.points !== undefined && draft.points !== ptsStr) ||
+              (draft.points !== undefined && String(draft.points) !== ptsStr) ||
               (draft.passageTitle !== undefined && draft.passageTitle !== passageTitle) ||
               (draft.passageContent !== undefined && draft.passageContent !== passageContent))
         );
@@ -190,22 +196,46 @@ export function useReviewEditBuffer({
       onShowToast('warning', 'Nội dung câu hỏi trống', 'Vui lòng nhập nội dung câu hỏi trước khi lưu.');
       return;
     }
-    const hasFormula = editStem.includes('$') || editExplanation.includes('$') || editOptions.some((o) => o.text.includes('$')) || !!activeQuestion.hasFormula;
     const qType = editQuestionType || activeQuestion.questionType || 'SINGLE_CHOICE';
-    const parsedPts = editPoints.trim() ? Number.parseFloat(editPoints) : NaN;
+    const keepsSampleAnswer = qType === 'ESSAY' || (qType === 'MULTIPLE_RESPONSE' && editAnswerMode === 'WRITTEN');
+    const keepsShortAnswer = qType === 'SHORT_ANSWER' || (qType === 'GROUP_PASSAGE' && editAnswerMode === 'WRITTEN');
+    const hasMathToken = (s?: string) => Boolean(s && (s.includes('$') || s.includes('\\')));
+    const hasFormula =
+      hasMathToken(editStem) ||
+      hasMathToken(editExplanation) ||
+      editOptions.some((o) => hasMathToken(o.text)) ||
+      editStatements.some((s) => hasMathToken(s.text)) ||
+      hasMathToken(editShortAnswer) ||
+      hasMathToken(editSampleAnswer) ||
+      editMatchingPairs.some((p) => hasMathToken(p.leftText) || hasMathToken(p.rightText)) ||
+      hasMathToken(editPassageContent) ||
+      Boolean(activeQuestion.hasFormula);
+    const parsedPts = editPoints.trim() ? Number.parseFloat(editPoints.trim().replace(',', '.')) : NaN;
+    const resolvedMultiIds =
+      qType === 'MULTIPLE_RESPONSE' && editAnswerMode !== 'WRITTEN'
+        ? editCorrectIds.length > 0
+          ? editCorrectIds
+          : editOptions.length > 0
+          ? [editOptions[0].id]
+          : []
+        : undefined;
+    const nextPassageData =
+      activeQuestion.passageData || editPassageTitle.trim() || editPassageContent.trim()
+        ? { ...(activeQuestion.passageData || {}), title: editPassageTitle, content: editPassageContent }
+        : undefined;
     const normalizedPatch = normalizeQuestionPatch({
       questionType: qType, answerMode: editAnswerMode,
       sectionTitle: editSectionTitle.trim() || activeQuestion.sectionTitle,
       points: Number.isFinite(parsedPts) && parsedPts >= 0 ? Math.round(parsedPts * 100) / 100 : undefined,
       question: editStem.trim(), options: editOptions,
-      correctAnswerId: qType === 'MULTIPLE_RESPONSE' ? (editCorrectIds[0] || editCorrectId) : editCorrectId,
-      correctAnswerIds: qType === 'MULTIPLE_RESPONSE' ? editCorrectIds : undefined,
+      correctAnswerId: qType === 'MULTIPLE_RESPONSE' ? (resolvedMultiIds?.[0] || editCorrectId) : editCorrectId,
+      correctAnswerIds: resolvedMultiIds,
       statements: qType === 'TRUE_FALSE_GROUP' ? editStatements : undefined,
-      shortAnswer: qType === 'SHORT_ANSWER' ? editShortAnswer : undefined,
+      shortAnswer: keepsShortAnswer ? editShortAnswer : undefined,
       matchingPairs: qType === 'MATCHING' ? editMatchingPairs : undefined,
-      sampleAnswer: qType === 'ESSAY' ? editSampleAnswer : undefined,
+      sampleAnswer: keepsSampleAnswer ? editSampleAnswer : undefined,
       essayRubric: qType === 'ESSAY' ? editEssayRubric : undefined,
-      passageData: activeQuestion.passageData ? { ...activeQuestion.passageData, title: editPassageTitle, content: editPassageContent } : activeQuestion.passageData,
+      passageData: nextPassageData,
       explanation: editExplanation, bloomLevel: editBloom,
       imageUrl: editHasImage ? editImageUrl : undefined,
       imageCaption: editHasImage ? editImageCaption : undefined,

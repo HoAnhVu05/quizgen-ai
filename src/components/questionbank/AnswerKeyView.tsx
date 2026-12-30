@@ -64,7 +64,7 @@ export const AnswerKeyView: React.FC<AnswerKeyViewProps> = ({
                   {availableCodes.map((code) => (
                     <td key={code} className="py-3 px-4 text-center">
                       <span className="inline-flex items-center justify-center min-w-[28px] px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-extrabold text-xs">
-                        {examVariants[code]?.[idx]?.correctLabel || 'A'}
+                        {examVariants[code]?.[idx]?.correctLabel || '—'}
                       </span>
                     </td>
                   ))}

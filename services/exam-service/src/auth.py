@@ -32,8 +32,9 @@ def decode_jwt_token(token: str) -> Dict[str, Any]:
     header_b64, payload_b64, signature_b64 = parts
 
     # 1. Xác thực chữ ký HMAC-SHA256
+    secret_key = os.getenv("SECRET_KEY", SECRET_KEY)
     msg = f"{header_b64}.{payload_b64}".encode("utf-8")
-    expected_sig = hmac.new(SECRET_KEY.encode("utf-8"), msg, hashlib.sha256).digest()
+    expected_sig = hmac.new(secret_key.encode("utf-8"), msg, hashlib.sha256).digest()
 
     sig_padding = "=" * (-len(signature_b64) % 4)
     try:
@@ -65,7 +66,7 @@ def decode_jwt_token(token: str) -> Dict[str, Any]:
 def _is_trusted_gateway(secret_header: Optional[str]) -> bool:
     expected = os.getenv("INTERNAL_GATEWAY_SECRET", "").strip()
     if not expected:
-        return True
+        return False
     if not isinstance(secret_header, str) or not secret_header.strip():
         return False
     return hmac.compare_digest(secret_header.strip(), expected)
@@ -103,10 +104,10 @@ def get_current_user(
             token = auth_str
 
     if not token:
-        # Hỗ trợ môi trường phát triển local/development (khóa khi ALLOW_MOCK_AUTH=false)
-        env = os.getenv("ENVIRONMENT", "development").lower()
-        allow_mock = os.getenv("ALLOW_MOCK_AUTH", "").strip().lower() not in ("0", "false", "no")
-        if env in ["development", "dev", "local"] and allow_mock:
+        # Hỗ trợ môi trường phát triển local/development chỉ khi bật tường minh ALLOW_MOCK_AUTH=true
+        env = os.getenv("ENVIRONMENT", "development").strip().lower()
+        allow_mock = os.getenv("ALLOW_MOCK_AUTH", "false").strip().lower() == "true"
+        if env in ("development", "dev", "local") and allow_mock:
             return {
                 "id": "usr-lec-001",
                 "user_id": "usr-lec-001",
@@ -122,6 +123,15 @@ def get_current_user(
 
     try:
         payload = decode_jwt_token(token)
+        try:
+            from .cache import cache as _cache
+        except ImportError:
+            try:
+                from cache import cache as _cache  # type: ignore[no-redef]
+            except ImportError:
+                _cache = None
+        if _cache is not None and _cache.is_token_revoked(hashlib.sha256(token.encode("utf-8")).hexdigest()):
+            raise ValueError("Token đã bị thu hồi. Vui lòng đăng nhập lại.")
         uid = payload.get("id") or payload.get("user_id") or payload.get("sub")
         if not uid:
             raise ValueError("Payload không chứa định danh người dùng ('id', 'user_id' hoặc 'sub').")

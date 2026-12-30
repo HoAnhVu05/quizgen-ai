@@ -34,7 +34,7 @@ export async function pollSingleTextbookProgress(ctx: PollSingleDocCtx): Promise
   const isPollingPendingVersion = Boolean(pv && pv.id && ACTIVE_DOC_STATUSES.has(pv.status));
   const pollDocId = isPollingPendingVersion && pv ? pv.id : book.id;
 
-  const progRes = await apiClient.fetch(`${API_BASE}/documents/documents/${pollDocId}/progress`);
+  const progRes = await apiClient.fetch(`${API_BASE}/documents/documents/${encodeURIComponent(pollDocId)}/progress`);
   if (!progRes.ok) return false;
   const progData = await progRes.json();
 
@@ -45,15 +45,20 @@ export async function pollSingleTextbookProgress(ctx: PollSingleDocCtx): Promise
       ACTIVE_DOC_STATUSES.has(pv.status) && ACTIVE_DOC_STATUSES.has(nextPvStatus)
         ? Math.max(Number(pv.progress || 0), Number(rawPvProg || 0))
         : Number(rawPvProg || 0);
+    const incomingPvSimilar = progData?.similarMeta || progData?.similar_meta;
+    const incomingPvOcr = progData?.ocrMeta || progData?.ocr_meta;
     const finished = TERMINAL_POLL_STATUSES.includes(nextPvStatus);
-    if (nextPvProg !== pv.progress || nextPvStatus !== pv.status || Boolean(progData?.similarMeta) || Boolean(progData?.ocrMeta)) {
+    if (nextPvProg !== pv.progress || nextPvStatus !== pv.status || Boolean(incomingPvSimilar) || Boolean(incomingPvOcr)) {
       const patchedPv = {
         ...pv,
         status: nextPvStatus,
         progress: nextPvProg,
-        errorMessage: progData?.errorMessage || progData?.error_message || pv.errorMessage,
-        similarMeta: progData?.similarMeta || pv.similarMeta,
-        ocrMeta: progData?.ocrMeta || progData?.ocr_meta || pv.ocrMeta,
+        errorMessage:
+          nextPvStatus === 'ready'
+            ? undefined
+            : progData?.errorMessage || progData?.error_message || pv.errorMessage,
+        similarMeta: incomingPvSimilar || pv.similarMeta,
+        ocrMeta: incomingPvOcr || pv.ocrMeta,
       };
       const patchedParent: TextbookFile = { ...book, pendingVersion: patchedPv };
       ctx.patchBookAcrossLists(book.id, patchedParent);
@@ -75,7 +80,11 @@ export async function pollSingleTextbookProgress(ctx: PollSingleDocCtx): Promise
     typeof (progData?.workerProgress ?? progData?.worker_progress) === 'number'
       ? Number(progData?.workerProgress ?? progData?.worker_progress)
       : book.workerProgress;
-  const nextOcrMeta = progData?.ocrMeta || progData?.ocr_meta || book.ocrMeta;
+  const incomingOcrMeta = progData?.ocrMeta || progData?.ocr_meta;
+  const incomingSimilarMeta = progData?.similarMeta || progData?.similar_meta;
+  const nextOcrMeta = incomingOcrMeta || book.ocrMeta;
+  const nextSimilarMeta = incomingSimilarMeta || book.similarMeta;
+  const hasIncomingOcrOrSimilar = Boolean(incomingOcrMeta || incomingSimilarMeta);
   const nextModReason =
     progData?.moderationReason ||
     progData?.moderation_reason ||
@@ -102,7 +111,7 @@ export async function pollSingleTextbookProgress(ctx: PollSingleDocCtx): Promise
       nextStatus !== book.status ||
       nextWorkerStatus !== book.workerStatus ||
       nextWorkerProgress !== book.workerProgress ||
-      Boolean(progData.ocrMeta) ||
+      hasIncomingOcrOrSimilar ||
       nextModReason !== book.moderationReason ||
       nextModCategory !== book.moderationCategory)
   ) {
@@ -110,12 +119,16 @@ export async function pollSingleTextbookProgress(ctx: PollSingleDocCtx): Promise
       ...book,
       status: nextStatus,
       progress: nextProg,
-      errorMessage: progData.errorMessage || progData.error_message || book.errorMessage,
+      errorMessage:
+        nextStatus === 'ready'
+          ? undefined
+          : progData.errorMessage || progData.error_message || book.errorMessage,
       moderationReason: nextModReason,
       moderationCategory: nextModCategory,
       totalPages: progData.totalPages || book.totalPages,
       chaptersCount: progData.chaptersCount || book.chaptersCount,
       ocrMeta: nextOcrMeta,
+      similarMeta: nextSimilarMeta,
       workerStatus: nextWorkerStatus,
       workerProgress: nextWorkerProgress,
       workerStage: progData?.workerStage || progData?.worker_stage || book.workerStage,
@@ -128,11 +141,11 @@ export async function pollSingleTextbookProgress(ctx: PollSingleDocCtx): Promise
     }
     if (
       nextStatus === 'awaiting_lineage_confirm' &&
-      (progData.similarMeta || patchedBook.similarMeta) &&
+      nextSimilarMeta &&
       !ctx.seenSimilarConfirmIdsRef.current.has(book.id)
     ) {
       ctx.seenSimilarConfirmIdsRef.current.add(book.id);
-      ctx.openSimilarConfirmModal(book.id, patchedBook.name, progData.similarMeta || patchedBook.similarMeta, patchedBook);
+      ctx.openSimilarConfirmModal(book.id, patchedBook.name, nextSimilarMeta, patchedBook);
     }
     if (
       nextStatus === 'ready' &&

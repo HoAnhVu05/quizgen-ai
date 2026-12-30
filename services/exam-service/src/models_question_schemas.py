@@ -57,6 +57,15 @@ class QuestionCreateSchema(BaseModel):
     answerLines: Optional[int] = None
     imageWidthPct: Optional[int] = None
     imagePositionPct: Optional[int] = None
+    sectionId: Optional[str] = None
+    sectionOrder: Optional[int] = None
+    examStandard: Optional[str] = None
+    passageData: Optional[Dict[str, Any]] = None
+    sourceEvidence: Optional[Any] = None
+    pageNumber: Optional[int] = None
+    answerLineSpacing: Optional[str] = None
+    answerLineWidthPct: Optional[int] = None
+    imageAlign: Optional[str] = None
 
     def get_image_url(self) -> Optional[str]:
         return self.imageUrl or self.image_url
@@ -124,6 +133,15 @@ class QuestionUpdateSchema(BaseModel):
     answerLines: Optional[int] = None
     imageWidthPct: Optional[int] = None
     imagePositionPct: Optional[int] = None
+    sectionId: Optional[str] = None
+    sectionOrder: Optional[int] = None
+    examStandard: Optional[str] = None
+    passageData: Optional[Dict[str, Any]] = None
+    sourceEvidence: Optional[Any] = None
+    pageNumber: Optional[int] = None
+    answerLineSpacing: Optional[str] = None
+    answerLineWidthPct: Optional[int] = None
+    imageAlign: Optional[str] = None
     textbook_name: Optional[str] = None
     textbookName: Optional[str] = None
     chapter: Optional[str] = None

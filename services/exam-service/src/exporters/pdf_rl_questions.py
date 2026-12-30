@@ -89,7 +89,7 @@ def append_reportlab_questions(
             part_label = (
                 f"PART I: OBJECTIVE MULTIPLE CHOICE ({'2025 STANDARD' if has_omr_2025 else 'OMR A–B–C–D'})"
                 if is_en
-                else f"PHẦN I: TRẮC NGHIỆM KHÁCH QUAN ({'CHUẨN BỘ GD&ĐT 2025' if has_omr_2025 else 'TÔ PHIẾU OMR A–B–C–D'})"
+                else f"PHẦN I: TRẮC NGHIỆM KHÁCH QUAN ({'CHUẨN BỘ GD&amp;ĐT 2025' if has_omr_2025 else 'TÔ PHIẾU OMR A–B–C–D'})"
             )
             story.append(Paragraph(f"<b>{part_label}</b>", style_exam_title))
             story.append(HRFlowable(width="100%", thickness=1.2, color=rl_colors.HexColor("#1e3a8a"), spaceBefore=1, spaceAfter=2 * RL_MM))
@@ -121,7 +121,7 @@ def append_reportlab_questions(
         # Khối bài đọc dùng chung cho câu hỏi chùm (Reading Comprehension / Cloze / Case Study)
         passage_data = q.get("passageData") or q.get("passage_data")
         if passage_data:
-            p_id = passage_data.get("id") or passage_data.get("title")
+            p_id = passage_data.get("passageId") or passage_data.get("id") or passage_data.get("title") or str(passage_data.get("content") or "")[:80]
             if p_id != last_passage_id:
                 last_passage_id = p_id
                 pas_def = "SHARED PASSAGE / CONTEXT" if is_en else "BÀI ĐỌC / TÌNH HUỐNG DÙNG CHUNG"
@@ -224,7 +224,7 @@ def append_reportlab_questions(
                             parent=style_caption,
                             alignment=cap_align_num,
                         )
-                        q_flowables.append(Paragraph(f"({caption})", cap_style))
+                        q_flowables.append(Paragraph(f"({_rl_xml_escape(clean_latex_to_text(str(caption)))})", cap_style))
                     else:
                         q_flowables.append(Spacer(1, 2 * RL_MM))
                 except Exception:
@@ -313,7 +313,10 @@ def append_reportlab_questions(
         correct_label, full_exp = resolve_answer_key_and_explanation(q, exam_standard, exam_lang=exam_lang)
 
         q_flowables.append(Spacer(1, 2 * RL_MM))
-        story.append(KeepTogether(q_flowables))
+        if len(q_flowables) <= 8:
+            story.append(KeepTogether(q_flowables))
+        else:
+            story.extend(q_flowables)
 
         answer_keys.append({
             "idx": display_num,

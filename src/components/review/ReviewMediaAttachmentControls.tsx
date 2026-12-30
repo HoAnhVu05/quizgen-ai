@@ -3,6 +3,18 @@ import { Link2, PenTool, Plus, Scissors, Trash2, Upload, X } from 'lucide-react'
 import { runCommand } from '../../services/quantaCommandRegistry';
 import { resolveImageUrl } from '../../services/apiClient';
 
+const MAX_UPLOAD_IMAGE_BYTES = 10 * 1024 * 1024;
+const MAX_FALLBACK_BASE64_BYTES = 3 * 1024 * 1024;
+
+export function validateAttachmentImageUrl(raw: string): string | null {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return null;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
+  if (/^data:image\//i.test(trimmed)) return trimmed;
+  return null;
+}
+
 interface ReviewMediaAttachmentControlsProps {
   editImageUrl: string;
   setEditImageUrl: (url: string) => void;
@@ -26,7 +38,14 @@ export const ReviewMediaAttachmentControls: React.FC<ReviewMediaAttachmentContro
 }) => {
   const [isAttachPopoverOpen, setIsAttachPopoverOpen] = useState(false);
   const [showUrlInput, setShowUrlInput] = useState(false);
+  const [mediaError, setMediaError] = useState<string | null>(null);
   const attachPopoverRef = useRef<HTMLDivElement>(null);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => { isMountedRef.current = false; };
+  }, []);
 
   useEffect(() => {
     const onOutside = (e: MouseEvent) => {
@@ -34,14 +53,30 @@ export const ReviewMediaAttachmentControls: React.FC<ReviewMediaAttachmentContro
         setIsAttachPopoverOpen(false);
       }
     };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsAttachPopoverOpen(false);
+    };
     if (isAttachPopoverOpen) {
       document.addEventListener('mousedown', onOutside);
-      return () => document.removeEventListener('mousedown', onOutside);
+      document.addEventListener('keydown', onKeyDown);
+      return () => {
+        document.removeEventListener('mousedown', onOutside);
+        document.removeEventListener('keydown', onKeyDown);
+      };
     }
   }, [isAttachPopoverOpen]);
 
   const handleUploadImageFile = async (file: File) => {
     setIsAttachPopoverOpen(false);
+    setMediaError(null);
+    if (!file.type || !file.type.startsWith('image/')) {
+      setMediaError('Chỉ chấp nhận tệp hình ảnh (PNG, JPG, SVG, WebP).');
+      return;
+    }
+    if (file.size > MAX_UPLOAD_IMAGE_BYTES) {
+      setMediaError('Kích thước ảnh vượt quá giới hạn tối đa 10 MB.');
+      return;
+    }
     try {
       const uploadRes = await runCommand('exam.review', {
         action: 'upload_image',
@@ -50,6 +85,7 @@ export const ReviewMediaAttachmentControls: React.FC<ReviewMediaAttachmentContro
         skipNavigate: true,
         silentSync: true,
       });
+      if (!isMountedRef.current) return;
       if (uploadRes.ok && uploadRes.data?.imageUrl) {
         setEditImageUrl(uploadRes.data.imageUrl);
         setEditHasImage(true);
@@ -58,8 +94,15 @@ export const ReviewMediaAttachmentControls: React.FC<ReviewMediaAttachmentContro
     } catch (err) {
       console.warn('Lỗi tải ảnh server, dùng Data URL', err);
     }
+    if (file.size > MAX_FALLBACK_BASE64_BYTES) {
+      if (isMountedRef.current) {
+        setMediaError('Không thể tải ảnh lên máy chủ. Vui lòng chọn ảnh nhỏ hơn 3 MB.');
+      }
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
+      if (!isMountedRef.current) return;
       setEditImageUrl(reader.result as string);
       setEditHasImage(true);
     };
@@ -111,6 +154,7 @@ export const ReviewMediaAttachmentControls: React.FC<ReviewMediaAttachmentContro
                   className="hidden"
                   onChange={(e) => {
                     const file = e.target.files?.[0];
+                    e.target.value = '';
                     if (file) void handleUploadImageFile(file);
                   }}
                 />
@@ -122,6 +166,7 @@ export const ReviewMediaAttachmentControls: React.FC<ReviewMediaAttachmentContro
                   setEditImageUrl('');
                   setEditImageCaption('');
                   setEditHasImage(false);
+                  setMediaError(null);
                 }}
                 className="h-8 px-2 rounded text-xs font-medium text-rose-600 hover:bg-rose-50 border border-rose-200 flex items-center gap-1 cursor-pointer"
                 title="Gỡ bỏ hình ảnh"
@@ -139,6 +184,7 @@ export const ReviewMediaAttachmentControls: React.FC<ReviewMediaAttachmentContro
             onChange={(e) => setEditImageCaption(e.target.value)}
             className="w-full h-8 px-2.5 text-xs rounded border border-slate-200 bg-white focus:outline-none focus:border-[#008689] text-slate-700"
           />
+          {mediaError && <p className="text-[11px] font-medium text-rose-600">{mediaError}</p>}
         </div>
       </div>
     );
@@ -196,6 +242,7 @@ export const ReviewMediaAttachmentControls: React.FC<ReviewMediaAttachmentContro
                 className="hidden"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
+                  e.target.value = '';
                   if (file) void handleUploadImageFile(file);
                 }}
               />
@@ -224,11 +271,19 @@ export const ReviewMediaAttachmentControls: React.FC<ReviewMediaAttachmentContro
             placeholder="Dán URL hình ảnh rồi nhấn Enter..."
             autoFocus
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.target as HTMLInputElement).value) {
-                setEditImageUrl((e.target as HTMLInputElement).value);
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                const safeUrl = validateAttachmentImageUrl((e.target as HTMLInputElement).value);
+                if (!safeUrl) {
+                  setMediaError('Liên kết ảnh không hợp lệ (chỉ hỗ trợ http/https, đường dẫn nội bộ hoặc data:image/).');
+                  return;
+                }
+                setMediaError(null);
+                setEditImageUrl(safeUrl);
                 setEditHasImage(true);
                 setShowUrlInput(false);
               } else if (e.key === 'Escape') {
+                setMediaError(null);
                 setShowUrlInput(false);
               }
             }}
@@ -237,7 +292,7 @@ export const ReviewMediaAttachmentControls: React.FC<ReviewMediaAttachmentContro
           <button
             data-testid="review-editor-url-close-btn"
             type="button"
-            onClick={() => setShowUrlInput(false)}
+            onClick={() => { setMediaError(null); setShowUrlInput(false); }}
             className="p-1 text-slate-500 hover:text-slate-800 cursor-pointer"
             aria-label="Đóng ô nhập URL"
           >
@@ -245,6 +300,7 @@ export const ReviewMediaAttachmentControls: React.FC<ReviewMediaAttachmentContro
           </button>
         </div>
       )}
+      {mediaError && <p className="text-[11px] font-medium text-rose-600">{mediaError}</p>}
     </div>
   );
 };

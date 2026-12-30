@@ -210,11 +210,18 @@ export function useSectionStructureDraft({
 
   const handleMoveQuestionInside = (qId: string, dir: -1 | 1) => {
     const idx = draftQuestions.findIndex((q) => q.id === qId);
-    const targetIdx = idx + dir;
-    if (idx < 0 || targetIdx < 0 || targetIdx >= draftQuestions.length) return;
+    if (idx < 0) return;
+    const curKey = getSectionGroupKey(draftQuestions[idx]);
+    const secIndices: number[] = [];
+    draftQuestions.forEach((q, i) => {
+      if (getSectionGroupKey(q) === curKey) secIndices.push(i);
+    });
+    const posInSec = secIndices.indexOf(idx);
+    const swapPos = posInSec + dir;
+    if (posInSec < 0 || swapPos < 0 || swapPos >= secIndices.length) return;
+    const targetIdx = secIndices[swapPos];
     const next = [...draftQuestions];
-    const [moved] = next.splice(idx, 1);
-    next.splice(targetIdx, 0, moved);
+    [next[idx], next[targetIdx]] = [next[targetIdx], next[idx]];
     if (!draftPaperConfig.customSectionOrder) {
       setDraftPaperConfig((prev) => ({ ...prev, customSectionOrder: true }));
     }
