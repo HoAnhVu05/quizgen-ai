@@ -127,6 +127,9 @@ def _pick_image_for_tile(
 
 
 def _parse_origin_page(img_item: Dict[str, Any]) -> Optional[int]:
+    raw_p = img_item.get("page")
+    if isinstance(raw_p, int) and raw_p > 0:
+        return raw_p
     origin = str(img_item.get("origin") or img_item.get("source") or "")
     m = _ORIGIN_PAGE_RE.search(origin)
     if m:
@@ -135,13 +138,38 @@ def _parse_origin_page(img_item: Dict[str, Any]) -> Optional[int]:
     return None
 
 
+def _apply_media_location(it: Dict[str, Any], picked: Optional[Dict[str, Any]], tile_no: Optional[int]) -> bool:
+    if picked is None:
+        return False
+    updated = False
+    cur_page = it.get("page")
+    has_page = isinstance(cur_page, int) and cur_page > 0
+    parsed_p = _parse_origin_page(picked)
+    if parsed_p and not has_page:
+        it["page"] = parsed_p
+        cur_note = str(it.get("note") or "")
+        if f"Trang {parsed_p}" not in cur_note:
+            if cur_note:
+                it["note"] = f"Trang {parsed_p} · {cur_note}"
+            elif tile_no:
+                it["note"] = f"Trang {parsed_p} · Ô #{tile_no} — phát hiện hình ảnh vi phạm"
+            else:
+                it["note"] = f"Trang {parsed_p} — phát hiện hình ảnh vi phạm"
+        updated = True
+    media_path = str(picked.get("media_path") or "").strip()
+    if media_path and not it.get("mediaPath"):
+        it["mediaPath"] = media_path
+        updated = True
+    return updated
+
+
 def enrich_evidence_with_visual_thumbnails(
     evidence: Dict[str, Any],
     phys_path: Optional[Path],
     ext: str,
     max_total_b64_bytes: int = 1_500_000,
 ) -> bool:
-    """Populate missing thumbnailBase64 (and real PDF page from origin) on evidence items."""
+    """Populate missing thumbnailBase64, real PDF/DOCX page & DOCX mediaPath on evidence items."""
     if not phys_path or not phys_path.is_file():
         return False
     items = evidence.get("items")
@@ -155,7 +183,8 @@ def enrich_evidence_with_visual_thumbnails(
         isinstance(it, dict)
         and (
             (not it.get("thumbnailBase64") and (it.get("tileIndex") or it.get("type") == "visual_image" or (ext_l == "pdf" and it.get("page"))))
-            or (ext_l == "pdf" and not it.get("page") and it.get("tileIndex"))
+            or (not it.get("page") and (it.get("tileIndex") or it.get("type") == "visual_image"))
+            or (ext_l == "docx" and not it.get("mediaPath") and (it.get("tileIndex") or it.get("type") == "visual_image"))
         )
         for it in items
     )
@@ -192,15 +221,11 @@ def enrich_evidence_with_visual_thumbnails(
         tile_no = int(tile_raw) if isinstance(tile_raw, int) and tile_raw > 0 else None
         page_no = int(page_raw) if isinstance(page_raw, int) and page_raw > 0 else None
         if has_thumb:
-            if ext_l == "pdf" and not page_no and tile_no is not None:
+            needs_loc = (not page_no) or (ext_l == "docx" and not it.get("mediaPath"))
+            if needs_loc and (tile_no is not None or it.get("type") == "visual_image"):
                 all_sorted, suspects, _onnx_ok, _combined_scores = _get_imgs()
-                picked = _pick_image_for_tile(tile_no, all_sorted, suspects)
-                parsed_p = _parse_origin_page(picked) if picked is not None else None
-                if parsed_p:
-                    it["page"] = parsed_p
-                    cur_note = str(it.get("note") or "")
-                    if f"Trang {parsed_p}" not in cur_note:
-                        it["note"] = f"Trang {parsed_p} · {cur_note}" if cur_note else f"Trang {parsed_p} · Ô #{tile_no} — phát hiện hình ảnh vi phạm"
+                picked = _pick_image_for_tile(tile_no or 1, all_sorted, suspects)
+                if _apply_media_location(it, picked, tile_no):
                     changed = True
             continue
 
@@ -210,14 +235,11 @@ def enrich_evidence_with_visual_thumbnails(
             if picked is not None:
                 raw_jpeg = picked.get("jpeg_bytes") or picked.get("rgb") or b""
                 b64 = _encode_jpeg_bytes(bytes(raw_jpeg), max_side=480, quality=75)
-                if ext_l == "pdf":
-                    parsed_p = _parse_origin_page(picked)
-                    if parsed_p and not page_no:
-                        it["page"] = parsed_p
-                        page_no = parsed_p
-                        changed = True
-                    if not b64 and page_no:
-                        b64 = _render_pdf_page_path_b64(phys_path, page_no, dpi=96, max_side=480, quality=75)
+                if _apply_media_location(it, picked, tile_no):
+                    page_no = it.get("page") if isinstance(it.get("page"), int) else page_no
+                    changed = True
+                if ext_l == "pdf" and not b64 and page_no:
+                    b64 = _render_pdf_page_path_b64(phys_path, page_no, dpi=96, max_side=480, quality=75)
                 if _try_attach(it, b64):
                     if onnx_ok:
                         sc = combined_scores.get(str(picked.get("id") or ""))
@@ -238,12 +260,8 @@ def enrich_evidence_with_visual_thumbnails(
                 picked = all_sorted[0]
                 raw_jpeg = picked.get("jpeg_bytes") or picked.get("rgb") or b""
                 b64 = _encode_jpeg_bytes(bytes(raw_jpeg), max_side=480, quality=75)
-                if ext_l == "pdf":
-                    parsed_p = _parse_origin_page(picked)
-                    if parsed_p and not page_no:
-                        it["page"] = parsed_p
-                        page_no = parsed_p
-                        changed = True
+                if _apply_media_location(it, picked, None):
+                    changed = True
                 if _try_attach(it, b64):
                     if onnx_ok:
                         sc = combined_scores.get(str(picked.get("id") or ""))

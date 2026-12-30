@@ -182,6 +182,8 @@ def build_moderation_evidence(
             }
             if thumb_b64:
                 entry["thumbnailBase64"] = str(thumb_b64)
+            if isinstance(thumb, dict) and thumb.get("mediaPath"):
+                entry["mediaPath"] = str(thumb["mediaPath"])
             items.append(entry)
 
     emb_texts = list(prof.get("embedding_suspicious_texts") or res.get("embedding_suspicious_texts") or [])

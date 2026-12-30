@@ -208,11 +208,13 @@ def extract_all_unique_images(
     clean_ext = (ext or "").strip().lower().lstrip(".")
     resample = _get_resample_filter()
 
-    def _try_register(blob: bytes, origin: str) -> None:
+    def _try_register(blob: bytes, origin: str, extra: Optional[Dict[str, Any]] = None) -> None:
         item = _prepare_unique_item_from_blob(
             blob, origin, f"img_{len(unique_items) + 1}", seen_sha, resample
         )
         if item is not None:
+            if extra:
+                item.update(extra)
             unique_items.append(item)
 
     if clean_ext == "docx":
@@ -220,16 +222,25 @@ def extract_all_unique_images(
         if is_zip:
             allowed = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
             try:
+                try:
+                    from .docx_media_locator import locate_docx_media
+                except ImportError:
+                    from docx_media_locator import locate_docx_media  # type: ignore[no-redef]
                 zip_src: Any = file_path if has_disk else io.BytesIO(file_bytes or b"")
                 with zipfile.ZipFile(zip_src) as zf:
+                    media_locs = locate_docx_media(zf)
                     for info in zf.infolist():
-                        low = (info.filename or "").lower()
+                        norm_name = (info.filename or "").replace("\\", "/")
+                        low = norm_name.lower()
                         if not low.startswith("word/media/"):
                             continue
                         _, iext = os.path.splitext(low)
                         if iext not in allowed or info.file_size < 300 or info.file_size > 20 * 1024 * 1024:
                             continue
-                        _try_register(zf.read(info.filename), info.filename)
+                        loc = media_locs.get(low) or {}
+                        pno = loc.get("page")
+                        origin_tag = f"page_{pno}_{norm_name}" if isinstance(pno, int) and pno > 0 else norm_name
+                        _try_register(zf.read(info.filename), origin_tag, {"media_path": norm_name, "page": pno})
             except Exception as exc:
                 logger.warning("[NSFWGuard] DOCX image scan warning: %s", exc)
     elif clean_ext == "pdf" and fitz_mod is not None and hasattr(fitz_mod, "open"):

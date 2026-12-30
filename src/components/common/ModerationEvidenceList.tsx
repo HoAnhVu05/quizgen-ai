@@ -11,11 +11,12 @@ export interface ModerationEvidenceListProps {
   targetPdfPage: number | null;
   hasPhysicalFile: boolean;
   isPdf: boolean;
+  isDocx?: boolean;
   isSensitive: boolean;
   revealSensitive: boolean;
   blurCls: string;
   onRevealSensitive: () => void;
-  onJumpToPage: (page: number) => void;
+  onJumpToPage: (page: number | null, mediaPath?: string | null) => void;
 }
 
 export const ModerationEvidenceList: React.FC<ModerationEvidenceListProps> = ({
@@ -25,6 +26,7 @@ export const ModerationEvidenceList: React.FC<ModerationEvidenceListProps> = ({
   targetPdfPage,
   hasPhysicalFile,
   isPdf,
+  isDocx = false,
   isSensitive,
   revealSensitive,
   blurCls,
@@ -46,7 +48,9 @@ export const ModerationEvidenceList: React.FC<ModerationEvidenceListProps> = ({
             {hasPhysicalFile ? (
               <>
                 Chưa có tọa độ trang tự động cho tệp kiểm duyệt cũ — bấm{' '}
-                <strong className="text-slate-800">{isPdf ? 'Mở xem tệp PDF gốc' : 'Tải tệp gốc'}</strong>{' '}
+                <strong className="text-slate-800">
+                  {isPdf ? 'Mở xem tệp PDF gốc' : isDocx ? 'Mở xem tệp DOCX gốc' : 'Tải tệp gốc'}
+                </strong>{' '}
                 bên dưới để đối chiếu trực tiếp.
               </>
             ) : (
@@ -69,6 +73,13 @@ export const ModerationEvidenceList: React.FC<ModerationEvidenceListProps> = ({
               item.tileIndex ? `Ô #${item.tileIndex}` : '',
             ].filter(Boolean).join(' · ');
             const hasPage = typeof item.page === 'number' && Number.isFinite(item.page) && item.page > 0;
+            const canOpenDocxLoc = isDocx && hasPhysicalFile && (hasPage || Boolean(item.mediaPath) || isVisual);
+            const showJumpBtn = hasPage || canOpenDocxLoc;
+            const jumpLabel = isPdf && hasPhysicalFile && hasPage
+              ? `Mở Trang ${item.page}`
+              : canOpenDocxLoc
+                ? (hasPage ? `Mở Trang ${item.page} (DOCX)` : 'Mở vị trí trong DOCX')
+                : `Tới Trang ${item.page}`;
 
             return (
               <div
@@ -98,19 +109,19 @@ export const ModerationEvidenceList: React.FC<ModerationEvidenceListProps> = ({
                     {item.score != null && item.score > 0 && (
                       <span className="font-mono text-[10.5px] text-slate-500">{item.score}%</span>
                     )}
-                    {hasPage && (
+                    {showJumpBtn && (
                       <button
                         type="button"
                         data-testid={`moderation-violation-jump-page-btn-${idx}`}
-                        onClick={() => onJumpToPage(item.page!)}
+                        onClick={() => onJumpToPage(hasPage ? item.page! : null, item.mediaPath || null)}
                         className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-50 hover:bg-teal-100 text-[#008689] border border-teal-200 font-bold text-[10px] cursor-pointer"
                       >
-                        {isPdf && hasPhysicalFile ? (
+                        {(isPdf || isDocx) && hasPhysicalFile ? (
                           <ExternalLink className="w-2.5 h-2.5" />
                         ) : (
                           <MapPin className="w-2.5 h-2.5" />
                         )}
-                        <span>{isPdf && hasPhysicalFile ? `Mở Trang ${item.page}` : `Tới Trang ${item.page}`}</span>
+                        <span>{jumpLabel}</span>
                       </button>
                     )}
                   </div>
