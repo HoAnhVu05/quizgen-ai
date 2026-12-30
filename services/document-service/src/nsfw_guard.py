@@ -139,9 +139,11 @@ def _build_violating_thumbs(
             except Exception:
                 b64_thumb = ""
         page_hint = None
-        m_page = re.search(r"(?:page_|p)(\d+)", str(it.get("origin") or it.get("source") or it.get("id") or ""), re.IGNORECASE)
+        _origin_raw = str(it.get("origin") or it.get("source") or it.get("id") or "")
+        m_page = re.search(r"(?:^|[/\\_.-])(?:page|trang|p)[_-]?(\d+)(?:$|[/\\_.-])", _origin_raw, re.IGNORECASE)
         if m_page:
-            page_hint = int(m_page.group(1))
+            _p = int(m_page.group(1))
+            page_hint = _p if _p > 0 else None
         thumbs.append({
             "tileIndex": tile_no,
             "page": page_hint,
@@ -287,11 +289,14 @@ def _screen_prepared_items(
                 or finish_reason in ("SAFETY", "PROHIBITED_CONTENT", "SEXUALLY_EXPLICIT", "IMAGE_SAFETY", "BLOCKLIST", "SPII")
                 or is_sexual_rating_blocked
             ):
+                grid_cells = list(range(cell_start, min(cell_end, cell_start + 1) + 1))
                 return {
                     "passed": False,
                     "skip_strike": False,
                     "totalScanned": len(items),
                     "suspiciousCount": len(suspect_items),
+                    "violatingCells": grid_cells,
+                    "violatingImageThumbs": _build_violating_thumbs(suspect_items, combined_scores, grid_cells),
                     "engine": f"{engine}+gemini_safety_block",
                     "moderation_status": "quarantined",
                     "moderation_category": "nsfw_explicit",

@@ -15,7 +15,7 @@ from fastapi import HTTPException, status
 
 from .models import DocumentDB
 from .policy_config import get_tier_policy
-from .storage_helpers import AUTH_DB_PATH, PAYMENT_DB_PATH
+from .storage_helpers import AUTH_DB_PATH, PAYMENT_DB_PATH, STORAGE_DIR
 
 logger = logging.getLogger("document-service")
 
@@ -254,7 +254,9 @@ def _assert_doc_read_permission(
 
 
 def _resolve_document_physical_path(doc: DocumentDB) -> Optional[str]:
-    """Xác định đường dẫn tệp gốc trên storage (hỗ trợ chuẩn hóa cả đường dẫn Windows cũ lẫn _main().STORAGE_DIR)."""
+    """Xác định đường dẫn tệp gốc trên storage (hỗ trợ chuẩn hóa cả đường dẫn Windows cũ lẫn STORAGE_DIR)."""
+    main_mod = sys.modules.get(f"{__package__}.main") if __package__ else None
+    storage_dir = getattr(main_mod, "STORAGE_DIR", None) or STORAGE_DIR
     raw_path = str(getattr(doc, "file_path", "") or "").strip()
     if raw_path:
         norm_path = raw_path.replace("\\", "/")
@@ -263,11 +265,13 @@ def _resolve_document_physical_path(doc: DocumentDB) -> Optional[str]:
         if os.path.exists(norm_path):
             return norm_path
         base_name = os.path.basename(norm_path)
-        if base_name:
-            alt_path = _main().STORAGE_DIR / base_name
+        if base_name and base_name not in (".", ".."):
+            alt_path = storage_dir / base_name
             if alt_path.exists():
                 return str(alt_path)
-    matched = list(_main().STORAGE_DIR.glob(f"{doc.id}_*"))
-    if matched and matched[0].exists():
-        return str(matched[0])
+    doc_id = str(getattr(doc, "id", "") or "").strip()
+    if doc_id and os.path.basename(doc_id) == doc_id:
+        matched = sorted(p for p in storage_dir.glob(f"{doc_id}_*") if p.is_file())
+        if matched:
+            return str(matched[0])
     return None
