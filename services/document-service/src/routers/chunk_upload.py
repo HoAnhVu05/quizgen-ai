@@ -284,32 +284,22 @@ async def complete_chunk_upload(
     deps = _require_deps()
     sess_dir, meta = await asyncio.to_thread(_resolve_session_dir, deps["tmp_upload_dir"], upload_id, user_id)
     tmp_path: Optional[Path] = None
-
+    cleanup_session = False
     try:
-        tmp_path, total_bytes, file_hash = await asyncio.to_thread(
-            _assemble_chunks_sync,
-            sess_dir,
-            meta,
-            deps["create_temp_upload_file"],
-        )
+        tmp_path, total_bytes, file_hash = await asyncio.to_thread(_assemble_chunks_sync, sess_dir, meta, deps["create_temp_upload_file"])
         fin = await asyncio.to_thread(
-            deps["finalize_upload_from_disk_sync"],
-            tmp_path,
-            total_bytes,
-            file_hash,
-            str(meta["filename"]),
-            str(meta["ext"]),
-            int(meta["max_bytes"]),
-            int(meta["max_pdf_pages"]),
-            user_id,
-            str(meta["real_role"]),
-            meta.get("caller_email"),
-            str(meta.get("scan_language") or "auto"),
-            meta.get("parent_document_id"),
-            meta.get("version_note"),
+            deps["finalize_upload_from_disk_sync"], tmp_path, total_bytes, file_hash,
+            str(meta["filename"]), str(meta["ext"]), int(meta["max_bytes"]), int(meta["max_pdf_pages"]),
+            user_id, str(meta["real_role"]), meta.get("caller_email"), str(meta.get("scan_language") or "auto"),
+            meta.get("parent_document_id"), meta.get("version_note"),
         )
+        cleanup_session = True
+    except HTTPException as exc:
+        cleanup_session = exc.status_code in (413, 422)
+        raise
     finally:
-        await asyncio.to_thread(shutil.rmtree, sess_dir, True)
+        if cleanup_session:
+            await asyncio.to_thread(shutil.rmtree, sess_dir, True)
         if tmp_path is not None and tmp_path.exists():
             try:
                 await asyncio.to_thread(tmp_path.unlink)

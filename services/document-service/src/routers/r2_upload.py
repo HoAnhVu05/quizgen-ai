@@ -251,6 +251,7 @@ async def complete_r2_upload(
     sess_path, meta = await asyncio.to_thread(_resolve_session_sync, deps["tmp_upload_dir"], payload.upload_id, user_id)
     object_key = str(meta["object_key"])
     tmp_path: Optional[Path] = None
+    cleanup_session = False
     try:
         get_url = generate_presigned_url("GET", object_key, expires_in=600)
         tmp_path, total_bytes, file_hash = await _stream_r2_to_disk(
@@ -263,17 +264,22 @@ async def complete_r2_upload(
             meta.get("caller_email"), str(meta.get("scan_language") or "auto"),
             meta.get("parent_document_id"), meta.get("version_note"),
         )
+        cleanup_session = True
+    except HTTPException as exc:
+        cleanup_session = exc.status_code in (413, 422)
+        raise
     finally:
-        try:
-            sess_path.unlink(missing_ok=True)
-        except OSError as exc:
-            logger.debug("Failed removing R2 session file %s: %s", sess_path, exc)
+        if cleanup_session:
+            try:
+                sess_path.unlink(missing_ok=True)
+            except OSError as exc:
+                logger.debug("Failed removing R2 session file %s: %s", sess_path, exc)
+            await delete_r2_object(object_key)
         if tmp_path is not None and tmp_path.exists():
             try:
                 await asyncio.to_thread(tmp_path.unlink)
             except OSError as exc:
                 logger.warning("Failed removing R2 temp file %s: %s", tmp_path, exc)
-        await delete_r2_object(object_key)
 
     if fin.get("duplicate_response") is not None:
         return fin["duplicate_response"]

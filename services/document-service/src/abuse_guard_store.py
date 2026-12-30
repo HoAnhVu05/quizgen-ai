@@ -57,16 +57,35 @@ def _utc_now_naive() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
+def _canonical_uid(uid: str) -> str:
+    raw = str(uid or "").strip()
+    if not raw:
+        return ""
+    try:
+        from shared.db_compat import strip_scoped_user_suffix
+        return strip_scoped_user_suffix(raw)
+    except Exception:
+        import re as _re
+        return _re.sub(r"__(?:staff|stu|student)$", "", raw)
+
+
+def _candidate_uids(uid: str) -> list[str]:
+    raw = str(uid or "").strip()
+    canon = _canonical_uid(raw)
+    return list(dict.fromkeys([c for c in (canon, raw) if c]))
+
+
 def _resolve_real_role(user_id: str, claimed_role: Optional[str]) -> str:
     """Đối chiếu lại role thực tế trong auth.users nếu có để chống giả mạo hoặc dùng role từ Gateway."""
     role_l = (claimed_role or "").strip().lower()
-    if user_id in ("admin", "usr-adm-quizgen"):
+    canon_uid = _canonical_uid(user_id)
+    if canon_uid in ("admin", "usr-adm-quizgen"):
         return "admin"
     try:
         conn = _open_compat_conn(_fac("AUTH_DB_PATH", AUTH_DB_PATH), "auth,public", readonly=True)
         if conn:
             try:
-                row = conn.execute("SELECT role FROM users WHERE id = ?", (user_id,)).fetchone()
+                row = conn.execute("SELECT role FROM users WHERE id = ?", (canon_uid,)).fetchone()
                 if row and row[0]:
                     return str(row[0]).strip().lower()
             finally:
@@ -145,12 +164,13 @@ def _auto_lock_user_account(user_id: str, cache_client: Any, reason: str, lock_h
     """Khóa tài khoản tạm thời trong auth.users + thu hồi toàn bộ JWT ngay qua Redis session barrier."""
     locked = False
     eff_lock_hours = int(lock_hours or get_moderation_policy().get("lock_hours", AUTO_LOCK_HOURS))
+    canon_uid = _canonical_uid(user_id)
     try:
         conn = _open_compat_conn(_fac("AUTH_DB_PATH", AUTH_DB_PATH), "auth,public", readonly=False)
         if not conn:
             return False
         try:
-            row = conn.execute("SELECT id, email, role, status FROM users WHERE id = ?", (user_id,)).fetchone()
+            row = conn.execute("SELECT id, email, role, status FROM users WHERE id = ?", (canon_uid,)).fetchone()
             if not row:
                 return False
             db_role = str(row["role"] or "").strip().lower()
@@ -172,25 +192,26 @@ def _auto_lock_user_account(user_id: str, cache_client: Any, reason: str, lock_h
                    locked_at = ?,
                    updated_at = ?
                    WHERE id = ?""",
-                (reason, until_str, now_str, now_str, user_id),
+                (reason, until_str, now_str, now_str, canon_uid),
             )
-            conn.execute("UPDATE user_tokens SET revoked = TRUE WHERE user_id = ?", (user_id,))
+            conn.execute("UPDATE user_tokens SET revoked = TRUE WHERE user_id = ?", (canon_uid,))
             conn.commit()
             locked = True
             _write_admin_audit_log(
-                actor_email=db_email or user_id,
+                actor_email=db_email or canon_uid,
                 action="AUTO_LOCK_UPLOAD_ABUSE",
-                detail=f"Hệ thống tự động tạm khóa tài khoản {db_email or user_id} ({eff_lock_hours}h). Lý do: {reason}",
+                detail=f"Hệ thống tự động tạm khóa tài khoản {db_email or canon_uid} ({eff_lock_hours}h). Lý do: {reason}",
                 severity="critical",
             )
         finally:
             conn.close()
     except Exception as exc:
-        logger.warning("[AbuseGuard] Auto lock DB failed for %s: %s", user_id, exc)
+        logger.warning("[AbuseGuard] Auto lock DB failed for %s: %s", canon_uid, exc)
 
     if locked:
         barrier_payload = json.dumps({"revoked_before": int(time.time()), "keep_sid": ""})
-        _set_redis_kv(cache_client, f"auth:session_barrier:{user_id}", barrier_payload, ttl=eff_lock_hours * 3600)
+        for cand_uid in _candidate_uids(user_id):
+            _set_redis_kv(cache_client, f"auth:session_barrier:{cand_uid}", barrier_payload, ttl=eff_lock_hours * 3600)
     return locked
 
 
@@ -214,8 +235,10 @@ def clear_user_cooldown_and_strikes(
         row.resolved = 1
     db.commit()
 
-    _del_redis_kv(cache_client, f"upload_cooldown:{user_id}")
-    _del_redis_kv(cache_client, f"auth:session_barrier:{user_id}")
+    canon_uid = _canonical_uid(user_id)
+    for cand_uid in _candidate_uids(user_id):
+        _del_redis_kv(cache_client, f"upload_cooldown:{cand_uid}")
+        _del_redis_kv(cache_client, f"auth:session_barrier:{cand_uid}")
 
     unlocked = False
     if unlock_account:
@@ -223,7 +246,7 @@ def clear_user_cooldown_and_strikes(
             conn = _open_compat_conn(_fac("AUTH_DB_PATH", AUTH_DB_PATH), "auth,public", readonly=False)
             if conn:
                 try:
-                    u_row = conn.execute("SELECT status, email FROM users WHERE id = ?", (user_id,)).fetchone()
+                    u_row = conn.execute("SELECT status, email FROM users WHERE id = ?", (canon_uid,)).fetchone()
                     if u_row and str(u_row["status"] or "").lower() == "locked":
                         now_str = _utc_now_naive().strftime("%Y-%m-%d %H:%M:%S")
                         conn.execute(
@@ -236,14 +259,14 @@ def clear_user_cooldown_and_strikes(
                                locked_at = NULL,
                                updated_at = ?
                                WHERE id = ?""",
-                            (now_str, user_id),
+                            (now_str, canon_uid),
                         )
                         conn.commit()
                         unlocked = True
                 finally:
                     conn.close()
         except Exception as exc:
-            logger.warning("[AbuseGuard] Admin reset unlock failed for %s: %s", user_id, exc)
+            logger.warning("[AbuseGuard] Admin reset unlock failed for %s: %s", canon_uid, exc)
 
     _write_admin_audit_log(
         actor_email=actor_email,
@@ -274,13 +297,15 @@ def clear_strikes_and_maybe_unlock(
         row.resolved = 1
     db.commit()
 
-    _del_redis_kv(cache_client, f"upload_cooldown:{user_id}")
+    canon_uid = _canonical_uid(user_id)
+    for cand_uid in _candidate_uids(user_id):
+        _del_redis_kv(cache_client, f"upload_cooldown:{cand_uid}")
 
     cutoff = _utc_now_naive() - timedelta(hours=24)
     remaining_logs = (
         db.query(DocumentAbuseLogDB)
         .filter(
-            DocumentAbuseLogDB.user_id == user_id,
+            DocumentAbuseLogDB.user_id.in_(_candidate_uids(user_id)),
             DocumentAbuseLogDB.resolved == 0,
             DocumentAbuseLogDB.created_at >= cutoff,
         )
@@ -295,7 +320,7 @@ def clear_strikes_and_maybe_unlock(
             conn = _open_compat_conn(_fac("AUTH_DB_PATH", AUTH_DB_PATH), "auth,public", readonly=False)
             if conn:
                 try:
-                    u_row = conn.execute("SELECT status, lock_reason, email FROM users WHERE id = ?", (user_id,)).fetchone()
+                    u_row = conn.execute("SELECT status, lock_reason, email FROM users WHERE id = ?", (canon_uid,)).fetchone()
                     if u_row and str(u_row["status"] or "").lower() == "locked":
                         lr = str(u_row["lock_reason"] or "")
                         if "tự động tạm khóa" in lr.lower() or "vi phạm" in lr.lower():
@@ -310,18 +335,20 @@ def clear_strikes_and_maybe_unlock(
                                    locked_at = NULL,
                                    updated_at = ?
                                    WHERE id = ?""",
-                                (now_str, user_id),
+                                (now_str, canon_uid),
                             )
                             conn.commit()
                             unlocked = True
+                            for cand_uid in _candidate_uids(user_id):
+                                _del_redis_kv(cache_client, f"auth:session_barrier:{cand_uid}")
                             _write_admin_audit_log(
                                 actor_email=actor_email,
                                 action="AUTO_UNLOCK_AFTER_VALID_APPEAL",
-                                detail=f"Mở khóa tài khoản {u_row['email'] or user_id} sau khi Admin duyệt khiếu nại tài liệu {document_id}.",
+                                detail=f"Mở khóa tài khoản {u_row['email'] or canon_uid} sau khi Admin duyệt khiếu nại tài liệu {document_id}.",
                                 severity="info",
                             )
                 finally:
                     conn.close()
         except Exception as exc:
-            logger.warning("[AbuseGuard] Unlock failed for %s: %s", user_id, exc)
+            logger.warning("[AbuseGuard] Unlock failed for %s: %s", canon_uid, exc)
     return unlocked

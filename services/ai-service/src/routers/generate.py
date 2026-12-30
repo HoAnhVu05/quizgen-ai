@@ -42,20 +42,33 @@ def get_presets(db: Session = Depends(get_db)):
     return presets
 
 
+def _require_effective_user_in_prod(effective_user_id: str) -> None:
+    if not str(effective_user_id or "").strip():
+        import os as _os
+        if _os.getenv("ENVIRONMENT", "development").strip().lower() not in ("development", "dev", "local"):
+            raise HTTPException(status_code=401, detail="Vui lòng đăng nhập để sử dụng tính năng AI.")
+
+
 @router.get("/token-quota")
 @router.get("/ai/token-quota")
 def get_my_token_quota(
     user_id: Optional[str] = Depends(get_optional_user_id),
     x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
     x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
+    x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
     query_user_id: Optional[str] = Query(None, alias="user_id"),
     query_email: Optional[str] = Query(None, alias="email"),
 ):
-    raw_uid = user_id or x_user_id or query_user_id
-    raw_email = x_user_email or query_email
+    from ..auth import _is_trusted_gateway
+    trusted_role = str(x_user_role or "").strip().lower() if _is_trusted_gateway(x_internal_gateway_secret) else ""
+    is_admin = trusted_role in ("admin", "super_admin")
+    raw_uid = (query_user_id or user_id or x_user_id) if is_admin else (user_id or x_user_id)
+    raw_email = (query_email or x_user_email) if is_admin else x_user_email
     if not (raw_uid or raw_email):
+        _require_effective_user_in_prod("")
         return get_user_token_quota_status("", None)
-    canonical_uid, _ = resolve_canonical_user(raw_uid, x_user_id or query_user_id, raw_email)
+    canonical_uid, _ = resolve_canonical_user(raw_uid, raw_uid, raw_email)
     return get_user_token_quota_status(canonical_uid, raw_email)
 
 
@@ -73,6 +86,7 @@ async def generate_questions(
     effective_user_id, job_id, rate_limit_max, remaining = _main()._prepare_generation_preflight(
         req, user_id, x_user_id, x_user_email, db
     )
+    _require_effective_user_in_prod(effective_user_id)
     return await _main()._execute_generation_job(req, effective_user_id, job_id, rate_limit_max, remaining, db)
 
 
@@ -88,6 +102,7 @@ async def generate_questions_async(
     effective_user_id, job_id, rate_limit_max, remaining = _main()._prepare_generation_preflight(
         req, user_id, x_user_id, x_user_email, db
     )
+    _require_effective_user_in_prod(effective_user_id)
 
     async def _bg_runner():
         bg_db = SessionLocal()
@@ -95,9 +110,9 @@ async def generate_questions_async(
             res_payload = await _main()._execute_generation_job(req, effective_user_id, job_id, rate_limit_max, remaining, bg_db)
             if job_id in _CANCELLED_JOBS:
                 _CANCELLED_JOBS.discard(job_id)
-                cache.set_json(f"ai:gen_job:{job_id}", {"status": "cancelled", "error": "Đã hủy sinh đề theo yêu cầu."}, ttl=3600)
+                cache.set_json(f"ai:gen_job:{job_id}", {"status": "cancelled", "userId": effective_user_id, "error": "Đã hủy sinh đề theo yêu cầu."}, ttl=3600)
                 return
-            cache.set_json(f"ai:gen_job:{job_id}", {"status": "completed", "result": res_payload}, ttl=3600)
+            cache.set_json(f"ai:gen_job:{job_id}", {"status": "completed", "userId": effective_user_id, "result": res_payload}, ttl=3600)
         except asyncio.CancelledError:
             _CANCELLED_JOBS.discard(job_id)
             try:
@@ -109,11 +124,11 @@ async def generate_questions_async(
                     bg_db.commit()
             except Exception:
                 bg_db.rollback()
-            cache.set_json(f"ai:gen_job:{job_id}", {"status": "cancelled", "error": "Đã hủy sinh đề theo yêu cầu."}, ttl=3600)
+            cache.set_json(f"ai:gen_job:{job_id}", {"status": "cancelled", "userId": effective_user_id, "error": "Đã hủy sinh đề theo yêu cầu."}, ttl=3600)
         except HTTPException as he:
-            cache.set_json(f"ai:gen_job:{job_id}", {"status": "failed", "error": he.detail, "statusCode": he.status_code}, ttl=3600)
+            cache.set_json(f"ai:gen_job:{job_id}", {"status": "failed", "userId": effective_user_id, "error": he.detail, "statusCode": he.status_code}, ttl=3600)
         except Exception as exc:
-            cache.set_json(f"ai:gen_job:{job_id}", {"status": "failed", "error": str(exc), "statusCode": 500}, ttl=3600)
+            cache.set_json(f"ai:gen_job:{job_id}", {"status": "failed", "userId": effective_user_id, "error": str(exc), "statusCode": 500}, ttl=3600)
         finally:
             bg_db.close()
 
@@ -137,6 +152,7 @@ async def regenerate_question_endpoint(
 ):
     """API Màn hình 4: Tái tạo riêng lẻ 1 câu hỏi khi giảng viên yêu cầu"""
     effective_user_id, _ = resolve_canonical_user(user_id, x_user_id, x_user_email)
+    _require_effective_user_in_prod(effective_user_id)
     enforce_token_quota(effective_user_id, x_user_email)
     allowed, _ = cache.check_ai_rate_limit(user_id=effective_user_id, limit=20, window_seconds=60)
     if not allowed:

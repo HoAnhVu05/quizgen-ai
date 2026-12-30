@@ -137,15 +137,16 @@ def preview_quarantined_document_scoped(
     else:
         media = "application/vnd.openxmlformats-officedocument.wordprocessingml.document" if ext == ".docx" else "application/octet-stream"
 
+    import urllib.parse
     is_inline = (ext in (".pdf", ".txt")) and (not download)
     disposition = "inline" if is_inline else "attachment"
-    safe_name = (doc.name or phys.name).replace('"', "'")
+    safe_name = str(doc.name or phys.name).replace("\r", "").replace("\n", "").replace('"', "'").strip() or "document"
+    ascii_fb = safe_name.encode("ascii", "ignore").decode("ascii").strip() or "document"
     return FileResponse(
         path=str(phys),
         media_type=media,
-        filename=safe_name,
         headers={
             "X-Content-Type-Options": "nosniff",
-            "Content-Disposition": f'{disposition}; filename="{safe_name}"',
+            "Content-Disposition": f'{disposition}; filename="{ascii_fb}"; filename*=UTF-8\'\'{urllib.parse.quote(safe_name, safe="")}',
         },
     )

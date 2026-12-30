@@ -97,10 +97,12 @@ def check_upload_allowed(
     real_role = _resolve_real_role(user_id, role)
 
     try:
+        from .abuse_guard_store import _canonical_uid
+        canon_uid = _canonical_uid(user_id)
         conn = _open_compat_conn(AUTH_DB_PATH, "auth,public", readonly=True)
         if conn:
             try:
-                row = conn.execute("SELECT status, is_active, lock_reason FROM users WHERE id = ?", (user_id,)).fetchone()
+                row = conn.execute("SELECT status, is_active, lock_reason FROM users WHERE id = ?", (canon_uid,)).fetchone()
                 if row:
                     u_status = str(row["status"] or "active").strip().lower()
                     if u_status == "locked" or row["is_active"] in (0, False):

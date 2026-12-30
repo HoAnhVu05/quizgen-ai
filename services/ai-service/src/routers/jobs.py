@@ -14,7 +14,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from ..ai_helpers import VN_TZ, _assert_job_owner
-from ..auth import get_current_user_id, get_optional_user_id
+from ..auth import _is_trusted_gateway, get_current_user_id, get_optional_user_id
 from ..cache import cache
 from ..database import get_db
 from ..models import AIGenerationJobDB
@@ -36,11 +36,12 @@ def get_generation_history(
     x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
     x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
     x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
     db: Session = Depends(get_db)
 ):
     """Tra cứu danh sách lịch sử các đợt sinh câu hỏi AI (lọc owner & loại bản soft-delete)."""
     eff_limit = max(1, min(100, int(limit or 30)))
-    role_l = str(x_user_role or "").strip().lower()
+    role_l = str(x_user_role or "").strip().lower() if _is_trusted_gateway(x_internal_gateway_secret) else ""
     query = db.query(AIGenerationJobDB).filter(
         or_(AIGenerationJobDB.is_deleted == 0, AIGenerationJobDB.is_deleted.is_(None))
     )
@@ -99,6 +100,7 @@ def cancel_generation_job(
     x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
     x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
     x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
     db: Session = Depends(get_db),
 ):
     """Hủy tác vụ sinh đề đang chạy (check owner, hủy asyncio task và cập nhật DB + cache)."""
@@ -106,7 +108,8 @@ def cancel_generation_job(
     if not job:
         raise HTTPException(status_code=404, detail=f"Không tìm thấy Job {job_id}")
     effective_uid, _ = resolve_canonical_user(user_id, x_user_id, x_user_email)
-    _assert_job_owner(job, effective_uid, x_user_role)
+    safe_role = x_user_role if _is_trusted_gateway(x_internal_gateway_secret) else None
+    _assert_job_owner(job, effective_uid, safe_role)
     if job.status in ("completed", "failed"):
         return {"ok": True, "jobId": job_id, "status": job.status, "message": "Tác vụ đã kết thúc trước đó."}
     _main()._CANCELLED_JOBS.add(job_id)
@@ -169,6 +172,7 @@ def delete_generation_history(
     x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
     x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
     x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
     db: Session = Depends(get_db),
 ):
     """Xóa mềm lịch sử sinh đề (soft-delete giữ nguyên dòng `prompt_tokens`/`completion_tokens` cho `token_quota`)."""
@@ -176,7 +180,8 @@ def delete_generation_history(
     if not job:
         raise HTTPException(status_code=404, detail=f"Không tìm thấy bản ghi lịch sử {job_id}")
     effective_uid, _ = resolve_canonical_user(user_id, x_user_id, x_user_email)
-    _assert_job_owner(job, effective_uid, x_user_role)
+    safe_role = x_user_role if _is_trusted_gateway(x_internal_gateway_secret) else None
+    _assert_job_owner(job, effective_uid, safe_role)
     job.is_deleted = 1
     db.commit()
     return {"ok": True, "jobId": job_id, "deleted": True}
@@ -189,6 +194,7 @@ def get_job_status(
     x_user_id: Optional[str] = Header(None, alias="X-User-Id"),
     x_user_email: Optional[str] = Header(None, alias="X-User-Email"),
     x_user_role: Optional[str] = Header(None, alias="X-User-Role"),
+    x_internal_gateway_secret: Optional[str] = Header(None, alias="X-Internal-Gateway-Secret"),
     db: Session = Depends(get_db),
 ):
     """Tra cứu trạng thái tiến trình Job sinh đề (kèm owner check và fallback DB `result_json`)."""
@@ -196,9 +202,14 @@ def get_job_status(
     job = db.query(AIGenerationJobDB).filter(AIGenerationJobDB.id == job_id).first()
     if not job and not cached_job:
         raise HTTPException(status_code=404, detail=f"Không tìm thấy Job {job_id}")
+    effective_uid, _ = resolve_canonical_user(user_id, x_user_id, x_user_email)
+    safe_role = x_user_role if _is_trusted_gateway(x_internal_gateway_secret) else None
     if job:
-        effective_uid, _ = resolve_canonical_user(user_id, x_user_id, x_user_email)
-        _assert_job_owner(job, effective_uid, x_user_role)
+        _assert_job_owner(job, effective_uid, safe_role)
+    elif cached_job and cached_job.get("userId"):
+        role_l = str(safe_role or "").strip().lower()
+        if role_l not in ("admin", "super_admin") and str(cached_job.get("userId")) != str(effective_uid):
+            raise HTTPException(status_code=403, detail="Bạn không có quyền xem tiến trình tác vụ này.")
     eff_status = job.status if (job and job.status == "cancelled") else ((cached_job or {}).get("status") or (job.status if job else "processing"))
     payload: Dict[str, Any] = {
         "jobId": job.id if job else job_id,

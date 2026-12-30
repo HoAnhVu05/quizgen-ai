@@ -10,7 +10,6 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
-import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import text as _sa_text
 from sqlalchemy.orm import Session
@@ -19,10 +18,9 @@ from ..auth import get_optional_user_id, get_optional_user_info
 from ..cache import cache
 from ..database import get_db
 from ..deps import (
-    _BLOCKED_DOC_STATUSES,
     _get_primary_vector_index,
     _require_internal_service,
-    _resolve_document_service_url,
+    _verify_document_chunk_access,
 )
 from ..models import RetrievalLogDB, UsageQuotaDB, VectorIndexDB
 from ..schemas import IndexChunksRequest, PruneExceptRequest, QueryContextRequest
@@ -33,89 +31,6 @@ router = APIRouter()
 def _main():
     pkg = __package__.rsplit(".", 1)[0]
     return sys.modules[f"{pkg}.main"]
-
-
-def _verify_document_chunk_access(
-    document_id: str,
-    request: Request,
-    user_info: Optional[Dict[str, Any]],
-    db: Session,
-) -> None:
-    """Xác thực quyền đọc & trạng thái kiểm duyệt (chặn bypass tài liệu cách ly/riêng tư)."""
-    is_dev = os.getenv("ENVIRONMENT", "development").lower() in ("development", "dev", "local")
-    actor_id = str((user_info or {}).get("user_id") or (user_info or {}).get("id") or "").strip() or None
-    actor_role = str((user_info or {}).get("role") or "").strip().lower()
-    is_staff = actor_role in ("admin", "head_of_department", "staff")
-
-    if not is_dev and not actor_id:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Yêu cầu xác thực để truy xuất đoạn trích tài liệu.",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    fwd_headers: Dict[str, str] = {}
-    for hdr in ("authorization", "x-user-id", "x-user-role", "x-user-email", "x-internal-gateway-secret"):
-        val = request.headers.get(hdr)
-        if val:
-            fwd_headers[hdr] = val
-
-    doc_svc_url = _resolve_document_service_url()
-    try:
-        with httpx.Client(timeout=2.5) as client:
-            res = client.get(f"{doc_svc_url}/documents/{document_id}", headers=fwd_headers)
-        if res.status_code == 403:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Bạn không có quyền truy cập giáo trình riêng tư của giảng viên khác.",
-            )
-        if res.status_code == 404:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Không tìm thấy tài liệu có mã {document_id}.",
-            )
-        if res.status_code == 200:
-            doc_meta = res.json() or {}
-            doc_status = str(doc_meta.get("status") or "").strip().lower()
-            if doc_status in _BLOCKED_DOC_STATUSES:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Tài liệu chưa qua kiểm duyệt hoặc chưa hoàn tất xác nhận OCR.",
-                )
-            is_shared = bool(doc_meta.get("isShared") or doc_meta.get("is_shared")) or (
-                str(doc_meta.get("sharingScope") or doc_meta.get("sharing_scope") or "private").strip().lower() != "private"
-            )
-            doc_owner = str(doc_meta.get("userId") or doc_meta.get("user_id") or "").strip()
-            if not is_shared and not is_staff and doc_owner and actor_id and actor_id != doc_owner:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Bạn không có quyền truy cập giáo trình riêng tư của giảng viên khác.",
-                )
-            return
-    except HTTPException:
-        raise
-    except httpx.RequestError:
-        pass
-
-    index_row = _get_primary_vector_index(db, document_id, deduplicate=False)
-    if index_row:
-        idx_status = str(index_row.status or "").strip().lower()
-        if idx_status in _BLOCKED_DOC_STATUSES:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Tài liệu chưa qua kiểm duyệt hoặc chưa hoàn tất xác nhận OCR.",
-            )
-        if index_row.user_id and not is_staff:
-            if not actor_id or actor_id != index_row.user_id:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Bạn không có quyền truy cập đoạn trích của tài liệu này.",
-                )
-    elif not is_dev:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Không thể xác minh quyền truy cập tài liệu.",
-        )
 
 
 def _build_query_cache_target(req: QueryContextRequest, top_k: int) -> str:
@@ -273,13 +188,24 @@ def index_chunks(
 @router.post("/query-context")
 def query_context(
     req: QueryContextRequest,
-    user_id: Optional[str] = Depends(get_optional_user_id),
+    request: Request,
+    user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
     db: Session = Depends(get_db),
 ):
     m = _main()
     start_time = time.perf_counter()
     top_k = max(1, min(req.get_top_k(), m.MAX_TOP_K))
     doc_id = req.get_document_id()
+    user_id = (user_info or {}).get("user_id")
+    role_l = str((user_info or {}).get("role") or "").strip().lower()
+    target_ids = list(dict.fromkeys([d for d in ([doc_id] + (req.get_document_ids() or [])) if d]))
+    if target_ids:
+        for tid in target_ids:
+            _verify_document_chunk_access(tid, request, user_info, db)
+    else:
+        is_dev = os.getenv("ENVIRONMENT", "development").strip().lower() in ("development", "dev", "local")
+        if not is_dev and role_l not in ("admin", "staff", "internal"):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Truy vấn RAG bắt buộc chỉ định document_id hợp lệ.")
     if user_id:
         is_allowed, _remaining = cache.check_rate_limit(user_id=user_id, limit=60)
         if not is_allowed:

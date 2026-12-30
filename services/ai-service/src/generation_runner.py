@@ -102,19 +102,19 @@ async def _execute_generation_job(
                 return
             try:
                 d_res = await shared_client.get(f"{_main().DOCUMENT_SERVICE_URL}/documents/{d_id}", headers=doc_hdrs, timeout=3.0)
+                if d_res.status_code == 403:
+                    raise HTTPException(status_code=403, detail="Bạn không có quyền truy cập giáo trình riêng tư này.")
                 if d_res.status_code == 200:
                     d_json = d_res.json()
                     if isinstance(d_json, dict) and d_json.get("name"):
                         meta = {"name": str(d_json.get("name")), "versionNumber": int(d_json.get("versionNumber") or d_json.get("version_number") or 1)}
+            except HTTPException:
+                raise
             except Exception:
                 pass
         async def _get_rag() -> List[Dict[str, Any]]:
             try:
-                res = await shared_client.post(
-                    f"{_main().RAG_SERVICE_URL}/query-context",
-                    json={"query": query_text, "document_id": d_id, "chapters": req.chapters, "top_k": rag_top_k},
-                    timeout=10.0,
-                )
+                res = await shared_client.post(f"{_main().RAG_SERVICE_URL}/query-context", headers=doc_hdrs, json={"query": query_text, "document_id": d_id, "chapters": req.chapters, "top_k": rag_top_k}, timeout=10.0)
                 if res.status_code == 200:
                     return res.json().get("chunks", []) or []
             except Exception as e:
@@ -122,7 +122,7 @@ async def _execute_generation_job(
             return []
         async def _get_all_chunks() -> List[Dict[str, Any]]:
             try:
-                c_res = await shared_client.get(f"{_main().DOCUMENT_SERVICE_URL}/documents/{d_id}/chunks?limit=500", timeout=6.0)
+                c_res = await shared_client.get(f"{_main().DOCUMENT_SERVICE_URL}/documents/{d_id}/chunks?limit=500", headers=doc_hdrs, timeout=6.0)
                 if c_res.status_code == 200:
                     return c_res.json().get("chunks", []) or []
             except Exception as e:

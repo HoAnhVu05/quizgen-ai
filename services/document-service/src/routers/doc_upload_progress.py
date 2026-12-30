@@ -207,10 +207,16 @@ async def upload_document(
 @router.get("/{document_id}/progress")
 @router.get("/progress/{document_id}")
 @router.get("/documents/{document_id}/progress", tags=["quanta_tool"])
-def get_document_progress(document_id: str, db: Session = Depends(get_db)):
+def get_document_progress(
+    document_id: str,
+    user_info: Optional[Dict[str, Any]] = Depends(get_optional_user_info),
+    db: Session = Depends(get_db),
+):
     doc = db.execute(select(DocumentDB).filter_by(id=document_id)).scalar_one_or_none()
     if not doc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy giáo trình.")
+    from ..doc_common import _assert_doc_read_permission
+    _assert_doc_read_permission(doc, user_info, require_auth_for_private_in_prod=True)
     latest_job = _latest_worker_job_map(db, [doc.id]).get(doc.id)
     w_fields = _serialize_worker_fields(doc, latest_job)
     if doc.status == "ready":
@@ -347,10 +353,13 @@ def retry_document_pipeline(
         _assert_doc_write_permission(doc, user_info, fallback_user_id=user_id, action_label="chạy lại")
 
         if doc.status in ("quarantined", "appealing", "rejected_final"):
-            raise HTTPException(
-                status_code=400,
-                detail="Tài liệu đang bị cách ly hoặc chưa qua kiểm duyệt quy chuẩn, không thể chạy lại tự động — vui lòng dùng luồng Khiếu nại/Duyệt Admin.",
-            )
+            raise HTTPException(status_code=400, detail="Tài liệu đang bị cách ly hoặc chưa qua kiểm duyệt quy chuẩn, không thể chạy lại tự động — vui lòng dùng luồng Khiếu nại/Duyệt Admin.")
+        if doc.status not in ("error", "cancelled"):
+            raise HTTPException(status_code=409, detail=f"Chỉ có thể chạy lại tài liệu đang lỗi hoặc đã hủy (hiện tại: '{doc.status}').")
+        owner_role = str((user_info or {}).get("role") or "lecturer").strip().lower()
+        owner_email = str((user_info or {}).get("email") or "").strip() or None
+        from ..abuse_guard import check_upload_allowed
+        check_upload_allowed(doc.user_id or user_id, owner_role, _main().cache)
 
         target_path = doc.file_path
         if not target_path or not os.path.exists(target_path):
@@ -370,7 +379,6 @@ def retry_document_pipeline(
         doc.status = "extracting"
         doc.progress = 15
         doc.error_message = None
-        doc.created_at = now_utc
         doc.updated_at = now_utc
         new_run_id = _assign_new_run_id(doc.id, db=db)
         db.commit()
@@ -379,11 +387,9 @@ def retry_document_pipeline(
     ext = doc.name.rsplit(".", 1)[-1].lower() if "." in doc.name else "pdf"
     background_tasks.add_task(
         _main().process_document_pipeline,
-        document_id=doc.id,
-        file_path=target_path,
-        filename=doc.name,
-        ext=ext,
-        user_id=doc.user_id,
+        document_id=doc.id, file_path=target_path, filename=doc.name, ext=ext,
+        user_id=doc.user_id, scan_language=getattr(doc, "scan_language", None) or "auto",
+        user_role=owner_role, user_email=owner_email,
         cancel_check=lambda d_id=doc.id, r_id=new_run_id: _main().cache.is_run_stale_or_cancelled(d_id, r_id),
         run_id=new_run_id,
     )
