@@ -13,7 +13,6 @@ from docx.shared import Inches, Pt, RGBColor
 from .blueprint_helpers import (
     extract_matching_display,
     format_tf_option_text_for_lang,
-    get_part_aware_question_number,
     get_question_type,
     normalize_section_header,
     resolve_answer_key_and_explanation,
@@ -25,36 +24,30 @@ from .blueprint_helpers import (
 from .omml_helper import add_formatted_math_runs
 
 
+def _append_dotted_lines(doc: Document, line_cnt: int, spacing_mode: str, width_pct: int, tab_align: Any, tab_leader: Any) -> None:
+    """Append dotted answer lines for essay/short-answer written questions."""
+    tab_pos_in = 0.25 + 6.82 * (width_pct / 100.0)
+    gap_pt = 1 if spacing_mode == "compact" else (8 if spacing_mode == "wide" else 3)
+    dot_len = max(30, int(122 * (width_pct / 100.0)))
+    for _ in range(line_cnt):
+        p_line = doc.add_paragraph()
+        p_line.paragraph_format.left_indent = Inches(0.25)
+        p_line.paragraph_format.space_before, p_line.paragraph_format.space_after = Pt(0), Pt(gap_pt)
+        if tab_align is not None and tab_leader is not None:
+            p_line.paragraph_format.tab_stops.add_tab_stop(Inches(max(2.2, tab_pos_in)), tab_align.RIGHT, tab_leader.DOTS)
+            p_line.add_run("........\t")
+        else:
+            p_line.add_run("." * dot_len)
+
+
 def append_word_questions(
-    cls: Any,
-    doc: Document,
-    ordered_qs: List[Dict[str, Any]],
-    *,
-    section_nums: List[int],
-    exam_standard: Optional[str],
-    exam_lang: str,
-    is_en: bool,
-    part_numbering_mode: str,
-    preserve_order: bool,
-    separate_sheets: bool,
-    show_points: bool,
-    has_mixed_parts: bool,
-    has_omr_2025: bool,
-    omr_count: int,
-    university: str,
-    faculty: str,
-    subject: str,
-    exam_title: str,
-    exam_code: str,
-    duration_minutes: int,
-    custom_stu_name: str,
-    custom_stu_id: str,
-    custom_code_lbl: str,
-    custom_footer: str,
-    custom_p1: str,
-    custom_p2: str,
-    WD_TAB_ALIGNMENT: Any,
-    WD_TAB_LEADER: Any,
+    cls: Any, doc: Document, ordered_qs: List[Dict[str, Any]], *,
+    section_nums: List[int], exam_standard: Optional[str], exam_lang: str, is_en: bool,
+    part_numbering_mode: str, preserve_order: bool, separate_sheets: bool, show_points: bool,
+    has_mixed_parts: bool, has_omr_2025: bool, omr_count: int, university: str, faculty: str,
+    subject: str, exam_title: str, exam_code: str, duration_minutes: int,
+    custom_stu_name: str, custom_stu_id: str, custom_code_lbl: str, custom_footer: str,
+    custom_p1: str, custom_p2: str, WD_TAB_ALIGNMENT: Any, WD_TAB_LEADER: Any,
 ) -> List[Dict[str, Any]]:
     """Append all formatted questions + end marker to doc and return answer_keys."""
     answer_keys: List[Dict[str, Any]] = []
@@ -66,11 +59,7 @@ def append_word_questions(
         q_type = get_question_type(q)
         q_mode = resolve_answer_mode(q, exam_standard)
         is_written = q_mode == "WRITTEN"
-        display_num = (
-            idx
-            if part_numbering_mode == "continuous"
-            else section_nums[idx - 1]
-        )
+        display_num = idx if part_numbering_mode == "continuous" else section_nums[idx - 1]
 
         if has_mixed_parts and not preserve_order and not is_written and not printed_part_i:
             printed_part_i = True
@@ -113,18 +102,10 @@ def append_word_questions(
                 r_sep_end.font.color.rgb = RGBColor(71, 85, 105)
                 doc.add_page_break()
                 cls._add_exam_header_table(
-                    doc,
-                    university=university,
-                    faculty=faculty,
-                    exam_title=exam_title,
-                    subject=subject,
-                    exam_code=exam_code,
-                    duration_minutes=duration_minutes,
-                    has_mixed_parts=has_mixed_parts,
-                    is_en=is_en,
-                    custom_stu_name=custom_stu_name,
-                    custom_stu_id=custom_stu_id,
-                    custom_code_lbl=custom_code_lbl,
+                    doc, university=university, faculty=faculty, exam_title=exam_title,
+                    subject=subject, exam_code=exam_code, duration_minutes=duration_minutes,
+                    has_mixed_parts=has_mixed_parts, is_en=is_en, custom_stu_name=custom_stu_name,
+                    custom_stu_id=custom_stu_id, custom_code_lbl=custom_code_lbl,
                 )
             doc.add_paragraph().paragraph_format.space_after = Pt(4)
             b_tbl = doc.add_table(rows=1, cols=1)
@@ -136,13 +117,8 @@ def append_word_questions(
             cls._set_table_outer_box(b_tbl, border_hex="92400E", sz="10")
             cls._set_cell_margins(b_cell, top=80, bottom=80, left=140, right=140)
             p_part = b_cell.paragraphs[0]
-            p_part.paragraph_format.space_before = Pt(0)
-            p_part.paragraph_format.space_after = Pt(0)
-            part_ii_txt = custom_p2 or (
-                "PART II: WRITTEN & CONSTRUCTED RESPONSE"
-                if is_en
-                else "PHẦN II: TỰ LUẬN & LÀM BÀI TRỰC TIẾP TRÊN GIẤY"
-            )
+            p_part.paragraph_format.space_before, p_part.paragraph_format.space_after = Pt(0), Pt(0)
+            part_ii_txt = custom_p2 or ("PART II: WRITTEN & CONSTRUCTED RESPONSE" if is_en else "PHẦN II: TỰ LUẬN & LÀM BÀI TRỰC TIẾP TRÊN GIẤY")
             r_part = p_part.add_run(part_ii_txt)
             r_part.bold = True
             r_part.font.size = Pt(10.5)
@@ -165,8 +141,15 @@ def append_word_questions(
         # 1. Hỗ trợ câu hỏi chùm (Reading Passage / Cloze / Case Study) kể cả ảnh bài đọc
         passage_data = q.get("passageData") or q.get("passage_data")
         if passage_data:
-            p_id = passage_data.get("id") or passage_data.get("title")
-            if p_id != last_passage_id:
+            p_id = (
+                passage_data.get("passageId")
+                or passage_data.get("id")
+                or passage_data.get("title")
+                or str(passage_data.get("content") or "")[:80]
+                or passage_data.get("imageUrl")
+                or passage_data.get("image_url")
+            )
+            if p_id and p_id != last_passage_id:
                 last_passage_id = p_id
                 pas_tbl = doc.add_table(rows=1, cols=1)
                 pas_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
@@ -219,8 +202,14 @@ def append_word_questions(
         r_num.bold = True
         r_num.font.size = Pt(10.5)
         q_pts = q.get("points")
-        if show_points and q_pts is not None and float(q_pts or 0) > 0:
-            pts_val = f"{float(q_pts):g}"
+        pts_num = 0.0
+        if show_points and q_pts is not None:
+            try:
+                pts_num = float(str(q_pts).replace(",", ".").strip() or 0)
+            except (ValueError, TypeError):
+                pts_num = 0.0
+        if pts_num > 0:
+            pts_val = f"{pts_num:g}"
             r_pts = p_q.add_run(f"({pts_val} {'pts' if is_en else 'điểm'}) ")
             r_pts.bold = True
             r_pts.font.size = Pt(9.5)
@@ -235,7 +224,7 @@ def append_word_questions(
         statements = q.get("statements") or []
         options = q.get("options", [])
 
-        if q_type == "TRUE_FALSE_GROUP" or statements:
+        if q_type == "TRUE_FALSE_GROUP" or (statements and q_type != "MULTIPLE_RESPONSE"):
             for stmt in statements:
                 p_stmt = doc.add_paragraph()
                 p_stmt.paragraph_format.left_indent = Inches(0.25)
@@ -251,6 +240,14 @@ def append_word_questions(
                     r_sl = p_stmt.add_run(f"{s_label}) [ {'T / F' if is_en else 'Đ / S'} ]  ")
                     r_sl.bold = True
                     add_formatted_math_runs(p_stmt, s_raw, font_size_pt=10)
+        elif q_type == "MULTIPLE_RESPONSE" and statements and not options:
+            for stmt in statements:
+                p_stmt = doc.add_paragraph()
+                p_stmt.paragraph_format.left_indent = Inches(0.25)
+                p_stmt.paragraph_format.space_after = Pt(2)
+                r_sl = p_stmt.add_run(f"[  ] {stmt.get('label', '')}) ")
+                r_sl.bold = True
+                add_formatted_math_runs(p_stmt, str(stmt.get("text", "")), font_size_pt=10)
         if q_type == "MATCHING":
             left_lines, right_lines, _ = extract_matching_display(q)
             m_table = doc.add_table(rows=max(len(left_lines), len(right_lines), 1) + 1, cols=3)
@@ -315,41 +312,20 @@ def append_word_questions(
                     p_sa_lbl.paragraph_format.left_indent = Inches(0.25)
                     p_sa_lbl.paragraph_format.space_after = Pt(1)
                     p_sa_lbl.add_run(lbl).italic = True
-                    gap_pt = 1 if spacing_mode == "compact" else (8 if spacing_mode == "wide" else 3)
-                    for _ in range(line_cnt):
-                        p_line = doc.add_paragraph()
-                        p_line.paragraph_format.left_indent = Inches(0.25)
-                        p_line.paragraph_format.space_before = Pt(0)
-                        p_line.paragraph_format.space_after = Pt(gap_pt)
-                        if WD_TAB_ALIGNMENT is not None and WD_TAB_LEADER is not None:
-                            p_line.paragraph_format.tab_stops.add_tab_stop(
-                                Inches(max(2.2, tab_pos_in)),
-                                WD_TAB_ALIGNMENT.RIGHT,
-                                WD_TAB_LEADER.DOTS,
-                            )
-                            p_line.add_run("........\t")
-                        else:
-                            dot_len = max(30, int(122 * (width_pct / 100.0)))
-                            p_line.add_run("." * dot_len)
-        elif q_type == "ESSAY" or (q_type == "MULTIPLE_RESPONSE" and q_mode == "WRITTEN"):
+                    _append_dotted_lines(doc, line_cnt, spacing_mode, width_pct, WD_TAB_ALIGNMENT, WD_TAB_LEADER)
+        elif q_type == "MULTIPLE_RESPONSE" and q_mode == "WRITTEN" and options:
+            for opt in options:
+                p_opt = doc.add_paragraph()
+                p_opt.paragraph_format.left_indent = Inches(0.25)
+                p_opt.paragraph_format.space_after = Pt(2)
+                r_lbl = p_opt.add_run(f"[  ] {opt.get('label', '')}. ")
+                r_lbl.bold = True
+                r_lbl.font.size = Pt(10)
+                opt_raw = format_tf_option_text_for_lang(str(opt.get("text") or ""), exam_lang)
+                add_formatted_math_runs(p_opt, opt_raw, font_size_pt=10)
+        elif q_type == "ESSAY" or (q_type == "MULTIPLE_RESPONSE" and q_mode == "WRITTEN" and not statements):
             line_cnt, spacing_mode, width_pct = resolve_essay_line_config(q)
-            tab_pos_in = 0.25 + 6.82 * (width_pct / 100.0)
-            gap_pt = 1 if spacing_mode == "compact" else (8 if spacing_mode == "wide" else 3)
-            for _ in range(line_cnt):
-                p_line = doc.add_paragraph()
-                p_line.paragraph_format.left_indent = Inches(0.25)
-                p_line.paragraph_format.space_before = Pt(0)
-                p_line.paragraph_format.space_after = Pt(gap_pt)
-                if WD_TAB_ALIGNMENT is not None and WD_TAB_LEADER is not None:
-                    p_line.paragraph_format.tab_stops.add_tab_stop(
-                        Inches(max(2.2, tab_pos_in)),
-                        WD_TAB_ALIGNMENT.RIGHT,
-                        WD_TAB_LEADER.DOTS,
-                    )
-                    p_line.add_run("........\t")
-                else:
-                    dot_len = max(30, int(122 * (width_pct / 100.0)))
-                    p_line.add_run("." * dot_len)
+            _append_dotted_lines(doc, line_cnt, spacing_mode, width_pct, WD_TAB_ALIGNMENT, WD_TAB_LEADER)
         elif q_mode == "MCQ_OMR" and options:
             if should_use_two_col_options(options):
                 num_rows = (len(options) + 1) // 2
@@ -387,23 +363,12 @@ def append_word_questions(
         answer_keys.append({
             "idx": display_num,
             "part_prefix": ("P2-" if is_en else "TL-") if (has_mixed_parts and is_written and part_numbering_mode == "restart") else "",
-            "label": correct_label,
-            "explanation": full_exp
+            "label": correct_label, "explanation": full_exp,
         })
 
     p_end = doc.add_paragraph()
     p_end.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p_end.paragraph_format.space_before = Pt(10)
-    r_end = p_end.add_run(
-        custom_footer
-        or (
-            "— END OF EXAM (No reference materials permitted) —"
-            if is_en
-            else "— HẾT (Sinh viên không được sử dụng tài liệu) —"
-        )
-    )
-    r_end.bold = True
-    r_end.font.size = Pt(9.5)
-    r_end.font.color.rgb = RGBColor(100, 116, 139)
-
+    r_end = p_end.add_run(custom_footer or ("— END OF EXAM (No reference materials permitted) —" if is_en else "— HẾT (Sinh viên không được sử dụng tài liệu) —"))
+    r_end.bold, r_end.font.size, r_end.font.color.rgb = True, Pt(9.5), RGBColor(100, 116, 139)
     return answer_keys
