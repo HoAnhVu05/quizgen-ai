@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { InlineMath, BlockMath } from 'react-katex';
-import { cleanMathForPlainText, normalizeVietnameseLegacyFont, repairLatexControlChars } from '../utils/vietnameseFontUtils';
+import { cleanMathForPlainText, repairLatexControlChars, sanitizeDisplayText } from '../utils/vietnameseFontUtils';
 
 export interface MathRendererProps {
   content?: string | null;
@@ -156,7 +156,7 @@ export const MathRenderer: React.FC<MathRendererProps> = ({
 }) => {
   const normalizedContent = useMemo(() => {
     if (!content) return '';
-    const cleaned = repairLatexControlChars(normalizeVietnameseLegacyFont(content));
+    const cleaned = sanitizeDisplayText(content);
     return wrapBareLatexCommands(cleaned);
   }, [content]);
 

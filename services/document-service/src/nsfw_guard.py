@@ -138,18 +138,23 @@ def _build_violating_thumbs(
                     b64_thumb = base64.b64encode(bytes(raw_jpeg)[:40_000]).decode("ascii")
             except Exception:
                 b64_thumb = ""
-        page_hint = None
-        _origin_raw = str(it.get("origin") or it.get("source") or it.get("id") or "")
-        m_page = re.search(r"(?:^|[/\\_.-])(?:page|trang|p)[_-]?(\d+)(?:$|[/\\_.-])", _origin_raw, re.IGNORECASE)
-        if m_page:
-            _p = int(m_page.group(1))
-            page_hint = _p if _p > 0 else None
-        thumbs.append({
+        raw_p = it.get("page")
+        page_hint = int(raw_p) if isinstance(raw_p, int) and raw_p > 0 else None
+        if page_hint is None:
+            _origin_raw = str(it.get("origin") or it.get("source") or it.get("id") or "")
+            m_page = re.search(r"(?:^|[/\\_.-])(?:page|trang|p)[_-]?(\d+)(?:$|[/\\_.-])", _origin_raw, re.IGNORECASE)
+            if m_page:
+                _p = int(m_page.group(1))
+                page_hint = _p if _p > 0 else None
+        thumb_entry: Dict[str, Any] = {
             "tileIndex": tile_no,
             "page": page_hint,
             "score": int(min(99, max(50, float(scores.get(it["id"], 0.85) or 0.85) * 100))),
             "thumbnailBase64": b64_thumb,
-        })
+        }
+        if it.get("media_path"):
+            thumb_entry["mediaPath"] = str(it["media_path"])
+        thumbs.append(thumb_entry)
     return thumbs
 
 

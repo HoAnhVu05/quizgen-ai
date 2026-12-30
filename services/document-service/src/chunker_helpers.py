@@ -229,9 +229,11 @@ def assign_images_to_chunks(
     for p_num, p_imgs in page_images_map.items():
         if not p_imgs:
             continue
-        page_chunks = by_page.get(int(p_num))
+        p_int = int(p_num)
+        page_chunks = by_page.get(p_int)
         if not page_chunks:
-            nearest_p = min(by_page.keys(), key=lambda k: abs(k - int(p_num)))
+            earlier_pages = [k for k in by_page.keys() if k <= p_int]
+            nearest_p = max(earlier_pages) if earlier_pages else min(by_page.keys(), key=lambda k: abs(k - p_int))
             page_chunks = by_page[nearest_p]
         n_ch = len(page_chunks)
         n_im = len(p_imgs)
@@ -239,7 +241,7 @@ def assign_images_to_chunks(
             cap = str(im.get("caption") or "").strip()
             target_chunk = None
             if cap and len(cap) >= 6:
-                cap_key = cap[:24].lower()
+                cap_key = cap[:36].lower()
                 cap_re = re.compile(
                     rf"(?<!\d){re.escape(cap_key)}(?!\d)" if cap_key[-1].isdigit() else re.escape(cap_key)
                 )
@@ -247,6 +249,12 @@ def assign_images_to_chunks(
                     if cap_re.search(str(ch.get("text") or "").lower()):
                         target_chunk = ch
                         break
+                if target_chunk is None:
+                    # Chunk ngữ nghĩa có thể kéo dài qua nhiều trang -> tìm thẻ [HÌNH VẼ: ...] trên toàn bộ chunks
+                    for ch in chunks:
+                        if cap_re.search(str(ch.get("text") or "").lower()):
+                            target_chunk = ch
+                            break
             if target_chunk is None:
                 pos_raw = im.get("page_pos_ratio")
                 if isinstance(pos_raw, (int, float)) and 0.0 <= float(pos_raw) <= 1.0:

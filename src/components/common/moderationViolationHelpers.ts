@@ -4,6 +4,7 @@ export interface EvidenceItem {
   type: string;
   page?: number | null;
   tileIndex?: number | null;
+  mediaPath?: string;
   matchedTerm?: string;
   snippet?: string;
   score?: number | null;

@@ -7,8 +7,13 @@ import {
   normalizeVietnameseLegacyFont,
 } from '../../utils/vietnameseFontUtils';
 import MathRenderer from '../MathRenderer';
-import { resolveImageUrl } from '../../services/apiClient';
 import { formatWorkerDateTime, WorkerStatusBadge } from './WorkerStatusBadge';
+import {
+  buildDocumentImagePool,
+  DocumentImagePool,
+  filterRemainingChunkImages,
+  matchInlineFigureImage,
+} from './inspectChunkImageMatcher';
 
 export interface ChunkReaderImage {
   id?: string;
@@ -40,46 +45,20 @@ export interface InspectChunksModalProps {
   onRefresh?: () => void | Promise<void>;
 }
 
-interface InlineChunkImageEntry {
-  img: ChunkReaderImage;
-  origIndex: number;
-  src: string;
-}
-
-const stripTrailingFigureIndexCollision = (haystack: string, needle: string): boolean => {
-  if (!haystack || !needle) return false;
-  const h = haystack.toLowerCase().trim();
-  const n = needle.toLowerCase().trim();
-  if (h === n) return true;
-  let pos = 0;
-  while ((pos = h.indexOf(n, pos)) !== -1) {
-    const afterChar = h[pos + n.length] || '';
-    // Tránh khớp nhầm "hình minh họa #5" vào "hình minh họa #50"
-    if (!/\d$/.test(n) || !/\d/.test(afterChar)) {
-      return true;
-    }
-    pos += n.length;
-  }
-  return false;
-};
-
 const buildFormattedBlockResult = (
   rawBlock: string,
   keyPrefix: string,
   chunkImages?: ChunkReaderImage[],
   onZoomImage?: (img: { url: string; caption?: string }) => void,
-  chunkIdx: number = 0
+  chunkIdx: number = 0,
+  docPool?: DocumentImagePool,
+  usedGlobalKeys?: Set<string>
 ): { nodes: React.ReactNode[]; usedImageIndices: Set<number> } => {
   const lines = rawBlock.split('\n');
   const out: React.ReactNode[] = [];
   const usedImageIndices = new Set<number>();
-  const resolvedImages: InlineChunkImageEntry[] = (chunkImages || [])
-    .map((img, origIndex) => ({
-      img,
-      origIndex,
-      src: resolveImageUrl(img.url || ''),
-    }))
-    .filter((entry) => Boolean(entry.src));
+  const activePool = docPool || buildDocumentImagePool([{ pageNumber: 1, images: chunkImages }]);
+  const activeGlobalKeys = usedGlobalKeys || new Set<string>();
   const figTagCount = lines.filter((l) => l.trim().startsWith('[HÌNH VẼ:')).length;
   let i = 0;
 
@@ -90,7 +69,7 @@ const buildFormattedBlockResult = (
       continue;
     }
 
-    // Thẻ mô tả hình vẽ từ Worker/Parser -> ghép ảnh thật inline đúng vị trí nếu có trong chunkImages
+    // Thẻ mô tả hình vẽ từ Worker/Parser -> ghép ảnh thật inline đúng vị trí (kể cả ảnh nằm ở chunk kế cận)
     if (trimmed.startsWith('[HÌNH VẼ:')) {
       const inner = trimmed.endsWith(']') ? trimmed.slice(1, -1) : trimmed.slice(1);
       const body = inner.replace(/^HÌNH VẼ:\s*/i, '').trim();
@@ -98,28 +77,15 @@ const buildFormattedBlockResult = (
       const captionPart = segs[0] || '';
       const extraMeta = segs.slice(1).join(' • ');
 
-      let matched: InlineChunkImageEntry | undefined;
-      if (resolvedImages.length > 0) {
-        matched =
-          resolvedImages.find(
-            (e) =>
-              !usedImageIndices.has(e.origIndex) &&
-              (e.img.caption || '').trim().toLowerCase() === captionPart.toLowerCase()
-          ) ||
-          resolvedImages.find(
-            (e) =>
-              !usedImageIndices.has(e.origIndex) &&
-              stripTrailingFigureIndexCollision(captionPart, (e.img.caption || '').trim())
-          ) ||
-          resolvedImages.find(
-            (e) =>
-              !usedImageIndices.has(e.origIndex) &&
-              stripTrailingFigureIndexCollision((e.img.caption || '').trim(), captionPart)
-          ) ||
-          (figTagCount === 1
-            ? resolvedImages.find((e) => !usedImageIndices.has(e.origIndex))
-            : undefined);
-      }
+      const matched = matchInlineFigureImage(
+        captionPart,
+        chunkIdx,
+        chunkImages,
+        activePool,
+        usedImageIndices,
+        activeGlobalKeys,
+        figTagCount
+      );
 
       if (matched) {
         usedImageIndices.add(matched.origIndex);
@@ -371,7 +337,34 @@ export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
   }, [normalizedItems, filterQuery]);
 
   const visibleItems = useMemo(() => filteredItems.slice(0, visibleCount), [filteredItems, visibleCount]);
+  const docImagePool = useMemo(() => buildDocumentImagePool(filteredItems), [filteredItems]);
   const corruptionReport = useMemo(() => assessVietnameseFontCorruption(normalizedItems.map((i) => i.text)), [normalizedItems]);
+  const renderedBlocks = useMemo(() => {
+    const usedGlobalKeys = new Set<string>();
+    const prepared = visibleItems.map((item, idx) => {
+      const { nodes: blockNodes, usedImageIndices } = buildFormattedBlockResult(
+        item.text,
+        item.chunkId || `chunk-${idx}`,
+        item.images,
+        setZoomedImage,
+        idx,
+        docImagePool,
+        usedGlobalKeys
+      );
+      return { item, idx, blockNodes, usedImageIndices };
+    });
+    return prepared.map((p) => ({
+      ...p,
+      remainingImages: filterRemainingChunkImages(
+        p.idx,
+        p.item.pageNumber,
+        p.item.images,
+        p.usedImageIndices,
+        usedGlobalKeys,
+        docImagePool
+      ),
+    }));
+  }, [visibleItems, docImagePool]);
 
   if (!inspectingBook) return null;
 
@@ -512,21 +505,7 @@ export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
             </div>
           )}
 
-          {visibleItems.map((item, idx) => {
-            const { nodes: blockNodes, usedImageIndices } = buildFormattedBlockResult(
-              item.text,
-              item.chunkId || `chunk-${idx}`,
-              item.images,
-              setZoomedImage,
-              idx
-            );
-            const remainingImages = Array.isArray(item.images)
-              ? item.images
-                  .map((im, imIdx) => ({ im, imIdx }))
-                  .filter(({ imIdx }) => !usedImageIndices.has(imIdx))
-              : [];
-
-            return (
+          {renderedBlocks.map(({ item, idx, blockNodes, remainingImages }) => (
               <div
                 key={item.chunkId || idx}
                 className="p-4 bg-white border border-slate-200/80 rounded-2xl shadow-sm space-y-2.5"
@@ -542,10 +521,7 @@ export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
 
                 {remainingImages.length > 0 && (
                   <div className="pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {remainingImages.map(({ im, imIdx }) => {
-                      const imgSrc = resolveImageUrl(im.url || '');
-                      if (!imgSrc) return null;
-                      return (
+                    {remainingImages.map(({ im, imIdx, src: imgSrc }) => (
                         <div
                           key={im.id || `${idx}-img-${imIdx}`}
                           className="group relative rounded-xl border border-slate-200 bg-slate-50 overflow-hidden"
@@ -571,13 +547,11 @@ export const InspectChunksModal: React.FC<InspectChunksModalProps> = ({
                             </div>
                           </button>
                         </div>
-                      );
-                    })}
+                    ))}
                   </div>
                 )}
               </div>
-            );
-          })}
+          ))}
 
           {!isFetchingChunks && visibleCount < filteredItems.length && (
             <div className="pt-1 flex justify-center">

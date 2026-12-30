@@ -304,6 +304,8 @@ def apply_worker_patch_to_slots(
         fallback_txt = str(page_item.get("fallbackText") or "")
         slot_modes = page_item.get("slotModes") or {}
         page_imgs = list(page_item.get("images") or [])
+        worker_page_imgs: List[Dict[str, Any]] = []
+        replaced_page_with_worker_figs = False
 
         # Nếu là trang PDF full_page_replace và có slot pdf_p_XXXX
         slot_matches = _SLOT_RE.findall(txt)
@@ -341,7 +343,7 @@ def apply_worker_patch_to_slots(
                     saved_path = EXTRACTED_IMAGES_DIR / safe_fname
                     saved_path.write_bytes(fig_bytes)
                     sha = hashlib.sha256(fig_bytes).hexdigest()[:16]
-                    page_imgs.append({
+                    worker_page_imgs.append({
                         "id": f"img-{document_id}-{sid}-{f_idx + 1}",
                         "url": f"/api/v1/documents/images/{safe_fname}",
                         "path": str(saved_path),
@@ -352,6 +354,8 @@ def apply_worker_patch_to_slots(
                         "sha256": sha,
                         "caption": cap[:180],
                     })
+                    if is_full_replace or sid.startswith("pdf_p_"):
+                        replaced_page_with_worker_figs = True
                 label_part = f" | Từ khóa trên hình: {ocr_labels}" if ocr_labels else ""
                 desc_part = f" | Mô tả: {desc}" if desc else ""
                 fig_tags.append(f"[HÌNH VẼ: {cap}{label_part}{desc_part}]")
@@ -365,10 +369,11 @@ def apply_worker_patch_to_slots(
 
             txt = txt.replace(token, replacement, 1)
 
-        # Khử trùng ảnh theo sha256 trên cùng trang
+        # Khi Worker đã crop lại hình trên trang PDF, thay thế ảnh fast-pass cũ để tránh lặp đôi hình trên cùng trang
+        combined_imgs = worker_page_imgs if replaced_page_with_worker_figs else (page_imgs + worker_page_imgs)
         seen_sha = set()
         dedup_imgs = []
-        for im in page_imgs:
+        for im in combined_imgs:
             s_val = str(im.get("sha256") or im.get("id") or "")
             if s_val and s_val in seen_sha:
                 continue

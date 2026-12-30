@@ -102,12 +102,23 @@ class UniversalFontEngine:
         return False
 
     @classmethod
+    def _is_european_latin_word(cls, token: str) -> bool:
+        """Nhận diện danh từ riêng/từ khoa học châu Âu (Schrödinger, Brønsted, Ångström, Möbius, Büchner...)."""
+        if not token or len(token) < 5:
+            return False
+        if re.search(r'[®§¸¶·¹¨»¾¼½Æ©ª«¬¡¢£¤¥¦þÐÑØÞ×µ¬]', token):
+            return False
+        if re.fullmatch(r'[A-Za-zäöüÄÖÜßøØåÅéèêëíìîïóòôúùûñÑçÇ\-]+', token):
+            return bool(re.search(r'[äöüÄÖÜßøØåÅ]', token))
+        return False
+
+    @classmethod
     def _has_strong_tcvn3_token(cls, token: str) -> bool:
         if not token or cls._UNIT_WORD_RE.match(token):
             return False
         if cls._UNICODE_VI_RE.search(token):
             return False
-        if 'ß' in token and re.fullmatch(r'[A-Za-zäöüÄÖÜß]+', token):
+        if cls._is_european_latin_word(token):
             return False
         if ('-' in token or '\u2212' in token) and not cls._TCVN3_MIXED_HYPHEN_CHECK_RE.search(token):
             return bool(cls._TCVN3_STRONG_CHAR_RE.search(token))
@@ -126,9 +137,14 @@ class UniversalFontEngine:
             if tail not in ("a", "c", "i", "m", "n", "ng", "t", "u"):
                 return token
         has_tcvn3_companion = bool(cls._TCVN3_MIXED_HYPHEN_CHECK_RE.search(token))
+        if not has_tcvn3_companion and '\u2212' in token and re.fullmatch(r'[A-Za-z0-9\u2212^_{}().,·]+', token):
+            return token
         if force_span or has_tcvn3_companion:
-            token = re.sub(r'([a-zA-Z\xa1-\xfe®§])[-\xad\u2212\u0096]', r'\1ư', token)
-            token = re.sub(r'[-\xad\u2212\u0096]([a-zA-Z\xa1-\xfe®§])', r'ư\1', token)
+            token = re.sub(r'([a-zA-Z\xa1-\xfe®§])[-\xad\u0096]', r'\1ư', token)
+            token = re.sub(r'[-\xad\u0096]([a-zA-Z\xa1-\xfe®§])', r'ư\1', token)
+            if has_tcvn3_companion:
+                token = re.sub(r'([a-zA-Z\xa1-\xfe®§])\u2212', r'\1ư', token)
+                token = re.sub(r'\u2212([a-zA-Z\xa1-\xfe®§])', r'ư\1', token)
         letters_only = [c for c in token if c.isalpha()]
         is_all_caps = len(letters_only) >= 2 and all(c.isupper() or c in '¡¢£¤¥¦§' for c in letters_only)
         mapped = "".join(cls.TCVN3_MAP.get(ch, ch) for ch in token)
@@ -198,14 +214,29 @@ class UniversalFontEngine:
         return "".join(out_lines).replace('__MICRON_UNIT__', 'μm')
 
     @classmethod
+    def _is_vni_token(cls, tok: str) -> bool:
+        """Nhận diện 1 token thực sự dùng mã VNI-Windows (tránh bắt nhầm TCVN3 'î', Unicode Việt & tên châu Âu)."""
+        if not tok or cls._UNICODE_VI_RE.search(tok) or cls._is_valid_vn_syllable(tok):
+            return False
+        if tok in ("VÒ", "CHÒU", "DAÀM", "UOÁN", "CHUYEÅN", "CHUYEẢN"):
+            return True
+        if any(len(old) >= 2 and old in tok for old, _ in cls.VNI_WINDOWS_MAP):
+            return True
+        # Chỉ coi ö/ñ là VNI khi đi kèm mẫu nguyên âm tiếng Việt, tránh Schrödinger/Möbius/Ångström/Brønsted
+        if re.search(r'[öÖ](?:[ùøûõïôÔơờớởỡợ])|(?:[aAeEoOuU])[ùøûõï]', tok):
+            return True
+        if any(ch in tok for ch in ('ñ', 'Ñ')) and re.search(r'[aAeEiIoOuUyY]', tok) and len(tok) <= 7:
+            return re.fullmatch(r'[ñÑ][aAeEiIoOuUyY]+[bcdfghklmnpqrstvwxz]*', tok) is not None
+        return False
+
+    @classmethod
     def is_vni(cls, text: str) -> bool:
-        """Kiểm tra văn bản có phải bảng mã VNI-Windows không."""
+        """Kiểm tra văn bản có phải bảng mã VNI-Windows không (chấm theo từng token, bỏ qua công thức toán)."""
         if not text:
             return False
-        for tok in re.findall(r'[^\s,.;:!?()\[\]{}"\'/]+', text):
-            if cls._UNICODE_VI_RE.search(tok) or cls._is_valid_vn_syllable(tok):
-                continue
-            if any(m in tok for m in VNI_MARKERS) or re.fullmatch(r'VÒ', tok):
+        prose = re.sub(r'\$\$[\s\S]+?\$\$|\$[^$\n]+?\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)', ' ', text)
+        for tok in re.findall(r'[^\s,.;:!?()\[\]{}"\'/]+', prose):
+            if cls._is_vni_token(tok):
                 return True
         return False
 
@@ -227,30 +258,37 @@ class UniversalFontEngine:
         return "".join(out)
 
     @classmethod
+    def _apply_vni_map_to_token(cls, tok: str, include_tilde: bool = False) -> str:
+        tok = re.sub(r'\bVÒ\b', 'VỊ', tok)
+        tok = re.sub(r'\bCHÒU\b', 'CHỊU', tok)
+        tok = re.sub(r'\bDAÀM\b', 'DẦM', tok)
+        tok = re.sub(r'\bUOÁN\b', 'UỐN', tok)
+        tok = re.sub(r'\bCHUYEÅN\b|\bCHUYEẢN\b', 'CHUYỂN', tok)
+        tok = cls._replace_vni_isolated_i_marks(tok, include_tilde=include_tilde)
+        for old, new in cls.VNI_WINDOWS_MAP:
+            if old in tok:
+                tok = tok.replace(old, new)
+        for old, new in (('Öơ', 'Ươ'), ('Öờ', 'Ườ'), ('Öớ', 'Ướ'), ('Öở', 'Ưở'), ('Öỡ', 'Ưỡ'), ('Öợ', 'Ượ'),
+                         ('öơ', 'ươ'), ('öờ', 'ườ'), ('öớ', 'ướ'), ('öở', 'ưở'), ('öỡ', 'ưỡ'), ('öợ', 'ượ'),
+                         ('ÖƠ', 'ƯƠ'), ('ÖỜ', 'ƯỜ'), ('ÖỚ', 'ƯỚ'), ('ÖỞ', 'ƯỞ'), ('ÖỠ', 'ƯỠ'), ('ÖỢ', 'ƯỢ')):
+            if old in tok:
+                tok = tok.replace(old, new)
+        return tok.replace('ö', 'ư').replace('Ö', 'Ư').replace('ñ', 'đ').replace('Ñ', 'Đ')
+
+    @classmethod
     def convert_vni(cls, text: str, is_vni_font_span: bool = False) -> str:
-        """Chuyển đổi bảng mã VNI-Windows sang Unicode UTF-8."""
+        """Chuyển đổi bảng mã VNI-Windows sang Unicode UTF-8 (toàn span nếu rõ font VNI, theo từng token nếu đoán)."""
         if not text:
             return ""
-        text = re.sub(r'\bVÒ\b', 'VỊ', text)
-        text = re.sub(r'\bCHÒU\b', 'CHỊU', text)
-        text = re.sub(r'\bDAÀM\b', 'DẦM', text)
-        text = re.sub(r'\bUOÁN\b', 'UỐN', text)
-        text = re.sub(r'\bCHUYEÅN\b|\bCHUYEẢN\b', 'CHUYỂN', text)
-
-        is_vni_ctx = is_vni_font_span or cls.is_vni(text)
-        has_vni_exclusive = any(ch in text for ch in ('ö', 'Ö', 'ñ', 'Ñ'))
-        if is_vni_ctx or has_vni_exclusive:
-            text = cls._replace_vni_isolated_i_marks(text, include_tilde=is_vni_font_span)
-
-        for old, new in cls.VNI_WINDOWS_MAP:
-            if old in text:
-                text = text.replace(old, new)
-        text = text.replace('Öơ', 'Ươ').replace('Öờ', 'Ườ').replace('Öớ', 'Ướ').replace('Öở', 'Ưở').replace('Öỡ', 'Ưỡ').replace('Öợ', 'Ượ')
-        text = text.replace('öơ', 'ươ').replace('öờ', 'ườ').replace('öớ', 'ướ').replace('öở', 'ưở').replace('öỡ', 'ưỡ').replace('öợ', 'ượ')
-        text = text.replace('ÖƠ', 'ƯƠ').replace('ÖỜ', 'ƯỜ').replace('ÖỚ', 'ƯỚ').replace('ÖỞ', 'ƯỞ').replace('ÖỠ', 'ƯỠ').replace('ÖỢ', 'ƯỢ')
-        if is_vni_ctx or has_vni_exclusive:
-            text = text.replace('ö', 'ư').replace('Ö', 'Ư').replace('ñ', 'đ').replace('Ñ', 'Đ')
-        return text
+        if is_vni_font_span:
+            return cls._apply_vni_map_to_token(text, include_tilde=True)
+        parts = re.split(r'(\s+|[,.;:!?()\[\]{}"\'/]+)', text)
+        return "".join(
+            cls._apply_vni_map_to_token(p, include_tilde=False)
+            if p and not re.match(r'^[\s,.;:!?()\[\]{}"\'/]+$', p) and cls._is_vni_token(p)
+            else p
+            for p in parts
+        )
 
     @classmethod
     def is_viqr(cls, text: str) -> bool:
@@ -304,19 +342,18 @@ class UniversalFontEngine:
 
     @classmethod
     def normalize_vietnamese_text(cls, text: str) -> str:
-        """Quy trình chuẩn hóa toàn diện: PDF Ligatures -> TCVN3 / VNI / VIQR -> broken CMap -> Unicode NFC."""
+        """Quy trình chuẩn hóa toàn diện: bảo vệ toán LaTeX -> PDF Ligatures -> TCVN3 / VNI / VIQR -> broken CMap -> NFC."""
         if not text:
             return ""
         text = cls.clean_pdf_ligatures(text).replace("\u01a2", "Ư").replace("\u01a3", "ư")
+        math_spans = []
+        def _mask_math(m):
+            math_spans.append(m.group(0))
+            return f"__MATHSEG_{len(math_spans) - 1}__"
+        text = re.sub(r'\$\$[\s\S]+?\$\$|\$[^$\n]+?\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)', _mask_math, text)
         if cls.is_vni(text) and cls.is_tcvn3(text):
-            fixed_lines = []
-            for ln in text.splitlines(keepends=True):
-                if cls.is_vni(ln):
-                    fixed_lines.append(cls.convert_vni(ln))
-                elif cls.is_tcvn3(ln):
-                    fixed_lines.append(cls.convert_tcvn3(ln))
-                else:
-                    fixed_lines.append(ln)
+            fixed_lines = [cls.convert_vni(ln) if cls.is_vni(ln) else (cls.convert_tcvn3(ln) if cls.is_tcvn3(ln) else ln)
+                           for ln in text.splitlines(keepends=True)]
             text = "".join(fixed_lines)
         elif cls.is_vni(text):
             text = cls.convert_vni(text)
@@ -324,7 +361,6 @@ class UniversalFontEngine:
             text = cls.convert_tcvn3(text)
         if cls.is_viqr(text):
             text = cls.convert_viqr(text)
-
         text = cls.repair_broken_cmap_vietnamese(text)
         text = re.sub(r'\bCh-ng\b', 'Chương', text)
         text = re.sub(r'\bCH-NG\b', 'CHƯƠNG', text)
@@ -332,6 +368,8 @@ class UniversalFontEngine:
         text = re.sub(r'(Chương\s+\d+)([A-ZÀ-Ỹ])', r'\1: \2', text)
         text = re.sub(r'\bCHUYẾN\s+V[ẽẼ]\s+DẰM\s+CHẼU\s+UỐN\b', 'CHUYỂN VỊ DẦM CHỊU UỐN', text)
         text = re.sub(r'\bCHẼU\b', 'CHỊU', text)
+        for i, m_raw in enumerate(math_spans):
+            text = text.replace(f"__MATHSEG_{i}__", m_raw)
         text = unicodedata.normalize("NFC", text)
 
         try:

@@ -19,3 +19,8 @@ Mọi phiên làm việc AI và kỹ sư khi sửa lỗi hoặc phát triển t�
 
 3. **Kiểm chứng tổng quát bắt buộc:**
    - Mỗi lần sửa gốc kiến trúc cho Quanta phải viết/cập nhật test trong `tests/backend/` và/hoặc `tests/frontend/` bao phủ **nhiều biến thể đầu vào tổng quát** (nhiều nút/tab/tình huống khác nhau cùng cơ chế), rồi mới build lại `ai-service` và chạy toàn bộ test suite.
+
+4. **Kỷ luật kiểm toán Quanta theo luồng dữ liệu & ca biên thực chiến:**
+   - **Lần trọn luồng End-to-End:** Khi audit hoặc sửa bất kỳ hành vi nào của Quanta, bắt buộc đọc xuyên suốt cả chuỗi cầu nối: `AIChatCopilot` (ngữ cảnh/history gửi đi) → `orchestrator` → `Planner` / `Routing` → `Preconditions` & `state_snapshot` → `Executors` / `OpenAPI Bridge` → `Narrator` & `Verifier` → `QuantaUIBridge` / `QuantaTreeRunner` / `QuantaDOMOperator` (`v3_command` & `syncDomain`). Không bỏ sót file chuyển tiếp trung gian.
+   - **Ma trận kiểm thử ca xấu (Anti Happy-Path):** Mọi đợt sửa Quanta bắt buộc rà đủ các ca biên: hội thoại nhiều lượt đổi ý đột ngột, thực thể trùng tên hoặc không tồn tại, màn hình hiện tại khác màn hình đích, lỗi `401/403/404/500` từ microservice, và tương thích ngược với dữ liệu/session cũ trong `FlowSessionStore`, `localStorage`, `episodic_memory`.
+   - **Hậu kiểm góc nhìn người dùng cuối:** Sau khi xác nhận logic không lỗi, phải soi lại câu chữ Narrator, thẻ xác nhận `PAUSED_CONFIRM`, chip chọn disambiguation và trạng thái DOM thật sau khi Bàn tay ảo thực thi để đảm bảo không dư thừa, mâu thuẫn hay gây hiểu nhầm.

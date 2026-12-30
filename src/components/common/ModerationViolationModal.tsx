@@ -5,7 +5,9 @@ import {
   Loader2, MapPin, RefreshCw, ShieldAlert, X,
 } from 'lucide-react';
 import apiClient, { resolveApiUrl } from '../../services/apiClient';
+import { DocxRichBlock, extractDocxBlocksWithMedia } from '../docpreview/docxRichMediaParser';
 import { ModerationEvidenceList } from './ModerationEvidenceList';
+import { ModerationInlineDocxViewer } from './ModerationInlineDocxViewer';
 import {
   CAT_BADGE_MAP,
   collectViolationPages,
@@ -33,9 +35,12 @@ export const ModerationViolationModal: React.FC<ModerationViolationModalProps> =
   const [data, setData] = useState<ModerationEvidenceResponse | null>(null);
   const [revealSensitive, setRevealSensitive] = useState(false);
   const [openingPdf, setOpeningPdf] = useState(false);
+  const [openingDocx, setOpeningDocx] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [activePage, setActivePage] = useState<number | null>(initialFocusPage);
   const [inlinePdfViewer, setInlinePdfViewer] = useState<{ blobUrl: string; page: number | null } | null>(null);
+  const [inlineDocxViewer, setInlineDocxViewer] = useState<{ blocks: DocxRichBlock[]; page: number | null; mediaPath: string | null } | null>(null);
+  const docxBlocksCacheRef = useRef<{ docId: string; blocks: DocxRichBlock[] } | null>(null);
   const bodyScrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => { setActivePage(initialFocusPage); }, [initialFocusPage]);
@@ -45,6 +50,7 @@ export const ModerationViolationModal: React.FC<ModerationViolationModalProps> =
       if (prev?.blobUrl) URL.revokeObjectURL(prev.blobUrl);
       return null;
     });
+    setInlineDocxViewer(null);
   }, []);
 
   useEffect(() => {
@@ -95,6 +101,7 @@ export const ModerationViolationModal: React.FC<ModerationViolationModalProps> =
   };
   const normalizedExt = normalizeDocExt(data?.ext, data?.name || documentName);
   const isPdf = normalizedExt === 'pdf';
+  const isDocx = normalizedExt === 'docx';
 
   const scrollToViolationPage = (page: number) => {
     setActivePage(page);
@@ -103,6 +110,26 @@ export const ModerationViolationModal: React.FC<ModerationViolationModalProps> =
     const previewEl = root.querySelector(`[data-violation-preview-page="${page}"]`) as HTMLElement | null;
     const itemEl = root.querySelector(`[data-violation-item-page="${page}"]`) as HTMLElement | null;
     (previewEl || itemEl)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+  };
+
+  const openDocxAtLocation = async (page?: number | null, mediaPath?: string | null) => {
+    setOpeningDocx(true);
+    try {
+      let blocks = docxBlocksCacheRef.current?.docId === documentId ? docxBlocksCacheRef.current.blocks : null;
+      if (!blocks) {
+        const url = resolveApiUrl(`/api/v1/documents/${encodeURIComponent(documentId)}/quarantine-preview`);
+        const res = await apiClient.fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        blocks = await extractDocxBlocksWithMedia(await res.arrayBuffer());
+        docxBlocksCacheRef.current = { docId: documentId, blocks };
+      }
+      setInlineDocxViewer({ blocks, page: page && page > 0 ? page : null, mediaPath: mediaPath || null });
+      bodyScrollRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' });
+    } catch (err: any) {
+      onShowToast?.('error', 'Không mở được tệp Word', err?.message || 'Tệp gốc không còn khả dụng.');
+    } finally {
+      setOpeningDocx(false);
+    }
   };
 
   const openPdfAtPage = async (page?: number | null) => {
@@ -161,6 +188,7 @@ export const ModerationViolationModal: React.FC<ModerationViolationModalProps> =
   const summaryText = (data?.evidence?.summary || data?.moderationReason || '').trim();
   const strikeNotice = (data?.strikeNotice || data?.evidence?.strikeNotice || '').trim();
   const locationPages = collectViolationPages(evidenceItems, inlinePages);
+  const primaryMediaPath = evidenceItems.find((it) => Boolean(it.mediaPath))?.mediaPath || null;
   const targetPdfPage =
     locationPages.length > 0
       ? activePage && locationPages.includes(activePage)
@@ -216,6 +244,19 @@ export const ModerationViolationModal: React.FC<ModerationViolationModalProps> =
                 className="w-full h-[420px] border-0 bg-white"
               />
             </div>
+          )}
+
+          {inlineDocxViewer && (
+            <ModerationInlineDocxViewer
+              blocks={inlineDocxViewer.blocks}
+              fileName={data?.name || documentName || 'Tài liệu Word'}
+              focusPage={inlineDocxViewer.page}
+              focusMediaPath={inlineDocxViewer.mediaPath}
+              isSensitive={isSensitive}
+              revealSensitive={revealSensitive}
+              onRevealSensitive={() => setRevealSensitive(true)}
+              onClose={() => setInlineDocxViewer(null)}
+            />
           )}
 
           {loading ? (
@@ -288,15 +329,18 @@ export const ModerationViolationModal: React.FC<ModerationViolationModalProps> =
                 targetPdfPage={targetPdfPage}
                 hasPhysicalFile={Boolean(data.hasPhysicalFile)}
                 isPdf={isPdf}
+                isDocx={isDocx}
                 isSensitive={isSensitive}
                 revealSensitive={revealSensitive}
                 blurCls={blurCls}
                 onRevealSensitive={() => setRevealSensitive(true)}
-                onJumpToPage={(page) => {
-                  setActivePage(page);
+                onJumpToPage={(page, mediaPath) => {
+                  if (page) setActivePage(page);
                   if (isPdf && data.hasPhysicalFile) {
                     void openPdfAtPage(page);
-                  } else {
+                  } else if (isDocx && data.hasPhysicalFile) {
+                    void openDocxAtLocation(page, mediaPath || primaryMediaPath);
+                  } else if (page) {
                     scrollToViolationPage(page);
                   }
                 }}
@@ -311,6 +355,12 @@ export const ModerationViolationModal: React.FC<ModerationViolationModalProps> =
               <button type="button" data-testid="moderation-violation-open-pdf-btn" disabled={openingPdf} onClick={() => void openPdfAtPage(targetPdfPage)} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#008689] hover:bg-[#006f72] text-white text-xs font-semibold cursor-pointer disabled:opacity-50">
                 {openingPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ExternalLink className="w-3.5 h-3.5" />}
                 <span>{targetPdfPage != null ? `Mở đúng Trang ${targetPdfPage}` : 'Mở xem tệp PDF gốc'}</span>
+              </button>
+            )}
+            {data?.hasPhysicalFile && isDocx && (
+              <button type="button" data-testid="moderation-violation-open-docx-btn" disabled={openingDocx} onClick={() => void openDocxAtLocation(targetPdfPage, primaryMediaPath)} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#008689] hover:bg-[#006f72] text-white text-xs font-semibold cursor-pointer disabled:opacity-50">
+                {openingDocx ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ExternalLink className="w-3.5 h-3.5" />}
+                <span>{targetPdfPage != null ? `Mở đúng Trang ${targetPdfPage} (DOCX)` : 'Mở xem tệp DOCX gốc'}</span>
               </button>
             )}
             {data?.hasPhysicalFile && (

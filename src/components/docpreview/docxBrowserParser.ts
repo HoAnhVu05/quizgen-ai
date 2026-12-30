@@ -100,7 +100,7 @@ async function inflateDeflateRaw(data: Uint8Array): Promise<Uint8Array> {
   return new Uint8Array(ab);
 }
 
-async function extractZipEntry(arrayBuffer: ArrayBuffer, targetEntryName: string): Promise<Uint8Array> {
+export async function tryExtractZipEntry(arrayBuffer: ArrayBuffer, targetEntryName: string): Promise<Uint8Array | null> {
   const bytes = new Uint8Array(arrayBuffer);
   const view = new DataView(arrayBuffer);
   const minEocd = Math.max(0, bytes.length - 65557);
@@ -117,6 +117,7 @@ async function extractZipEntry(arrayBuffer: ArrayBuffer, targetEntryName: string
   const totalEntries = view.getUint16(eocdOffset + 10, true);
   let cdOffset = view.getUint32(eocdOffset + 16, true);
   const decoder = new TextDecoder('utf-8');
+  const wantedLower = targetEntryName.replace(/\\/g, '/').toLowerCase();
 
   for (let i = 0; i < totalEntries; i++) {
     if (cdOffset + 46 > bytes.length || view.getUint32(cdOffset, true) !== 0x02014b50) {
@@ -128,9 +129,9 @@ async function extractZipEntry(arrayBuffer: ArrayBuffer, targetEntryName: string
     const extraLen = view.getUint16(cdOffset + 30, true);
     const commentLen = view.getUint16(cdOffset + 32, true);
     const localHeaderOffset = view.getUint32(cdOffset + 42, true);
-    const name = decoder.decode(bytes.subarray(cdOffset + 46, cdOffset + 46 + nameLen));
+    const name = decoder.decode(bytes.subarray(cdOffset + 46, cdOffset + 46 + nameLen)).replace(/\\/g, '/');
 
-    if (name === targetEntryName) {
+    if (name === targetEntryName || name.toLowerCase() === wantedLower) {
       if (localHeaderOffset + 30 > bytes.length || view.getUint32(localHeaderOffset, true) !== 0x04034b50) {
         throw new Error('Không đọc được header dữ liệu bên trong tệp .docx.');
       }
@@ -144,10 +145,18 @@ async function extractZipEntry(arrayBuffer: ArrayBuffer, targetEntryName: string
     }
     cdOffset += 46 + nameLen + extraLen + commentLen;
   }
-  throw new Error('Không tìm thấy nội dung word/document.xml trong tệp .docx.');
+  return null;
 }
 
-function readParagraphText(pNode: Element): string {
+export async function extractZipEntry(arrayBuffer: ArrayBuffer, targetEntryName: string): Promise<Uint8Array> {
+  const res = await tryExtractZipEntry(arrayBuffer, targetEntryName);
+  if (!res) {
+    throw new Error(`Không tìm thấy nội dung ${targetEntryName} trong tệp .docx.`);
+  }
+  return res;
+}
+
+export function readParagraphText(pNode: Element): string {
   const parts: string[] = [];
   const walk = (node: Node) => {
     if (node.nodeType !== 1) return;
@@ -173,7 +182,7 @@ function readParagraphText(pNode: Element): string {
   return normalizeVietnameseLegacyFont(parts.join('')).trim();
 }
 
-function readHeadingLevel(pNode: Element): number {
+export function readHeadingLevel(pNode: Element): number {
   const nodes = pNode.getElementsByTagName('*');
   for (let i = 0; i < nodes.length; i++) {
     const el = nodes[i];

@@ -9612,6 +9612,14 @@
       "selector": "[data-testid=\"moderation-violation-download-btn\"]",
       "file": "src/components/common/ModerationViolationModal.tsx"
     },
+    "moderation-violation-inline-docx-close-btn": {
+      "id": "moderation-violation-inline-docx-close-btn",
+      "zone": "common.moderation_violation_modal",
+      "label": "Nút đóng khung xem trực tiếp tệp Word DOCX gốc trong hộp thoại đối chiếu vi phạm",
+      "type": "button",
+      "selector": "[data-testid=\"moderation-violation-inline-docx-close-btn\"]",
+      "file": "src/components/common/ModerationInlineDocxViewer.tsx"
+    },
     "moderation-violation-inline-pdf-close-btn": {
       "id": "moderation-violation-inline-pdf-close-btn",
       "zone": "common.moderation_violation_modal",
@@ -9627,6 +9635,22 @@
       "type": "dynamic_item",
       "selector": "button[data-testid^=\"moderation-violation-jump-page-btn-\"]",
       "file": "src/components/common/ModerationEvidenceList.tsx"
+    },
+    "moderation-violation-inline-docx-viewer": {
+      "id": "moderation-violation-inline-docx-viewer",
+      "zone": "common.moderation_violation_modal",
+      "label": "Khung hiển thị trực tiếp nội dung và hình ảnh tệp Word DOCX gốc tại vị trí vi phạm",
+      "type": "heading",
+      "selector": "[data-testid=\"moderation-violation-inline-docx-viewer\"]",
+      "file": "src/components/common/ModerationInlineDocxViewer.tsx"
+    },
+    "moderation-violation-open-docx-btn": {
+      "id": "moderation-violation-open-docx-btn",
+      "zone": "common.moderation_violation_modal",
+      "label": "Nút mở xem trực tiếp tệp Word DOCX gốc và cuộn tới đúng vị trí vi phạm",
+      "type": "button",
+      "selector": "[data-testid=\"moderation-violation-open-docx-btn\"]",
+      "file": "src/components/common/ModerationViolationModal.tsx"
     },
     "moderation-violation-open-pdf-btn": {
       "id": "moderation-violation-open-pdf-btn",
