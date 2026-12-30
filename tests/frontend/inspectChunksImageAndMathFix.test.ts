@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   cleanExtractedChunkPreview,
   normalizeVietnameseLegacyFont,
+  sanitizeDisplayText,
 } from '../../src/utils/vietnameseFontUtils';
 import {
   buildDocumentImagePool,
@@ -120,5 +121,22 @@ describe('InspectChunks inline figure matching & math minus preservation', () =>
     expect(html).toContain('doc_w_pdf_p_0016_fig1.png');
     expect(html).not.toContain('doc_p16_1.png');
     expect(html).not.toContain('[HÌNH VẼ:');
+  });
+
+  it('sanitizeDisplayText is zero-heuristic and normalizeVietnameseLegacyFont protects European names & LaTeX spans', () => {
+    const sci =
+      'Phương trình Schrödinger, Brønsted, Ångström, Möbius, Büchner, Toàn bộ dung dịch hòa tan và $v = −RT \\ln K$.';
+    expect(sanitizeDisplayText(sci)).toBe(sci);
+    expect(sanitizeDisplayText('\tan\\phi + \x0crac{1}{2} \uf0ae x')).toBe('\\tan\\phi + \\frac{1}{2} → x');
+    // Even raw TCVN3-looking text passed directly to sanitizeDisplayText must NOT be guessed at render time
+    expect(sanitizeDisplayText('TOAØN BOÄ')).toBe('TOAØN BOÄ');
+
+    const legacyOut = normalizeVietnameseLegacyFont(sci);
+    for (const token of ['Schrödinger', 'Brønsted', 'Ångström', 'Möbius', 'Büchner', 'Toàn bộ', 'hòa tan', '$v = −RT \\ln K$']) {
+      expect(legacyOut).toContain(token);
+    }
+    expect(normalizeVietnameseLegacyFont('TOAØN BOÄ NOÄI DUNG')).toBe('TOÀN BỘ NỘI DUNG');
+    expect(normalizeVietnameseLegacyFont('CHUYEÅN ÑOÄNG')).toBe('CHUYỂN ĐỘNG');
+    expect(normalizeVietnameseLegacyFont('s¬ ®å tÝn hiÖu')).toBe('sơ đồ tín hiệu');
   });
 });

@@ -1,52 +1,12 @@
+import {
+  normalizeVietnameseLegacyFontImpl,
+  sanitizeDisplayTextImpl,
+} from './vietnameseLegacyDecoder';
+
 /**
  * Vietnamese Legacy Font Normalizer (VNI-Windows, TCVN3 / ABC -> Unicode UTF-8 NFC)
  * Xử lý lỗi font tiếng Việt lịch sử trên các tài liệu giáo trình, slide bài giảng cũ.
  */
-
-// Bảng ánh xạ ký tự 2 byte và 1 byte của VNI-Windows sang Unicode NFC chuẩn
-const VNI_PAIRS: [string, string][] = [
-  // Chữ hoa 2 ký tự ghép VNI
-  ['AÁ', 'Ấ'], ['AÀ', 'Ầ'], ['AẢ', 'Ẩ'], ['AÃ', 'Ẫ'], ['AẠ', 'Ậ'],
-  ['AÉ', 'Ắ'], ['AÈ', 'Ằ'], ['AẺ', 'Ẳ'], ['AẼ', 'Ẵ'], ['AẸ', 'Ặ'],
-  ['AÅ', 'Ẩ'], ['AÄ', 'Ậ'], ['AÊ', 'Ă'], ['AÂ', 'Â'],
-  ['EÁ', 'Ế'], ['EÀ', 'Ề'], ['EẢ', 'Ể'], ['EÃ', 'Ễ'], ['EẠ', 'Ệ'],
-  ['EÅ', 'Ể'], ['EÄ', 'Ệ'], ['EÂ', 'Ê'],
-  ['OÁ', 'Ố'], ['OÀ', 'Ồ'], ['OẢ', 'Ổ'], ['OÃ', 'Ỗ'], ['OẠ', 'Ộ'],
-  ['OÅ', 'Ổ'], ['OÄ', 'Ộ'], ['OÂ', 'Ô'],
-  ['ÔÁ', 'Ớ'], ['ÔÀ', 'Ờ'], ['ÔẢ', 'Ở'], ['ÔÃ', 'Ỡ'], ['ÔẠ', 'Ợ'],
-  ['ÔÙ', 'Ớ'], ['ÔØ', 'Ờ'], ['ÔÛ', 'Ở'], ['ÔÕ', 'Ỡ'], ['ÔÏ', 'Ợ'],
-  ['ÖÁ', 'Ứ'], ['ÖÀ', 'Ừ'], ['ÖẢ', 'Ử'], ['ÖÃ', 'Ữ'], ['ÖẠ', 'Ự'],
-  ['ÖÙ', 'Ứ'], ['ÖØ', 'Ừ'], ['ÖÛ', 'Ử'], ['ÖÕ', 'Ữ'], ['ÖÏ', 'Ự'],
-  ['UÁ', 'Ú'], ['UÀ', 'Ù'], ['UẢ', 'Ủ'], ['UÃ', 'Ũ'], ['UẠ', 'Ụ'],
-  ['UÙ', 'Ú'], ['UØ', 'Ù'], ['UÛ', 'Ủ'], ['UÕ', 'Ũ'], ['UÏ', 'Ụ'],
-  ['AÙ', 'Á'], ['AØ', 'À'], ['AÛ', 'Ả'], ['AÕ', 'Ã'], ['AÏ', 'Ạ'],
-  ['EÙ', 'É'], ['EØ', 'È'], ['EÛ', 'Ẻ'], ['EÕ', 'Ẽ'], ['EÏ', 'Ẹ'],
-  ['OÙ', 'Ó'], ['OØ', 'Ò'], ['OÛ', 'Ỏ'], ['OÕ', 'Õ'], ['OÏ', 'Ọ'],
-  ['YÙ', 'Ý'], ['YØ', 'Ỳ'], ['YÛ', 'Ỷ'], ['YÕ', 'Ỹ'],
-
-  // Chữ thường 2 ký tự ghép VNI
-  ['öôù', 'ướ'], ['öôø', 'ườ'], ['öôû', 'ưở'], ['öôõ', 'ưỡ'], ['öôï', 'ượ'], ['öô', 'ươ'],
-  ['ÖÔÙ', 'ƯỚ'], ['ÖÔØ', 'ƯỜ'], ['ÖÔÛ', 'ƯỞ'], ['ÖÔÕ', 'ƯỠ'], ['ÖÔÏ', 'ƯỢ'], ['ÖÔ', 'ƯƠ'],
-  ['Öơ', 'Ươ'], ['Öờ', 'Ườ'], ['Öớ', 'Ướ'], ['Öở', 'Ưở'], ['Öỡ', 'Ưỡ'], ['Öợ', 'Ượ'],
-  ['öơ', 'ươ'], ['öờ', 'ườ'], ['öớ', 'ướ'], ['öở', 'ưở'], ['öỡ', 'ưỡ'], ['öợ', 'ượ'],
-  ['aù', 'á'], ['aø', 'à'], ['aû', 'ả'], ['aõ', 'ã'], ['aï', 'ạ'],
-  ['aê', 'ă'], ['aé', 'ắ'], ['aè', 'ằ'], ['aú', 'ẳ'], ['aü', 'ẵ'], ['aë', 'ặ'],
-  ['aâ', 'â'], ['aá', 'ấ'], ['aà', 'ầ'], ['aå', 'ẩ'], ['aã', 'ẫ'], ['aä', 'ậ'],
-  ['eù', 'é'], ['eø', 'è'], ['eû', 'ẻ'], ['eõ', 'ẽ'], ['eï', 'ẹ'],
-  ['eâ', 'ê'], ['eá', 'ế'], ['eà', 'ề'], ['eå', 'ể'], ['eã', 'ễ'], ['eä', 'ệ'],
-  ['où', 'ó'], ['oø', 'ò'], ['oû', 'ỏ'], ['oõ', 'õ'], ['oï', 'ọ'],
-  ['oâ', 'ô'], ['oá', 'ố'], ['oà', 'ồ'], ['oå', 'ổ'], ['oã', 'ỗ'], ['oä', 'ộ'],
-  ['ôù', 'ớ'], ['ôø', 'ờ'], ['ôû', 'ở'], ['ôõ', 'ỡ'], ['ôï', 'ợ'],
-  ['uù', 'ú'], ['uø', 'ù'], ['uû', 'ủ'], ['uõ', 'ũ'], ['uï', 'ụ'],
-  ['öù', 'ứ'], ['öø', 'ừ'], ['öû', 'ử'], ['öõ', 'ữ'], ['öï', 'ự'],
-  ['yù', 'ý'], ['yø', 'ỳ'], ['yû', 'ỷ'], ['yõ', 'ỹ'],
-
-  // Ký tự đặc biệt và cụm từ đặc trưng VNI
-  ['CHUYEÅN', 'CHUYỂN'], ['CHUYEẢN', 'CHUYỂN'],
-  ['DAÀM', 'DẦM'], ['CHÒU', 'CHỊU'], ['UOÁN', 'UỐN'],
-  ['Ñ', 'Đ'], ['ñ', 'đ'],
-  ['æ', 'ỉ'], ['î', 'ỵ'], ['Î', 'Ỵ']
-];
 
 // Bảng ánh xạ TCVN3 (ABC) -> Unicode UTF-8 NFC phòng khi còn sót ký tự từ PDF/chunk cũ
 const TCVN3_PAIRS: [string, string][] = [
@@ -143,6 +103,7 @@ const LATIN1_VN_VOWEL_UI_RE = /[ÀÁÂÈÉÊÌÍÒÓÔÕÙÚÝàáâèéêìíò
 function isStrongTcvn3Token(tok: string): boolean {
   if (!tok || UNICODE_EXT_ONLY_RE.test(tok)) return false;
   if (/^(?:μ|µ)?(?:m|s|g|A|V|F|l|L|m[23]?|kg|cm|mm|nm|km)$/.test(tok)) return false;
+  if (tok.length >= 5 && !/[®§¸¶·¹¨»¾¼½Æ©ª«¬¡¢£¤¥¦þÐÑØÞ×µ]/.test(tok) && /^[A-Za-zäöüÄÖÜßøØåÅéèêëíìîïóòôúùûñÑçÇ-]+$/.test(tok) && /[äöüÄÖÜßøØåÅ]/.test(tok)) return false;
   if (tok === '-' || tok === '\u2212' || ((tok.includes('-') || tok.includes('\u2212')) && !TCVN3_ANY_EXCLUSIVE_RE.test(tok))) return false;
   return TCVN3_STRONG_TOKEN_RE.test(tok);
 }
@@ -199,50 +160,26 @@ function convertTcvn3ByLine(text: string): string {
 }
 
 /**
+ * Làm sạch an toàn khi hiển thị (MathRenderer, câu hỏi, công thức LaTeX):
+ * CHỈ sửa ký tự điều khiển LaTeX, đổi ký hiệu PUA Symbol và chuẩn hóa NFC.
+ * Tuyệt đối KHÔNG chạy heuristic đoán VNI/TCVN3 lên văn bản Unicode hoặc toán học.
+ */
+export function sanitizeDisplayText(text: string): string {
+  return sanitizeDisplayTextImpl(text, repairLatexControlChars, cleanSymbolFontChars);
+}
+
+/**
  * Chuẩn hóa các chuỗi văn bản hoặc tiêu đề chương mục bị lỗi mã font VNI-Windows/TCVN3/PUA sang Unicode chuẩn.
  */
 export function normalizeVietnameseLegacyFont(text: string): string {
-  if (!text) return '';
-  let result = cleanSymbolFontChars(repairLatexControlChars(text))
-    .replace(/\u01a2/g, 'Ư')
-    .replace(/\u01a3/g, 'ư');
-
-  // 1. Chỉ kích hoạt VNI khi có dấu hiệu VNI rõ rệt hoặc văn bản không chứa chữ cái Unicode Việt (tránh biến "Toàn bộ" -> "Tồn bộ"!).
-  const hasHardVni = /(?:CHUYE[ÅẢ]|CHÒU|DAÀM|UOÁN|[aAeEoOuU][ùøûõï]|ö[ùøûõïô]|ô[ùøûõï]|ño|ñö|ñi|[aA][åäëü]|[eEoO][åä]|[A-Z][ÙØÛÕÏ])/;
-  const hasSoftVni = /(?:VÒ|a[âáàãêéèú]|e[âáàã]|o[âáàã])/;
-  const hasUnicodeVi = /[\u0102\u0103\u0110\u0111\u01a0\u01a1\u01af\u01b0\u1ea0-\u1ef9]/;
-  const isVni = (s: string) => hasHardVni.test(s) || (!hasUnicodeVi.test(s) && hasSoftVni.test(s));
-  if (isVni(result) && TCVN3_STRONG_TOKEN_RE.test(result)) {
-    result = result.split(/(\r?\n)/).map((ln) => {
-      if (ln === '\n' || ln === '\r\n' || !ln) return ln;
-      if (isVni(ln)) {
-        let s = ln.replace(/\bVÒ\b/g, 'VỊ').replace(/\bCHÒU\b/g, 'CHỊU').replace(/\bDAÀM\b/g, 'DẦM').replace(/\bUOÁN\b/g, 'UỐN').replace(/\bCHUYEÅN\b|\bCHUYEẢN\b/g, 'CHUYỂN');
-        for (const [pattern, replacement] of VNI_PAIRS) { if (s.includes(pattern)) s = s.split(pattern).join(replacement); }
-        return s;
-      }
-      return TCVN3_STRONG_TOKEN_RE.test(ln) ? convertTcvn3ByLine(ln) : ln;
-    }).join('');
-  } else if (isVni(result)) {
-    result = result.replace(/\bVÒ\b/g, 'VỊ').replace(/\bCHÒU\b/g, 'CHỊU').replace(/\bDAÀM\b/g, 'DẦM').replace(/\bUOÁN\b/g, 'UỐN').replace(/\bCHUYEÅN\b|\bCHUYEẢN\b/g, 'CHUYỂN');
-    for (const [pattern, replacement] of VNI_PAIRS) { if (result.includes(pattern)) result = result.split(pattern).join(replacement); }
-  } else if (TCVN3_STRONG_TOKEN_RE.test(result)) {
-    result = convertTcvn3ByLine(result);
-  }
-
-  // 1b. Khôi phục văn bản PDF bị lệch bảng CMap (liờn hợp, trờn, cỏc, khụng, hỳt...)
-  result = repairBrokenCmapVietnamese(result);
-
-  // 2. Chuẩn hóa các chuỗi TCVN3 bị mất glyph thành '-' hoặc ',' (vd: "Ch-ng 3Giao thoa ,nh s,ng")
-  result = result.replace(/\bCh-ng\b/g, 'Chương').replace(/\bCH-NG\b/g, 'CHƯƠNG');
-  result = result.replace(/(?<![0-9]),nh\s+s,ng\b/gi, 'ánh sáng');
-  result = result.replace(/(Chương\s+\d+)([A-ZÀ-Ỹ])/g, '$1: $2');
-
-  // 3. Chuẩn hóa dạng dựng sẵn Unicode NFC
-  try {
-    result = result.normalize('NFC');
-  } catch {}
-
-  return result.trim();
+  return normalizeVietnameseLegacyFontImpl(text, {
+    repairLatexControlChars,
+    cleanSymbolFontChars,
+    repairBrokenCmapVietnamese,
+    convertTcvn3ByLine,
+    isValidVietnameseSyllableUi,
+    tcvn3StrongTokenRe: TCVN3_STRONG_TOKEN_RE,
+  });
 }
 
 /**

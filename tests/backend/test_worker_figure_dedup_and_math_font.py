@@ -134,6 +134,20 @@ class TestWorkerFigureDedupAndMathFont(unittest.TestCase):
         self.assertIn("e\u2212RT", out)
         self.assertNotIn("ưRT", out)
 
+    def test_font_engine_protects_european_names_unicode_vi_and_latex_while_decoding_legacy(self):
+        eng = self.font_mod.UniversalFontEngine
+        clean_sci = (
+            "Phương trình Schrödinger, thuyết acid-base Brønsted, đơn vị Ångström, dải Möbius, "
+            "phễu Büchner và Toàn bộ dung dịch hòa tan: $v = -RT \\ln K, \\Delta G^0 = K \\cdot e^{-RT}$."
+        )
+        out = eng.normalize_vietnamese_text(clean_sci)
+        for expected in ("Schrödinger", "Brønsted", "Ångström", "Möbius", "Büchner", "Toàn bộ", "hòa tan", "$v = -RT \\ln K, \\Delta G^0 = K \\cdot e^{-RT}$"):
+            self.assertIn(expected, out)
+
+        self.assertEqual(eng.normalize_vietnamese_text("TOAØN BOÄ NOÄI DUNG"), "TOÀN BỘ NỘI DUNG")
+        self.assertEqual(eng.normalize_vietnamese_text("CHUYEÅN ÑOÄNG"), "CHUYỂN ĐỘNG")
+        self.assertEqual(eng.normalize_vietnamese_text("s¬ ®å tÝn hiÖu"), "sơ đồ tín hiệu")
+
 
 if __name__ == "__main__":
     unittest.main()
