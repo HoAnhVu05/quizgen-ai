@@ -295,7 +295,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = (props) => {
                   role="menuitem"
                   type="button"
                   disabled={isExporting !== null || targetQuestionsCount === 0}
-                  title={targetQuestionsCount === 0 ? 'Chưa có câu hỏi để xuất Moodle XML' : 'Xuất file .xml chuẩn Question Bank của courses.ut.edu.vn'}
+                  title={targetQuestionsCount === 0 ? 'Chưa có câu hỏi để xuất Moodle XML' : 'Xuất file .xml chuẩn Moodle Question Bank tương thích nhiều cổng LMS'}
                   onClick={() => {
                     setOpenMenu(null);
                     onExport('moodle_xml');
@@ -303,7 +303,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = (props) => {
                   className="w-full h-9 px-3 rounded-lg text-left text-xs font-semibold text-slate-800 hover:bg-teal-50 hover:text-[#006d70] flex items-center gap-2.5 disabled:opacity-40 cursor-pointer"
                 >
                   <FileCode2 className="w-4 h-4 text-[#008689]" />
-                  <span>Xuất Moodle XML (UTH)</span>
+                  <span>Xuất Moodle XML</span>
                 </button>
                 {onPushMoodle && (
                   <button
@@ -311,7 +311,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = (props) => {
                     role="menuitem"
                     type="button"
                     disabled={isExporting !== null || targetQuestionsCount === 0}
-                    title="Đẩy trực tiếp bộ đề sang Ngân hàng câu hỏi Moodle / UTH Courses"
+                    title="Đẩy trực tiếp bộ đề sang Ngân hàng câu hỏi LMS / Moodle của trường"
                     onClick={() => {
                       setOpenMenu(null);
                       onPushMoodle();
@@ -319,7 +319,7 @@ export const ExamStudioHeader: React.FC<ExamStudioHeaderProps> = (props) => {
                     className="w-full h-9 px-3 rounded-lg text-left text-xs font-semibold text-indigo-700 hover:bg-indigo-50 flex items-center gap-2.5 disabled:opacity-40 cursor-pointer"
                   >
                     <UploadCloud className="w-4 h-4 text-indigo-600" />
-                    <span>Đẩy lên UTH Courses</span>
+                    <span>Đẩy lên LMS / Moodle</span>
                   </button>
                 )}
               </div>

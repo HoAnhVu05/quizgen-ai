@@ -58,8 +58,8 @@ const ACTION_META: Record<ExportActionType, { title: string; subtitle: string; c
     icon: <Archive className="w-4 h-4" />,
   },
   moodle_xml: {
-    title: 'Xuất Moodle XML (.xml) cho UTH Courses',
-    subtitle: 'Chuẩn Moodle Question XML tương thích trực tiếp Question Bank trên courses.ut.edu.vn (hỗ trợ đủ 7 dạng câu hỏi, LaTeX & ảnh).',
+    title: 'Xuất Moodle XML (.xml) cho LMS / Moodle',
+    subtitle: 'Chuẩn Moodle Question XML tương thích trực tiếp Question Bank trên Moodle / Courses của các trường.',
     confirmLabel: 'Tải Moodle XML',
     accent: 'bg-[#008689] hover:bg-[#007073]',
     icon: <FileCode2 className="w-4 h-4" />,
