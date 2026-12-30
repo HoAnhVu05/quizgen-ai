@@ -158,6 +158,7 @@ def _reprocess_single_document_sync(
                     "chapter": c.chapter,
                     "char_count": c.char_count,
                     "text": cleaned,
+                    "document_name": doc.name or "Giáo trình",
                 })
                 page_text_groups.setdefault(pno, []).append(cleaned)
                 if getattr(c, "images_json", None):
@@ -187,11 +188,16 @@ def _reprocess_single_document_sync(
                                 "document_id": doc_id,
                                 "chunks": rag_payload_chunks[b_start:b_start + 180],
                                 "chunk_offset": b_start,
-                                "replace_existing": (b_start == 0),
+                                "replace_existing": False,
                             },
                         )
                         if resp.status_code != 200:
                             raise RuntimeError(f"RAG Service phản hồi lỗi ({resp.status_code}): {resp.text[:250]}")
+                    client.post(
+                        f"{_main().RAG_SERVICE_URL}/vectors/document/{doc_id}/prune-except",
+                        headers=headers,
+                        json={"keep_ids": [c["chunk_id"] for c in rag_payload_chunks]},
+                    )
             except DocumentProcessingCancelled:
                 raise
             except Exception as rag_err:

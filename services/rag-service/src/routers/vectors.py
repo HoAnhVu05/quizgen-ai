@@ -81,8 +81,6 @@ def index_chunks(
                 detail="Tất cả các đoạn trích trong danh sách đều không có nội dung văn bản hợp lệ.",
             )
         silent_mode = req.is_silent()
-        if not silent_mode:
-            cache.set_upload_progress(doc_id, progress=70, status="embedding", stage="queued_for_rag")
         acquired = m.indexing_semaphore.acquire(timeout=900.0)
         if not acquired:
             raise HTTPException(
@@ -90,8 +88,6 @@ def index_chunks(
                 detail="Hệ thống AI đang quá tải lượt tính toán vector, vui lòng thử lại sau ít phút.",
             )
         try:
-            if not silent_mode:
-                cache.set_upload_progress(doc_id, progress=80, status="embedding", stage="indexing_vectors")
             indexed_count = m.vector_store.add_chunks(
                 document_id=doc_id,
                 chunks=valid_chunks,
@@ -103,14 +99,20 @@ def index_chunks(
             m.indexing_semaphore.release()
 
         vector_count = m.vector_store.count_by_document_id(doc_id)
+        raw_uid = str(user_id or "").strip()
+        canon_uid = raw_uid[:-7] if raw_uid.endswith("__staff") else (raw_uid[:-5] if raw_uid.endswith("__stu") else raw_uid)
         safe_user_id: Optional[str] = None
-        if user_id:
-            try:
-                with db.begin_nested():
-                    if db.execute(_sa_text("SELECT 1 FROM auth.users WHERE id = :uid"), {"uid": user_id}).first():
-                        safe_user_id = user_id
-            except Exception:
-                safe_user_id = None
+        if canon_uid:
+            bind_dialect = db.bind.dialect.name if db.bind is not None else ""
+            if bind_dialect == "sqlite":
+                safe_user_id = canon_uid
+            else:
+                try:
+                    with db.begin_nested():
+                        if db.execute(_sa_text("SELECT 1 FROM auth.users WHERE id = :uid"), {"uid": canon_uid}).first():
+                            safe_user_id = canon_uid
+                except Exception:
+                    safe_user_id = None
 
         index_row = _get_primary_vector_index(db, doc_id, deduplicate=True)
         prev_vectors = int(index_row.total_vectors or 0) if index_row else 0

@@ -365,20 +365,12 @@ def internal_search_topic(
         mode = (payload.matchMode or "all_words").strip().lower()
         q_chunks = db.query(DocumentChunkDB).filter(DocumentChunkDB.document_id.in_(acc_ids))
         if mode == "any_token":
-            anchor_toks = sorted(set(q_tokens), key=len, reverse=True)[:4]
+            orig_toks = [w for w in re.split(r"\W+", clean_kw) if len(w) >= 2]
+            anchor_toks = sorted(set(orig_toks + q_tokens), key=len, reverse=True)[:6]
             if anchor_toks:
-                q_chunks = q_chunks.filter(
-                    or_(
-                        *[
-                            DocumentChunkDB.text_snippet.ilike(f"%{_escape_like_pattern(t)}%", escape="!")
-                            for t in anchor_toks
-                        ]
-                    )
-                )
+                q_chunks = q_chunks.filter(or_(*[DocumentChunkDB.text_snippet.ilike(f"%{_escape_like_pattern(t)}%", escape="!") for t in anchor_toks]))
             else:
-                q_chunks = q_chunks.filter(
-                    DocumentChunkDB.text_snippet.ilike(f"%{_escape_like_pattern(clean_kw)}%", escape="!")
-                )
+                q_chunks = q_chunks.filter(DocumentChunkDB.text_snippet.ilike(f"%{_escape_like_pattern(clean_kw)}%", escape="!"))
         elif mode == "exact_phrase":
             pat = f"%{_escape_like_pattern(clean_kw)}%"
             q_chunks = q_chunks.filter(

@@ -18,9 +18,11 @@ import time
 import hashlib
 import logging
 import threading
+from collections import OrderedDict
 from typing import Optional, Dict, Any, List, Tuple
 
 logger = logging.getLogger("quizgen.cache")
+_MAX_MEM_CACHE_ENTRIES = int(os.getenv("RAG_MEM_CACHE_MAX_ENTRIES", "2000"))
 
 class RedisCacheClient:
     def __init__(self):
@@ -31,7 +33,7 @@ class RedisCacheClient:
         
         self.client = None
         self.is_connected = False
-        self._memory_store: Dict[str, Tuple[Any, float]] = {}
+        self._memory_store: "OrderedDict[str, Tuple[Any, float]]" = OrderedDict()
         self._mem_lock = threading.RLock()
 
         self._init_client()
@@ -58,9 +60,18 @@ class RedisCacheClient:
     # Memory fallback primitives
     # -------------------------------------------------------------
     def _mem_set(self, key: str, value: Any, ttl: int = 0):
-        expiry = time.time() + ttl if ttl > 0 else 0
+        now = time.time()
+        expiry = now + ttl if ttl > 0 else 0
         with self._mem_lock:
+            if key in self._memory_store:
+                self._memory_store.move_to_end(key)
             self._memory_store[key] = (value, expiry)
+            if len(self._memory_store) > _MAX_MEM_CACHE_ENTRIES:
+                expired_keys = [k for k, (_, exp) in list(self._memory_store.items()) if exp > 0 and now > exp]
+                for ek in expired_keys:
+                    self._memory_store.pop(ek, None)
+                while len(self._memory_store) > _MAX_MEM_CACHE_ENTRIES:
+                    self._memory_store.popitem(last=False)
 
     def _mem_get(self, key: str) -> Optional[Any]:
         with self._mem_lock:
@@ -70,6 +81,7 @@ class RedisCacheClient:
             if exp > 0 and time.time() > exp:
                 del self._memory_store[key]
                 return None
+            self._memory_store.move_to_end(key)
             return val
 
     def _mem_exists(self, key: str) -> bool:
@@ -298,7 +310,6 @@ class RedisCacheClient:
         patterns = [
             f"rag:cache:{document_id}:*",
             f"rag:query:{document_id}:*",
-            f"task:upload:progress:{document_id}"
         ]
         try:
             if self.is_connected and self.client:
@@ -307,20 +318,15 @@ class RedisCacheClient:
                     if keys:
                         deleted = self.client.delete(*keys)
                         cleared_count += deleted if isinstance(deleted, int) else len(keys)
-                progress_key = f"task:upload:progress:{document_id}"
-                if self.client.exists(progress_key):
-                    if self.client.delete(progress_key):
-                        cleared_count += 1
         except Exception as e:
             logger.warning(f"[CACHE] Redis clear_document_cache error: {e}")
 
-        # Xóa trong in-memory store
+        # Xóa trong in-memory store (không xóa task:upload:progress khi đang chạy multi-batch)
         with self._mem_lock:
             to_del = [
                 k for k in list(self._memory_store.keys())
                 if k.startswith(f"rag:cache:{document_id}:")
                 or k.startswith(f"rag:query:{document_id}:")
-                or k == f"task:upload:progress:{document_id}"
             ]
             for k in to_del:
                 self._memory_store.pop(k, None)

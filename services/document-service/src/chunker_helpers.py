@@ -49,8 +49,8 @@ def is_table_of_contents_page(text: str, page_num: int) -> bool:
     dot_leader_matches = re.findall(r"(?:\.{4,}|_{4,}|\-{4,})\s*\d+", text)
     if len(dot_leader_matches) >= 3:
         return True
-    if page_num <= 15 and re.search(
-        r"^\s*(?:MỤC\s*LỤC|Mục\s*lục|TABLE\s*OF\s*CONTENTS|CONTENTS)\b",
+    if page_num <= 15 and len(text) < 2600 and re.search(
+        r"^\s*(?:MỤC\s*LỤC|TABLE\s*OF\s*CONTENTS|CONTENTS)\s*$",
         text,
         re.MULTILINE | re.IGNORECASE,
     ):
@@ -67,16 +67,15 @@ def is_front_matter_page(text: str, page_num: int) -> bool:
         r"^(?:LỜI NÓI ĐẦU|LỜI MỞ ĐẦU|LỜI GIỚI THIỆU|LỜI CẢM ƠN|PREFACE|FOREWORD|HỘI ĐỒNG BIÊN SOẠN|BAN CHỈ ĐẠO|版权页|基本信息页)\b",
         re.IGNORECASE | re.MULTILINE,
     )
-    if head_front_pat.search(head_sample) and len(text) < 4200:
+    if head_front_pat.search(head_sample) and len(text) < 2600:
         return True
     publishing_keywords = [
         r"NHÀ XUẤT BẢN", r"BAN BIÊN SOẠN", r"HỘI ĐỒNG BIÊN SOẠN", r"CHỊU TRÁCH NHIỆM XUẤT BẢN",
         r"BIÊN TẬP VIÊN", r"TRÌNH BÀY BÌA", r"MÃ SỐ SÁCH", r"BẢN QUYỀN THUỘC VỀ",
-        r"LỜI NÓI ĐẦU", r"LỜI MỞ ĐẦU", r"LỜI GIỚI THIỆU", r"LỜI CẢM ƠN", r"PREFACE", r"FOREWORD",
         r"版权页", r"基本信息页", r"Printed in"
     ]
     pattern = re.compile(r"|".join(publishing_keywords), re.IGNORECASE)
-    if pattern.search(text) and len(text) < 1800:
+    if pattern.search(text) and len(text) < 1200:
         return True
     return False
 
@@ -98,6 +97,11 @@ def find_math_span_at(text: str, pos: int) -> Tuple[bool, int, int]:
     sub = text[w_start:w_end]
     rel_pos = pos - w_start
 
+    # Protect [HÌNH VẼ: ...] annotation tags from mid-tag splits
+    for m in re.finditer(r"\[HÌNH VẼ:[^\]]*\]", sub):
+        if m.start() <= rel_pos < m.end():
+            return True, w_start + m.start(), w_start + m.end()
+
     for m in re.finditer(r"(?<!\\)\$\$.*?(?<!\\)\$\$", sub, re.DOTALL):
         if m.start() <= rel_pos < m.end():
             return True, w_start + m.start(), w_start + m.end()
@@ -107,7 +111,7 @@ def find_math_span_at(text: str, pos: int) -> Tuple[bool, int, int]:
     for m in re.finditer(r"\\\(.*?\\\)", sub, re.DOTALL):
         if m.start() <= rel_pos < m.end():
             return True, w_start + m.start(), w_start + m.end()
-    for m in re.finditer(r"(?<![\$\\])\$(?!\$).*?(?<![\$\\])\$", sub):
+    for m in re.finditer(r"(?<![\$\\])\$(?!\$)[^\$\n]{1,300}(?<![\$\\])\$", sub):
         if m.start() <= rel_pos < m.end():
             return True, w_start + m.start(), w_start + m.end()
 
