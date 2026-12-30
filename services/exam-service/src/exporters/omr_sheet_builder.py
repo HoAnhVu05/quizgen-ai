@@ -14,14 +14,9 @@ from __future__ import annotations
 import io
 import logging
 import math
-import os
-import shutil
-import subprocess
-import tempfile
 from typing import Any, Dict, List, Optional, Tuple
 
 from docx import Document
-from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Inches
 
 try:
@@ -110,6 +105,8 @@ def _classify_omr_items(
         q_mode = resolve_answer_mode(q, exam_standard)
         if q_mode == "WRITTEN":
             written_items.append((disp_n, q))
+        elif q_mode == "MCQ_OMR":
+            mcq_items.append((disp_n, q))
         elif q_type == "TRUE_FALSE_GROUP" or q.get("statements"):
             tf_items.append((disp_n, q))
         elif q_type == "SHORT_ANSWER":
@@ -288,7 +285,7 @@ def build_omr_pdf_bytes(
 
     # PHẦN III — Trả lời ngắn chuẩn THPT 2025 (4 cột -, , 0..9)
     if sa_items:
-        _ensure_space(56)
+        _ensure_space(58.0)
         _draw_section_bar(c, y_cursor, f"PHẦN III — TRẢ LỜI NGẮN CHUẨN 2025 ({len(sa_items)} CÂU: TÔ CỘT -, ,, 0–9)", "#fef3c7", bold_font)
         y_cursor += 8.0
         sa_cols = 6
@@ -342,11 +339,6 @@ def build_omr_pdf_bytes(
     buf.seek(0)
     return buf.getvalue()
 
-
-try:
-    from .omr_docx_renderer import append_omr_pages_to_docx, render_omr_pdf_to_png_pages
-except ImportError:
-    from exporters.omr_docx_renderer import append_omr_pages_to_docx, render_omr_pdf_to_png_pages
 
 __all__ = [
     "REPORTLAB_AVAILABLE",

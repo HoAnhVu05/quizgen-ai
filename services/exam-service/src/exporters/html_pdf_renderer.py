@@ -1,30 +1,12 @@
-import os
-import io
-import html
-import shutil
-import base64
-import tempfile
-import threading
-import subprocess
+import base64, html, os, re, shutil, subprocess, tempfile, threading
 from pathlib import Path
-from typing import List, Dict, Any, Optional, Tuple
+from typing import Any, Dict, List, Optional
 from .blueprint_helpers import (
-    get_question_type,
-    resolve_section_title,
-    extract_matching_display,
-    resolve_answer_key_and_explanation,
-    has_multipart_omr_types,
-    repair_latex_control_chars,
-    resolve_image_layout,
-    resolve_image_offset,
-    resolve_answer_mode,
-    partition_exam_questions,
-    get_part_aware_question_number,
-    compute_section_aware_numbers,
-    detect_exam_language,
-    normalize_section_header,
-    format_tf_option_text_for_lang,
-    resolve_essay_line_config,
+    compute_section_aware_numbers, detect_exam_language, extract_matching_display,
+    format_tf_option_text_for_lang, get_question_type, normalize_section_header,
+    partition_exam_questions, repair_latex_control_chars, resolve_answer_key_and_explanation,
+    resolve_answer_mode, resolve_essay_line_config, resolve_image_layout,
+    resolve_image_offset, resolve_section_title,
 )
 from .media_security import sanitize_raster_data_uri
 
@@ -74,15 +56,19 @@ def _esc_text(text: Any) -> str:
     return html.escape(repair_latex_control_chars(str(text or "")), quote=True)
 
 
+_MATH_BLOCK_RE = re.compile(r"(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?:\\\$|[^$\n])+\$)")
+
+
 def _format_prose_html(text: Any) -> str:
-    return _esc_text(text).replace("\n", "<br/>")
+    raw = repair_latex_control_chars(str(text or ""))
+    parts = _MATH_BLOCK_RE.split(raw)
+    return "".join(html.escape(p, quote=True) if i % 2 else html.escape(p, quote=True).replace("\n", "<br/>") for i, p in enumerate(parts))
 
 
 def _load_katex_head_tags() -> str:
     css_path = _STATIC_KATEX_DIR / "katex.min.css"
     js_path = _STATIC_KATEX_DIR / "katex.min.js"
     ar_path = _STATIC_KATEX_DIR / "auto-render.min.js"
-    fonts_dir = _STATIC_KATEX_DIR / "fonts"
     if not (css_path.exists() and js_path.exists() and ar_path.exists()):
         return ""
     css_text = css_path.read_text(encoding="utf-8", errors="ignore")
@@ -226,7 +212,7 @@ def build_variant_body_html(
 
         passage_data = q.get("passageData") or q.get("passage_data")
         if isinstance(passage_data, dict) and passage_data.get("content"):
-            p_id = passage_data.get("id") or passage_data.get("title")
+            p_id = passage_data.get("passageId") or passage_data.get("id") or passage_data.get("title") or str(passage_data.get("content") or "")[:80]
             if p_id != last_passage_id:
                 last_passage_id = p_id
                 p_title = passage_data.get("title") or ("Shared Reading Passage / Context" if is_en else "Bài đọc / Tình huống dùng chung")
@@ -248,10 +234,14 @@ def build_variant_body_html(
         raw_q_text = q.get("question") or q.get("question_text") or ""
         q_pts = q.get("points")
         pts_html = ""
-        if show_points and q_pts is not None and float(q_pts or 0) > 0:
-            pts_val = f"{float(q_pts):g}"
-            pts_lbl = f"({pts_val} pts)" if is_en else f"({pts_val} điểm)"
-            pts_html = f' <span style="font-size:9pt;color:#0f766e;font-weight:700;">{_esc_text(pts_lbl)}</span>'
+        if show_points and q_pts is not None:
+            try:
+                pts_num = float(str(q_pts).replace(",", ".").strip() or 0)
+            except (ValueError, TypeError):
+                pts_num = 0.0
+            if pts_num > 0:
+                pts_lbl = f"({pts_num:g} pts)" if is_en else f"({pts_num:g} điểm)"
+                pts_html = f' <span style="font-size:9pt;color:#0f766e;font-weight:700;">{_esc_text(pts_lbl)}</span>'
         q_prefix = f"Question {display_num}:" if is_en else f"Câu {display_num}:"
         q_inner: List[str] = [
             f'<div class="q-stem"><span class="q-num">{_esc_text(q_prefix)}</span>{pts_html} <span>{_format_prose_html(raw_q_text)}</span></div>'
@@ -327,7 +317,17 @@ def build_variant_body_html(
                     )
                 else:
                     q_inner.append(_render_dotted_lines_html(line_cnt, spacing_mode, width_pct, prefix_label=lbl))
-        elif q_type == "ESSAY" or (q_type == "MULTIPLE_RESPONSE" and q_mode == "WRITTEN"):
+        elif q_type == "MULTIPLE_RESPONSE" and q_mode == "WRITTEN":
+            if statements:
+                mr_rows = [f'<div class="tf-row"><div>[ &nbsp; ] <strong>{_esc_text(s.get("label") or chr(97 + i))})</strong> {_format_prose_html(s.get("text", ""))}</div></div>' for i, s in enumerate(statements)]
+                q_inner.append(f'<div class="tf-list">{"".join(mr_rows)}</div>')
+            elif options:
+                mr_opts = [f'<div class="opt-item"><span>[ &nbsp; ]</span> <span class="opt-lbl">{_esc_text(o.get("label", "A"))}.</span> <span class="opt-txt">{_format_prose_html(o.get("text") or o.get("content") or "")}</span></div>' for o in options]
+                q_inner.append(f'<div class="opt-grid">{"".join(mr_opts)}</div>')
+            else:
+                line_cnt, spacing_mode, width_pct = resolve_essay_line_config(q)
+                q_inner.append(_render_dotted_lines_html(line_cnt, spacing_mode, width_pct))
+        elif q_type == "ESSAY":
             line_cnt, spacing_mode, width_pct = resolve_essay_line_config(q)
             q_inner.append(_render_dotted_lines_html(line_cnt, spacing_mode, width_pct))
         elif q_mode == "MCQ_OMR":
@@ -412,16 +412,7 @@ def render_variants_html_document(variant_bodies: List[str]) -> str:
 <style>
   @page {{ size: A4 portrait; margin: 14mm 15mm 15mm 15mm; }}
   * {{ box-sizing: border-box; }}
-  body {{
-    margin: 0;
-    padding: 0;
-    font-family: "Liberation Sans", "DejaVu Sans", Arial, sans-serif;
-    color: #0f172a;
-    font-size: 10.5pt;
-    line-height: 1.48;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-  }}
+  body {{ margin: 0; padding: 0; font-family: "Liberation Sans", "DejaVu Sans", Arial, sans-serif; color: #0f172a; font-size: 10.5pt; line-height: 1.48; -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
   .page-break {{ page-break-before: always; break-before: page; }}
   .exam-sheet {{ display: flex; flex-direction: column; gap: 12px; }}
   .exam-header-box {{ border: 1.8px solid #1e293b; border-radius: 8px; padding: 12px 14px; background: #ffffff; }}

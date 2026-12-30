@@ -39,7 +39,14 @@ from .html_pdf_renderer import (
     render_html_to_pdf_bytes_chromium,
 )
 
-# Import ReportLab với cơ chế kiểm tra khả dụng an toàn
+# Import ReportLab và pypdf độc lập với cơ chế kiểm tra khả dụng an toàn
+try:
+    import pypdf
+    PYPDF_AVAILABLE = True
+except Exception:
+    pypdf = None
+    PYPDF_AVAILABLE = False
+
 try:
     import reportlab
     from reportlab.lib.pagesizes import A4 as RL_A4
@@ -53,7 +60,6 @@ try:
     from reportlab.lib import colors as rl_colors
     from reportlab.pdfbase import pdfmetrics
     from reportlab.pdfbase.ttfonts import TTFont
-    import pypdf
     REPORTLAB_AVAILABLE = True
 except Exception:
     REPORTLAB_AVAILABLE = False

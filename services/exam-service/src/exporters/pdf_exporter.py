@@ -19,6 +19,7 @@ from .html_pdf_renderer import (
 )
 from .pdf_fpdf_doc import FPDFExamExporter
 from .pdf_rl_common import (
+    PYPDF_AVAILABLE,
     REPORTLAB_AVAILABLE,
     RL_A4,
     RL_MM,
@@ -143,8 +144,9 @@ class PDFExamExporter:
                     exam_code=exam_code,
                     questions=ordered_qs,
                     exam_standard=exam_standard,
+                    part_numbering_mode=part_numbering_mode,
                 )
-                if REPORTLAB_AVAILABLE:
+                if PYPDF_AVAILABLE:
                     return cls._merge_pdf_byte_chunks([exam_bytes, omr_bytes])
             except Exception as err:
                 print(f"[PDF-EXPORTER] Merge OMR into Chromium PDF failed: {err}")
@@ -215,7 +217,7 @@ class PDFExamExporter:
             chunks.append(omr_bytes)
         if len(chunks) == 1:
             return chunks[0]
-        if REPORTLAB_AVAILABLE:
+        if PYPDF_AVAILABLE:
             return cls._merge_pdf_byte_chunks(chunks)
         return chunks[0]
 
