@@ -1,19 +1,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import {
-  Mail,
-  X,
-  FileText,
-  Send,
-  Users,
-  MessageSquare,
-  ShieldCheck,
-  Loader2,
-  Search,
-  Check,
-  Plus,
-  BookOpen,
-  HelpCircle,
-  Tag,
+  Mail, X, FileText, Send, Users, MessageSquare, ShieldCheck,
+  Loader2, Search, Check, Plus, BookOpen, HelpCircle, Tag,
 } from 'lucide-react';
 import { TextbookFile, UserProfile } from '../../types';
 import apiClient from '../../services/apiClient';
@@ -122,27 +110,25 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
     setVersionOptions([]);
     setAutoShareVersion(false);
 
+    let cancelled = false;
     // Tải các phiên bản ready cùng Đời sách để người dùng chọn chính xác v1/v2 khi chia sẻ
     void apiClient
-      .fetch(`${API_BASE}/documents/documents/${selectedBook.id}/versions`)
+      .fetch(`${API_BASE}/documents/documents/${encodeURIComponent(selectedBook.id)}/versions`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
+        if (cancelled) return;
         const list = Array.isArray(data?.versions) ? data.versions : [];
         const readyList: TextbookFile[] = list
           .filter((v: any) => String(v?.status || '').toLowerCase() === 'ready')
           .map((v: any) => ({
-            ...selectedBook,
-            id: String(v.id),
-            name: String(v.name || selectedBook.name),
+            ...selectedBook, id: String(v.id), name: String(v.name || selectedBook.name),
             size: String(v.size || selectedBook.size),
             totalPages: Number(v.totalPages ?? selectedBook.totalPages ?? 0),
             chaptersCount: Number(v.chaptersCount ?? selectedBook.chaptersCount ?? 0),
             status: 'ready' as const,
             lineageId: String(v.lineageId || selectedBook.lineageId || selectedBook.id),
-            versionNumber: Number(v.versionNumber ?? 1),
-            isActiveVersion: Boolean(v.isActiveVersion),
-            versionNote: v.versionNote || '',
-            isShared: Boolean(v.isShared),
+            versionNumber: Number(v.versionNumber ?? 1), isActiveVersion: Boolean(v.isActiveVersion),
+            versionNote: v.versionNote || '', isShared: Boolean(v.isShared),
             sharingScope: (v.sharingScope || 'private') as TextbookFile['sharingScope'],
           }));
         setVersionOptions(readyList);
@@ -150,7 +136,6 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
         if (matched) setActiveShareDoc(matched);
       })
       .catch(() => {});
-
     let localGroups: any[] = [];
     try {
       const storageKey = myEmail ? `quizgen_qgroups_${myEmail}` : 'quizgen_qgroups';
@@ -163,27 +148,34 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
     if (localGroups.length > 0) {
       setQgroups(localGroups);
       setSelectedGroupIds(localGroups[0]?.id ? [String(localGroups[0].id)] : []);
-    } else {
-      setSelectedGroupIds([]);
-    }
-
+    } else setSelectedGroupIds([]);
     const safeMyEmail = normalizeAllowlistedAscii(myEmail, 160);
     const qgroupsUrl = new URL(`${API_BASE}/documents/qgroups`, window.location.origin);
-    if (safeMyEmail) {
-      qgroupsUrl.searchParams.set('email', safeMyEmail);
-    }
-    apiClient
+    if (safeMyEmail) qgroupsUrl.searchParams.set('email', safeMyEmail);
+    void apiClient
       .fetch(qgroupsUrl.toString())
-      .then((r) => (r.ok ? r.json() : []))
+      .then((r) => (r.ok ? r.json() : null))
       .then((list) => {
+        if (cancelled || list === null) return;
         const arr = Array.isArray(list) ? list : list?.groups;
-        if (Array.isArray(arr) && arr.length > 0) {
-          setQgroups(arr);
-          setSelectedGroupIds((prev) => (prev.length > 0 ? prev : arr[0]?.id ? [String(arr[0].id)] : []));
-        }
+        if (!Array.isArray(arr)) return;
+        setQgroups(arr);
+        const validIds = new Set(arr.map((g: any) => String(g?.id ?? '')).filter(Boolean));
+        setSelectedGroupIds((prev) => {
+          const kept = prev.filter((id) => validIds.has(id));
+          return kept.length > 0 ? kept : arr[0]?.id ? [String(arr[0].id)] : [];
+        });
       })
       .catch(() => {});
+    return () => { cancelled = true; };
   }, [isOpen, selectedBook, myEmail, API_BASE]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape' && !isSending) onClose(); };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, isSending, onClose]);
 
   const parsedEmailState = useMemo(() => parseShareEmailInput(targetColleagueEmail), [targetColleagueEmail]);
 
@@ -225,7 +217,7 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
 
   const ensureVersionSharedIfRequested = async (): Promise<TextbookFile> => {
     if (effIsPublic || !autoShareVersion) return effDoc;
-    const res = await apiClient.fetch(`${API_BASE}/documents/documents/${effDoc.id}/share`, {
+    const res = await apiClient.fetch(`${API_BASE}/documents/documents/${encodeURIComponent(effDoc.id)}/share`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ is_shared: true, sharing_scope: 'department', apply_scope: 'version' }),
@@ -321,7 +313,7 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
                 versionNumber: docToSend.versionNumber || 1,
                 lineageId: docToSend.lineageId || docToSend.id, userId: docToSend.userId || (docToSend.isOwner ? currentUser?.id : undefined),
                 versionNote: docToSend.versionNote || undefined,
-                fileUrl: `${API_BASE}/documents/documents/${docToSend.id}/download?inline=true`,
+                fileUrl: `${API_BASE}/documents/documents/${encodeURIComponent(docToSend.id)}/download?inline=true`,
               },
               senderEmail: currentUser?.email || 'lecturer@quizgen.ai',
               senderName: currentUser?.fullName || 'Giảng viên',
@@ -360,6 +352,10 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
     }
 
     if (shareChannel === 'forum') {
+      if (!forumContent.trim()) {
+        onShowToast?.('warning', 'Thiếu nội dung', 'Vui lòng nhập nội dung giới thiệu trước khi đăng bài.');
+        return;
+      }
       setIsSending(true);
       try {
         const docToSend = await ensureVersionSharedIfRequested();
@@ -382,7 +378,7 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
           content: forumContent.trim(),
           attachmentFileName: docToSend.name,
           attachmentFileSize: docToSend.size,
-          attachmentUrl: `${API_BASE}/documents/documents/${docToSend.id}/download`,
+          attachmentUrl: `${API_BASE}/documents/documents/${encodeURIComponent(docToSend.id)}/download`,
           documentId: docToSend.id, ownerUserId: docToSend.userId || (docToSend.isOwner ? currentUser?.id : undefined),
           lineageId: docToSend.lineageId || docToSend.id,
           versionNumber: docToSend.versionNumber || 1,
@@ -406,7 +402,7 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
       data-testid="textbook-share-email-modal"
       data-doc-id={selectedBook.id}
       className="fixed inset-0 z-[65] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4"
-      onClick={onClose}
+      onClick={() => { if (!isSending) onClose(); }}
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -417,7 +413,7 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
             <Send className="w-5 h-5 text-[#008689]" />
             <h3 className="font-extrabold text-slate-900 text-sm">Chia Sẻ Giáo Trình Đa Kênh</h3>
           </div>
-          <button data-testid="textbook-share-email-close-btn" type="button" onClick={onClose} className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer">
+          <button data-testid="textbook-share-email-close-btn" type="button" disabled={isSending} onClick={() => { if (!isSending) onClose(); }} className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer disabled:opacity-50">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -561,7 +557,7 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
                 />
               </div>
 
-              {selectedBook.isShared ? (
+              {effIsPublic ? (
                 <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-start gap-2">
                   <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                   <span>
@@ -842,8 +838,9 @@ export const ShareEmailModal: React.FC<ShareEmailModalProps> = ({
             <button
               data-testid="textbook-share-email-cancel-btn"
               type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 font-bold text-slate-600 cursor-pointer"
+              disabled={isSending}
+              onClick={() => { if (!isSending) onClose(); }}
+              className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 font-bold text-slate-600 cursor-pointer disabled:opacity-50"
             >
               Hủy
             </button>
