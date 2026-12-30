@@ -107,7 +107,7 @@ export const QuestionPaperItemView: React.FC<QuestionPaperItemViewProps> = (p) =
         <div className="my-2.5 print:break-inside-avoid print:my-2">
           {!p.brokenImage ? (
             <InteractiveExamImage
-              src={normalizedSrc} fallbackSrc={rawImg} alt={caption || `Sơ đồ câu ${index + 1}`} caption={caption}
+              src={normalizedSrc} fallbackSrc={rawImg} alt={caption || `Sơ đồ câu ${displayNum}`} caption={caption}
               widthPct={q.imageWidthPct || 60} align={q.imageAlign || 'center'} offsetPct={q.imageOffsetPct}
               editable={Boolean(p.onQuickEditQuestion)} testIdPrefix={`qbank-preview-img-${q.id}`} imgTestId={`qbank-preview-image-zoom-${q.id}-img`}
               onChangeLayout={p.onQuickEditQuestion ? (layout) => p.onQuickEditQuestion?.(q.id, layout) : undefined}
@@ -115,7 +115,7 @@ export const QuestionPaperItemView: React.FC<QuestionPaperItemViewProps> = (p) =
             />
           ) : (
             <div data-testid={`qbank-preview-image-fallback-zoom-${q.id}-btn`} className="w-full max-w-md mx-auto p-3 rounded-lg border border-dashed border-slate-300 bg-slate-50 text-center cursor-pointer" onClick={() => p.onImageClick(normalizedSrc, caption)}>
-              <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-700"><ImageIcon className="w-4 h-4 text-slate-500" /><span>{caption || `Sơ đồ câu ${index + 1}`}</span></div>
+              <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-700"><ImageIcon className="w-4 h-4 text-slate-500" /><span>{caption || `Sơ đồ câu ${displayNum}`}</span></div>
             </div>
           )}
         </div>
@@ -241,9 +241,11 @@ export const QuestionPaperItemView: React.FC<QuestionPaperItemViewProps> = (p) =
             <div className="text-[11px] text-slate-700 bg-amber-50/70 border border-amber-200 rounded-lg px-2.5 py-1.5 flex items-center gap-2 no-print">
               <span className="font-bold text-amber-800">{isEn ? 'Answer key (Lecturer):' : 'Đáp án chuẩn (GV):'}</span>
               <span className="font-mono bg-white px-2 py-0.5 rounded border border-amber-300 font-bold text-slate-900">
-                {q.shortAnswer !== null && q.shortAnswer !== undefined && String(q.shortAnswer).toLowerCase() !== 'null'
-                  ? String(q.shortAnswer)
-                  : q.sampleAnswer || (isEn ? 'See explanation' : 'Xem giải thích')}
+                {(() => {
+                  const hasValidShort = q.shortAnswer !== null && q.shortAnswer !== undefined && String(q.shortAnswer).toLowerCase() !== 'null' && String(q.shortAnswer).trim() !== '';
+                  const shortKeyText = hasValidShort ? String(q.shortAnswer).trim() : String(q.sampleAnswer || '').trim();
+                  return shortKeyText ? <MathRenderer content={shortKeyText} inline /> : (isEn ? 'See explanation' : 'Xem giải thích');
+                })()}
               </span>
             </div>
           </div>

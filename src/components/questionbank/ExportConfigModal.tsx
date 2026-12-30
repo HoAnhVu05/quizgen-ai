@@ -125,7 +125,7 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
   return (
     <AccessibleModal
       isOpen={isOpen && Boolean(initialAction)}
-      onClose={onClose}
+      onClose={() => { if (!isExporting) onClose(); }}
       dataTestId="qbank-export-modal"
       zIndexClass="z-[135]"
       title={meta.title}
@@ -139,7 +139,7 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
             <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">{meta.subtitle}</p>
           </div>
         </div>
-        <button type="button" data-testid="qbank-export-modal-close-btn" onClick={onClose} aria-label="Đóng hộp thoại xuất đề" className="h-9 w-9 inline-flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 transition-colors cursor-pointer shrink-0" title="Đóng hộp thoại"><X className="w-4 h-4" /></button>
+        <button type="button" data-testid="qbank-export-modal-close-btn" disabled={isExporting} onClick={() => { if (!isExporting) onClose(); }} aria-label="Đóng hộp thoại xuất đề" className="h-9 w-9 inline-flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 transition-colors cursor-pointer disabled:opacity-50 shrink-0" title="Đóng hộp thoại"><X className="w-4 h-4" /></button>
       </div>
 
       <div className="p-5 space-y-4 text-xs overflow-y-auto flex-1">
@@ -364,31 +364,22 @@ export const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
       </div>
 
       <div className="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 flex items-center justify-end gap-2">
-        <button
-          type="button"
-          data-testid="qbank-export-modal-cancel-btn"
-          onClick={onClose}
-          className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
-        >
+        <button type="button" data-testid="qbank-export-modal-cancel-btn" disabled={isExporting} onClick={() => { if (!isExporting) onClose(); }} className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold cursor-pointer disabled:opacity-50">
           Hủy
         </button>
         <button
           type="button"
           data-testid="qbank-export-modal-confirm-btn"
           disabled={isExporting || selectedCodes.length === 0}
-          onClick={() =>
+          onClick={() => {
+            const canUseZip = (action === 'docx' || action === 'pdf') && (selectedCodes.length > 1 || partScope === 'separate_sheets');
+            const canIncludeOmr = (action === 'pdf' || action === 'docx') && hasOmrQuestions && partScope !== 'written';
             onConfirm({
-              action,
-              selectedCodes,
-              mergeMode,
-              includeAnswerKey,
-              includeExplanation,
-              includeOmrSheet: partScope === 'written' ? false : includeOmrSheet,
-              omrMode,
-              trueFalseMode,
-              partScope,
-            })
-          }
+              action, selectedCodes, mergeMode: canUseZip ? mergeMode : 'single',
+              includeAnswerKey, includeExplanation, includeOmrSheet: canIncludeOmr ? includeOmrSheet : false,
+              omrMode, trueFalseMode, partScope,
+            });
+          }}
           className={`h-8 px-4 rounded-xl text-white text-xs font-bold shadow-sm inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer ${meta.accent}`}
         >
           <Check className="w-3.5 h-3.5" />
