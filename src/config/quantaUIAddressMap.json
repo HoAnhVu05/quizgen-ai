@@ -10997,6 +10997,13 @@
       "selector": "[data-testid=\"qbank-moodle-unlink-btn\"]",
       "file": "src/components/questionbank/MoodleConnectionForm.tsx"
     },
+    "qbank-moodle-cancel-switch-btn": {
+      "zone": "qbank.moodle_push_modal",
+      "label": "Nút quay lại liên kết LMS Moodle đã lưu trước đó khi hủy đổi tài khoản",
+      "type": "button",
+      "selector": "[data-testid=\"qbank-moodle-cancel-switch-btn\"]",
+      "file": "src/components/questionbank/MoodleConnectionForm.tsx"
+    },
     "qbank-moodle-tf-mode-select": {
       "zone": "qbank.moodle_push_modal",
       "label": "Ô chọn cách chuyển đổi câu Đúng Sai nhiều mệnh đề khi đẩy sang Moodle",

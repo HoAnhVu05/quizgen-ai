@@ -40,7 +40,7 @@ export const MoodleXmlExportOptions: React.FC<MoodleXmlExportOptionsProps> = ({
       </button>
     </div>
     <div className="text-[11px] text-[#006d70] bg-teal-50/70 border border-teal-200 rounded-lg px-2.5 py-2 leading-relaxed">
-      <strong>Hướng dẫn nạp lên courses.ut.edu.vn:</strong> Vào Khóa học &rarr; Ngân hàng câu hỏi &rarr; Nhập (Import) &rarr; chọn <strong>Moodle XML format</strong> &rarr; tải tệp .xml lên.
+      <strong>Hướng dẫn nạp lên LMS / Moodle:</strong> Vào Khóa học &rarr; Ngân hàng câu hỏi &rarr; Nhập (Import) &rarr; chọn <strong>Moodle XML format</strong> &rarr; tải tệp .xml lên.
     </div>
   </div>
 );

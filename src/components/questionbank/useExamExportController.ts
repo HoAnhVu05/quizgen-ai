@@ -245,7 +245,7 @@ export function useExamExportController(p: UseExamExportControllerParams) {
         : format === 'qti'
         ? `QuizGen_AI_Moodle_QTI_${codeTag}_${Date.now()}.zip`
         : format === 'moodle_xml'
-        ? `UTH_Courses_Moodle_${codeTag}_${Date.now()}.${isMultiZip ? 'zip' : 'xml'}`
+        ? `QuizGen_AI_Moodle_${codeTag}_${Date.now()}.${isMultiZip ? 'zip' : 'xml'}`
         : `QuizGen_AI_${isMultiZip ? 'BoDe_Word' : 'DeThi_Word'}${scopeSuffix}_${codeTag}_${Date.now()}.${isMultiZip ? 'zip' : 'docx'}`;
 
     setIsExporting(format);
@@ -355,7 +355,7 @@ export function useExamExportController(p: UseExamExportControllerParams) {
         docx: 'Đề thi Microsoft Word (.docx)',
         pdf: 'Đề thi PDF Vector & OMR',
         qti: 'Gói câu hỏi LMS Moodle/QTI (.zip)',
-        moodle_xml: 'File Moodle XML (.xml) cho UTH Courses',
+        moodle_xml: 'File Moodle XML (.xml) tương thích LMS / Moodle',
       };
       p.onShowToast(
         'success',
