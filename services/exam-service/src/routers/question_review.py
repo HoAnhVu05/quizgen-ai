@@ -3,113 +3,63 @@
 
 from __future__ import annotations
 
-import io
-import json
 import logging
-import os
-import random
-import re
-import sqlite3
-import sys
-import unicodedata
 import uuid
-import zipfile
-from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from datetime import datetime, timezone
+from typing import Any, Dict
 
-import httpx
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
-from sqlalchemy import desc, func, select
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from ..auth import _is_trusted_gateway, get_current_user, get_current_user_id, get_optional_user_id
-from ..database import DATABASE_URL, get_db
-from ..exam_bloom import BLOOM_LEVEL_STANDARDS, calculate_bloom_taxonomy_stats
+from ..auth import get_current_user
+from ..database import get_db
 from ..exam_formatters import (
-    STAFF_EXAM_ROLES,
     _assert_exam_staff_access,
-    _format_inspect_question_item,
-    _merge_question_extra_metadata,
-    _reject_if_student_request,
     _resolve_exam_owner_aliases,
-    _resolve_questions,
-    _strip_accents_exam,
-    _upsert_exam_questions_to_db,
-    _vn_now,
     format_audit_log_response,
-    format_exam_response,
     format_question_response,
     record_question_audit_log,
 )
-from ..exporters.bundle_exporter import ExamBundleExporter
-from ..exporters.pdf_exporter import PDFExamExporter
-from ..exporters.qti_exporter import QTIExporter
-from ..exporters.word_exporter import WordExamExporter
 from ..models import (
-    ActivityResponse,
     BatchApproveRequest,
-    BloomLevelStat,
-    BloomTaxonomyResponse,
-    CreateExamRecordRequest,
-    ExamAuditLogDB,
-    ExamDB,
-    ExamVariantDB,
-    ExportBundleRequest,
-    ExportDocxRequest,
-    ExportOmrRequest,
-    ExportPdfRequest,
-    ExportQtiRequest,
-    GenerateVariantsRequest,
-    LearningOutcomeDB,
-    OptionSchema,
-    QuestionAuditLogDB,
-    QuestionAuditLogResponse,
-    QuestionCreateSchema,
     QuestionDB,
     QuestionReviewRequest,
     QuestionStatusUpdate,
-    QuestionUpdateSchema,
-    SCHEMA_NAME,
-    SubjectDB,
-    SubjectResponse,
     SystemActivityDB,
-    UnifiedExportRequest,
-    UserWorkspaceSyncDB,
-    WorkspaceSyncRequest,
 )
-from ..shuffler import ExamShuffler
 
 logger = logging.getLogger("exam-service")
 router = APIRouter()
 
-
-def _main():
-    return sys.modules[f"{__package__.rsplit('.', 1)[0]}.main"]
-
+_VALID_Q_STATUSES = ("pending", "approved", "rejected")
+_VALID_REVIEW_ACTIONS = ("approve", "reject", "inline_edit", "regenerate", "update_bloom", "comment")
 
 
 @router.post("/questions/batch-approve", tags=["quanta_tool"])
 def batch_approve(
-    payload: BatchApproveRequest, 
+    payload: BatchApproveRequest,
     request: Request,
-    x_user_id: Optional[str] = Header(None),
-    db: Session = Depends(get_db)
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
     """[SCRUM-58] Phê duyệt hàng loạt câu hỏi và lưu vết audit log cho từng câu hỏi"""
+    role = _assert_exam_staff_access(current_user, "phê duyệt hàng loạt câu hỏi")
     raw_ids = [str(qid).strip() for qid in (payload.get_ids() or []) if str(qid).strip()]
     target_ids = list(dict.fromkeys(raw_ids))
     if not target_ids:
         return {"message": "Không có câu hỏi nào cần phê duyệt.", "approvedIds": [], "skippedIds": []}
 
-    lecturer = payload.lecturerId or x_user_id or get_optional_user_id(authorization=request.headers.get("Authorization"), x_user_id=x_user_id) or "lecturer"
+    lecturer = str(current_user["user_id"])
+    lower_aliases = {a.lower() for a in _resolve_exam_owner_aliases(current_user)}
     client_ip = request.client.host if request.client else None
     user_agent = request.headers.get("user-agent")
 
-    # Chỉ ghi audit log & update đối với các câu hỏi thực sự tồn tại trong bảng questions để tránh FK violation (500)
-    existing_ids = {
-        row[0]
-        for row in db.query(QuestionDB.id).filter(QuestionDB.id.in_(target_ids)).all()
-    }
+    existing_rows = db.query(QuestionDB.id, QuestionDB.created_by).filter(QuestionDB.id.in_(target_ids)).all()
+    if role == "lecturer":
+        for _qid, owner in existing_rows:
+            if owner and str(owner).strip().lower() not in lower_aliases:
+                raise HTTPException(status_code=403, detail="Bạn không có quyền phê duyệt câu hỏi của giảng viên khác.")
+    existing_ids = {row[0] for row in existing_rows}
     valid_ids = [qid for qid in target_ids if qid in existing_ids]
     skipped_ids = [qid for qid in target_ids if qid not in existing_ids]
 
@@ -125,7 +75,7 @@ def batch_approve(
             field_changes={"status": {"old": "pending", "new": "approved"}},
             edit_reason="Phê duyệt hàng loạt theo ma trận đề thi",
             ip_address=client_ip,
-            user_agent=user_agent
+            user_agent=user_agent,
         )
 
     updated_count = 0
@@ -141,28 +91,34 @@ def batch_approve(
         "skippedIds": skipped_ids,
     }
 
+
 @router.patch(
     "/questions/{question_id}/status",
     tags=["quanta_tool"],
     description="Cập nhật trạng thái phê duyệt câu hỏi (pending, approved, rejected).",
 )
 def update_status(
-    question_id: str, 
-    payload: QuestionStatusUpdate, 
+    question_id: str,
+    payload: QuestionStatusUpdate,
     request: Request,
-    x_user_id: Optional[str] = Header(None),
-    db: Session = Depends(get_db)
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
     """[SCRUM-58] Cập nhật trạng thái câu hỏi và ghi nhận audit log"""
+    role = _assert_exam_staff_access(current_user, "cập nhật trạng thái câu hỏi")
+    if payload.status not in _VALID_Q_STATUSES:
+        raise HTTPException(status_code=400, detail=f"Trạng thái không hợp lệ. Chỉ chấp nhận: {', '.join(_VALID_Q_STATUSES)}.")
     q = db.query(QuestionDB).filter(QuestionDB.id == question_id).first()
     if not q:
         raise HTTPException(status_code=404, detail="Câu hỏi không tồn tại.")
+    lower_aliases = {a.lower() for a in _resolve_exam_owner_aliases(current_user)}
+    if role == "lecturer" and q.created_by and str(q.created_by).strip().lower() not in lower_aliases:
+        raise HTTPException(status_code=403, detail="Bạn không có quyền cập nhật câu hỏi của giảng viên khác.")
 
     old_status = q.status
     q.status = payload.status
     q.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
 
-    # Xác định action
     if payload.status == "approved":
         act_action = "approve"
         summary = f"Phê duyệt câu hỏi kiểm định (từ '{old_status}' sang 'approved')"
@@ -173,11 +129,10 @@ def update_status(
         act_action = "status_change"
         summary = f"Chuyển trạng thái câu hỏi từ '{old_status}' sang '{payload.status}'"
 
-    lecturer = payload.lecturer_id or payload.lecturerId or x_user_id or get_optional_user_id(authorization=request.headers.get("Authorization"), x_user_id=x_user_id) or "lecturer"
+    lecturer = str(current_user["user_id"])
     client_ip = request.client.host if request.client else None
     user_agent = request.headers.get("user-agent")
 
-    # Ghi nhận vết khảo thí
     record_question_audit_log(
         db=db,
         question_id=q.id,
@@ -189,10 +144,9 @@ def update_status(
         field_changes={"status": {"old": old_status, "new": q.status}},
         edit_reason=payload.reason,
         ip_address=client_ip,
-        user_agent=user_agent
+        user_agent=user_agent,
     )
 
-    # Ghi nhật ký hệ thống chung nếu approved
     if payload.status == "approved":
         try:
             act = SystemActivityDB(
@@ -202,7 +156,7 @@ def update_status(
                 title="Phê duyệt câu hỏi kiểm định",
                 detail=f"Đã duyệt câu hỏi: {q.question_text[:50]}...",
                 icon_name="CheckCircle2",
-                badge_color="text-emerald-400 bg-emerald-500/10 border-emerald-500/20"
+                badge_color="text-emerald-400 bg-emerald-500/10 border-emerald-500/20",
             )
             db.add(act)
         except Exception as act_err:
@@ -218,13 +172,19 @@ def review_question(
     question_id: str,
     payload: QuestionReviewRequest,
     request: Request,
-    x_user_id: Optional[str] = Header(None),
-    db: Session = Depends(get_db)
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
     """[SCRUM-58] Endpoint khảo thí chuyên sâu cho giảng viên đánh giá, để lại nhận xét và điều chỉnh Bloom"""
+    role = _assert_exam_staff_access(current_user, "thẩm định câu hỏi")
+    if payload.action not in _VALID_REVIEW_ACTIONS:
+        raise HTTPException(status_code=400, detail=f"Hành động review không hợp lệ. Chỉ chấp nhận: {', '.join(_VALID_REVIEW_ACTIONS)}.")
     q = db.query(QuestionDB).filter(QuestionDB.id == question_id).first()
     if not q:
         raise HTTPException(status_code=404, detail="Không tìm thấy câu hỏi.")
+    lower_aliases = {a.lower() for a in _resolve_exam_owner_aliases(current_user)}
+    if role == "lecturer" and q.created_by and str(q.created_by).strip().lower() not in lower_aliases:
+        raise HTTPException(status_code=403, detail="Bạn không có quyền thẩm định câu hỏi của giảng viên khác.")
 
     old_status = q.status
     old_bloom = q.bloom_level
@@ -242,7 +202,7 @@ def review_question(
         field_changes["bloomLevel"] = {"old": old_bloom, "new": new_bloom}
         q.bloom_level = new_bloom
 
-    lecturer = payload.lecturer_id or payload.lecturerId or x_user_id or get_optional_user_id(authorization=request.headers.get("Authorization"), x_user_id=x_user_id) or "lecturer"
+    lecturer = str(current_user["user_id"])
     reason = payload.edit_reason or payload.editReason or payload.comment or "Đánh giá chuyên môn từ giảng viên"
     client_ip = request.client.host if request.client else None
     user_agent = request.headers.get("user-agent")
@@ -258,7 +218,7 @@ def review_question(
         field_changes=field_changes,
         edit_reason=reason,
         ip_address=client_ip,
-        user_agent=user_agent
+        user_agent=user_agent,
     )
 
     q.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
@@ -267,5 +227,5 @@ def review_question(
     return {
         "status": "success",
         "question": format_question_response(q),
-        "auditLog": format_audit_log_response(log_entry)
+        "auditLog": format_audit_log_response(log_entry),
     }

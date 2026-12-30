@@ -73,14 +73,18 @@ def save_exam_record(
     # 1. Upsert bài thi đã kiểm duyệt vào DB exams.exams (tránh tạo bản ghi trùng khi xuất nhiều định dạng)
     resolved_questions = list(payload.questions) if payload.questions else []
     if resolved_questions:
-        _upsert_exam_questions_to_db(db, resolved_questions, user_id)
+        _upsert_exam_questions_to_db(db, resolved_questions, user_id, owner_aliases=owner_aliases, role=role)
     elif q_ids:
-        db_qs = db.query(QuestionDB).filter(QuestionDB.id.in_(q_ids)).all()
+        db_q = db.query(QuestionDB).filter(QuestionDB.id.in_(q_ids))
+        if role == "lecturer":
+            db_q = db_q.filter(QuestionDB.created_by.in_(owner_aliases))
+        db_qs = db_q.all()
         by_id = {q.id: format_question_response(q) for q in db_qs}
         resolved_questions = [by_id[qid] for qid in q_ids if qid in by_id]
 
     existing_exam = db.query(ExamDB).filter(ExamDB.id == eid).first()
-    if existing_exam and role == "lecturer" and str(existing_exam.user_id) not in owner_aliases:
+    lower_aliases = {a.lower() for a in owner_aliases}
+    if existing_exam and role == "lecturer" and str(existing_exam.user_id or "").strip().lower() not in lower_aliases:
         raise HTTPException(status_code=403, detail="Bạn không có quyền ghi đè đề thi của giảng viên khác.")
     if not resolved_questions and existing_exam and existing_exam.questions_snapshot:
         existing_snap = existing_exam.questions_snapshot
@@ -153,7 +157,7 @@ def save_exam_record(
                 exam_id=eid,
                 exam_code=var_code,
                 question_sequence=q_seq,
-                options_permutation=[{q.get("id"): [opt.get("id") for opt in q.get("options", [])]} for q in var_questions] if var_questions else [],
+                options_permutation=[{q.get("id"): [opt.get("id") for opt in (q.get("options") or []) if isinstance(opt, dict)]} for q in var_questions if isinstance(q, dict)] if var_questions else [],
                 answer_keys=ans_keys,
                 created_at=datetime.now(timezone.utc).replace(tzinfo=None)
             )
@@ -218,18 +222,12 @@ def list_exams(
     
     # Giảng viên chỉ xem đề thi của chính mình; Admin / Trưởng bộ môn có thể lọc theo user_id hoặc xem tất cả
     if role == "lecturer":
-        auth_uid = current_user.get("user_id")
-        if auth_uid and auth_uid != "usr-lec-001":
-            target_user_id = auth_uid
-        else:
-            target_user_id = user_id or auth_uid
+        query = query.filter(ExamDB.user_id.in_(_resolve_exam_owner_aliases(current_user)))
     elif role in ("head_of_department", "admin", "super_admin"):
-        target_user_id = user_id
+        if user_id:
+            query = query.filter(ExamDB.user_id == user_id)
     else:
-        target_user_id = current_user.get("user_id")
-
-    if target_user_id:
-        query = query.filter(ExamDB.user_id == target_user_id)
+        query = query.filter(ExamDB.user_id.in_(_resolve_exam_owner_aliases(current_user)))
     ordered = query.order_by(desc(ExamDB.created_at))
     kw_clean = keyword.strip() if isinstance(keyword, str) else ""
     if kw_clean:
@@ -317,8 +315,8 @@ def delete_saved_exam(
     if not exam:
         raise HTTPException(status_code=404, detail="Không tìm thấy bài thi cần xóa.")
 
-    owner_aliases = _resolve_exam_owner_aliases(current_user)
-    if role == "lecturer" and str(exam.user_id) not in owner_aliases:
+    lower_aliases = {a.lower() for a in _resolve_exam_owner_aliases(current_user)}
+    if role == "lecturer" and str(exam.user_id or "").strip().lower() not in lower_aliases:
         raise HTTPException(status_code=403, detail="Bạn không có quyền xóa đề thi của giảng viên khác.")
 
     # Đợt C3: Ghi nhật ký xóa sang bảng độc lập `SystemActivityDB` (tránh lỗi FK CASCADE trên `exam_audit_logs.exam_id`)

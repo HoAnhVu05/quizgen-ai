@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-from sqlalchemy import select
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from .models import BloomLevelStat, BloomTaxonomyResponse, QuestionDB
@@ -44,10 +44,13 @@ def calculate_bloom_taxonomy_stats(
     db: Session,
     status: Optional[str] = None,
     document_id: Optional[str] = None,
-    chapter: Optional[str] = None
+    chapter: Optional[str] = None,
+    owner_aliases: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """[SCRUM-58] Thuật toán tính toán phân bổ tỷ lệ nhận thức Bloom toàn diện kèm khuyến nghị sư phạm AI"""
-    query = db.query(QuestionDB)
+    query = db.query(QuestionDB.bloom_level, func.count(QuestionDB.id))
+    if owner_aliases:
+        query = query.filter(QuestionDB.created_by.in_(owner_aliases))
     if status and status != "all":
         query = query.filter(QuestionDB.status == status)
     if document_id:
@@ -55,19 +58,21 @@ def calculate_bloom_taxonomy_stats(
     if chapter:
         query = query.filter(QuestionDB.chapter.ilike(f"%{chapter}%"))
 
-    all_questions = query.all()
-    total_count = len(all_questions)
+    rows = query.group_by(QuestionDB.bloom_level).all()
 
-    # Đếm theo từng mức độ nhận thức
+    # Đếm theo từng mức độ nhận thức (hỗ trợ cả nhãn tiếng Việt & tiếng Anh)
     counts: Dict[str, int] = {lvl: 0 for lvl in BLOOM_LEVEL_STANDARDS}
-    for q in all_questions:
-        lvl = q.bloom_level
+    total_count = 0
+    for lvl, cnt in rows:
+        c = int(cnt or 0)
+        total_count += c
         if lvl in counts:
-            counts[lvl] += 1
+            counts[lvl] += c
         elif lvl:
-            for standard_lvl in BLOOM_LEVEL_STANDARDS:
-                if standard_lvl.lower() in lvl.lower():
-                    counts[standard_lvl] += 1
+            lvl_low = str(lvl).lower()
+            for standard_lvl, meta in BLOOM_LEVEL_STANDARDS.items():
+                if standard_lvl.lower() in lvl_low or meta["english"].lower() in lvl_low:
+                    counts[standard_lvl] += c
                     break
 
     distribution = {}
@@ -93,7 +98,10 @@ def calculate_bloom_taxonomy_stats(
     basic_pct = round((basic_count / base_divisor) * 100, 1) if total_count > 0 else 0.0
     advanced_pct = round((advanced_count / base_divisor) * 100, 1) if total_count > 0 else 0.0
 
-    if 65.0 <= basic_pct <= 75.0:
+    if total_count == 0:
+        balance_status = "empty"
+        balance_label = "Chưa có dữ liệu câu hỏi"
+    elif 65.0 <= basic_pct <= 75.0:
         balance_status = "optimal"
         balance_label = "Chuẩn mực cân bằng sư phạm (65% - 75% cơ bản)"
     elif basic_pct > 75.0:
