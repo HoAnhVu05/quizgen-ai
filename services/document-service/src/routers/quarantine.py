@@ -69,7 +69,7 @@ def bind_pipeline_runner(fn: Callable[..., Any]) -> None:
 def _require_admin(user_info: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     role = ((user_info or {}).get("role") or "").strip().lower()
     uid = (user_info or {}).get("user_id") or (user_info or {}).get("id") or ""
-    if role != "admin" and uid not in ("admin", "usr-adm-quizgen"):
+    if role not in ("admin", "super_admin") and uid not in ("admin", "usr-adm-quizgen"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Chỉ Quản trị viên hệ thống mới có quyền truy cập Khu cách ly & Kiểm duyệt tài liệu.",
@@ -77,29 +77,45 @@ def _require_admin(user_info: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     return user_info or {"id": uid, "user_id": uid, "role": "admin", "email": "admin@quizgen.ai"}
 
 
+def _build_content_disposition(disposition: str, filename: str) -> str:
+    import urllib.parse
+    clean = str(filename or "document").replace("\r", "").replace("\n", "").replace('"', "'").strip() or "document"
+    ascii_fb = clean.encode("ascii", "ignore").decode("ascii").strip() or "document"
+    encoded = urllib.parse.quote(clean, safe="")
+    return f"{disposition}; filename=\"{ascii_fb}\"; filename*=UTF-8''{encoded}"
+
+
 def _lookup_users_map(user_ids: List[str]) -> Dict[str, Dict[str, Any]]:
+    from ..abuse_guard_store import _canonical_uid
     result: Dict[str, Dict[str, Any]] = {}
     clean_ids = sorted({str(u).strip() for u in user_ids if u})
     if not clean_ids:
         return result
+    canon_by_raw = {raw: _canonical_uid(raw) for raw in clean_ids}
+    canon_ids = sorted(set(canon_by_raw.values()))
     try:
         conn = _open_compat_conn(AUTH_DB_PATH, "auth,public", readonly=True)
         if not conn:
             return result
         try:
-            placeholders = ",".join("?" for _ in clean_ids)
+            placeholders = ",".join("?" for _ in canon_ids)
             rows = conn.execute(
                 f"SELECT id, email, full_name, role, status, lock_reason FROM users WHERE id IN ({placeholders})",
-                tuple(clean_ids),
+                tuple(canon_ids),
             ).fetchall()
-            for r in rows:
-                result[str(r["id"])] = {
+            by_canon = {
+                str(r["id"]): {
                     "email": r["email"],
                     "fullName": r["full_name"],
                     "role": r["role"],
                     "userStatus": r["status"] or "active",
                     "lockReason": r["lock_reason"],
                 }
+                for r in rows
+            }
+            for raw, canon in canon_by_raw.items():
+                if canon in by_canon:
+                    result[raw] = by_canon[canon]
         finally:
             conn.close()
     except Exception as exc:
@@ -186,10 +202,9 @@ def submit_document_appeal(
     if not doc:
         raise HTTPException(status_code=404, detail="Không tìm thấy tài liệu.")
 
-    caller_email = str((user_info or {}).get("email") or "").strip().lower()
-    is_owner = (doc.user_id == user_id) or (caller_email and str(doc.user_id or "").lower() == caller_email)
-    caller_role = str((user_info or {}).get("role") or "").strip().lower()
-    if not is_owner and caller_role != "admin":
+    from ..doc_common import _is_doc_owner_or_staff
+    _uid, is_staff, is_owner = _is_doc_owner_or_staff(doc, user_info, fallback_user_id=user_id)
+    if not is_owner and not is_staff:
         raise HTTPException(status_code=403, detail="Bạn không có quyền khiếu nại tài liệu của người khác.")
 
     if doc.status != "quarantined":
@@ -217,6 +232,7 @@ def submit_document_appeal(
     doc.updated_at = now_utc
     db.commit()
 
+    caller_email = str((user_info or {}).get("email") or "").strip().lower()
     _write_admin_audit_log(
         actor_email=caller_email or user_id,
         action="USER_APPEAL_QUARANTINED_DOC",
@@ -355,10 +371,9 @@ def preview_quarantined_file(
     return FileResponse(
         path=str(phys),
         media_type=media,
-        filename=doc.name or phys.name,
         headers={
             "X-Content-Type-Options": "nosniff",
-            "Content-Disposition": f'{disposition}; filename="{phys.name}"',
+            "Content-Disposition": _build_content_disposition(disposition, doc.name or phys.name),
         },
     )
 

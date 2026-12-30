@@ -160,9 +160,10 @@ class _RAGVectorStoreQueryMixin:
             expanded_parts = []
             if doc_id:
                 try:
+                    p_int = int(page_num or 1)
                     with self._chroma_lock:
                         nearby = self.collection.get(
-                            where={"$and": [{"document_id": doc_id}, {"page_number": page_num}]},
+                            where={"$and": [{"document_id": doc_id}, {"page_number": {"$in": [max(1, p_int - 1), p_int, p_int + 1]}}]},
                             include=["documents", "metadatas"]
                         )
                     n_ids = nearby.get("ids", [])
@@ -171,19 +172,31 @@ class _RAGVectorStoreQueryMixin:
                     if n_ids and cid in n_ids:
                         paired = sorted(
                             zip(n_ids, n_docs, n_metas),
-                            key=lambda x: (x[2].get("chunk_index", 0) if isinstance(x[2], dict) else 0, x[0])
+                            key=lambda x: (
+                                int((x[2] or {}).get("chunk_index", 0) or 0) if isinstance(x[2], dict) else 0,
+                                int((x[2] or {}).get("page_number", 1) or 1) if isinstance(x[2], dict) else 1,
+                                x[0],
+                            )
                         )
                         s_ids = [p[0] for p in paired]
                         s_docs = [p[1] for p in paired]
                         cur_pos = s_ids.index(cid)
-                        prev_text = s_docs[cur_pos - 1] if cur_pos > 0 else ""
-                        next_text = s_docs[cur_pos + 1] if cur_pos + 1 < len(s_docs) else ""
+                        prev_text = (s_docs[cur_pos - 1] or "").strip() if cur_pos > 0 else ""
+                        next_text = (s_docs[cur_pos + 1] or "").strip() if cur_pos + 1 < len(s_docs) else ""
 
                         if prev_text and prev_text != current_text:
-                            expanded_parts.append(f"[Đoạn trước]: {prev_text[:200]}...")
+                            expanded_parts.append(f"[Đoạn trước]: ...{prev_text[-200:]}")
                         expanded_parts.append(current_text)
                         if next_text and next_text != current_text:
-                            expanded_parts.append(f"[Đoạn sau]: {next_text[:200]}...")
+                            # Trim leading overlap shared with the tail of current_text
+                            nt_slice = next_text
+                            cur_tail = current_text[-220:]
+                            for ov_len in range(min(200, len(cur_tail), len(next_text)), 29, -10):
+                                if cur_tail.endswith(next_text[:ov_len]):
+                                    nt_slice = next_text[ov_len:].lstrip()
+                                    break
+                            if nt_slice:
+                                expanded_parts.append(f"[Đoạn sau]: {nt_slice[:200]}...")
                 except Exception as e:
                     logger.debug(f"[RAGVectorStore] Could not expand context for chunk {cid}: {e}")
 

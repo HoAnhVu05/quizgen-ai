@@ -143,28 +143,23 @@ def run_step4_chunk_and_index(ctx: Dict[str, Any]) -> None:
 
     headers = _rag_internal_headers(user_id)
 
-    # Chia lô 180 chunks/request để sách dày >1.000 trang (~2.500+ chunks) không bị ReadTimeout và retry lặp lại
-    rag_batch_size = 180
-    rag_success = True
-    last_rag_error = ""
-    total_chunks_cnt = len(chunks)
-
+    # Chia lô 180 chunks/request: 2-phase (upsert replace_existing=False rồi mới prune-except cuối cùng)
+    rag_batch_size, rag_success, last_rag_error, total_chunks_cnt = 180, True, "", len(chunks)
+    sanitized_payload = [
+        {**c, "chapter": UniversalFontEngine.sanitize_control_chars(str(c["chapter"] or "")),
+         "text": UniversalFontEngine.sanitize_control_chars(str(c["text"] or "")), "document_name": filename}
+        for c in chunks
+    ]
     for batch_start in range(0, total_chunks_cnt, rag_batch_size):
-        batch_slice = chunks[batch_start:batch_start + rag_batch_size]
+        batch_slice = sanitized_payload[batch_start:batch_start + rag_batch_size]
         batch_ok = False
         for attempt in range(1, 4):
             _abort_if_cancelled()
             try:
                 with httpx.Client(timeout=RAG_HTTP_TIMEOUT_SECONDS) as client:
                     res = client.post(
-                        f"{RAG_SERVICE_URL}/index-chunks",
-                        headers=headers,
-                        json={
-                            "document_id": document_id,
-                            "chunks": batch_slice,
-                            "chunk_offset": batch_start,
-                            "replace_existing": (batch_start == 0),
-                        }
+                        f"{RAG_SERVICE_URL}/index-chunks", headers=headers,
+                        json={"document_id": document_id, "chunks": batch_slice, "chunk_offset": batch_start, "replace_existing": False},
                     )
                     if res.status_code == 200:
                         batch_ok = True
@@ -182,6 +177,11 @@ def run_step4_chunk_and_index(ctx: Dict[str, Any]) -> None:
         _update_doc_progress(document_id, progress=pct_now, status="embedding", run_id=eff_run_id)
 
     if rag_success:
+        try:
+            with httpx.Client(timeout=60.0) as client:
+                client.post(f"{RAG_SERVICE_URL}/vectors/document/{document_id}/prune-except", headers=headers, json={"keep_ids": [c["chunk_id"] for c in sanitized_payload]})
+        except Exception as pe:
+            logger.warning(f"[DocumentService] Post-index prune warning for {document_id}: {pe}")
         logger.info(f"[DocumentService] True Readiness achieved: Vector indexing completed for document {document_id}")
 
     # Pha 5: Hoàn tất Sẵn Sàng Thật Sự + Đóng gói bundle cho Distributed GPU Worker (nếu có phần khó)

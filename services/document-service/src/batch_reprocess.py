@@ -182,7 +182,6 @@ def start_batch_reprocess_job(
             hb_thread = threading.Thread(target=_heartbeat_loop, daemon=True, name=f"batch-hb-{clean_mode}")
             hb_thread.start()
 
-            db = session_factory()
             try:
                 while True:
                     if job_cancel.is_set() or _is_superseded():
@@ -215,11 +214,12 @@ def start_batch_reprocess_job(
                         )
 
                     doc_id = str(item["id"])
+                    doc_db = session_factory()
                     try:
                         with get_document_reprocess_lock(doc_id):
                             if job_cancel.is_set() or _is_superseded():
                                 raise BatchCancelledError("Đã dừng bởi quản trị viên")
-                            doc_run_id = prepare_single_document_reprocess(doc_id, db, cache_client)
+                            doc_run_id = prepare_single_document_reprocess(doc_id, doc_db, cache_client)
 
                             def _doc_cancel_check(d_id: str = doc_id, r_id: str = doc_run_id) -> bool:
                                 if job_cancel.is_set() or _is_superseded():
@@ -234,7 +234,7 @@ def start_batch_reprocess_job(
                             res = _invoke_reprocess_fn(
                                 reprocess_fn,
                                 doc_id,
-                                db,
+                                doc_db,
                                 clean_mode,
                                 _doc_cancel_check,
                                 run_id=doc_run_id,
@@ -255,6 +255,10 @@ def start_batch_reprocess_job(
                             items_live[cur_idx]["chunksCount"] = chunks_cnt
                             items_live[cur_idx]["stage"] = f"Đã đồng bộ {chunks_cnt} chunks RAG" if chunks_cnt else "Hoàn tất"
                     except Exception as exc:
+                        try:
+                            doc_db.rollback()
+                        except Exception:
+                            pass
                         batch_stopped = (
                             isinstance(exc, BatchCancelledError)
                             or job_cancel.is_set()
@@ -281,6 +285,11 @@ def start_batch_reprocess_job(
                                 items_live[cur_idx]["progress"] = 0
                                 items_live[cur_idx]["error"] = err_txt
                                 items_live[cur_idx]["stage"] = f"Lỗi: {err_txt[:90]}"
+                    finally:
+                        try:
+                            doc_db.close()
+                        except Exception:
+                            pass
 
                     with _STATE_LOCK:
                         if _is_superseded() or job_cancel.is_set():
@@ -295,10 +304,6 @@ def start_batch_reprocess_job(
                         )
             finally:
                 stop_hb.set()
-                try:
-                    db.close()
-                except Exception:
-                    pass
                 with _STATE_LOCK:
                     if not _is_superseded():
                         now_done = time.time()

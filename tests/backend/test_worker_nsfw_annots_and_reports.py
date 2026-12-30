@@ -915,7 +915,11 @@ class TestWorkerNsfwAnnotsAndReports(unittest.TestCase):
                 self.assertEqual(obs_item["workerStatus"], "queued")
                 self.assertEqual(obs_item["workerStage"], "queued")
 
-                prog_item = self.doc_main.get_document_progress(document_id="tb-obs-09", db=db)
+                prog_item = self.doc_main.get_document_progress(
+                    document_id="tb-obs-09",
+                    user_info={"id": "lec-001", "role": "lecturer"},
+                    db=db,
+                )
                 self.assertEqual(prog_item["workerStatus"], "queued")
 
                 chunks_item = self.doc_main.get_document_chunks(
@@ -1155,7 +1159,7 @@ class TestWorkerNsfwAnnotsAndReports(unittest.TestCase):
                     "slots": [{
                         "slotId": "pdf_p_0001",
                         "kind": "pdf_page",
-                        "mode": "full_page_replace",
+                        "mode": "figure_and_formula_augment",
                         "ext": "png",
                         "file": "slots/pdf_p_0001.png",
                         "pageNumber": 1,

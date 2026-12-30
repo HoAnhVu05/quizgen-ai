@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import io
 import logging
+import math
 import os
 import shutil
 import subprocess
@@ -70,6 +71,19 @@ except ImportError:
         render_omr_pdf_to_png_pages,
         yt_mm as _yt,
     )
+
+
+def build_column_major_rows(items: List[Any], cols: int) -> List[List[Tuple[int, Any]]]:
+    """Arrange items vertically down columns (1..R | R+1..2R | ...) for easier OMR grading."""
+    if not items or cols <= 0:
+        return []
+    rows = math.ceil(len(items) / cols)
+    out: List[List[Tuple[int, Any]]] = []
+    for r in range(rows):
+        row = [(ci, items[ci * rows + r]) for ci in range(cols) if ci * rows + r < len(items)]
+        if row:
+            out.append(row)
+    return out
 
 
 def _classify_omr_items(
@@ -225,20 +239,26 @@ def build_omr_pdf_bytes(
         col_span = 186.0 / cols_per_row
         bubble_step = 7.4 if cols_per_row == 4 else 9.5
         label_off = 14.2 if cols_per_row == 4 else 18.0
-        for row_start in range(0, len(mcq_items), cols_per_row):
-            _ensure_space(7.0)
-            row_slice = mcq_items[row_start:row_start + cols_per_row]
-            for ci, (q_num, _q) in enumerate(row_slice):
-                bx = 13.0 + ci * col_span
-                c.setFont(bold_font, 7.2 if cols_per_row == 4 else 7.6)
-                c.drawString(bx * RL_MM, _yt(y_cursor + 4.3), f"{q_num:02d}.")
-                for oi, lbl in enumerate(("A", "B", "C", "D")):
-                    cx = (bx + label_off + oi * bubble_step) * RL_MM
-                    cy = _yt(y_cursor + 3.4)
-                    c.circle(cx, cy, 2.05 * RL_MM, fill=0, stroke=1)
-                    c.setFont(font_name, 6.2)
-                    c.drawCentredString(cx, cy - 0.78 * RL_MM, lbl)
-            y_cursor += 6.4
+        row_step = 6.4
+        offset = 0
+        while offset < len(mcq_items):
+            avail_rows = max(1, int((281.0 - y_cursor) // row_step))
+            block = mcq_items[offset:offset + avail_rows * cols_per_row]
+            for row_slice in build_column_major_rows(block, cols_per_row):
+                for ci, (q_num, _q) in row_slice:
+                    bx = 13.0 + ci * col_span
+                    c.setFont(bold_font, 7.2 if cols_per_row == 4 else 7.6)
+                    c.drawString(bx * RL_MM, _yt(y_cursor + 4.3), f"{q_num:02d}.")
+                    for oi, lbl in enumerate(("A", "B", "C", "D")):
+                        cx = (bx + label_off + oi * bubble_step) * RL_MM
+                        cy = _yt(y_cursor + 3.4)
+                        c.circle(cx, cy, 2.05 * RL_MM, fill=0, stroke=1)
+                        c.setFont(font_name, 6.2)
+                        c.drawCentredString(cx, cy - 0.78 * RL_MM, lbl)
+                y_cursor += row_step
+            offset += len(block)
+            if offset < len(mcq_items):
+                _ensure_space(999.0)
         y_cursor += 3.0
 
     # PHẦN II — Đúng/Sai 4 ý (a-d Đ/S)

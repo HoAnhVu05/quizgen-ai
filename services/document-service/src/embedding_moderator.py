@@ -242,15 +242,15 @@ def _default_remote_embed(texts: List[str], mode: str = "passage") -> Optional[L
     if httpx is None or not texts:
         return None
     out: List[List[float]] = []
+    gw_secret = os.getenv("INTERNAL_GATEWAY_SECRET", "").strip()
+    hdrs = {"X-Internal-Gateway-Secret": gw_secret} if gw_secret else {}
     try:
         with httpx.Client(timeout=6.0) as client:
             for i in range(0, len(texts), EMBED_BATCH_LIMIT):
                 batch = [str(t or "")[:2000] for t in texts[i:i + EMBED_BATCH_LIMIT]]
-                resp = client.post(
-                    f"{RAG_SERVICE_URL}/embed",
-                    json={"texts": batch, "mode": mode},
-                )
+                resp = client.post(f"{RAG_SERVICE_URL}/embed", headers=hdrs, json={"texts": batch, "mode": mode})
                 if resp.status_code != 200:
+                    logger.warning("[EmbeddingModerator] Remote /embed HTTP %s", resp.status_code)
                     return None
                 data = resp.json()
                 embs = data.get("embeddings") or []

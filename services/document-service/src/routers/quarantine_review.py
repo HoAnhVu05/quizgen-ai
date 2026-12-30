@@ -95,66 +95,87 @@ def review_quarantined_document(
         raise HTTPException(status_code=404, detail="Không tìm thấy tài liệu.")
 
     if decision == "approve_reingest":
-        phys = qmod._resolve_quarantine_file(doc)
-        if not phys:
-            raise HTTPException(status_code=400, detail="Không tìm thấy tệp gốc trong Khu cách ly để nạp lại.")
+        _lock = getattr(qmod, "_ocr_confirm_lock", None)
+        if _lock is not None:
+            _lock.acquire()
+        try:
+            doc = db.execute(select(DocumentDB).filter_by(id=document_id)).scalar_one_or_none()
+            if not doc:
+                raise HTTPException(status_code=404, detail="Không tìm thấy tài liệu.")
+            if doc.status not in ("quarantined", "appealing", "rejected_final", "error"):
+                raise HTTPException(status_code=409, detail=f"Tài liệu đang ở trạng thái '{doc.status}', không thể duyệt nạp lại trùng.")
+            phys = qmod._resolve_quarantine_file(doc)
+            if not phys:
+                raise HTTPException(status_code=400, detail="Không tìm thấy tệp gốc trong Khu cách ly để nạp lại.")
+        except Exception:
+            if _lock is not None:
+                _lock.release()
+            raise
 
         was_quarantined_moderation = (
             doc.status in ("quarantined", "appealing", "rejected_final")
             or getattr(doc, "moderation_status", None) in ("quarantined", "appealing", "flagged_review")
         ) and doc.status != "error"
 
-        target_path = storage_dir / f"{doc.id}_{doc.name}"
-        if phys.resolve() != target_path.resolve():
-            target_path.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(phys), str(target_path))
+        try:
+            target_path = storage_dir / f"{doc.id}_{doc.name}"
+            if phys.resolve() != target_path.resolve():
+                target_path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(phys), str(target_path))
 
-        unlocked = clear_strikes_and_maybe_unlock(db, cache, doc.user_id, doc.id, actor_email=actor_email)
-        if getattr(doc, "file_hash", None):
-            try:
-                db.query(BlockedDocumentHashDB).filter(BlockedDocumentHashDB.file_hash == doc.file_hash).delete()
-            except Exception as exc:
-                logger.warning("[Quarantine] Blocked hash cleanup warning for %s: %s", doc.id, exc)
+            unlocked = clear_strikes_and_maybe_unlock(db, cache, doc.user_id, doc.id, actor_email=actor_email)
+            if getattr(doc, "file_hash", None):
+                try:
+                    db.query(BlockedDocumentHashDB).filter(BlockedDocumentHashDB.file_hash == doc.file_hash).delete()
+                except Exception as exc:
+                    logger.warning("[Quarantine] Blocked hash cleanup warning for %s: %s", doc.id, exc)
 
-        doc.file_path = str(target_path)
-        doc.quarantine_path = None
-        doc.status = "extracting"
-        doc.progress = 15
-        doc.error_message = None
-        doc.moderation_status = "approved"
-        doc.moderation_reason = None
-        doc.moderation_category = None
-        doc.appeal_status = "accepted" if doc.appeal_status else None
-        doc.reviewed_by = actor_email
-        new_run_id = uuid4().hex[:12]
-        if hasattr(doc, "active_run_id"):
-            doc.active_run_id = new_run_id
+            doc.file_path = str(target_path)
+            doc.quarantine_path = None
+            doc.status = "extracting"
+            doc.progress = 15
+            doc.error_message = None
+            doc.moderation_status = "approved"
+            doc.moderation_reason = None
+            doc.moderation_category = None
+            if hasattr(doc, "moderation_evidence_json"):
+                doc.moderation_evidence_json = None
+            if hasattr(doc, "worker_status"):
+                doc.worker_status = "none"
+            doc.appeal_status = "accepted" if doc.appeal_status else None
+            doc.reviewed_by = actor_email
+            new_run_id = uuid4().hex[:12]
+            if hasattr(doc, "active_run_id"):
+                doc.active_run_id = new_run_id
 
-        if not getattr(doc, "lineage_id", None):
-            doc.is_active_version = 1
-        else:
-            has_active_ready_sib = (
-                db.query(DocumentDB)
-                .filter(
-                    or_(DocumentDB.lineage_id == doc.lineage_id, DocumentDB.id == doc.lineage_id),
-                    DocumentDB.id != doc.id,
-                    DocumentDB.status == "ready",
-                    DocumentDB.is_active_version == 1,
-                )
-                .first()
-            )
-            if not has_active_ready_sib:
+            if not getattr(doc, "lineage_id", None):
                 doc.is_active_version = 1
+            else:
+                has_active_ready_sib = (
+                    db.query(DocumentDB)
+                    .filter(
+                        or_(DocumentDB.lineage_id == doc.lineage_id, DocumentDB.id == doc.lineage_id),
+                        DocumentDB.id != doc.id,
+                        DocumentDB.status == "ready",
+                        DocumentDB.is_active_version == 1,
+                    )
+                    .first()
+                )
+                if not has_active_ready_sib:
+                    doc.is_active_version = 1
 
-        db.query(WorkerUpgradeJobDB).filter(
-            WorkerUpgradeJobDB.document_id == doc.id,
-            WorkerUpgradeJobDB.status.in_(["pending", "claimed"]),
-        ).update({"status": "cancelled", "stage": "cancelled_on_reingest", "updated_at": now_utc}, synchronize_session=False)
+            db.query(WorkerUpgradeJobDB).filter(
+                WorkerUpgradeJobDB.document_id == doc.id,
+                WorkerUpgradeJobDB.status.in_(["pending", "claimed"]),
+            ).update({"status": "cancelled", "stage": "cancelled_on_reingest", "updated_at": now_utc}, synchronize_session=False)
 
-        doc.reviewed_at = now_utc
-        doc.admin_review_note = note or "Quản trị viên đã xác nhận tài liệu hợp lệ và kích hoạt nạp vào hệ thống."
-        doc.updated_at = now_utc
-        db.commit()
+            doc.reviewed_at = now_utc
+            doc.admin_review_note = note or "Quản trị viên đã xác nhận tài liệu hợp lệ và kích hoạt nạp vào hệ thống."
+            doc.updated_at = now_utc
+            db.commit()
+        finally:
+            if _lock is not None:
+                _lock.release()
 
         if hasattr(cache, "clear_cancel_flag"):
             cache.clear_cancel_flag(doc.id)

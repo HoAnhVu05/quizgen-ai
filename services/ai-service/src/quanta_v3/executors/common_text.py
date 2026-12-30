@@ -35,7 +35,9 @@ _GENERIC_TITLE_FILLERS = {
 
 
 def _clean_alpha_tokens(s: str) -> List[str]:
-    cleaned = re.sub(r"[^a-z0-9]+", " ", strip_accents(s))
+    s_split = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", s or "")
+    s_split = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1 \2", s_split)
+    cleaned = re.sub(r"[^a-z0-9]+", " ", strip_accents(s_split))
     return [t for t in cleaned.split() if t]
 
 

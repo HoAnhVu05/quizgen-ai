@@ -201,7 +201,7 @@ def _precheck_upload_sync(
         is_valid_new_version = False
         if clean_parent_id:
             p_doc = db_pre.execute(select(DocumentDB).filter_by(id=clean_parent_id)).scalar_one_or_none()
-            if p_doc and (p_doc.user_id in scope_uids or real_role in EXEMPT_ROLES):
+            if p_doc and str(getattr(p_doc, "status", "") or "").lower() == "ready" and (p_doc.user_id in scope_uids or real_role in EXEMPT_ROLES):
                 is_valid_new_version = True
         if not is_valid_new_version:
             current_doc_count = count_distinct_user_lineages(db_pre, scope_uids)

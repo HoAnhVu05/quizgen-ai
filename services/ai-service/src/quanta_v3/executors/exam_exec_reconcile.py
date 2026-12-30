@@ -249,3 +249,31 @@ async def _verify_accessible_book_async(
             return {"ok": True, "bookId": str(best.get("id") or ""), "bookName": str(best.get("name") or book_name)}
         return {"ok": True, "bookId": book_id, "bookName": book_name}
     return await asyncio.to_thread(_ee()._verify_accessible_book_sync, book_id, book_name, uid, email)
+
+
+_MSG_BOOK_REF_RE = re.compile(
+    r"(?:từ|theo|của|trong|về|dựa\s+trên|dựa\s+vào)?\s*"
+    r"(?:giáo\s*trình|tài\s*liệu|sách|cuốn|môn|học\s*phần|file|tệp)\s+"
+    r"([^\n\r,.?!;]{2,80})",
+    re.IGNORECASE,
+)
+_MSG_BOOK_TAIL_RE = re.compile(
+    r"\s+(?:cho\s+(?:tôi|mình|em|anh|chị|thầy|cô)|giúp\s+(?:tôi|mình|em|anh|chị)|"
+    r"nhé|nha|đi|ạ|với|gồm|khoảng|có\s+\d+|\d+\s+câu).*$",
+    re.IGNORECASE,
+)
+
+
+def infer_requested_book_topic(user_message: str, active_book_name: str) -> str:
+    """Extract an explicitly requested textbook/subject phrase from user_message if it differs from active_book_name."""
+    raw = str(user_message or "").strip()
+    if not raw:
+        return ""
+    for m in _MSG_BOOK_REF_RE.finditer(raw):
+        cand = _MSG_BOOK_TAIL_RE.sub("", m.group(1).strip()).strip(" '\"`:-")
+        norm = _normalize_exam_topic_query(cand)
+        if not norm:
+            continue
+        if not active_book_name or match_text_score(norm, active_book_name) < 0.45:
+            return norm
+    return ""

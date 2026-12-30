@@ -1,6 +1,6 @@
 import { UserProfile, UserRole } from '../../types';
 import apiClient, { formatAuthNetworkErrorMessage, isMockAuthAllowedClient } from '../../services/apiClient';
-import { ROLES, saveUserSession } from './authHelpers';
+import { mapBackendUserToProfile, ROLES, saveUserSession } from './authHelpers';
 
 export interface GoogleExchangeResult {
   authenticatedUser: UserProfile | null;
@@ -53,13 +53,13 @@ export async function exchangeGoogleAccessToken(
       const isProjectAdmin = userEmail === 'quizgen.ai.team@gmail.com';
       const resolvedRole: UserRole = isProjectAdmin ? 'admin' : ((u.role as UserRole) || 'student');
 
-      authenticatedUser = {
+      authenticatedUser = mapBackendUserToProfile(u, {
         id: u.id || `gg-${Date.now().toString(36)}`,
         fullName: isProjectAdmin ? 'Ban Quản trị QuizGen AI' : (u.full_name || 'Người dùng Google'),
         email: userEmail,
         academicTitle: isProjectAdmin ? 'Admin' : (u.academic_title ?? ''),
         department: isProjectAdmin ? 'Ban Quản trị Hệ thống QuizGen AI' : (u.department || ''),
-        faculty: isProjectAdmin ? 'Ban Quản trị Hệ thống QuizGen AI' : (u.department || ''),
+        faculty: isProjectAdmin ? 'Ban Quản trị Hệ thống QuizGen AI' : (u.faculty || u.department || ''),
         university: u.university || '',
         role: resolvedRole,
         roleLabel:
@@ -71,9 +71,8 @@ export async function exchangeGoogleAccessToken(
             ? 'Trưởng bộ môn'
             : 'Giảng viên',
         status: u.status || 'active',
-        avatarUrl: u.avatar_url || '',
         authProvider: 'google',
-      };
+      });
     } else if (res.status === 400 || res.status === 401 || res.status === 403) {
       const errJson = await res.json().catch(() => ({}));
       hardAuthError = String(errJson?.detail || 'Tài khoản đang chờ Admin duyệt minh chứng hoặc đã bị khóa.');

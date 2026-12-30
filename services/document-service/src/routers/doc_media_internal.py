@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import or_, select, text
 from sqlalchemy.orm import Session
 
-from ..auth import get_current_user_id, get_optional_user_id, get_optional_user_info
+from ..auth import get_current_user_id, get_optional_user_id, get_optional_user_info, require_authenticated_user
 from ..database import SessionLocal, get_db
 from ..doc_common import (
     _assert_doc_read_permission,
@@ -142,27 +142,26 @@ def get_extracted_image(file_name: str):
 
 @router.post("/questions/upload-image")
 @router.post("/documents/questions/upload-image")
-async def upload_question_image(file: UploadFile = File(...)):
+async def upload_question_image(file: UploadFile = File(...), user_info: Dict[str, Any] = Depends(require_authenticated_user)):
     if not file.filename:
         raise HTTPException(status_code=400, detail="Tên file ảnh không hợp lệ")
-    
     safe_basename = re.sub(r"[^a-zA-Z0-9._-]", "_", Path(file.filename).name) or "upload.png"
+    ext = Path(safe_basename).suffix.lower()
+    if ext not in (".png", ".jpg", ".jpeg", ".gif", ".webp"):
+        raise HTTPException(status_code=400, detail="Chỉ cho phép tải lên ảnh PNG, JPG, GIF hoặc WEBP.")
+    content = await file.read()
+    if not content or len(content) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=413 if content else 400, detail="Ảnh rỗng hoặc vượt quá giới hạn 10MB.")
+    is_valid_magic = content[:8] == b"\x89PNG\r\n\x1a\n" or content[:3] == b"\xff\xd8\xff" or content[:4] == b"GIF8" or (content[:4] == b"RIFF" and content[8:12] == b"WEBP")
+    if not is_valid_magic:
+        raise HTTPException(status_code=400, detail="Nội dung tệp không phải ảnh hợp lệ.")
     clean_name = f"qimg_{int(time.time()*1000)}_{safe_basename}"
     base_dir = QUESTION_ATTACHMENTS_DIR.resolve()
     target_path = (base_dir / clean_name).resolve()
     if target_path.parent != base_dir:
         raise HTTPException(status_code=400, detail="Đường dẫn file ảnh không hợp lệ")
-    content = await file.read()
-    target_path.write_bytes(content)
-    
-    return {
-        "status": "success",
-        "fileName": file.filename,
-        "savedName": clean_name,
-        "imageUrl": f"/api/v1/documents/images/{clean_name}",
-        "url": f"/api/v1/documents/images/{clean_name}",
-        "isImage": True
-    }
+    await asyncio.to_thread(target_path.write_bytes, content)
+    return {"status": "success", "fileName": file.filename, "savedName": clean_name, "imageUrl": f"/api/v1/documents/images/{clean_name}", "url": f"/api/v1/documents/images/{clean_name}", "isImage": True}
 
 
 
@@ -366,20 +365,12 @@ def internal_search_topic(
         mode = (payload.matchMode or "all_words").strip().lower()
         q_chunks = db.query(DocumentChunkDB).filter(DocumentChunkDB.document_id.in_(acc_ids))
         if mode == "any_token":
-            anchor_toks = sorted(set(q_tokens), key=len, reverse=True)[:4]
+            orig_toks = [w for w in re.split(r"\W+", clean_kw) if len(w) >= 2]
+            anchor_toks = sorted(set(orig_toks + q_tokens), key=len, reverse=True)[:6]
             if anchor_toks:
-                q_chunks = q_chunks.filter(
-                    or_(
-                        *[
-                            DocumentChunkDB.text_snippet.ilike(f"%{_escape_like_pattern(t)}%", escape="!")
-                            for t in anchor_toks
-                        ]
-                    )
-                )
+                q_chunks = q_chunks.filter(or_(*[DocumentChunkDB.text_snippet.ilike(f"%{_escape_like_pattern(t)}%", escape="!") for t in anchor_toks]))
             else:
-                q_chunks = q_chunks.filter(
-                    DocumentChunkDB.text_snippet.ilike(f"%{_escape_like_pattern(clean_kw)}%", escape="!")
-                )
+                q_chunks = q_chunks.filter(DocumentChunkDB.text_snippet.ilike(f"%{_escape_like_pattern(clean_kw)}%", escape="!"))
         elif mode == "exact_phrase":
             pat = f"%{_escape_like_pattern(clean_kw)}%"
             q_chunks = q_chunks.filter(

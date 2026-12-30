@@ -191,11 +191,16 @@ def _finalize_upload_from_disk_sync(
             if not parent_doc:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy giáo trình gốc để nối Đời sách.")
             from .routers.lineage_dedup import resolve_scope_user_ids
-            scope_uids = resolve_scope_user_ids(user_id, None, real_role, AUTH_DB_PATH)
-            if parent_doc.user_id not in scope_uids and real_role != "admin":
+            scope_uids = resolve_scope_user_ids(user_id, caller_email, real_role, AUTH_DB_PATH)
+            if parent_doc.user_id not in scope_uids and real_role not in EXEMPT_ROLES:
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="Chỉ chủ sở hữu tệp gốc mới có quyền cập nhật phiên bản mới vào Đời sách này.",
+                )
+            if str(getattr(parent_doc, "status", "") or "").lower() != "ready":
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Chỉ có thể tạo phiên bản mới từ giáo trình gốc đang ở trạng thái sẵn sàng (ready).",
                 )
             target_lineage_id = getattr(parent_doc, "lineage_id", None) or parent_doc.id
             if not getattr(parent_doc, "lineage_id", None):
@@ -211,6 +216,22 @@ def _finalize_upload_from_disk_sync(
             # Đợt C2: phiên bản mới giữ riêng tư khi đang xử lý; chỉ đồng bộ chia sẻ khi đạt `ready`
             parent_shared = 0
             parent_scope = "private"
+        else:
+            from .abuse_guard import check_upload_allowed
+            from .doc_common import get_user_plan_tier
+            from .routers.lineage_dedup import count_distinct_user_lineages, resolve_scope_user_ids
+            real_role = check_upload_allowed(user_id, real_role, _main().cache)
+            if real_role not in EXEMPT_ROLES:
+                from .policy_config import get_tier_policy
+                plan_tier = get_user_plan_tier(user_id, caller_email)
+                max_docs = int(get_tier_policy(plan_tier, real_role).get("max_docs", 3))
+                scope_uids = resolve_scope_user_ids(user_id, caller_email, real_role, AUTH_DB_PATH)
+                cur_cnt = count_distinct_user_lineages(db_fin, scope_uids)
+                if cur_cnt >= max_docs:
+                    raise HTTPException(
+                        status_code=status.HTTP_402_PAYMENT_REQUIRED,
+                        detail=f"Tài khoản gói {plan_tier} đã đạt giới hạn tối đa {max_docs} giáo trình (hiện có: {cur_cnt} tài liệu).",
+                    )
 
         clean_scan_lang = (scan_language or "auto").strip().lower()
         if clean_scan_lang not in ("auto", "vi", "en", "zh", "zh-tw", "ja", "ko", "ru", "de", "fr"):

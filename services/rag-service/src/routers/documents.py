@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from ..auth import get_optional_user_info
 from ..cache import cache
 from ..database import get_db
-from .vectors import _verify_document_chunk_access
+from ..deps import _require_internal_or_staff, _verify_document_chunk_access
 
 router = APIRouter()
 
@@ -57,7 +57,7 @@ def get_document_chunks(
         )
 
 
-@router.delete("/documents/{document_id}/cache")
+@router.delete("/documents/{document_id}/cache", dependencies=[Depends(_require_internal_or_staff)])
 def clear_document_cache(document_id: str):
     """Làm sạch toàn bộ cache (Redis & in-memory) của một tài liệu cụ thể"""
     try:

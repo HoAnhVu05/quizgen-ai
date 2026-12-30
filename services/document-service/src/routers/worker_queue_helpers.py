@@ -213,37 +213,59 @@ def _verify_worker_token(
 
 
 def _reclaim_expired_leases(db: Session) -> None:
-    """Tự động thu hồi các job Worker giữ quá hạn heartbeat để máy khác nhận tiếp."""
+    """Tự động thu hồi các job Worker giữ quá hạn heartbeat (atomic update, tránh đè job vừa xong)."""
     now = _utc_now()
     wp = _get_worker_policy()
-    expired = (
-        db.query(WorkerUpgradeJobDB)
-        .filter(
+    stmt = (
+        select(WorkerUpgradeJobDB)
+        .where(
             WorkerUpgradeJobDB.status == "claimed",
             WorkerUpgradeJobDB.lease_expires_at.isnot(None),
             WorkerUpgradeJobDB.lease_expires_at < now,
         )
-        .all()
     )
+    try:
+        if db.bind is not None and db.bind.dialect.name == "postgresql":
+            stmt = stmt.with_for_update(skip_locked=True)
+    except Exception:
+        pass
+    expired = db.execute(stmt).scalars().all()
+    changed = False
     for job in expired:
         eff_max = int(job.max_attempts or wp["max_attempts"])
-        if int(job.attempts or 0) >= eff_max:
-            job.status = "failed"
-            job.error_message = "Worker ngắt kết nối giữa chừng quá số lần thử lại tối đa."
+        is_exhausted = int(job.attempts or 0) >= eff_max
+        values = (
+            {
+                "status": "failed",
+                "error_message": "Worker ngắt kết nối giữa chừng quá số lần thử lại tối đa.",
+                "updated_at": now,
+            }
+            if is_exhausted
+            else {
+                "status": "pending",
+                "worker_id": None,
+                "lease_token": None,
+                "lease_expires_at": None,
+                "stage": "requeued_after_lease_expiry",
+                "updated_at": now,
+            }
+        )
+        updated = (
+            db.query(WorkerUpgradeJobDB)
+            .filter(
+                WorkerUpgradeJobDB.id == job.id,
+                WorkerUpgradeJobDB.status == "claimed",
+                WorkerUpgradeJobDB.lease_expires_at.isnot(None),
+                WorkerUpgradeJobDB.lease_expires_at < now,
+            )
+            .update(values, synchronize_session=False)
+        )
+        if updated == 1:
+            changed = True
             doc = db.execute(select(DocumentDB).filter_by(id=job.document_id)).scalar_one_or_none()
             if doc and doc.active_run_id == job.run_id:
-                doc.worker_status = "failed"
-        else:
-            job.status = "pending"
-            job.worker_id = None
-            job.lease_token = None
-            job.lease_expires_at = None
-            job.stage = "requeued_after_lease_expiry"
-            doc = db.execute(select(DocumentDB).filter_by(id=job.document_id)).scalar_one_or_none()
-            if doc and doc.active_run_id == job.run_id:
-                doc.worker_status = "queued"
-        job.updated_at = now
-    if expired:
+                doc.worker_status = "failed" if is_exhausted else "queued"
+    if changed:
         db.commit()
 
 
@@ -322,11 +344,13 @@ _STAGE_LABELS_VI = {
     "loading_latex_model": "Đang nạp model RapidLaTeXOCR",
     "loading_layout_model": "Đang nạp model PP-DocLayout",
     "uploading_results": "Đang gửi kết quả & đồng bộ RAG",
+    "finalizing_swap": "Đang hoàn tất đồng bộ dữ liệu RAG",
     "upgraded_ready": "Đã nâng cấp OCR/LaTeX & RAG xong",
     "requeued_after_lease_expiry": "Đã trả về hàng đợi do rớt kết nối",
     "cancelled_by_user": "Đã hủy theo yêu cầu",
     "cancelled_by_admin": "Admin đã hủy tác vụ",
     "revoked_on_worker_moderation": "Thu hồi do vi phạm kiểm duyệt hậu kiểm",
+    "revoked_moderation_violation": "Thu hồi do vi phạm kiểm duyệt hậu kiểm",
 }
 
 

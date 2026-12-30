@@ -4,6 +4,7 @@ import { serializeSafeStorageObject } from '../../utils/safeStorageValue';
 import {
   appendSecurityAuditLog,
   LOCKOUT_DURATION_SECONDS,
+  mapBackendUserToProfile,
   MAX_FAILED_ATTEMPTS,
   RoleConfig,
   ROLES,
@@ -82,23 +83,26 @@ export async function performCredentialLogin(ctx: LoginSubmitContext): Promise<v
             };
           }
           if (data.user) {
-            const emailPrefix = (data.user.email || normalizedEmail).split('@')[0];
-            authenticatedUser = {
-              id: data.user.id || `usr-${Date.now()}`,
-              fullName: data.user.full_name || emailPrefix || currentRoleConfig.defaultName,
-              email: data.user.email || normalizedEmail,
-              academicTitle: data.user.academic_title || currentRoleConfig.defaultTitle,
-              department: data.user.department || currentRoleConfig.defaultDept,
-              faculty: data.user.department || currentRoleConfig.defaultDept,
-              university: data.user.university || 'Trường Đại học Giao thông Vận tải TP.HCM (UTH)',
-              role: (data.user.role as UserRole) || selectedRole,
+            const u = data.user;
+            const resolvedEmail = u.email || normalizedEmail;
+            const emailPrefix = resolvedEmail.split('@')[0];
+            const resolvedRole = (u.role as UserRole) || selectedRole;
+            authenticatedUser = mapBackendUserToProfile(u, {
+              id: u.id || `usr-${Date.now()}`,
+              fullName: u.full_name || emailPrefix || currentRoleConfig.defaultName,
+              email: resolvedEmail,
+              academicTitle: u.academic_title ?? currentRoleConfig.defaultTitle,
+              department: u.department || currentRoleConfig.defaultDept,
+              faculty: u.faculty || u.department || currentRoleConfig.defaultDept,
+              university: u.university || 'Trường Đại học Giao thông Vận tải TP.HCM (UTH)',
+              role: resolvedRole,
               roleLabel:
-                data.user.role === 'head_of_department'
+                resolvedRole === 'head_of_department'
                   ? 'Trưởng bộ môn'
-                  : data.user.role === 'admin'
+                  : resolvedRole === 'admin'
                   ? 'Quản trị Khảo thi'
                   : 'Giảng viên',
-            };
+            });
           }
         }
       } else if (res.status >= 500 || res.status === 530) {

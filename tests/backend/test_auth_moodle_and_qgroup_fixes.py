@@ -52,6 +52,9 @@ def _load_isolated_auth_service():
     sys.modules[pkg_name] = pkg
 
     main_mod = importlib.import_module(f"{pkg_name}.main")
+    # Force deterministic in-memory cache so unrelated test modules stubbing `redis` in sys.modules cannot taint revocation checks
+    main_mod.cache.is_connected = False
+    main_mod.cache.client = None
     db_mod = importlib.import_module(f"{pkg_name}.database")
     models_mod = importlib.import_module(f"{pkg_name}.models")
     google_mod = importlib.import_module(f"{pkg_name}.routers.google_oauth")

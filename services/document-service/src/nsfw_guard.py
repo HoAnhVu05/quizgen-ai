@@ -245,6 +245,7 @@ def _screen_prepared_items(
         return _onnx_block_or_pass()
 
     for g_idx, grid_jpeg in enumerate(grids):
+        grid_verified = False
         cell_start = g_idx * 9 + 1
         cell_end = min(len(suspect_items), (g_idx + 1) * 9)
         prompt = (
@@ -328,9 +329,12 @@ def _screen_prepared_items(
                         "moderation_confidence": int(min(99, max(60, float(parsed.get("confidence") or 90)))),
                         "severity": "high",
                     }
+                grid_verified = True
                 break
             except Exception:
                 continue
+        if not grid_verified:
+            return _onnx_block_or_pass()
 
     return {
         "passed": True,

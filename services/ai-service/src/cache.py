@@ -16,9 +16,11 @@ import json
 import time
 import hashlib
 import logging
+from collections import OrderedDict
 from typing import Optional, Dict, Any, List, Tuple
 
 logger = logging.getLogger("quizgen.cache")
+_MAX_MEM_CACHE_ENTRIES = int(os.getenv("AI_MEM_CACHE_MAX_ENTRIES", "500"))
 
 class RedisCacheClient:
     def __init__(self):
@@ -29,7 +31,7 @@ class RedisCacheClient:
         
         self.client = None
         self.is_connected = False
-        self._memory_store: Dict[str, Tuple[Any, float]] = {}
+        self._memory_store: "OrderedDict[str, Tuple[Any, float]]" = OrderedDict()
 
         self._init_client()
 
@@ -55,8 +57,16 @@ class RedisCacheClient:
     # Memory fallback primitives
     # -------------------------------------------------------------
     def _mem_set(self, key: str, value: Any, ttl: int = 0):
-        expiry = time.time() + ttl if ttl > 0 else 0
+        now = time.time()
+        expiry = now + ttl if ttl > 0 else 0
+        if key in self._memory_store:
+            self._memory_store.move_to_end(key)
         self._memory_store[key] = (value, expiry)
+        if len(self._memory_store) > _MAX_MEM_CACHE_ENTRIES:
+            for ek in [k for k, (_, exp) in list(self._memory_store.items()) if exp > 0 and now > exp]:
+                self._memory_store.pop(ek, None)
+            while len(self._memory_store) > _MAX_MEM_CACHE_ENTRIES:
+                self._memory_store.popitem(last=False)
 
     def _mem_get(self, key: str) -> Optional[Any]:
         if key not in self._memory_store:
@@ -252,6 +262,7 @@ class RedisCacheClient:
             payload = json.dumps(data, ensure_ascii=False)
             if self.is_connected and self.client:
                 self.client.set(key, payload, ex=ttl)
+                return True
         except Exception as e:
             logger.warning(f"[CACHE] Redis set_json error: {e}")
         self._mem_set(key, data, ttl=ttl)

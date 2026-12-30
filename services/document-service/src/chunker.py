@@ -1,3 +1,4 @@
+import bisect
 import re
 import sys
 from pathlib import Path
@@ -39,13 +40,8 @@ class TextChunker:
     """
 
     FORMAL_CHAPTER_REGEX = re.compile(
-        r"^\s*(Chương\s+[0-9IVXLCDM]+(?:[:\.\-]\s*[^\n\r]+|\s+[A-ZÀ-ỸĐ][^\n\r]{2,90}|$)|"
-        r"Chapter\s+[0-9IVXLCDM]+(?:[:\.\-]\s*[^\n\r]+|\s+[A-Z][^\n\r]{2,90}|$)|"
-        r"Bài\s+[0-9IVXLCDM]+(?:[:\.\-]\s*[^\n\r]+|\s+[A-ZÀ-ỸĐ][^\n\r]{2,90}|$)|"
-        r"Phần\s+[0-9IVXLCDM]+(?:[:\.\-]\s*[^\n\r]+|\s+[A-ZÀ-ỸĐ][^\n\r]{2,90}|$)|"
-        r"Part\s+[0-9IVXLCDM]+(?:[:\.\-]\s*[^\n\r]+|\s+[A-Z][^\n\r]{2,90}|$)|"
-        r"Module\s+[0-9IVXLCDM]+(?:[:\.\-]\s*[^\n\r]+|\s+[A-ZÀ-ỸĐ][^\n\r]{2,90}|$))",
-        re.MULTILINE
+        r"^\s*(?:Chương|Chapter|Bài|Phần|Part|Module)\s+[0-9IVXLCDM]+(?:[:\.\-]\s*[^\n\r]+|\s+[^\n\r]{2,90}|$)",
+        re.MULTILINE | re.IGNORECASE
     )
 
     SECTION_REGEX = re.compile(
@@ -54,7 +50,7 @@ class TextChunker:
         r"(?:I|II|III|IV|V|VI|VII|VIII|IX|X)[\.\:\-\s]+[A-ZÀ-Ỹ0-9][^\n\r]{2,80}|"
         r"[0-9]+[\.\:\-\s]+[A-ZÀ-Ỹ0-9][^\n\r]{2,80}|"
         r"#\s+[^\n\r]{3,80})",
-        re.MULTILINE
+        re.MULTILINE | re.IGNORECASE
     )
 
     @classmethod
@@ -187,9 +183,9 @@ class TextChunker:
                             ):
                                 cand_line = f"{cand_line} {next_lines[1]}"
                             title = f"{title}: {cand_line}"
-                    elif re.match(r"^(?:Chương|Chapter|Bài|Phần|Module)\s+[0-9IVXLCDM]+\s+[A-ZÀ-ỸĐ]", title):
+                    elif re.match(r"^(?:Chương|Chapter|Bài|Phần|Part|Module)\s+[0-9IVXLCDM]+\s+\S", title, re.IGNORECASE):
                         title = re.sub(
-                            r"^((?:Chương|Chapter|Bài|Phần|Module)\s+[0-9IVXLCDM]+)\s+",
+                            r"^((?:Chương|Chapter|Bài|Phần|Part|Module)\s+[0-9IVXLCDM]+)\s+",
                             r"\1: ",
                             title,
                             count=1,
@@ -213,7 +209,7 @@ class TextChunker:
                     else:
                         detected_chapters[current_chapter]["page_end"] = max(detected_chapters[current_chapter]["page_end"], page_num)
                 if last_pos < page_len:
-                    char_page_map.append((current_char_offset + last_pos, current_char_offset + page_len, page_num, current_chapter))
+                    char_page_map.append((current_char_offset + last_pos, current_char_offset + page_len + 2, page_num, current_chapter))
             else:
                 matching_bms = [b for b in top_toc if b.get("page", 1) <= page_num] if top_toc and not has_formal_chapters else []
                 if matching_bms:
@@ -229,7 +225,7 @@ class TextChunker:
                     detected_chapters[current_chapter] = {"title": current_chapter, "page_start": page_num, "page_end": page_num}
                 else:
                     detected_chapters[current_chapter]["page_end"] = max(detected_chapters[current_chapter]["page_end"], page_num)
-                char_page_map.append((current_char_offset, current_char_offset + page_len, page_num, current_chapter))
+                char_page_map.append((current_char_offset, current_char_offset + page_len + 2, page_num, current_chapter))
 
             combined_text_list.append(raw_text)
             current_char_offset += page_len + 2
@@ -240,13 +236,18 @@ class TextChunker:
         full_doc_text = "\n\n".join(combined_text_list)
         total_len = len(full_doc_text)
 
+        map_starts = [entry[0] for entry in char_page_map]
+
         def resolve_page_and_chapter(char_idx: int) -> Tuple[int, str]:
-            for start_idx, end_idx, p_num, ch_title in char_page_map:
-                if start_idx <= char_idx <= end_idx:
-                    return p_num, ch_title
-            if char_page_map:
-                return char_page_map[-1][2], char_page_map[-1][3]
-            return 1, current_chapter or "Nội dung tài liệu"
+            if not char_page_map:
+                return 1, current_chapter or "Nội dung tài liệu"
+            pos_i = bisect.bisect_right(map_starts, max(0, char_idx)) - 1
+            if pos_i < 0:
+                pos_i = 0
+            if pos_i >= len(char_page_map):
+                pos_i = len(char_page_map) - 1
+            _, _, p_num, ch_title = char_page_map[pos_i]
+            return p_num, ch_title
 
         page_images_map: Dict[int, List[Dict[str, Any]]] = {
             p.get("page_number", idx + 1): p.get("images", [])
@@ -257,6 +258,7 @@ class TextChunker:
         chunks = []
         chunk_idx = 1
         curr_start = 0
+        prev_actual_end = 0
         while curr_start < total_len:
             target_end = min(curr_start + max_chunk_chars, total_len)
             if target_end < total_len:
@@ -267,8 +269,12 @@ class TextChunker:
                 actual_end = total_len
 
             raw_chunk = full_doc_text[curr_start:actual_end].strip()
+            # Resolve chapter/page from the non-overlap body start so rewound overlap never mislabels Chapter N+1 as N
+            label_anchor = min(total_len - 1, prev_actual_end) if (chunks and prev_actual_end < actual_end) else curr_start
+            while label_anchor < actual_end and full_doc_text[label_anchor].isspace():
+                label_anchor += 1
             if len(raw_chunk) >= min_chunk_chars:
-                page_num, chunk_chapter = resolve_page_and_chapter(curr_start)
+                page_num, chunk_chapter = resolve_page_and_chapter(label_anchor)
                 chunks.append({
                     "chunk_id": f"{document_id}_c{chunk_idx:04d}",
                     "document_id": document_id,
@@ -280,7 +286,15 @@ class TextChunker:
                     "associated_images": [],
                 })
                 chunk_idx += 1
+            elif raw_chunk and chunks:
+                # Merge short tail chunk into previous chunk on the same chapter instead of silently dropping it
+                tail_p, tail_ch = resolve_page_and_chapter(label_anchor)
+                if chunks[-1]["chapter"] == tail_ch:
+                    merged_txt = (chunks[-1]["text"] + "\n\n" + raw_chunk).strip()
+                    chunks[-1]["text"] = merged_txt
+                    chunks[-1]["char_count"] = len(merged_txt)
 
+            prev_actual_end = actual_end
             if actual_end >= total_len:
                 break
             next_start_candidate = max(curr_start + 1, actual_end - overlap)

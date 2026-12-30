@@ -117,7 +117,7 @@ async def reprocess_document_font_and_rag(
     )
 
     try:
-        from . import batch_reprocess as _br_mod
+        from .. import batch_reprocess as _br_mod
         _prio_fn = getattr(_br_mod, "prioritize_document_in_batch", None)
         if callable(_prio_fn):
             prio_res = _prio_fn(document_id, _main().cache, skip_in_batch=True)

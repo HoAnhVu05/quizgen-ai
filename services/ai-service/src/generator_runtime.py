@@ -229,17 +229,11 @@ class _GeneratorRuntimeMixin:
                 continue
             if time.monotonic() >= overall_deadline:
                 break
-            default_t = (
-                float(timeouts.get("generator_congested", 15.0))
-                if cand in congested_models
-                else float(timeouts.get("generator_default", 45.0))
-            )
+            rem_sec = max(5.0, overall_deadline - time.monotonic())
+            default_t = min(rem_sec, float(timeouts.get("generator_congested", 15.0)) if cand in congested_models else float(timeouts.get("generator_default", 45.0)))
             gen_cfg = _build_generate_config(
-                system_instruction=system_instruction,
-                generation_config=generation_config,
-                config=explicit_config,
-                request_options=explicit_req_opts,
-                default_timeout_sec=default_t,
+                system_instruction=system_instruction, generation_config=generation_config,
+                config=explicit_config, request_options=explicit_req_opts, default_timeout_sec=default_t,
             )
             probes_made = 0
             for offset in range(len(keys)):
@@ -254,18 +248,11 @@ class _GeneratorRuntimeMixin:
                 probes_made += 1
                 try:
                     client = self._build_bound_model(cand, active_key, system_instruction=system_instruction)
-                    res = client.models.generate_content(
-                        model=cand,
-                        contents=norm_contents,
-                        config=gen_cfg,
-                    )
-                    if not system_instruction:
-                        self.model = client
-                    if "lite" not in cand.lower() and cand not in congested_models and cand != "gemini-3-flash-preview":
-                        self.model_name = cand
+                    res = client.models.generate_content(model=cand, contents=norm_contents, config=gen_cfg)
                     usage = getattr(res, "usage_metadata", None)
                     if usage is not None:
-                        self._add_run_tokens(getattr(usage, "prompt_token_count", 0), getattr(usage, "candidates_token_count", 0))
+                        c_toks = int(getattr(usage, "candidates_token_count", 0) or 0) + int(getattr(usage, "thoughts_token_count", 0) or 0)
+                        self._add_run_tokens(getattr(usage, "prompt_token_count", 0), c_toks)
                     return res
                 except Exception as e:
                     last_err = e

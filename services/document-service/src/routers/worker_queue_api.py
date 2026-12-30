@@ -144,13 +144,19 @@ def worker_heartbeat(
     abort_reason = ""
     if payload.current_job_id:
         job = db.execute(select(WorkerUpgradeJobDB).filter_by(id=payload.current_job_id)).scalar_one_or_none()
-        if job and job.status == "completed":
-            # Tác vụ vừa nộp xong: không phát tín hiệu ABORT nhầm lẫn trong nhịp heartbeat kế tiếp
+        if job and (job.status == "completed" or job.stage == "finalizing_swap"):
+            # Tác vụ vừa nộp xong hoặc đang đồng bộ nền: không phát tín hiệu ABORT nhầm lẫn
             node.current_job_id = None
             node.current_doc_id = None
             node.current_doc_name = None
             node.current_progress = 0
-        elif not job or job.status != "claimed" or (payload.lease_token and job.lease_token != payload.lease_token):
+        elif (
+            not job
+            or job.status != "claimed"
+            or not payload.lease_token
+            or job.lease_token != payload.lease_token
+            or job.worker_id != payload.worker_id
+        ):
             abort_current = True
             abort_reason = "job_cancelled_or_lease_lost"
         else:
@@ -231,14 +237,24 @@ def worker_claim_next_job(
     claimed_doc: Optional[DocumentDB] = None
 
     wp = _get_worker_policy()
+    def _resolve_bundle_path(raw_path: Optional[str]) -> Optional[str]:
+        if not raw_path:
+            return None
+        if os.path.exists(raw_path):
+            return raw_path
+        alt = STORAGE_DIR.parent / "worker_bundles" / Path(raw_path.replace("\\", "/")).name
+        return str(alt) if alt.exists() else None
+
     for cand in candidate_jobs:
         doc = db.execute(select(DocumentDB).filter_by(id=cand.document_id)).scalar_one_or_none()
+        resolved_bp = _resolve_bundle_path(cand.bundle_path)
+        if resolved_bp and resolved_bp != cand.bundle_path:
+            cand.bundle_path = resolved_bp
         if (
             not doc
             or doc.status in ("cancelled", "quarantined", "rejected_final", "appealing", "error")
             or (doc.active_run_id and doc.active_run_id != cand.run_id)
-            or not cand.bundle_path
-            or not os.path.exists(cand.bundle_path)
+            or not resolved_bp
         ):
             cand.status = "cancelled"
             cand.stage = "skipped_missing_or_cancelled"
@@ -320,10 +336,14 @@ def download_worker_job_bundle(
         or job.lease_token != lease_token
     ):
         raise HTTPException(status_code=409, detail="Lease Token không hợp lệ hoặc job đã bị hủy.")
-    if not job.bundle_path or not os.path.exists(job.bundle_path):
+    bp = job.bundle_path
+    if bp and not os.path.exists(bp):
+        alt_bp = STORAGE_DIR.parent / "worker_bundles" / Path(bp.replace("\\", "/")).name
+        bp = str(alt_bp) if alt_bp.exists() else ""
+    if not bp or not os.path.exists(bp):
         raise HTTPException(status_code=404, detail="Gói dữ liệu bundle không còn tồn tại.")
     return FileResponse(
-        path=job.bundle_path,
+        path=bp,
         media_type="application/zip",
-        filename=Path(job.bundle_path).name,
+        filename=Path(bp).name,
     )

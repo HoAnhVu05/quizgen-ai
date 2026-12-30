@@ -130,6 +130,13 @@ describe('vietnameseFontUtils', () => {
     expect(cleaned).toContain('\\partial C');
   });
 
+  it('protects clean Unicode Vietnamese containing oà/oá/eà from VNI false-positive corruption ("Toàn bộ" != "Tồn bộ")', () => {
+    expect(normalizeVietnameseLegacyFont('Toàn bộ nội dung tài liệu')).toBe('Toàn bộ nội dung tài liệu');
+    expect(normalizeVietnameseLegacyFont('Toán cao cấp C1 đại học')).toBe('Toán cao cấp C1 đại học');
+    expect(normalizeVietnameseLegacyFont('Hòa tan dung dịch và Khoản mục')).toBe('Hòa tan dung dịch và Khoản mục');
+    expect(normalizeVietnameseLegacyFont('TOAØN BOÄ NOÄI DUNG')).toBe('TOÀN BỘ NỘI DUNG');
+  });
+
   it('never hangs renderFormattedBlock on standalone pipe lines or malformed tables', () => {
     const blocks = renderFormattedBlock(
       'Đoạn mở đầu\n|AB| = 5 cm\n|---|---|\nKết thúc phương trình hóa học HH2-10.',

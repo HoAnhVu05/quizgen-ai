@@ -165,21 +165,14 @@ class _ParserPdfMixin:
                                 else:
                                     import hashlib as _hashlib
                                     img_sha = _hashlib.sha256(img_bytes).hexdigest()[:16] if img_bytes else f"xref-{xref}"
-                                    hash_pages.setdefault(img_sha, set()).add(page_idx + 1)
-                                    # Bỏ qua ảnh trang bìa (trang 1 của tài liệu >= 4 trang) nếu không có chú thích hình/sơ đồ rõ ràng
+                                    seen_pgs = hash_pages.setdefault(img_sha, set())
+                                    seen_pgs.add(page_idx + 1)
+                                    if len(seen_pgs) >= 2:
+                                        continue
                                     extracted_cap = match_nearest_caption_from_blocks(
-                                        page_sem.get("page_dict", {}),
-                                        img_bbox,
-                                        clean_text,
-                                        page_idx + 1,
-                                        img_count + 1,
+                                        page_sem.get("page_dict", {}), img_bbox, clean_text, page_idx + 1, img_count + 1
                                     )
-                                    is_cover_unlabelled = (
-                                        page_idx == 0
-                                        and len(doc) > 3
-                                        and extracted_cap.startswith("Hình sơ đồ / minh họa trang 1")
-                                    )
-                                    if is_cover_unlabelled:
+                                    if page_idx == 0 and len(doc) > 3 and extracted_cap.startswith("Hình sơ đồ / minh họa trang 1"):
                                         continue
                                     img_count += 1
                                     total_extracted_imgs += 1
@@ -239,6 +232,12 @@ class _ParserPdfMixin:
                 repeated_hashes = {h for h, pg_set in hash_pages.items() if len(pg_set) >= 2}
                 if repeated_hashes:
                     for p_list in raw_pages_images:
+                        for im in p_list:
+                            if im.get("sha256") in repeated_hashes and im.get("path"):
+                                try:
+                                    Path(im["path"]).unlink(missing_ok=True)
+                                except Exception:
+                                    pass
                         p_list[:] = [im for im in p_list if im.get("sha256") not in repeated_hashes]
 
                 # [SCRUM-145] Scanned PDF OCR Fallback: PyMuPDF Tesseract (0 token) -> Gemini Vision OCR (chỉ khi bật)

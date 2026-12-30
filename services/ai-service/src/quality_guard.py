@@ -223,11 +223,11 @@ def _count_unescaped_dollars(text: str) -> int:
 # Map từ ASCII control chars bị JSON parse nhầm (vd \tan -> TAB + an, \frac -> FF + rac, \beta -> BS + eta)
 # Bắt buộc kèm (?![a-zA-Z]) để KHÔNG biến "\tany" thành "\tan" + "y" hay "\text..." sai ngữ cảnh
 _CONTROL_CHAR_TO_LATEX_BS = [
-    ("\t", "t", r"(?:an|anh|au|exttt|extbf|extit|extrm|extsf|ext|heta|imes|o|op|riangle|ilde|wo)(?![a-zA-Z])"),
+    ("\t", "t", r"(?:an|anh|au|frac|exttt|extbf|extit|extrm|extsf|ext|heta|imes|o|op|riangle|ilde|wo)(?![a-zA-Z])"),
     ("\x0c", "f", r"(?:rac|orall|lat|rown)(?![a-zA-Z])"),
-    ("\x08", "b", r"(?:eta|ar|inom|egin|ot|ullet|ig)(?![a-zA-Z])"),
-    ("\r", "r", r"(?:ight|ho|angle|floor|ceil|m)(?![a-zA-Z])"),
-    ("\n", "n", r"(?:eq|otin|ot|u|abla|mid|i)(?![a-zA-Z])"),
+    ("\x08", "b", r"(?:eta|ar|inom|egin|ot|ullet|ig|oxed)(?![a-zA-Z])"),
+    ("\r", "r", r"(?:ightarrow|ight|ho|angle|floor|ceil|m)(?![a-zA-Z])"),
+    ("\n", "n", r"(?:eq|otin|eg|abla|mid)(?![a-zA-Z])"),
 ]
 
 
@@ -255,15 +255,12 @@ def escape_raw_json_latex(raw_json: str) -> str:
     """Nhân đôi backslash cho lệnh LaTeX trong chuỗi JSON thô trước khi gọi json.loads."""
     if not raw_json:
         return raw_json
-    # Chuyển \tan, \frac, \beta, \right, \neq... (chỉ 1 dấu \) thành \\tan, \\frac...
-    # Luôn gắn (?![a-zA-Z]) để KHÔNG biến chuỗi JSON "\tany" thành "\\tany"!
-    s = re.sub(r'(?<!\\)\\(t(?:an|anh|au|exttt|extbf|extit|extrm|extsf|ext|heta|imes|o|op|riangle|ilde))(?![a-zA-Z])', r'\\\\\1', raw_json)
+    s = re.sub(r'(?<!\\)\\(t(?:an|anh|au|frac|exttt|extbf|extit|extrm|extsf|ext|heta|imes|o|op|riangle|ilde))(?![a-zA-Z])', r'\\\\\1', raw_json)
     s = re.sub(r'(?<!\\)\\(f(?:rac|orall|lat))(?![a-zA-Z])', r'\\\\\1', s)
-    s = re.sub(r'(?<!\\)\\(b(?:eta|ar|inom|egin|ot|ullet))(?![a-zA-Z])', r'\\\\\1', s)
-    s = re.sub(r'(?<!\\)\\(r(?:ight|ho|angle|floor|ceil))(?![a-zA-Z])', r'\\\\\1', s)
-    s = re.sub(r'(?<!\\)\\(n(?:eq|otin|ot|u|abla|mid))(?![a-zA-Z])', r'\\\\\1', s)
-    # Escape bất kỳ backslash đơn lẻ nào không nằm trong danh sách JSON escape hợp lệ
-    s = re.sub(r'(?<!\\)\\(?!["\\/bfnrtu])', r'\\\\', s)
+    s = re.sub(r'(?<!\\)\\(b(?:eta|ar|inom|egin|ot|ullet|oxed))(?![a-zA-Z])', r'\\\\\1', s)
+    s = re.sub(r'(?<!\\)\\(r(?:ightarrow|ight|ho|angle|floor|ceil))(?![a-zA-Z])', r'\\\\\1', s)
+    s = re.sub(r'(?<!\\)\\(n(?:eq|otin|eg|abla|mid))(?![a-zA-Z])', r'\\\\\1', s)
+    s = re.sub(r'(?<!\\)\\(?!(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))', r'\\\\', s)
     return s
 
 
@@ -407,21 +404,23 @@ async def run_ai_critic_pass(
                 "explanation": str(q.get("explanation") or "")[:1500],
             }
             if qt in ("SINGLE_CHOICE", "MULTIPLE_RESPONSE", "GROUP_PASSAGE"):
-                entry["options"] = [
-                    {"id": o.get("id"), "label": o.get("label"), "text": str(o.get("text") or "")[:240]}
-                    for o in (q.get("options") or [])
-                ]
+                entry["options"] = [{"id": o.get("id"), "label": o.get("label"), "text": str(o.get("text") or "")[:240]} for o in (q.get("options") or [])]
                 entry["correctId"] = q.get("correctAnswerId")
+                if q.get("correctAnswerIds"):
+                    entry["correctAnswerIds"] = q.get("correctAnswerIds")
             elif qt == "TRUE_FALSE_GROUP":
-                entry["statements"] = [
-                    {"label": s.get("label"), "text": str(s.get("text") or "")[:220], "isCorrect": s.get("isCorrect")}
-                    for s in (q.get("statements") or [])
-                ]
+                entry["statements"] = [{"label": s.get("label"), "text": str(s.get("text") or "")[:220], "isCorrect": s.get("isCorrect")} for s in (q.get("statements") or [])]
+            elif qt == "MATCHING":
+                entry["matchingPairs"] = q.get("matchingPairs") or q.get("matching_pairs") or []
             elif qt == "SHORT_ANSWER":
                 entry["shortAnswer"] = q.get("shortAnswer")
             elif qt == "ESSAY":
                 entry["sampleAnswer"] = str(q.get("sampleAnswer") or q.get("sample_answer") or "")[:1500]
                 entry["essayRubric"] = q.get("essayRubric") or q.get("essay_rubric") or []
+            if q.get("passageData"):
+                entry["passageData"] = q.get("passageData")
+            if q.get("sourceEvidence"):
+                entry["sourceEvidence"] = str(q.get("sourceEvidence") or "")[:500]
             compact_items.append(entry)
 
         prompt = (

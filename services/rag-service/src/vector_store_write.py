@@ -89,7 +89,8 @@ class _RAGVectorStoreWriteMixin:
                 "chunk_id": chunk_id,
                 "text": text.strip(),
                 "page_number": int(c.get("page_number") or c.get("pageNumber") or 1),
-                "chapter": c.get("chapter") or "Chương 1: Tổng quan"
+                "chapter": c.get("chapter") or "Chương 1: Tổng quan",
+                "document_name": str(c.get("document_name") or c.get("documentName") or "").strip(),
             })
 
         if not prepared:
@@ -122,6 +123,7 @@ class _RAGVectorStoreWriteMixin:
                 b_metas = [
                     {
                         "document_id": document_id,
+                        "document_name": c["document_name"] or "Giáo trình",
                         "page_number": c["page_number"],
                         "chapter": c["chapter"],
                         "chunk_index": base_offset + i + idx,
@@ -149,20 +151,7 @@ class _RAGVectorStoreWriteMixin:
                 upserted_ids.extend(b_ids)
                 if batch_num % 4 == 3:
                     gc.collect()
-
-                # Cập nhật vi tiến độ (Micro-Progress) liên tục trừ chế độ nâng cấp nền silent_reindex
-                if not silent_reindex:
-                    current_done = min(total_chunks, i + len(batch_slice))
-                    progress_val = min(98, int(75 + (current_done / total_chunks) * 23))
-                    try:
-                        cache.set_upload_progress(
-                            document_id,
-                            progress=progress_val,
-                            status="embedding",
-                            stage=f"indexing_vectors_{current_done}_{total_chunks}"
-                        )
-                    except Exception:
-                        pass
+                # Upload progress is owned monotonically by document-service (avoid multi-batch regressions here)
         except Exception:
             if replace_existing:
                 newly_added = [cid for cid in upserted_ids if cid not in existing_id_set]

@@ -169,20 +169,32 @@ class _ReportLabOMRDynMixin:
             c.setFont(bold_font, 8)
             c.drawString(14 * mm, yt(y_cursor + 4.2), "PHẦN TRẮC NGHIỆM LỰA CHỌN (TÔ A / B / C / D)")
             y_cursor += 7.5
-            for row_start in range(0, len(mcq_items), 3):
-                ensure_space(7.5)
-                row_slice = mcq_items[row_start:row_start + 3]
-                for col_i, (q_num, q_obj) in enumerate(row_slice):
-                    bx_base = 14 + col_i * 62
-                    c.setFont(bold_font, 7.8)
-                    c.drawString(bx_base * mm, yt(y_cursor + 4.5), f"Câu {q_num:02d}:")
-                    for o_i, lbl in enumerate(["A", "B", "C", "D"]):
-                        cx = (bx_base + 18 + o_i * 9.5) * mm
-                        cy = yt(y_cursor + 3.5)
-                        c.circle(cx, cy, 2.2 * mm, fill=0, stroke=1)
-                        c.setFont(font_name, 6.8)
-                        c.drawCentredString(cx, cy - 0.8 * mm, lbl)
-                y_cursor += 7.0
+            import math as _math
+            cols_n, row_step = 3, 7.0
+            offset = 0
+            while offset < len(mcq_items):
+                avail_rows = max(1, int((280.0 - y_cursor) // row_step))
+                block = mcq_items[offset:offset + avail_rows * cols_n]
+                b_rows = _math.ceil(len(block) / cols_n)
+                for r_i in range(b_rows):
+                    for col_i in range(cols_n):
+                        idx_b = col_i * b_rows + r_i
+                        if idx_b >= len(block):
+                            continue
+                        q_num, q_obj = block[idx_b]
+                        bx_base = 14 + col_i * 62
+                        c.setFont(bold_font, 7.8)
+                        c.drawString(bx_base * mm, yt(y_cursor + 4.5), f"Câu {q_num:02d}:")
+                        for o_i, lbl in enumerate(["A", "B", "C", "D"]):
+                            cx = (bx_base + 18 + o_i * 9.5) * mm
+                            cy = yt(y_cursor + 3.5)
+                            c.circle(cx, cy, 2.2 * mm, fill=0, stroke=1)
+                            c.setFont(font_name, 6.8)
+                            c.drawCentredString(cx, cy - 0.8 * mm, lbl)
+                    y_cursor += row_step
+                offset += len(block)
+                if offset < len(mcq_items):
+                    ensure_space(999.0)
             y_cursor += 3.0
 
         if tf_items:

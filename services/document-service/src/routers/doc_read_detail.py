@@ -87,7 +87,7 @@ def get_document(
     doc = db.execute(select(DocumentDB).filter_by(id=document_id)).scalar_one_or_none()
     if not doc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Không tìm thấy tài liệu có mã {document_id}")
-    _assert_doc_read_permission(doc, user_info, require_auth_for_private_in_prod=False)
+    _assert_doc_read_permission(doc, user_info, require_auth_for_private_in_prod=True)
 
     chapters = (
         db.query(DocumentChapterDB.title)
@@ -147,7 +147,7 @@ def get_document_chapters(
     doc = db.execute(select(DocumentDB).filter_by(id=document_id)).scalar_one_or_none()
     if not doc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Không tìm thấy tài liệu có mã {document_id}")
-    _assert_doc_read_permission(doc, user_info, require_auth_for_private_in_prod=False)
+    _assert_doc_read_permission(doc, user_info, require_auth_for_private_in_prod=True)
 
     raw_chapters = (
         db.query(DocumentChapterDB)
@@ -260,7 +260,7 @@ def get_document_chunks(
     doc = db.execute(select(DocumentDB).filter_by(id=document_id)).scalar_one_or_none()
     if not doc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Không tìm thấy tài liệu có mã {document_id}")
-    _assert_doc_read_permission(doc, user_info, require_auth_for_private_in_prod=False)
+    _assert_doc_read_permission(doc, user_info, require_auth_for_private_in_prod=True)
     if doc.status in ("quarantined", "appealing", "rejected_final", "cancelled", "awaiting_ocr_confirm", "awaiting_lineage_confirm"):
         raise HTTPException(status_code=400, detail="Tài liệu chưa qua kiểm duyệt hoặc chưa hoàn tất xác nhận OCR.")
 
