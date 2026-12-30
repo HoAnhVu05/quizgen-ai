@@ -20,6 +20,7 @@ from ..exam_formatters import (
     _resolve_exam_owner_aliases,
     _resolve_questions,
     _vn_now,
+    build_attachment_headers,
 )
 from ..exporters.bundle_exporter import ExamBundleExporter
 from ..exporters.pdf_exporter import PDFExamExporter
@@ -106,7 +107,7 @@ def export_word(
     return Response(
         content=docx_bytes,
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+        headers=build_attachment_headers(filename)
     )
 
 
@@ -138,7 +139,7 @@ def export_pdf(
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+        headers=build_attachment_headers(filename)
     )
 
 @router.post("/export/omr")
@@ -197,7 +198,7 @@ def export_omr_sheet(
         return Response(
             content=docx_bytes,
             media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+            headers=build_attachment_headers(filename),
         )
     pdf_bytes = PDFExamExporter.generate_omr_50_pdf(
         university=req.get_university(),
@@ -213,7 +214,7 @@ def export_omr_sheet(
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers=build_attachment_headers(filename),
     )
 
 @router.post("/export/bundle")
@@ -252,7 +253,7 @@ def export_exam_bundle(
     return Response(
         content=zip_bytes,
         media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+        headers=build_attachment_headers(filename)
     )
 def _is_qti_export_enabled() -> bool:
     try:
@@ -316,7 +317,7 @@ def export_qti(
         return Response(
             content=zip_bytes,
             media_type="application/zip",
-            headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+            headers=build_attachment_headers(filename)
         )
     else:
         # Xuất file Moodle XML trực tiếp
@@ -325,7 +326,7 @@ def export_qti(
         return Response(
             content=xml_content,
             media_type="application/xml",
-            headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+            headers=build_attachment_headers(filename)
         )
 
 

@@ -157,22 +157,28 @@ class UnifiedExportRequest(BaseModel):
     durationMinutes: Optional[int] = None
     duration_minutes: Optional[int] = None
     duration: Optional[int] = None
-    examCodeCount: Optional[int] = 4
+    examCodeCount: Optional[int] = None
     exam_code_count: Optional[int] = None
-    shuffleQuestions: Optional[bool] = True
-    shuffleOptions: Optional[bool] = True
-    includeAnswerKey: Optional[bool] = True
+    shuffleQuestions: Optional[bool] = None
+    shuffle_questions: Optional[bool] = None
+    shuffleOptions: Optional[bool] = None
+    shuffle_options: Optional[bool] = None
+    includeAnswerKey: Optional[bool] = None
     include_answer_key: Optional[bool] = None
-    includeExplanation: Optional[bool] = False
+    includeExplanation: Optional[bool] = None
     include_explanation: Optional[bool] = None
-    includeOmrSheet: Optional[bool] = True
+    includeOmrSheet: Optional[bool] = None
     include_omr_sheet: Optional[bool] = None
+    omrMode: Optional[str] = None
+    omr_mode: Optional[str] = None
+    examStandard: Optional[str] = None
+    exam_standard: Optional[str] = None
     format: Optional[str] = "docx" # docx | pdf | qti | zip | bundle
-    baseExamCode: Optional[int] = 101
+    baseExamCode: Optional[int] = None
     base_exam_code: Optional[int] = None
     selectedCodes: Optional[List[str]] = None
     selected_codes: Optional[List[str]] = None
-    mergeMode: Optional[str] = "single" # single | zip
+    mergeMode: Optional[str] = None
     merge_mode: Optional[str] = None
     variants: Optional[List[Dict[str, Any]]] = None
     questions: Optional[List[Dict[str, Any]]] = None
@@ -233,15 +239,33 @@ class UnifiedExportRequest(BaseModel):
         cfg = self.config if isinstance(self.config, dict) else {}
         return self.durationMinutes or self.duration_minutes or self.duration or cfg.get("durationMinutes") or cfg.get("duration") or 60
 
+    def get_shuffle_questions(self) -> bool:
+        cfg = self.config if isinstance(self.config, dict) else {}
+        for v in (self.shuffle_questions, self.shuffleQuestions, cfg.get("shuffleQuestions"), cfg.get("shuffle_questions")):
+            if isinstance(v, bool):
+                return v
+        return True
+
+    def get_shuffle_options(self) -> bool:
+        cfg = self.config if isinstance(self.config, dict) else {}
+        for v in (self.shuffle_options, self.shuffleOptions, cfg.get("shuffleOptions"), cfg.get("shuffle_options")):
+            if isinstance(v, bool):
+                return v
+        return True
+
     def get_include_answer_key(self) -> bool:
-        if self.include_answer_key is not None:
-            return self.include_answer_key
-        return self.includeAnswerKey if self.includeAnswerKey is not None else True
+        cfg = self.config if isinstance(self.config, dict) else {}
+        for v in (self.include_answer_key, self.includeAnswerKey, cfg.get("includeAnswerKey"), cfg.get("include_answer_key")):
+            if isinstance(v, bool):
+                return v
+        return True
 
     def get_include_explanation(self) -> bool:
-        if self.include_explanation is not None:
-            return self.include_explanation
-        return self.includeExplanation if self.includeExplanation is not None else False
+        cfg = self.config if isinstance(self.config, dict) else {}
+        for v in (self.include_explanation, self.includeExplanation, cfg.get("includeExplanation"), cfg.get("include_explanation")):
+            if isinstance(v, bool):
+                return v
+        return False
 
     def get_include_omr_sheet(self) -> bool:
         cfg = self.config if isinstance(self.config, dict) else {}

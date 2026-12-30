@@ -3,29 +3,16 @@
 
 from __future__ import annotations
 
-import json
-import os
-import re
-import sqlite3
-import sys
-import unicodedata
-import uuid
+import json, os, re, unicodedata, uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
+from urllib.parse import quote
 
-from fastapi import HTTPException, Request, status
-from sqlalchemy import desc, select
+from fastapi import HTTPException, Request
 from sqlalchemy.orm import Session
 
 from .auth import _is_trusted_gateway, get_current_user
-from .database import DATABASE_URL
-from .models import (
-    ExamDB,
-    QuestionAuditLogDB,
-    QuestionDB,
-    SCHEMA_NAME,
-    SystemActivityDB,
-)
+from .models import ExamDB, QuestionAuditLogDB, QuestionDB
 
 _VN_TZ = timezone(timedelta(hours=7))
 STAFF_EXAM_ROLES = ("lecturer", "head_of_department", "admin", "super_admin")
@@ -33,6 +20,13 @@ STAFF_EXAM_ROLES = ("lecturer", "head_of_department", "admin", "super_admin")
 
 def _vn_now() -> datetime:
     return datetime.now(_VN_TZ)
+
+
+def build_attachment_headers(filename: str) -> Dict[str, str]:
+    """Build RFC 5987 UTF-8 Content-Disposition header safe for Vietnamese filenames and CRLF."""
+    safe = str(filename or "exam_export").replace("\r", "").replace("\n", "").replace('"', "'").replace("/", "_").replace("\\", "_").strip() or "exam_export"
+    ascii_fb = re.sub(r"[^A-Za-z0-9._-]+", "_", safe).strip("_.") or "exam_export"
+    return {"Content-Disposition": f'attachment; filename="{ascii_fb}"; filename*=UTF-8\'\'{quote(safe, safe="")}'}
 
 
 def _assert_exam_staff_access(current_user: Dict[str, Any], action: str = "truy cập kho đề thi Giảng viên") -> str:

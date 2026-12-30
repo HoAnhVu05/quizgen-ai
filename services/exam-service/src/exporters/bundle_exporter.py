@@ -54,23 +54,27 @@ class ExamBundleExporter:
         paper_meta: Optional[Dict[str, Any]] = None,
         omr_mode: str = "single_shared",
         include_qti: bool = True,
+        precomputed_variants: Optional[List[Dict[str, Any]]] = None,
     ) -> bytes:
         if not questions:
             raise ValueError("Danh sách câu hỏi không được rỗng.")
         eff_omr_mode = "per_variant" if str(omr_mode or "").strip().lower() == "per_variant" else "single_shared"
 
-        # 1. Sinh các biến thể đề thi theo thuật toán Fisher-Yates (đồng bộ thứ tự phân phần với PDF/Word)
-        preserve_order = bool((paper_meta or {}).get("customSectionOrder") or (paper_meta or {}).get("custom_section_order"))
-        shuffled_result = ExamShuffler.generate_variants(
-            questions=questions,
-            exam_code_count=exam_code_count,
-            base_exam_code=base_exam_code,
-            shuffle_questions=shuffle_questions,
-            shuffle_options=shuffle_options,
-            exam_standard=exam_standard,
-            partition_by_mode=(not preserve_order),
-        )
-        variants = shuffled_result.get("variants", [])
+        # 1. Tái sử dụng biến thể đã lưu (nếu có) hoặc sinh biến thể Fisher-Yates (đồng bộ thứ tự phân phần với PDF/Word)
+        if precomputed_variants and isinstance(precomputed_variants, list):
+            variants = precomputed_variants
+        else:
+            preserve_order = bool((paper_meta or {}).get("customSectionOrder") or (paper_meta or {}).get("custom_section_order"))
+            shuffled_result = ExamShuffler.generate_variants(
+                questions=questions,
+                exam_code_count=exam_code_count,
+                base_exam_code=base_exam_code,
+                shuffle_questions=shuffle_questions,
+                shuffle_options=shuffle_options,
+                exam_standard=exam_standard,
+                partition_by_mode=(not preserve_order),
+            )
+            variants = shuffled_result.get("variants", [])
         total_questions = len(questions)
         exam_codes = [str(v["examCode"]) for v in variants]
         now_str = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
